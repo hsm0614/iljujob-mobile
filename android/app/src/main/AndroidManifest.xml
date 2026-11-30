@@ -147,6 +147,11 @@
             </intent-filter>
         </activity>
 
+        <!-- flutter_local_notifications 알림 버튼([갈게요] #576) -->
+        <receiver
+            android:exported="false"
+            android:name="com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver" />
+
         <!-- awesome_notifications -->
         <receiver
             android:name="me.carda.awesome_notifications.notifications.receivers.ActionReceiver"

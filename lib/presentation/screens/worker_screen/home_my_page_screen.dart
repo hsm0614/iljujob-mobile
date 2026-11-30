@@ -596,6 +596,7 @@ class _WorkerMyPageScreenState extends State<WorkerMyPageScreen> {
   }
 
   void _showScoreSheet() {
+    ScreenAnalyticsService.instance.logEvent('trust_screen_view', params: {'score': _totalScore, 'grade': _grade});
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,

@@ -24,6 +24,7 @@ import 'package:iljujob/config/app_theme.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 
 import 'package:iljujob/widget/app_ui.dart';
+import 'package:iljujob/widget/whats_new_card.dart';
 import 'package:iljujob/widget/job_list_tile.dart';
 import 'package:iljujob/widget/ad_banner_widget.dart';
 import 'package:iljujob/data/services/ad_banner_service.dart';
@@ -1439,6 +1440,19 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                   padding: EdgeInsets.fromLTRB(16, 0, 16, 0),
                   sliver: SliverToBoxAdapter(child: HomeNudges()),
                 ),
+                // '새로 생겼어요'(#576) — 문구 marketing/cmo/ai-manager-marketing-brief.md §6-5
+                if (!_isGuest)
+                  SliverToBoxAdapter(
+                    child: WhatsNewCard(
+                      prefsKey: 'whats_new_2026_12_worker',
+                      title: '근무를 끝까지 하면 활동 점수 +10',
+                      body: '사장님은 지원자 목록에서 내 등급을 봐요. 급구·대타 연락도 점수 높은 순으로 먼저 가요. 확정 뒤 취소하면 −3, 노쇼는 −10이에요.',
+                      rows: [
+                        ('출근 전날 알림에서 [갈게요]만 누르세요', '출근 확인에 답하면 점수 +2',
+                            () => Navigator.pushNamed(context, '/worker-calendar')),
+                      ],
+                    ),
+                  ),
                 if (!_isGuest) SliverToBoxAdapter(child: _buildTodayCard()),
                 if (!_isGuest && !_todayCoachSeen) SliverToBoxAdapter(child: _buildTodayCoach()),
                 // ── 적용 중인 필터 ───────────────────────────────────

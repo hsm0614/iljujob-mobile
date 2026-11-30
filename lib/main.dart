@@ -2,6 +2,7 @@ import 'package:iljujob/presentation/screens/post_job/promotion_request_screen.d
 import 'dart:convert';
 import 'dart:async' show unawaited;
 import 'dart:io';
+import 'dart:ui' show DartPluginRegistrant;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -130,21 +131,29 @@ Future<void> _initFirebaseAndAnalytics() async {
 
 Future<void> _initializeLocalNotifications() async {
   const androidInit = AndroidInitializationSettings('@drawable/ic_stat_iljui');
-  const iosInit = DarwinInitializationSettings(
+  final iosInit = DarwinInitializationSettings(
     requestAlertPermission: false,
     requestBadgePermission: false,
     requestSoundPermission: false,
+    // 출근 전날 알림 [갈게요](#576). 서버 푸시는 aps.category로 이 카테고리를 단다.
+    // 앱이 꺼져 있을 때 누른 건 ios/Runner/AppDelegate.swift가 직접 답한다
+    notificationCategories: [
+      DarwinNotificationCategory(_workD1Category, actions: [DarwinNotificationAction.plain(_workGoAction, '갈게요')]),
+    ],
   );
-  const initSettings = InitializationSettings(
+  final initSettings = InitializationSettings(
     android: androidInit,
     iOS: iosInit,
   );
   await flutterLocalNotificationsPlugin.initialize(
     initSettings,
     onDidReceiveNotificationResponse: (response) async {
+      if (response.actionId == _workGoAction) return _answerWorkGo(response.payload);
       await _handleLocalNotificationPayload(response.payload);
     },
+    onDidReceiveBackgroundNotificationResponse: _onBackgroundNotificationAction,
   );
+  unawaited(_flushNativePushActionTaps());
 
   final androidPlugin =
       flutterLocalNotificationsPlugin
@@ -396,9 +405,76 @@ Future<void> _sendFirstOpenIfNeeded() async {
 // 알림 관련
 // ============================================================
 
+// ── 출근 전날 알림 [갈게요] (#576) ─────────────────────────────
+// 서버 work_d1_reminder: data {confirmId, action: 'attend_yes', answerStatus}. 앱을 열지 않고 상태만 바꾼다.
+// 안드로이드는 앱이 백그라운드면 FCM이 알림을 직접 그려 버튼이 없다(앱이 켜져 있을 때만 버튼).
+const _workD1Category = 'WORK_D1';
+const _workGoAction = 'work_go';
+
+@pragma('vm:entry-point')
+Future<void> _onBackgroundNotificationAction(NotificationResponse response) async {
+  if (response.actionId != _workGoAction) return;
+  DartPluginRegistrant.ensureInitialized();
+  await _answerWorkGo(response.payload);
+}
+
+Future<void> _answerWorkGo(String? payload) async {
+  Map data = const {};
+  try {
+    data = jsonDecode(payload ?? '') as Map;
+  } catch (_) {}
+  final confirmId = int.tryParse('${data['confirmId'] ?? ''}');
+  final status = data['answerStatus'] == 'day_of_confirmed' ? 'day_of_confirmed' : 'day_before_confirmed';
+  var ok = false;
+  if (confirmId != null) {
+    try {
+      final r = await AuthenticatedHttpClient.patchJson(
+        Uri.parse('$baseUrl/api/work-confirmation/$confirmId/status'),
+        body: {'status': status, 'actorType': 'worker'},
+      );
+      ok = r.statusCode == 200 || r.statusCode == 409; // 409 = 이미 답했거나 지난 약속
+    } catch (e) {
+      debugPrint('❌ [갈게요] 실패: $e');
+    }
+  }
+  ScreenAnalyticsService.instance.logEvent('push_action_tap', params: {
+    'type': '${data['type'] ?? ''}', 'action': '${data['action'] ?? ''}', 'confirmId': confirmId, 'ok': ok ? 1 : 0});
+  if (!ok) {
+    // 답한 줄 알고 있으면 안 된다 — 실패를 알리고, 누르면 원래 알림처럼 채팅으로
+    // 백그라운드 isolate에선 initialize 전이라 아이콘을 직접 준다
+    await flutterLocalNotificationsPlugin.show(
+      confirmId ?? 0,
+      '출근 확인이 전해지지 않았어요',
+      '눌러서 앱에서 [갈게요]를 다시 눌러 주세요.',
+      const NotificationDetails(
+        android: AndroidNotificationDetails('basic_channel', '기본 알림',
+            icon: 'ic_stat_iljui', importance: Importance.max, priority: Priority.high),
+        iOS: DarwinNotificationDetails(presentAlert: true, presentSound: true),
+      ),
+      payload: payload,
+    ).catchError((_) {});
+  }
+}
+
+/// iOS 네이티브(AppDelegate)가 앱을 안 열고 [갈게요]를 처리한 횟수 — 다음 실행 때 이벤트로 올린다
+Future<void> _flushNativePushActionTaps() async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    final n = prefs.getInt('push_action_pending') ?? 0;
+    if (n <= 0) return;
+    await prefs.remove('push_action_pending');
+    for (var i = 0; i < n; i++) {
+      ScreenAnalyticsService.instance.logEvent('push_action_tap',
+          params: {'type': 'work_d1_reminder', 'action': 'attend_yes', 'ok': 1, 'via': 'ios_native'});
+    }
+  } catch (_) {}
+}
+
 Future<void> _showNotification(RemoteMessage message) async {
   final notification = message.notification;
   if (notification == null) return;
+  final workGo = message.data['action'] == 'attend_yes' && message.data['confirmId'] != null;
 
   final isChat =
       message.data['chatRoomId'] != null ||
@@ -419,11 +495,15 @@ Future<void> _showNotification(RemoteMessage message) async {
         channelDescription: '$channelName 채널',
         importance: Importance.max,
         priority: Priority.high,
+        actions: workGo
+            ? const [AndroidNotificationAction(_workGoAction, '갈게요', cancelNotification: true)]
+            : null,
       ),
-      iOS: const DarwinNotificationDetails(
+      iOS: DarwinNotificationDetails(
         presentAlert: true,
         presentBadge: true,
         presentSound: true,
+        categoryIdentifier: workGo ? _workD1Category : null,
       ),
     ),
     payload: jsonEncode(message.data),

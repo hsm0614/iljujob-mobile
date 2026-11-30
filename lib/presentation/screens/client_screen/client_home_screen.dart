@@ -20,6 +20,7 @@ import 'package:iljujob/widget/recommended_workers_sheet.dart';
 import 'package:iljujob/presentation/screens/worker_screen/job_insight_sheet.dart';
 import 'package:iljujob/presentation/screens/client_screen/wage_report_screen.dart';
 import 'package:iljujob/widget/app_ui.dart';
+import 'package:iljujob/widget/whats_new_card.dart';
 import 'package:iljujob/widget/job_share_sheet.dart';
 import 'package:iljujob/widget/app_motion.dart';
 import 'package:iljujob/widget/job_list_tile.dart';
@@ -1146,6 +1147,26 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
       child: _buildJobCard(list[index]),
     ),
   );
+
+  /// '새로 생겼어요'(#576) — 문구는 marketing/cmo/ai-manager-marketing-brief.md §6-2. 퍼뜨리기는 앱 출시 뒤에
+  Widget _buildWhatsNew() {
+    final zero = myJobs.where((j) => _isLive(j) && j.applicantCount == 0).firstOrNull;
+    final zeroId = int.tryParse('${zero?.id}');
+    return WhatsNewCard(
+      prefsKey: 'whats_new_2026_12_owner',
+      rows: [
+        ('전단·메모 사진 한 장이면 공고 칸이 다 채워져요', '공고 올리기에서 사진 찍기', () => Navigator.pushNamed(context, '/post_job')),
+        (
+          '지원 0명인 공고, 어디를 고치면 되는지 바로 알려 드려요',
+          zero == null ? 'AI 일주 매니저에서 보기' : "'${zero.title}' 공고 보기",
+          () => zeroId == null
+              ? Navigator.pushNamed(context, '/ai-manager')
+              : Navigator.pushNamed(context, '/job-rescue', arguments: zeroId),
+        ),
+        ('근로계약서, 휴대폰으로 보내고 서명까지', '전날 출근 확인, 답 없으면 대타 후보까지', () => widget.onOpenApplicants?.call()),
+      ],
+    );
+  }
 
   /// 시안 2번 '할 일' — 줄 목록 (위쪽 회색 알림 띠였던 것)
   Widget _buildTodoSection() {
@@ -2331,6 +2352,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
         },
         child: CustomScrollView(
           slivers: [
+            SliverToBoxAdapter(child: _buildWhatsNew()),
             SliverToBoxAdapter(child: _buildFilterHeader()),
             SliverToBoxAdapter(child: _buildSearchBar()),
             if (isLoading)

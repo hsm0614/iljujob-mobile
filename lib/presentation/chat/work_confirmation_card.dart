@@ -1017,7 +1017,8 @@ class _ProposeWorkConfirmationSheetState
                         child: CircularProgressIndicator(
                             strokeWidth: 2, color: Colors.white),
                       )
-                    : const Text('제안 보내기'),
+                    // 계약서가 같이 간다는 걸 버튼에서 보이게(#576 — 30일 계약서 보낸 사장님 1명)
+                    : Text(_withContract ? '계약서와 함께 보내기' : '제안 보내기'),
               ),
             ),
             const SizedBox(height: 4),

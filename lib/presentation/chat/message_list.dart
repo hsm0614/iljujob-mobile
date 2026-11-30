@@ -11,6 +11,7 @@ import '../contract/contract_sheets.dart';
 import 'chat_translate.dart';
 import 'package:iljujob/config/app_theme.dart';
 import '../../data/services/work_confirmation_service.dart';
+import '../../data/services/screen_analytics_service.dart';
 import 'chat_room_helpers.dart';
 import 'chat_room_components.dart';
 import 'work_confirmation_card.dart';
@@ -591,8 +592,14 @@ class _BotMessageBubble extends StatelessWidget {
   // 서버가 링크 대신 '(계약서 #번호)'만 남긴다 — 누를 때 로그인 상태로 10분 링크를 받는다
   static final _contractRef = RegExp(r'\s*\(계약서 #(\d+)\)');
 
+  // 첫 출근 전날 브리핑(서버 lib/firstDayBrief.js 머리글) — 화면에 뜬 걸 '읽음'으로 한 번만 센다
+  static final _briefLogged = <int>{};
+
   @override
   Widget build(BuildContext context) {
+    if (message.startsWith('내일 첫 출근 안내') && _briefLogged.add(message.hashCode)) {
+      ScreenAnalyticsService.instance.logEvent('first_shift_briefing_read');
+    }
     final m = _contractRef.firstMatch(message);
     final contractId = m == null ? null : int.tryParse(m.group(1)!);
     final body = m == null ? message : message.replaceFirst(m.group(0)!, '').trim();
