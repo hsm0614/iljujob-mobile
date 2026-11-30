@@ -1446,7 +1446,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                     child: WhatsNewCard(
                       prefsKey: 'whats_new_2026_12_worker',
                       title: '근무를 끝까지 하면 활동 점수 +10',
-                      body: '사장님은 지원자 목록에서 내 등급을 봐요. 급구·대타 연락도 점수 높은 순으로 먼저 가요. 확정 뒤 취소하면 −3, 노쇼는 −10이에요.',
+                      body: '사장님은 지원자 목록에서 내 등급을 봐요. 급구·대타 연락도 점수 높은 순으로 먼저 가요. 출근 확인에 답하면 +2, 근무를 끝까지 하면 +10. 확정 뒤 취소하면 −3, 노쇼는 −10이에요.',
                       rows: [
                         ('출근 전날 알림에서 [갈게요]만 누르세요', '출근 확인에 답하면 점수 +2',
                             () => Navigator.pushNamed(context, '/worker-calendar')),
