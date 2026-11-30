@@ -14,6 +14,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:iljujob/presentation/screens/purchase_screen.dart';
 import 'presentation/screens/worker_screen/home_screen.dart';
 import 'presentation/screens/client_screen/client_main_screen.dart';
+import 'presentation/screens/signup_client_screen/signup_client_choice_screen.dart';
 import 'presentation/screens/onboarding_screen.dart';
 import 'presentation/screens/signup_worker_screen/signup_worker_screen.dart';
 import 'presentation/screens/signup_client_screen/signup_client_screen.dart';
@@ -602,6 +603,7 @@ int? _pendingJobLinkId;
 
 Future<void> _openJobLink(Uri uri) async {
   await AcquisitionService.captureDeepLink(uri);
+  if (uri.scheme == 'albailju' && uri.host == 'ai-trial') return _openAiTrialLink();
   if (uri.scheme != 'albailju' || uri.host != 'job') return;
   final id = int.tryParse(uri.pathSegments.isEmpty ? '' : uri.pathSegments.first);
   if (id == null) return;
@@ -634,6 +636,30 @@ Future<void> openPendingJobLink() async {
   if (id == null) return;
   _pendingJobLinkId = null;
   await _openJobLink(Uri.parse('albailju://job/$id'));
+}
+
+/// 앱스토어 인앱 이벤트 '사장님 AI 자동화 무료 체험'(3.0.34 제출) — albailju://ai-trial → AI 일주 매니저.
+/// 사장님 로그인이 아니면 사장님 로그인 화면을 띄우고, 로그인 뒤 사장님 메인에서 이어 연다(openPendingAiTrial).
+bool _pendingAiTrial = false;
+
+Future<void> _openAiTrialLink() async {
+  final prefs = await SharedPreferences.getInstance();
+  final token = await AuthenticatedHttpClient.accessToken();
+  if (token.isNotEmpty && prefs.getString('userType') == 'client') {
+    navigatorKey.currentState?.pushNamed('/ai-manager');
+    return;
+  }
+  _pendingAiTrial = true;
+  navigatorKey.currentState?.push(
+    MaterialPageRoute(builder: (_) => const SignupClientChoiceScreen()),
+  );
+}
+
+/// 사장님 로그인·가입 직후 사장님 메인에서 부른다.
+void openPendingAiTrial() {
+  if (!_pendingAiTrial) return;
+  _pendingAiTrial = false;
+  navigatorKey.currentState?.pushNamed('/ai-manager');
 }
 
 /// 홈 카드 등에서 채팅방 열기 — 푸시 탭과 같은 경로(상세 조회 후 이동).

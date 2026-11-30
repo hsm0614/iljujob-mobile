@@ -19,6 +19,7 @@ import 'worker_map_screen.dart';
 import '../../../data/services/ai_api.dart';
 import 'applicant_management_screen.dart';
 import 'package:iljujob/widget/app_ui.dart';
+import 'package:iljujob/main.dart' show openPendingAiTrial;
 
 class ClientMainScreen extends StatefulWidget {
   final int initialTabIndex;
@@ -57,6 +58,7 @@ class _ClientMainScreenState extends State<ClientMainScreen>
     _startUnreadTimer();
     _requestNotificationPermission();
     _listenFirebaseNotifications();
+    WidgetsBinding.instance.addPostFrameCallback((_) => openPendingAiTrial());
 
     // 초기 탭이 내 공고이면 모달 체크
     WidgetsBinding.instance.addPostFrameCallback((_) {
