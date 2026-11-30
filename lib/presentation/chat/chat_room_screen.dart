@@ -283,6 +283,7 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final ctrl = context.read<ChatRoomController>();
       _loadPromiseNudgeClosed(ctrl.chatRoomId);
+      _openContractFromPush(ctrl);
 
       ctrl.onShowSnackbar = (msg) {
         if (!mounted) return;
@@ -421,6 +422,17 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
   // ─────────────────────────────────────────────
   // 메시지 전송
   // ─────────────────────────────────────────────
+
+  /// '계약서도 바로' 푸시(hire_contract·contract_compose)로 들어오면 그 약속의 [계약서 보내기]를 바로 연다 (#576)
+  Future<void> _openContractFromPush(ChatRoomController ctrl) async {
+    final id = int.tryParse('${widget.jobInfo['_openContractFor'] ?? ''}');
+    if (id == null) return;
+    await ctrl.fetchWorkConfirmations();
+    if (!ctrl.isClient) return;
+    final c = ctrl.workConfirmations.where((c) => c.id == id && c.contractStatus == null).firstOrNull;
+    if (c == null || !mounted) return;
+    await showSendContractSheet(context, c, onDone: ctrl.fetchWorkConfirmations);
+  }
 
   Future<void> _showProposeSheet(ChatRoomController ctrl) async {
     final jobSource = ctrl.jobSource;
@@ -1462,6 +1474,7 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
                                               confirm,
                                               'cancelled',
                                             ),
+                                    onWorkConfirmationsChanged: ctrl.fetchWorkConfirmations,
                                     onNoShowWorkConfirmation:
                                         (confirm) => _confirmNoShow(
                                           context,

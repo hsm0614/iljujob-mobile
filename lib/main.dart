@@ -659,11 +659,14 @@ Future<void> _handleChatNotification(RemoteMessage message) async {
 
     if (resp.statusCode == 200) {
       final body = jsonDecode(resp.body);
+      final jobInfo = Map<String, dynamic>.from(body['jobInfo'] ?? body);
+      // '계약서도 바로'(hire_contract) → 채팅방에서 그 약속의 [계약서 보내기]를 바로 연다 (#576)
+      if (data['action'] == 'contract_compose') jobInfo['_openContractFor'] = data['confirmId'];
       navigatorKey.currentState?.pushNamed(
         '/chat-room',
         arguments: {
           'chatRoomId': chatRoomId,
-          'jobInfo': body['jobInfo'] ?? body,
+          'jobInfo': jobInfo,
         },
       );
     } else if (resp.statusCode == 401 || resp.statusCode == 403) {

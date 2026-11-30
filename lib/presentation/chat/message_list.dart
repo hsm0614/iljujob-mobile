@@ -43,6 +43,7 @@ class ChatMessageList extends StatelessWidget {
   final void Function(WorkConfirmation confirm)? onAcceptWorkConfirmation;
   final void Function(WorkConfirmation confirm)? onRejectWorkConfirmation;
   final void Function(WorkConfirmation confirm)? onNoShowWorkConfirmation;
+  final VoidCallback? onWorkConfirmationsChanged;
   final void Function(WorkConfirmation confirm, String status)?
   onWorkerStatusWorkConfirmation;
   final double inputOverlayHeight;
@@ -64,6 +65,7 @@ class ChatMessageList extends StatelessWidget {
     this.onAcceptWorkConfirmation,
     this.onRejectWorkConfirmation,
     this.onNoShowWorkConfirmation,
+    this.onWorkConfirmationsChanged,
     this.onWorkerStatusWorkConfirmation,
     this.inputOverlayHeight = 112,
     this.onRetryMessage,
@@ -249,6 +251,7 @@ class ChatMessageList extends StatelessWidget {
               userType == 'worker' && onWorkerStatusWorkConfirmation != null
                   ? (s) => onWorkerStatusWorkConfirmation!(confirm, s)
                   : null,
+          onChanged: onWorkConfirmationsChanged,
         );
       case _RowKind.nudge:
         return _HireNudgeBubble(onConfirmHire: onConfirmHire!);
