@@ -29,6 +29,8 @@ import 'package:iljujob/data/services/screen_analytics_service.dart';
 import 'package:iljujob/data/services/authenticated_http_client.dart';
 import 'package:iljujob/widget/ad_banner_widget.dart';
 import 'package:iljujob/widget/push_permission.dart';
+import 'package:iljujob/widget/job_list_tile.dart';
+import 'package:visibility_detector/visibility_detector.dart';
 import 'ai_interview_prep_sheet.dart';
 import 'recent_jobs_screen.dart';
 import 'my_applied_jobs_screen.dart';
@@ -72,6 +74,11 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
   double? _distanceMeters;
   String? _nearStationName;
   int? _nearStationWalkMin;
+
+  // 근처 다른 공고(#443). 푸시로 공고 하나만 본 신규 알바생은 지원 9%, 다른 공고도 본 사람은 47%(#442)
+  List<Job> _nearbyJobs = [];
+  double _nearbyLat = 0, _nearbyLng = 0;
+  bool _nearbyViewLogged = false;
 
   Future<void> _loadSuspension() async {
     try {
@@ -228,6 +235,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
     // 알림 권한은 여기서 묻지 않는다 — 상세 2초 뒤 시트가 지원 버튼을 가렸다(#410).
     // 구직자 홈 첫 진입과 지원 직후(maybeShowFirstApplyPushPrimer)에서 묻는다.
     _loadLocationContext();
+    _loadNearbyJobs();
     final jobId = int.tryParse(widget.job.id.toString());
     if (jobId != null) {
       LogService.instance.logEvent(
@@ -356,6 +364,123 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
     } finally {
       if (mounted) setState(() {}); // 가까운 역 정보 반영
     }
+  }
+
+  /// 가까운 순 모집 중 공고 5개. 중심: 일하고 싶은 위치 → 마지막 내 위치 → 이 공고 위치
+  Future<void> _loadNearbyJobs() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getString('userType') != 'worker') return;
+      double lat = prefs.getDouble('currentLatitude') ?? 0;
+      double lng = prefs.getDouble('currentLongitude') ?? 0;
+      final raw = prefs.getString('work_location'); // 홈과 같은 키 {"lat","lng","label"}
+      if (raw != null) {
+        final d = jsonDecode(raw) as Map<String, dynamic>;
+        lat = (d['lat'] as num?)?.toDouble() ?? lat;
+        lng = (d['lng'] as num?)?.toDouble() ?? lng;
+      }
+      if (lat == 0 || lng == 0) {
+        lat = widget.job.lat;
+        lng = widget.job.lng;
+      }
+      if (lat == 0 || lng == 0) return;
+
+      final jobs = await JobService.fetchJobs(lat: lat, lng: lng, radiusKm: 30);
+      final nowUtc = DateTime.now().toUtc();
+      double dist(Job j) => j.distanceKmFrom(lat, lng) ?? double.infinity;
+      final near =
+          jobs
+              .where(
+                (j) =>
+                    j.id != widget.job.id &&
+                    !j.isNationwide &&
+                    j.status != 'closed' &&
+                    j.status != 'deleted' &&
+                    (j.expiresAt == null || j.expiresAt!.isAfter(nowUtc)) &&
+                    (j.publishAt == null || !j.publishAt!.isAfter(nowUtc)) &&
+                    dist(j).isFinite,
+              )
+              .toList()
+            ..sort((a, b) => dist(a).compareTo(dist(b)));
+      if (!mounted) return;
+      setState(() {
+        _nearbyJobs = near.take(5).toList();
+        _nearbyLat = lat;
+        _nearbyLng = lng;
+      });
+    } catch (_) {
+      // 못 불러오면 섹션만 안 보인다
+    }
+  }
+
+  Widget _buildNearbyJobs() {
+    return VisibilityDetector(
+      key: const Key('job_detail_nearby_more'),
+      onVisibilityChanged: (info) {
+        if (_nearbyViewLogged || info.visibleFraction < 0.3) return;
+        _nearbyViewLogged = true;
+        ScreenAnalyticsService.instance.logEvent(
+          'nearby_more_view',
+          params: {'jobId': widget.job.id, 'count': _nearbyJobs.length},
+        );
+      },
+      child: Container(
+        color: AppColors.bgCard,
+        padding: const EdgeInsets.only(top: 20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 20),
+              child: Text('근처 다른 공고', style: AppTextStyles.h3),
+            ),
+            const SizedBox(height: 4),
+            for (final (i, job) in _nearbyJobs.indexed)
+              Builder(
+                builder: (context) {
+                  final km = job.distanceKmFrom(_nearbyLat, _nearbyLng)!;
+                  final place =
+                      (job.company ?? '').trim().isNotEmpty
+                          ? job.company!.trim()
+                          : job.location.split(RegExp(r'\s+')).take(3).join(' ');
+                  final raw = job.imageUrls.isEmpty ? null : job.imageUrls.first;
+                  return JobListTile(
+                    pay: formatJobPay(job.pay, job.payType),
+                    payType: job.payType,
+                    negotiablePay: isNegotiablePayType(job.payType),
+                    title: job.title,
+                    schedule: job.workingHours,
+                    location:
+                        '$place · ${km < 10 ? km.toStringAsFixed(1) : km.toStringAsFixed(0)}km',
+                    category: job.category,
+                    imageUrl:
+                        raw == null
+                            ? null
+                            : (raw.startsWith('http') ? raw : '$baseUrl$raw'),
+                    divider: i < _nearbyJobs.length - 1,
+                    onTap: () {
+                      ScreenAnalyticsService.instance.logEvent(
+                        'nearby_more_tap',
+                        params: {
+                          'jobId': job.id,
+                          'position': i + 1,
+                          'from_job_id': widget.job.id,
+                        },
+                      );
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => JobDetailScreen(job: job),
+                        ),
+                      );
+                    },
+                  );
+                },
+              ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _copyAddress(String text) async {
@@ -1450,6 +1575,11 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                   if (userType == 'worker') ...[
                     const SizedBox(height: 8),
                     _buildInterviewPrepRow(),
+                  ],
+                  // 근처 다른 공고(#443) — 이 공고 하나만 보고 떠나지 않게
+                  if (userType == 'worker' && _nearbyJobs.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    _buildNearbyJobs(),
                   ],
                   // 🔹 광고 배너 (원더 제휴) — 내 공고 관리 화면 끝을 광고로 맺지 않는다
                   if (!_isOwner) ...[

@@ -70,6 +70,8 @@ class _HomeMainScreenState extends State<HomeMainScreen>
   double selectedDistance = 30;
   bool _firstHomeNearby = false;
   bool _firstHomeNearbyLogged = false;
+  // 가입 직후 첫 홈인지 읽기 전엔 '새로 생겼어요'를 띄우지 않는다 — 떴다 사라지며 조회만 찍힌다(#443)
+  bool _firstHomeRead = false;
   int _itemsToShow = 10;
   bool isLoading = true;
   // ── 필터 규칙 (2026-10) ────────────────────────────────────
@@ -200,6 +202,14 @@ class _HomeMainScreenState extends State<HomeMainScreen>
     _loadPartnerAdActive();
     _loadAvailableTodayStatus();
     _loadWorkerProfileBrief();
+    // _initGps(공고 로드 뒤)보다 먼저 — 첫 홈엔 '새로 생겼어요'를 빼고 근처 공고부터(#443)
+    SharedPreferences.getInstance().then((p) {
+      if (!mounted) return;
+      setState(() {
+        if (p.getBool('worker_first_home_nearby') ?? false) _firstHomeNearby = true;
+        _firstHomeRead = true;
+      });
+    });
     _loadBookmarks()
         .then((_) async {
           await _init();
@@ -1441,7 +1451,8 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                   sliver: SliverToBoxAdapter(child: HomeNudges()),
                 ),
                 // '새로 생겼어요'(#576) — 문구 marketing/cmo/ai-manager-marketing-brief.md §6-5
-                if (!_isGuest)
+                // 가입 직후 첫 홈은 근처 공고부터 보이게 뺀다(#443)
+                if (!_isGuest && _firstHomeRead && !_firstHomeNearby)
                   SliverToBoxAdapter(
                     child: WhatsNewCard(
                       prefsKey: 'whats_new_2026_12_worker',
