@@ -140,7 +140,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
     if (_firstHomeNearby) {
       if (job.isNationwide) return false;
       final km = job.distanceKmFrom(currentLatitude, currentLongitude);
-      return km != null && km <= 5;
+      return km != null && km <= selectedDistance;
     }
     return job.withinRadiusKm(currentLatitude, currentLongitude, selectedDistance);
   }
@@ -148,6 +148,8 @@ class _HomeMainScreenState extends State<HomeMainScreen>
   // 알바생 홈 시안(2026-11): 내 주변이 적거나 없을 때 '조금 먼 공고'와 '최근 7일 근처 공고 수'.
   // 전국 모집 중 공고가 12개(11-01)라 대부분 0~2개를 본다 — 빈 화면 대신 다음 행동을 준다
   List<Job> _fartherJobs = [];
+  // 30km 밖 공고가 남았을 때 '전국 공고 N개 보기' 한 줄의 N(모집 중 전체). 0이면 줄을 안 그린다
+  int _nationwideCount = 0;
 
   // 빈 화면 이벤트는 build 안에서 찍혀 다시 그릴 때마다 쌓였다(30일 283명에게 5,090회, 11-23) → 홈 화면당 원인별 1회
   final Set<String> _emptyLogged = {};
@@ -343,8 +345,8 @@ class _HomeMainScreenState extends State<HomeMainScreen>
   Future<void> _loadJobsWithAppliedStatus() async {
     final prefs = await SharedPreferences.getInstance();
     final userId = prefs.getInt('userId');
-    if (userId == null) return;
-    await fetchAppliedJobs(userId);
+    // 비회원도 공고는 불러온다 — 예전엔 userId가 없으면 여기서 끝나 '가입 없이 보기'가 늘 빈 화면이었다(12-01)
+    if (userId != null) await fetchAppliedJobs(userId);
     await _loadJobs();
   }
 
@@ -376,7 +378,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
     final prefs = await SharedPreferences.getInstance();
     if (prefs.getBool('worker_first_home_nearby') ?? false) {
       _firstHomeNearby = true;
-      selectedDistance = 5;
+      selectedDistance = 30; // 30km로 받아 와서 _loadJobs에서 5→10→30 중 고른다
       await prefs.remove('worker_first_home_nearby');
     }
     // 기본은 '내 주변'. 앱바에는 내 위치의 시·군·구 이름을 보여준다(아래 위치 확인 뒤)
@@ -852,6 +854,14 @@ class _HomeMainScreenState extends State<HomeMainScreen>
         validJobs.add(j);
       }
 
+      // 첫 홈: 5km 고정이면 신규 82%가 '공고가 없어요'를 봤다(12-01) → 공고 3개 이상 나오는 가장 작은 반경
+      if (_firstHomeNearby && hasLocation && !_firstHomeNearbyLogged) {
+        selectedDistance = pickFirstHomeRadiusKm(validJobs
+            .where((j) => !j.isNationwide)
+            .map((j) => j.distanceKmFrom(currentLatitude, currentLongitude))
+            .whereType<double>());
+      }
+
       List<Job> filtered = validJobs;
       if (_isNearScope && currentLatitude != 0.0 && currentLongitude != 0.0) {
         // 근무지가 여러 곳인 공고는 하나만 반경 안이어도 통과한다.
@@ -892,14 +902,21 @@ class _HomeMainScreenState extends State<HomeMainScreen>
         _firstHomeNearbyLogged = true;
         ScreenAnalyticsService.instance.logEvent(
           'worker_first_home_nearby_shown',
-          params: {'count': filteredJobs.length, 'radius_km': 5},
+          params: {'count': filteredJobs.length, 'radius_km': selectedDistance.toInt()},
         );
       }
       if (_isNearScope && hasLocation && filtered.length < 8) {
-        unawaited(_loadFarther(req, filtered.map((j) => j.id).toSet(), countRecent: filtered.isEmpty));
+        final farther = _loadFarther(req, filtered.map((j) => j.id).toSet(), countRecent: filtered.isEmpty);
+        // 첫 홈이 비면 '가장 가까운 공고'가 뜰 때까지 기다린다 — '공고가 없어요'가 잠깐 보였다 사라지지 않게
+        if (_firstHomeNearby && filtered.isEmpty) {
+          await farther;
+        } else {
+          unawaited(farther);
+        }
       } else if (mounted) {
         setState(() {
           _fartherJobs = [];
+          _nationwideCount = 0;
           _recentNearbyCount = null;
         });
       }
@@ -910,7 +927,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
     }
   }
 
-  /// 반경 밖 모집 중 공고를 가까운 순으로 5개 + (비었으면) 최근 7일 근처 공고 수
+  /// 반경 밖~30km 모집 중 공고를 가까운 순으로 5개(30km 안이 비면 가장 가까운 5개) + (비었으면) 최근 7일 근처 공고 수
   Future<void> _loadFarther(int req, Set<String> nearIds, {required bool countRecent}) async {
     try {
       final all = await JobService.fetchJobs(
@@ -937,8 +954,12 @@ class _HomeMainScreenState extends State<HomeMainScreen>
         if (res.statusCode == 200) recent = (jsonDecode(res.body)['count'] as num?)?.toInt();
       }
       if (req != _jobsReqSeq || !mounted) return;
+      // 30km까지만 '조금 먼 공고'로 — 그 밖은 '전국 공고 N개 보기' 한 줄(12-01)
+      final within30 = farther.where((j) => dist(j) <= 30).toList();
+      final shown = (within30.isEmpty ? farther : within30).take(5).toList();
       setState(() {
-        _fartherJobs = farther.take(5).toList();
+        _fartherJobs = shown;
+        _nationwideCount = farther.length > shown.length ? nearIds.length + farther.length : 0;
         _recentNearbyCount = recent;
       });
     } catch (e) {
@@ -1488,7 +1509,10 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                 if (isLoading)
                   _buildSkeletonList()
                 else if (filteredJobs.isEmpty && _nearEmptyCase)
-                  SliverToBoxAdapter(child: _buildNearEmpty())
+                  // 첫 홈은 '공고가 없어요' 대신 아래 '가장 가까운 공고 Nkm'부터
+                  SliverToBoxAdapter(
+                    child: _firstHomeNearby && _fartherJobs.isNotEmpty ? const SizedBox.shrink() : _buildNearEmpty(),
+                  )
                 else if (filteredJobs.isEmpty)
                   SliverFillRemaining(
                     hasScrollBody: false,
@@ -3340,9 +3364,11 @@ class _HomeMainScreenState extends State<HomeMainScreen>
     );
   }
 
-  /// 반경 밖 모집 중 공고 (가까운 순 5개)
+  /// 반경 밖 모집 중 공고 (가까운 순 5개, 30km까지)
   Widget _buildFartherSection({bool withBanner = false}) {
     final at = _fartherJobs.length < 2 ? _fartherJobs.length : 2;
+    final nearestKm = _distanceKmFromUser(_fartherJobs.first);
+    final title = nearestKm != null && nearestKm > 30 ? '가장 가까운 공고 ${nearestKm.toStringAsFixed(0)}km' : '조금 먼 공고';
     Widget banner() => Container(
       color: AppColors.bgCard,
       padding: const EdgeInsets.symmetric(vertical: 8),
@@ -3352,12 +3378,28 @@ class _HomeMainScreenState extends State<HomeMainScreen>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Container(height: 8, margin: const EdgeInsets.only(top: 20), color: AppColors.bgMuted),
-        _listHeader('조금 먼 공고', trailing: '전국 보기', onTrailing: () => _setScope('nationwide')),
+        _listHeader(title,
+            trailing: _nationwideCount > 0 ? null : '전국 보기',
+            onTrailing: _nationwideCount > 0 ? null : () => _setScope('nationwide')),
         for (var i = 0; i < _fartherJobs.length; i++) ...[
           if (withBanner && i == at) banner(),
           _buildJobCard(_fartherJobs[i], last: i == _fartherJobs.length - 1 || (withBanner && i == at - 1)),
         ],
         if (withBanner && at == _fartherJobs.length) banner(),
+        if (_nationwideCount > 0)
+          Container(
+            color: AppColors.bgCard,
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            child: TextButton(
+              onPressed: () => _setScope('nationwide'),
+              style: TextButton.styleFrom(
+                minimumSize: const Size.fromHeight(48),
+                foregroundColor: AppColors.primary,
+                textStyle: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w600),
+              ),
+              child: Text('전국 공고 $_nationwideCount개 보기'),
+            ),
+          ),
       ],
     );
   }
@@ -3386,4 +3428,12 @@ class _CoachTailPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+/// 첫 홈 반경: 5→10→30km 중 공고 3개 이상 나오는 가장 작은 값, 없으면 30.
+double pickFirstHomeRadiusKm(Iterable<double> jobKms) {
+  for (final r in const [5.0, 10.0]) {
+    if (jobKms.where((k) => k <= r).length >= 3) return r;
+  }
+  return 30;
 }
