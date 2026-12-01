@@ -1,3 +1,4 @@
+import 'package:iljujob/widget/referral_ask_sheet.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
@@ -63,7 +64,14 @@ class _HomeScreenState extends State<HomeScreen> {
     // 다른 화면·팝업이 위에 떠 있으면(지원 이어가기·프로모) 건너뛰고 다음 기회(공고 상세)에 맡긴다.
     Future.delayed(const Duration(milliseconds: 1500), () async {
       if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? false)) return;
+      // 가입 직후 첫 홈: '어디서 알게 되셨어요?' 한 번(#696). 답하면 이번엔 다른 안내를 겹치지 않는다.
+      final asked = await maybeShowReferralAsk(context);
+      if (!mounted) return;
       final prefs = await SharedPreferences.getInstance();
+      if (asked) {
+        await prefs.remove('worker_first_home_skip_primer');
+        return;
+      }
       if (prefs.getBool('worker_first_home_skip_primer') ?? false) {
         await prefs.remove('worker_first_home_skip_primer');
         return; // 빈 목록에는 기존 알림 배너가 있으므로 안내 시트를 겹치지 않는다.

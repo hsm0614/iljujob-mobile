@@ -1,3 +1,4 @@
+import 'package:iljujob/widget/referral_ask_sheet.dart';
 import 'dart:convert';
 import 'dart:io' show Platform;
 import 'dart:math';
@@ -83,6 +84,7 @@ class _SignupChoiceScreenState extends State<SignupChoiceScreen> {
       ScreenAnalyticsService.instance.logEvent('worker_signup_complete', params: {'method': provider});
       AppsFlyerAttributionService.logEvent('sign_up_worker');
       InstallTracker.report(); // 설치 기록을 새 계정에 연결
+      await markReferralAskPending(); // 홈에서 '어디서 알게 되셨어요?' 한 번
     }
 
     if (!mounted) return;

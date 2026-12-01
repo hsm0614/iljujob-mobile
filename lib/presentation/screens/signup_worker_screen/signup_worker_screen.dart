@@ -1,3 +1,4 @@
+import 'package:iljujob/widget/referral_ask_sheet.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -433,6 +434,7 @@ class _SignupWorkerScreenState extends State<SignupWorkerScreen> {
         );
         AppsFlyerAttributionService.logEvent('sign_up_worker');
         InstallTracker.report(); // 설치 기록을 새 계정에 연결
+        await markReferralAskPending(); // 홈에서 '어디서 알게 되셨어요?' 한 번
 
         // ✅ main.dart의 통합 FCM 함수 사용
         await sendFcmTokenUnified();

@@ -1,3 +1,4 @@
+import 'package:iljujob/widget/referral_ask_sheet.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -265,6 +266,7 @@ class _SignupClientScreenState extends State<SignupClientScreen> {
         AppsFlyerAttributionService.logEvent('sign_up_client');
         ClientTrackingService.instance.track('employer_signup_complete', properties: {'method': 'phone'});
         InstallTracker.report(); // 설치 기록을 새 계정에 연결
+        if (!isAdmin) await markReferralAskPending(); // 홈에서 '어디서 알게 되셨어요?' 한 번
         if (!mounted) return;
         Navigator.pushNamedAndRemoveUntil(
           context,

@@ -1,3 +1,4 @@
+import 'package:iljujob/widget/referral_ask_sheet.dart';
 import 'package:iljujob/config/app_theme.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -61,7 +62,10 @@ class _ClientMainScreenState extends State<ClientMainScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) => openPendingAiTrial());
 
     // 초기 탭이 내 공고이면 모달 체크
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    // 가입 직후 첫 홈이면 '어디서 알게 되셨어요?'(#696)를 먼저, 그때는 프로모를 겹치지 않는다.
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      if (await maybeShowReferralAsk(context)) return;
       if (mounted && _selectedIndex == 2) {
         _maybeFetchAndShowServerPromo();
       }

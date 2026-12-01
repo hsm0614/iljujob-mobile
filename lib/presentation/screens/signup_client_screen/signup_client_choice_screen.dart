@@ -1,3 +1,4 @@
+import 'package:iljujob/widget/referral_ask_sheet.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'dart:convert';
 import 'dart:io' show Platform;
@@ -90,7 +91,9 @@ class _SignupClientChoiceScreenState extends State<SignupClientChoiceScreen> {
       FirebaseAnalytics.instance.logEvent(name: 'sign_up_client');
       ClientTrackingService.instance.track('employer_signup_complete', properties: {'method': 'social'});
       InstallTracker.report(); // 설치 기록을 새 계정에 연결
+      await markReferralAskPending(); // 홈에서 '어디서 알게 되셨어요?' 한 번
     }
+    if (!mounted) return;
 
     if (isAdmin) {
       Navigator.pushNamedAndRemoveUntil(context, '/admin', (_) => false);
