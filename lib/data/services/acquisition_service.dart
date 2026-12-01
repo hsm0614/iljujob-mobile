@@ -37,7 +37,11 @@ class AcquisitionService {
             : uri.host == 'job' && uri.pathSegments.isNotEmpty
             ? '/job/${uri.pathSegments.first}'
             : uri.path;
+    // 클릭 원장 키(/app 링크가 Play referrer에 utm_content=c… 로 실어 보냄) → 서버가 클릭과 설치·가입을 잇는다
+    final content = params['utm_content']?.trim().toLowerCase();
     return {
+      if (content != null && RegExp(r'^c[a-z0-9]{8,16}$').hasMatch(content))
+        'click_key': content.substring(1),
       'utm_source': source,
       if (_safe(params['utm_medium'], 100) case final medium?)
         'utm_medium': medium,

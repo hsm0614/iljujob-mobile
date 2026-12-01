@@ -108,4 +108,17 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     }
   });
+
+  test('Play referrer의 클릭 키(utm_content=c…)를 click_key로 싣고, 모양이 다르면 버린다', () {
+    final hit = AcquisitionService.fromLink(
+      Uri.parse('https://play.invalid/?utm_source=albailju_web&utm_medium=app_link&utm_content=c6jq14p509lfs'),
+      install: true,
+    );
+    expect(hit?['click_key'], '6jq14p509lfs');
+    final miss = AcquisitionService.fromLink(
+      Uri.parse('https://play.invalid/?utm_source=albailju_web&utm_content=12'),
+      install: true,
+    );
+    expect(miss?.containsKey('click_key'), false);
+  });
 }
