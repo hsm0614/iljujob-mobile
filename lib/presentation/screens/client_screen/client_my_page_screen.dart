@@ -14,6 +14,9 @@ import '../../../config/messages.dart';
 import '../../../widget/dev_account_switch.dart';
 import '../../../widget/app_ui.dart';
 import '../../../widget/app_motion.dart';
+import '../../../widget/app_color_icons.dart';
+import '../../../data/models/subscription_product_config.dart';
+import 'package:intl/intl.dart';
 import '../worker_screen/labor_consult_screen.dart';
 import '../../agent/ai_manager_screen.dart';
 
@@ -116,7 +119,7 @@ class _ClientMyPageScreenState extends State<ClientMyPageScreen> {
     await Future.wait([_loadProfileInfo(), _loadSubscription(), _loadPasses()]);
   }
 
-  /// '스탠다드 구독 중 · 12일 남음' / null(구독 안 함)
+  /// '스탠다드 · 12일 남음' / null(구독 안 함) — '구독 관리' 줄 오른쪽 값
   String? _subLine() {
     if (!(_sub?.active ?? false)) return null;
     const names = {'lite': '베이직', 'standard': '스탠다드', 'pro': '무제한'};
@@ -126,7 +129,7 @@ class _ClientMyPageScreenState extends State<ClientMyPageScreen> {
         .value;
     final d = _sub!.expiresAt;
     final left = d == null ? '' : ' · ${d.difference(DateTime.now()).inDays}일 남음';
-    return '$name 구독 중$left';
+    return '$name$left';
   }
 
   Future<void> _loadProfileInfo() async {
@@ -392,14 +395,27 @@ class _ClientMyPageScreenState extends State<ClientMyPageScreen> {
     codeCtrl.dispose();
   }
 
-  // 2026-10 리디자인: 알바생 마이와 같은 뼈대 (화면 폭 흰 블록 + 회색 아이콘 줄, 토스·당근 마이).
-  // 알바생의 '이번 달 일한 금액' 자리에 사장님은 '남은 이용권' — 공고 올릴 때 가장 먼저 궁금한 것.
+  Future<void> _openPurchasePass() async {
+    await Navigator.pushNamed(context, '/purchase-pass');
+    if (mounted) _refreshAll();
+  }
+
+  Widget _passValue(int n) => _passLoading
+      ? const Text('-', style: _valueStyle)
+      : n < 0
+      ? const Text('무제한', style: _valueStyle)
+      : AppCountUp(value: n, suffix: '개', style: _valueStyle);
+
+  // 토스형 (#719, 대표 12-02 시안 A): 회색 바탕 + 흰 카드 묶음, 줄 = 색 아이콘 · 제목 · 오른쪽 굵은 값.
+  // 회색 설명 줄은 두지 않는다 — 설명 대신 오른쪽 값(이용권 'N개', 구독 가격, 소개 혜택).
   @override
   Widget build(BuildContext context) {
     final contact = [
-      if (managerName != '담당자명') managerName,
+      if (managerName != '담당자명' && managerName != companyName) managerName,
       if (phoneNumber != '전화번호') _formatPhone(phoneNumber),
     ].join(' · ');
+    final subActive = _sub?.active ?? false;
+    final logo = _getFullImageUrl(logoUrl);
     return Scaffold(
       backgroundColor: AppColors.bgPage,
       body: RefreshIndicator(
@@ -408,169 +424,118 @@ class _ClientMyPageScreenState extends State<ClientMyPageScreen> {
         child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
-            const SliverAppBar(
+            SliverAppBar(
               pinned: true,
               automaticallyImplyLeading: false,
-              backgroundColor: AppColors.bgCard,
+              backgroundColor: AppColors.bgPage,
               surfaceTintColor: Colors.transparent,
               elevation: 0,
               toolbarHeight: 52,
               titleSpacing: 20,
-              title: Text('마이', style: AppTextStyles.tabTitle),
+              title: Text('마이', style: AppTextStyles.tabTitle.copyWith(color: AppColors.textPrimary)),
             ),
             SliverList.list(
               children: [
-                Container(
-                  color: AppColors.bgCard,
-                  padding: const EdgeInsets.only(bottom: 20),
-                  child: Column(
-                    children: [
-                      AppProfileHeader(
-                        imageUrl: _getFullImageUrl(logoUrl),
-                        title: companyName,
-                        subtitle: contact.isEmpty ? '프로필을 채워 주세요' : contact,
-                        fallbackIcon: Icons.storefront_rounded,
-                        loading: false,
-                        onTap: () async {
-                          await Navigator.pushNamed(context, '/edit_profile');
-                          if (mounted) _loadProfileInfo();
-                        },
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 20),
-                        child: _PassBox(
-                          loading: _passLoading,
-                          instant: _instant,
-                          instant7: _instant7,
-                          urgent: _urgent,
-                          subLine: _subLoading ? null : _subLine(),
-                          onTap: () async {
-                            await Navigator.pushNamed(context, '/purchase-pass');
-                            if (mounted) _refreshAll();
-                          },
+                const SizedBox(height: 4),
+                _Card(children: [
+                  InkWell(
+                    onTap: () async {
+                      await Navigator.pushNamed(context, '/edit_profile');
+                      if (mounted) _loadProfileInfo();
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Row(children: [
+                        logo.isEmpty
+                            ? AppColorIcon.store
+                            : CircleAvatar(radius: 24, backgroundColor: AppColors.bgMuted, backgroundImage: NetworkImage(logo)),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text(companyName, maxLines: 1, overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+                            const SizedBox(height: 2),
+                            Text(contact.isEmpty ? '프로필을 채워 주세요' : contact, maxLines: 1, overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 14, color: AppColors.textSecondary)),
+                          ]),
                         ),
-                      ),
-                    ],
+                        _chevron,
+                      ]),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 8),
-                // 알바일주 주력 = AI 알바 채용 (2026-11-12 대표) — 매니저 설정을 맨 위에
-                AppMenuSection(
-                  title: 'AI 일주 매니저',
-                  children: [
-                    AppMenuRow(
-                      icon: Icons.auto_awesome_outlined,
-                      label: 'AI 매니저 설정',
-                      subtitle: '자동 대타 · 매장 안내서 · 매니저가 하는 일',
-                      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AiManagerScreen())),
+                  const Divider(height: 1, thickness: 1, indent: 20, endIndent: 20, color: AppColors.bgPage),
+                  const SizedBox(height: 4),
+                  _Row(icon: AppColorIcon.instant, label: '즉시 게시 이용권', trailing: _passValue(_instant), onTap: _openPurchasePass),
+                  if (_instant7 > 0)
+                    _Row(icon: AppColorIcon.instant, label: '즉시 게시 7일권', trailing: _passValue(_instant7), onTap: _openPurchasePass),
+                  _Row(icon: AppColorIcon.urgent, label: '긴급 호출 이용권', trailing: _passValue(_urgent), onTap: _openPurchasePass),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 4, 20, 18),
+                    child: SizedBox(
+                      height: 48,
+                      child: FilledButton(
+                        onPressed: _openPurchasePass,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.bgMuted,
+                          foregroundColor: AppColors.textPrimary,
+                          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md)),
+                        ),
+                        child: const Text('이용권 사기'),
+                      ),
                     ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                AppMenuSection(
-                  title: '이용권·구독',
-                  children: [
-                    AppMenuRow(
-                      icon: Icons.confirmation_number_outlined,
-                      label: '이용권 구매',
-                      onTap: () async {
-                        await Navigator.pushNamed(context, '/purchase-pass');
-                        if (mounted) _refreshAll();
-                      },
-                    ),
-                    AppMenuRow(
-                      icon: Icons.workspace_premium_outlined,
-                      label: (_sub?.active ?? false) ? '구독 관리' : '구독하기',
-                      subtitle:
-                          (_sub?.active ?? false) ? null : '즉시 게시·직접 연락을 매달 받아요', // '더 싸게'는 베이직엔 틀린 말(11-15)
-                      onTap: () async {
-                        await Navigator.pushNamed(
-                          context,
-                          (_sub?.active ?? false)
-                              ? '/subscription/manage'
-                              : '/subscribe',
-                          arguments: 'mypage',
-                        );
-                        if (mounted) _refreshAll();
-                      },
-                    ),
-                    AppMenuRow(
-                      icon: Icons.handshake_outlined,
-                      label: '사장님 소개하기',
-                      subtitle: '소개받은 사장님이 공고를 올리면 두 분 모두 즉시 게시 1장',
-                      onTap: _openReferralSheet,
-                    ),
-                    AppMenuRow(
-                      icon: Icons.notifications_none_rounded,
-                      label: '알림 설정',
-                      onTap:
-                          () => Navigator.pushNamed(context, '/notifications'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                AppMenuSection(
-                  title: '도움',
-                  children: [
-                    AppMenuRow(
-                      icon: Icons.balance_rounded,
-                      label: 'AI 노무 상담',
-                      subtitle: '최저임금·주휴수당·근로계약이 궁금할 때',
-                      onTap:
-                          () => Navigator.push(
-                            context,
-                            MaterialPageRoute(builder: (_) => const LaborConsultScreen()),
-                          ),
-                    ),
-                    AppMenuRow(
-                      icon: Icons.headset_mic_outlined,
-                      label: '고객센터',
-                      onTap: () => Navigator.pushNamed(context, '/support'),
-                    ),
-                    AppMenuRow(
-                      icon: Icons.campaign_outlined,
-                      label: '공지사항',
-                      onTap: () => Navigator.pushNamed(context, '/notices'),
-                    ),
-                    AppMenuRow(
-                      icon: Icons.card_giftcard_rounded,
-                      label: '이벤트',
-                      onTap: () => Navigator.pushNamed(context, '/events'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                AppMenuSection(
-                  title: '안전',
-                  children: [
-                    AppMenuRow(
-                      icon: Icons.flag_outlined,
-                      label: '신고 내역',
-                      onTap:
-                          () => Navigator.pushNamed(context, '/report-history'),
-                    ),
-                    AppMenuRow(
-                      icon: Icons.block_rounded,
-                      label: '차단한 사용자',
-                      onTap:
-                          () => Navigator.pushNamed(context, '/blocked-users'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                AppMenuSection(
-                  children: [
-                    AppMenuRow(
-                      label: '약관 및 정책',
-                      onTap: () => Navigator.pushNamed(context, '/terms-list'),
-                    ),
-                    const AppBizInfoRow(),
-                  ],
-                ),
+                  ),
+                ]),
+                // 알바일주 주력 = AI 알바 채용 (2026-11-12 대표) — 매니저 설정을 위에
+                _Card(title: 'AI 일주 매니저', children: [
+                  _Row(
+                    icon: AppColorIcon.aiManager,
+                    label: 'AI 매니저 설정',
+                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AiManagerScreen())),
+                  ),
+                  _Row(
+                    icon: AppColorIcon.labor,
+                    label: 'AI 노무 상담',
+                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LaborConsultScreen())),
+                  ),
+                ]),
+                _Card(title: '혜택', children: [
+                  _Row(
+                    icon: AppColorIcon.subscribe,
+                    label: subActive ? '구독 관리' : '구독하기',
+                    trailing: subActive
+                        ? (_subLoading || _subLine() == null ? null : _valueText(_subLine()!))
+                        : _BlueChip(_lowestSubPrice()),
+                    onTap: () async {
+                      await Navigator.pushNamed(context, subActive ? '/subscription/manage' : '/subscribe', arguments: 'mypage');
+                      if (mounted) _refreshAll();
+                    },
+                  ),
+                  _Row(
+                    icon: AppColorIcon.referral,
+                    label: '사장님 소개하기',
+                    trailing: _valueText('즉시 게시 1장씩', color: AppColors.primary),
+                    onTap: _openReferralSheet,
+                  ),
+                ]),
+                _Card(children: [
+                  _Row(icon: AppColorIcon.notice, label: '알림 설정', onTap: () => Navigator.pushNamed(context, '/notifications')),
+                  _Row(icon: AppColorIcon.support, label: '고객센터', onTap: () => Navigator.pushNamed(context, '/support')),
+                  _Row(icon: AppColorIcon.announce, label: '공지사항', onTap: () => Navigator.pushNamed(context, '/notices')),
+                  _Row(icon: AppColorIcon.event, label: '이벤트', onTap: () => Navigator.pushNamed(context, '/events')),
+                ]),
+                _Card(children: [
+                  _Row(icon: AppColorIcon.report, label: '신고 내역', onTap: () => Navigator.pushNamed(context, '/report-history')),
+                  _Row(icon: AppColorIcon.block, label: '차단한 사용자', onTap: () => Navigator.pushNamed(context, '/blocked-users')),
+                ]),
+                _Card(children: [
+                  _Row(icon: AppColorIcon.terms, label: '약관 및 정책', onTap: () => Navigator.pushNamed(context, '/terms-list')),
+                  const AppBizInfoRow(),
+                ]),
                 const DevAccountSwitchButton(),
                 // 계정 행동은 맨 아래 작은 글자로 (알바생 마이와 같음)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 12, 8, 32),
+                  padding: const EdgeInsets.fromLTRB(8, 0, 8, 32),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
@@ -586,7 +551,7 @@ class _ClientMyPageScreenState extends State<ClientMyPageScreen> {
                       TextButton(
                         onPressed: _confirmWithdraw,
                         style: TextButton.styleFrom(
-                          foregroundColor: AppColors.textTertiary,
+                          foregroundColor: AppColors.textSecondary,
                           textStyle: AppTextStyles.body2,
                         ),
                         child: const Text('회원 탈퇴'),
@@ -603,94 +568,91 @@ class _ClientMyPageScreenState extends State<ClientMyPageScreen> {
   }
 }
 
-/// 남은 이용권 — 숫자 두 개가 이 화면의 포인트. 누르면 이용권 구매.
-class _PassBox extends StatelessWidget {
-  final bool loading;
-  final int instant; // -1 = 무제한(프로)
-  final int instant7;
-  final int urgent;
-  final String? subLine;
-  final VoidCallback onTap;
-  const _PassBox({
-    required this.loading,
-    required this.instant,
-    required this.instant7,
-    required this.urgent,
-    required this.subLine,
-    required this.onTap,
-  });
+/// 앱에 있는 구독 상품 중 가장 싼 값 — '월 29,000원부터'
+String _lowestSubPrice() {
+  if (subscriptionProductConfigs.isEmpty) return '보기';
+  final min = subscriptionProductConfigs.map((p) => p.price).reduce((a, b) => a < b ? a : b);
+  return '월 ${NumberFormat('#,###').format(min)}원부터';
+}
+
+const _valueStyle = TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.textPrimary);
+const _chevron = Icon(Icons.chevron_right_rounded, size: 22, color: AppColors.textTertiary);
+
+Widget _valueText(String s, {Color color = AppColors.textPrimary}) =>
+    Text(s, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.right, style: _valueStyle.copyWith(color: color));
+
+/// 흰 카드 한 묶음 (모서리 20, 좌우 12). 제목이 있으면 굵은 17 머리글.
+class _Card extends StatelessWidget {
+  final String? title;
+  final List<Widget> children;
+  const _Card({this.title, required this.children});
 
   @override
-  Widget build(BuildContext context) {
-    Widget cell(String label, int n) => Expanded(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: AppTextStyles.body2),
-          const SizedBox(height: 4),
-          loading
-              ? Text('-', style: AppTextStyles.h1)
-              : n < 0
-              ? Text('무제한', style: AppTextStyles.h1)
-              : AppCountUp(value: n, suffix: '개', style: AppTextStyles.h1),
-        ],
-      ),
-    );
-
-    return AppPressScale(
-      haptic: false,
-      child: Material(
-        color: AppColors.bgMuted,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(AppRadius.lg),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(18, 16, 14, 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        '남은 이용권',
-                        style: AppTextStyles.body2.copyWith(
-                          color: AppColors.textPrimary,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    Text(
-                      '구매',
-                      style: AppTextStyles.body2.copyWith(
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                    const Icon(
-                      Icons.chevron_right_rounded,
-                      size: 20,
-                      color: AppColors.textTertiary,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [cell('즉시 게시', instant), cell('긴급 호출', urgent)],
-                ),
-                if (instant7 > 0) ...[
-                  const SizedBox(height: 12),
-                  Text('즉시 게시 7일권 $instant7개', style: AppTextStyles.body2),
-                ],
-                if (subLine != null) ...[
-                  const SizedBox(height: 12),
-                  Text(subLine!, style: AppTextStyles.body2),
-                ],
-              ],
-            ),
-          ),
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+    child: Material(
+      color: AppColors.bgCard,
+      borderRadius: BorderRadius.circular(AppRadius.xl),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: EdgeInsets.only(bottom: title == null ? 6 : 8, top: title == null ? 6 : 0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (title != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 20, 20, 4),
+                child: Text(title!, style: AppTextStyles.h3),
+              ),
+            ...children,
+          ],
         ),
       ),
-    );
-  }
+    ),
+  );
+}
+
+/// 줄 한 개 — 색 아이콘 · 제목 · 오른쪽 값(없으면 ›)
+class _Row extends StatelessWidget {
+  final Widget icon;
+  final String label;
+  final Widget? trailing;
+  final VoidCallback onTap;
+  const _Row({required this.icon, required this.label, this.trailing, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: onTap,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 60),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+        child: Row(children: [
+          icon,
+          const SizedBox(width: 14),
+          Expanded(
+            child: Text(label, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: AppColors.textPrimary)),
+          ),
+          const SizedBox(width: 8),
+          trailing == null ? _chevron : ConstrainedBox(constraints: const BoxConstraints(maxWidth: 170), child: trailing),
+        ]),
+      ),
+    ),
+  );
+}
+
+/// 오른쪽 파란 작은 버튼 모양(줄 전체가 눌림)
+class _BlueChip extends StatelessWidget {
+  final String label;
+  const _BlueChip(this.label);
+
+  @override
+  Widget build(BuildContext context) => Container(
+    height: 34,
+    padding: const EdgeInsets.symmetric(horizontal: 12),
+    alignment: Alignment.center,
+    decoration: BoxDecoration(color: AppColors.primaryLight, borderRadius: BorderRadius.circular(10)),
+    child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.primary)),
+  );
 }
