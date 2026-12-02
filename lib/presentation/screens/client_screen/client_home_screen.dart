@@ -32,6 +32,7 @@ import 'package:iljujob/presentation/widgets/albailju_common.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:iljujob/presentation/screens/purchase_screen.dart';
 import 'package:iljujob/presentation/screens/subscription_plans_screen.dart';
+import 'package:iljujob/presentation/screens/client_screen/job_actions_sheet.dart';
 import '../../../data/services/client_tracking_service.dart';
 import 'package:iljujob/main.dart'; // sendFcmTokenUnified
 import 'package:iljujob/data/services/screen_analytics_service.dart';
@@ -1316,15 +1317,10 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
   }
 
   // ======= Job Cards =======
-  // ⋯ 공고 관리 (토스 액션 시트 모양, 2026-10): 공고 요약 → 자주 쓰는 두 칸(지원자·수정)
-  // → 이 상태에서 할 일 하나(파란 버튼) → 나머지는 화살표 없는 짧은 줄 → 삭제는 맨 아래 작은 빨간 글자.
+  // ⋯ 공고 관리 — 토스형 시트(#719, job_actions_sheet.dart). 시트는 고른 값만 돌려주고 할 일은 아래 switch가 한다.
   Future<void> _openJobActions(Job job) async {
     final isClosed = job.status == 'closed';
     final reserved = isJobReserved(job);
-    final when = [
-      if (formatWorkDays(job.startDate, job.endDate, job.weekdays) case final d?) d,
-      if (job.workingHours.replaceAll('~', '').trim().isNotEmpty) job.workingHours,
-    ].join(' ');
 
     // 상태별 주 행동 (카드 맨 아래 줄과 같은 것)
     final (String, String)? primary =
@@ -1342,132 +1338,13 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (ctx) {
-        Widget tile(IconData icon, String label, String value, {String? sub}) => Expanded(
-          child: Material(
-            color: AppColors.bgMuted,
-            borderRadius: BorderRadius.circular(AppRadius.md),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              onTap: () => Navigator.pop(ctx, value),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                child: Column(
-                  children: [
-                    Icon(icon, size: 22, color: AppColors.textPrimary),
-                    const SizedBox(height: 6),
-                    Text(sub == null ? label : '$label $sub', style: AppTextStyles.body2.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.w600)),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        );
-        // 메뉴 한 줄 — 아이콘 + 이름 + 설명, 오른쪽은 '구독' 표시 또는 화살표
-        Widget line(IconData icon, String label, String value, {String? sub, bool locked = false}) => InkWell(
-          onTap: () => Navigator.pop(ctx, value),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-            child: Row(
-              children: [
-                Icon(icon, size: 20, color: AppColors.textSecondary),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(label, style: AppTextStyles.body1),
-                      if (sub != null) Text(sub, style: AppTextStyles.caption),
-                    ],
-                  ),
-                ),
-                if (locked)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(color: AppColors.bgMuted, borderRadius: BorderRadius.circular(AppRadius.full)),
-                    child: const Text('구독', style: AppTextStyles.caption),
-                  )
-                else
-                  const Icon(Icons.chevron_right_rounded, size: 20, color: AppColors.textTertiary),
-              ],
-            ),
-          ),
-        );
-        Widget section(String title) => Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
-          child: Text(title, style: AppTextStyles.caption.copyWith(fontWeight: FontWeight.w700)),
-        );
-
-        return SafeArea(
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      AppSheetHeader(job.title, padding: EdgeInsets.zero),
-                      const SizedBox(height: 2),
-                      Text(
-                        // 한 줄이면 급여가 '120,0…'로 숫자 중간에서 잘렸다 — 낱말 단위로 두 줄까지
-                        keepWords([if (when.isNotEmpty) when, formatJobPay(job.pay, job.payType, includeType: true)].join(' · ')),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.body2,
-                      ),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: Row(
-                    children: [
-                      tile(Icons.people_outline_rounded, '지원자', 'applicants', sub: '${job.applicantCount}'),
-                      const SizedBox(width: 8),
-                      if (!isClosed)
-                        tile(Icons.edit_outlined, '수정', 'edit')
-                      else
-                        tile(Icons.description_outlined, '공고 보기', 'detail'),
-                      const SizedBox(width: 8),
-                      tile(Icons.replay_rounded, '단골 부르기', 'regulars'),
-                    ],
-                  ),
-                ),
-                if (primary != null)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-                    child: AppPrimaryButton(label: primary.$1, onPressed: () => Navigator.pop(ctx, primary.$2)),
-                  ),
-                if (!isClosed && !reserved)
-                  line(Icons.ios_share_rounded, '공고 퍼뜨리기', 'share', sub: '카톡·문자·인스타 스토리·가게 앞 QR 포스터'),
-                const SizedBox(height: 8),
-                // 알바일주 주력 = AI 채용 — 매니저가 대신 하는 일을 한곳에
-                section('AI 일주 매니저'),
-                if (!isClosed)
-                  line(Icons.auto_fix_high_outlined, '공고 살리기', 'rescue', sub: '지원이 안 오는 이유를 찾아 고친 안을 보여줘요'),
-                if (!isClosed) // 쓸 수 있는지는 서버가 판단(막히면 안내 문구)
-                  line(Icons.smart_toy_outlined, job.aiReplyOn ? 'AI 응대 끄기' : 'AI 응대 켜기', 'ai-reply', sub: '지원자에게 가능 시간·경험을 대신 물어요'),
-                if (!isClosed) line(Icons.person_search_outlined, '맞춤 인재 추천', 'recommend', locked: true),
-                section('분석'),
-                line(Icons.insights_outlined, '공고 인사이트', 'insight', locked: true),
-                line(Icons.payments_outlined, '임금 리포트', 'wage', sub: '같은 업종·지역 급여 비교'),
-                const SizedBox(height: 8),
-                const Divider(height: 1, color: AppColors.borderSub),
-                InkWell(
-                  onTap: () => Navigator.pop(ctx, 'delete'),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-                    child: Text('공고 삭제', style: AppTextStyles.body1.copyWith(color: AppColors.error)),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
+      builder: (ctx) => JobActionsSheet(
+        job: job,
+        reserved: reserved,
+        live: _isLive(job),
+        publishText: publishRemainText(job),
+        primary: primary,
+      ),
     );
 
     if (v == null || !mounted) return;
