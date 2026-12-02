@@ -246,42 +246,40 @@ class _EditClientProfileScreenState extends State<EditClientProfileScreen> {
 
   void _showCertificatePickerOptions() {
     showModalBottomSheet(
-      showDragHandle: false, // 투명 배경에 직접 그린 시트 — 테마 손잡이와 겹친다
       context: context,
       useSafeArea: true,
-      backgroundColor: Colors.transparent,
       builder:
-          (_) => _BottomSheetCard(
+          (_) => SafeArea(
+            top: false,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                _SheetHeader(title: '사업자등록증 업로드'),
-                const SizedBox(height: 6),
-                _SheetTile(
-                  icon: Icons.camera_alt,
-                  label: '카메라로 촬영',
+                const AppSheetHeader('사업자등록증 업로드'),
+                AppSheetTile(
+                  icon: Icons.photo_camera_outlined,
+                  title: '카메라로 촬영',
                   onTap: () {
                     Navigator.pop(context);
                     _pickCertificateFromCamera();
                   },
                 ),
-                _SheetTile(
-                  icon: Icons.photo,
-                  label: '갤러리에서 선택',
+                AppSheetTile(
+                  icon: Icons.photo_library_outlined,
+                  title: '갤러리에서 선택',
                   onTap: () {
                     Navigator.pop(context);
                     _pickCertificateFromGallery();
                   },
                 ),
-                _SheetTile(
-                  icon: Icons.insert_drive_file,
-                  label: '파일에서 선택 (PDF 가능)',
+                AppSheetTile(
+                  icon: Icons.insert_drive_file_outlined,
+                  title: '파일에서 선택 (PDF 가능)',
                   onTap: () {
                     Navigator.pop(context);
                     _pickCertificateFromFile();
                   },
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
               ],
             ),
           ),
@@ -799,74 +797,6 @@ class _LabeledField extends StatelessWidget {
           child: child,
         ),
       ],
-    );
-  }
-}
-
-class _BottomSheetCard extends StatelessWidget {
-  final Widget child;
-  const _BottomSheetCard({required this.child});
-
-  @override
-  Widget build(BuildContext context) {
-    final bottomSafe = MediaQuery.of(context).viewPadding.bottom;
-    return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
-      ),
-      padding: EdgeInsets.fromLTRB(16, 10, 16, 16 + bottomSafe),
-      child: child,
-    );
-  }
-}
-
-class _SheetHeader extends StatelessWidget {
-  final String title;
-  const _SheetHeader({required this.title});
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Container(
-          width: 42,
-          height: 5,
-          decoration: BoxDecoration(
-            color: AppColors.border,
-            borderRadius: BorderRadius.circular(AppRadius.full),
-          ),
-        ),
-        const SizedBox(height: 10),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: Text(
-            title,
-            style: const TextStyle(fontSize: AppFontSize.buttonLg, fontWeight: FontWeight.w800),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _SheetTile extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-
-  const _SheetTile({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return ListTile(
-      leading: Icon(icon, color: AppColors.primary),
-      title: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
-      onTap: onTap,
     );
   }
 }

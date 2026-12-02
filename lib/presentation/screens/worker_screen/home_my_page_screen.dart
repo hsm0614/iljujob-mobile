@@ -865,15 +865,12 @@ class _ScoreDetailSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = _gradeColor(grade);
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
-        child: Column(
+    return AppSheetFrame(
+      title: '내 신뢰도 $score점',
+      body: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            AppSheetHeader('내 신뢰도 $score점', padding: EdgeInsets.zero),
-            const SizedBox(height: 4),
             Text(
               '점수가 높을수록 사장님 긴급 호출 후보 목록 위쪽에 보여요.',
               style: AppTextStyles.body2,
@@ -948,7 +945,6 @@ class _ScoreDetailSheet extends StatelessWidget {
             ),
           ],
         ),
-      ),
     );
   }
 }

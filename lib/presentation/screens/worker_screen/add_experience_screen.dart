@@ -9,6 +9,7 @@ import '../../../data/services/authenticated_http_client.dart';
 import 'package:flutter/services.dart';
 import '../../../config/messages.dart';
 import '../../../config/app_theme.dart';
+import '../../../widget/app_ui.dart';
 
 class AddExperienceScreen extends StatefulWidget {
   /// 수정 모드: {'id','place','description','year','duration'} 전달 시 프리필 + PUT
@@ -118,34 +119,15 @@ class _AddExperienceScreenState extends State<AddExperienceScreen> {
     String temp = selectedYear ?? yearOptions.first;
 
     await showModalBottomSheet(
-      showDragHandle: false, // 손잡이를 직접 그린 시트 — 테마 손잡이와 겹친다
       context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
       builder: (_) {
         return SafeArea(
           top: false,
           child: SizedBox(
-            height: 300,
+            height: 320,
             child: Column(
               children: [
-                const SizedBox(height: 12),
-                Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppColors.border,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                const Text(
-                  '일한 연도 선택',
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: AppFontSize.buttonLg),
-                ),
-                const SizedBox(height: 8),
+                const AppSheetHeader('일한 연도 선택'),
                 Expanded(
                   child: ListWheelScrollView.useDelegate(
                     controller: controller,
@@ -175,33 +157,16 @@ class _AddExperienceScreenState extends State<AddExperienceScreen> {
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 12,
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: () => Navigator.pop(context),
-                          style: OutlinedButton.styleFrom(
-                            side: const BorderSide(color: kBorder),
-                          ),
-                          child: const Text('취소'),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: ElevatedButton(
-                          onPressed: () {
-                            HapticFeedback.selectionClick();
-                            setState(() => selectedYear = temp);
-                            Navigator.pop(context);
-                          },
-                          child: const Text('선택'),
-                        ),
-                      ),
-                    ],
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                  child: AppSheetFrame.actions(
+                    cancelLabel: '취소',
+                    onCancel: () => Navigator.pop(context),
+                    confirmLabel: '선택',
+                    onConfirm: () {
+                      HapticFeedback.selectionClick();
+                      setState(() => selectedYear = temp);
+                      Navigator.pop(context);
+                    },
                   ),
                 ),
               ],

@@ -66,20 +66,22 @@ class _InquiryScreenState extends State<InquiryScreen>
       context: context,
       builder:
           (_) => SafeArea(
+            top: false,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 const AppSheetHeader('사진 첨부'),
-                ListTile(
-                  leading: const Icon(Icons.photo_library),
-                  title: const Text('앨범에서 선택'),
+                AppSheetTile(
+                  icon: Icons.photo_library_outlined,
+                  title: '앨범에서 선택',
                   onTap: () => Navigator.pop(context, ImageSource.gallery),
                 ),
-                ListTile(
-                  leading: const Icon(Icons.photo_camera),
-                  title: const Text('카메라로 촬영'),
+                AppSheetTile(
+                  icon: Icons.photo_camera_outlined,
+                  title: '카메라로 촬영',
                   onTap: () => Navigator.pop(context, ImageSource.camera),
                 ),
+                const SizedBox(height: 12),
               ],
             ),
           ),
@@ -550,11 +552,10 @@ class _InquiryScreenState extends State<InquiryScreen>
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      showDragHandle: true,
       builder:
-          (_) => SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
-            child: Column(
+          (_) => AppSheetFrame(
+            title: '내 문의',
+            body: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(

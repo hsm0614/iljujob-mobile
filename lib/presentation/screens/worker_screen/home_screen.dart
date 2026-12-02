@@ -446,29 +446,19 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _openRecommendSheet() async {
     if (!mounted) return;
     await showModalBottomSheet(
-      showDragHandle: false, // 투명 배경에 직접 그린 시트 — 테마 손잡이와 겹친다
       context: context,
       isScrollControlled: true,
       useRootNavigator: false,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black54,
       builder:
           (ctx) => DraggableScrollableSheet(
+            expand: false,
             initialChildSize: 0.88,
             minChildSize: 0.55,
             maxChildSize: 0.96,
             builder:
-                (context, scrollController) => ClipRRect(
-                  borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(AppRadius.xl),
-                  ),
-                  child: Material(
-                    color: AppColors.bgCard,
-                    child: _RecommendSheet(
-                      api: _aiApi,
-                      scrollController: scrollController,
-                    ),
-                  ),
+                (context, scrollController) => _RecommendSheet(
+                  api: _aiApi,
+                  scrollController: scrollController,
                 ),
           ),
     );
@@ -508,43 +498,18 @@ class _RecommendSheetState extends State<_RecommendSheet> {
         slivers: [
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.only(top: 10, bottom: 6),
-              child: Center(
-                child: Container(
-                  width: 44,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppColors.border,
-                    borderRadius: BorderRadius.circular(AppRadius.full),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              padding: const EdgeInsets.fromLTRB(20, 0, 8, 4),
               child: Row(
                 children: [
                   const Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          'AI 맞춤 추천',
-                          style: TextStyle(
-                            fontSize: AppFontSize.titleLg,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        SizedBox(height: 4),
+                        Text('AI 맞춤 추천', style: AppTextStyles.h2),
+                        SizedBox(height: 2),
                         Text(
                           '프로필과 위치를 기준으로 공고를 추천합니다.',
-                          style: TextStyle(
-                            fontSize: AppFontSize.body2,
-                            color: AppColors.textSecondary,
-                            height: 1.2,
-                          ),
+                          style: AppTextStyles.body2,
                         ),
                       ],
                     ),
@@ -565,7 +530,7 @@ class _RecommendSheetState extends State<_RecommendSheet> {
           ),
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+              padding: const EdgeInsets.fromLTRB(20, 6, 20, 10),
               child: Wrap(
                 spacing: 8,
                 runSpacing: 8,
@@ -586,24 +551,19 @@ class _RecommendSheetState extends State<_RecommendSheet> {
                             horizontal: 12,
                             vertical: 8,
                           ),
+                          // 고른 칩 = 파랑 채움, 안 고른 칩 = 회색 면(DESIGN '작은 칩은 파랑 채움')
                           decoration: BoxDecoration(
                             color:
                                 selected
                                     ? AppColors.primary
-                                    : AppColors.primaryLight,
+                                    : AppColors.bgMuted,
                             borderRadius: BorderRadius.circular(AppRadius.full),
-                            border: Border.all(
-                              color:
-                                  selected
-                                      ? AppColors.primary
-                                      : AppColors.primaryMid,
-                            ),
                           ),
                           child: Text(
                             label,
                             style: TextStyle(
                               fontSize: AppFontSize.body2,
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w600,
                               color:
                                   selected
                                       ? Colors.white

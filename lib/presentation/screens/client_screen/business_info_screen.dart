@@ -8,6 +8,7 @@ import 'package:firebase_analytics/firebase_analytics.dart';
 import '../../../config/constants.dart';
 import '../../../data/services/authenticated_http_client.dart';
 import '../../../config/app_theme.dart';
+import '../../../widget/app_ui.dart';
 
 
 class ClientBusinessInfoScreen extends StatefulWidget {
@@ -61,98 +62,42 @@ class _ClientBusinessInfoScreenState extends State<ClientBusinessInfoScreen> {
     final referralCodeController = TextEditingController();
 
     await showModalBottomSheet(
-      showDragHandle: false, // 손잡이를 직접 그린 시트 — 테마 손잡이와 겹친다
       context: context,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
-      ),
       builder:
-          (ctx) => StatefulBuilder(
-            builder:
-                (ctx, setSheet) => Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    20,
-                    24,
-                    20,
-                    MediaQuery.of(ctx).viewInsets.bottom + MediaQuery.paddingOf(ctx).bottom + 36,
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // 핸들
-                      Center(
-                        child: Container(
-                          width: 36,
-                          height: 4,
-                          margin: const EdgeInsets.only(bottom: 20),
-                          decoration: BoxDecoration(
-                            color: AppColors.border,
-                            borderRadius: BorderRadius.circular(2),
-                          ),
-                        ),
-                      ),
-
-                      // ── 추천인 코드 ──────────────────────────────────
-                      const Text(
-                        '추천인 코드가 있으신가요?',
-                        style: TextStyle(
-                          fontSize: AppFontSize.title,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      const Text(
-                        '없으시면 비워두셔도 돼요.',
-                        style: TextStyle(
-                          fontSize: AppFontSize.body2,
-                          color: AppColors.textTertiary,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: referralCodeController,
-                        textCapitalization: TextCapitalization.characters,
-                        decoration: _sheetInputDecoration('추천인 번호 입력 (선택)'),
-                      ),
-
-                      const SizedBox(height: 28),
-
-                      // ── 확인 버튼 ────────────────────────────────────
-                      SizedBox(
-                        width: double.infinity,
-                        height: 50,
-                        child: ElevatedButton(
-                          onPressed: () async {
-                            await _submitOnboarding(
-                              referralCode: referralCodeController.text.trim(),
-                            );
-
-                            if (!ctx.mounted) return;
-                            Navigator.pop(ctx);
-                          },
-                          style: _primaryButtonStyle(),
-                          child: const Text(
-                            '확인'),
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Center(
-                        child: TextButton(
-                          onPressed: () => Navigator.pop(ctx),
-                          child: const Text(
-                            '건너뛰기',
-                            style: TextStyle(
-                              color: AppColors.textTertiary,
-                              fontSize: AppFontSize.body2,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+          (ctx) => AppSheetFrame(
+            title: '추천인 코드가 있으신가요?',
+            closeButton: false,
+            body: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  '없으시면 비워두셔도 돼요.',
+                  style: AppTextStyles.body1.copyWith(color: AppColors.textSecondary),
                 ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: referralCodeController,
+                  textCapitalization: TextCapitalization.characters,
+                  decoration: _sheetInputDecoration('추천인 번호 입력 (선택)'),
+                ),
+              ],
+            ),
+            bodyPadding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+            bottom: AppSheetFrame.actions(
+              cancelLabel: '건너뛰기',
+              onCancel: () => Navigator.pop(ctx),
+              confirmLabel: '확인',
+              onConfirm: () async {
+                await _submitOnboarding(
+                  referralCode: referralCodeController.text.trim(),
+                );
+
+                if (!ctx.mounted) return;
+                Navigator.pop(ctx);
+              },
+            ),
           ),
     );
   }

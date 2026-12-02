@@ -328,16 +328,14 @@ class _ClientMyPageScreenState extends State<ClientMyPageScreen> {
       context: context,
       isScrollControlled: true,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheet) => Padding(
-          padding: EdgeInsets.fromLTRB(20, 8, 20, MediaQuery.of(ctx).viewInsets.bottom + MediaQuery.paddingOf(ctx).bottom + 24),
-          child: Column(
+        builder: (ctx, setSheet) => AppSheetFrame(
+          title: '사장님 소개하기',
+          body: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text('사장님 소개하기', style: AppTextStyles.h2),
-              const SizedBox(height: 6),
               Text('소개받은 사장님이 가입하고 추천인에 내 번호를 넣은 뒤 첫 공고를 올리면, 두 분 모두 즉시 게시 이용권 1장(8,900원 상당)을 받아요. 한 달에 10명까지.',
-                  style: AppTextStyles.body2.copyWith(color: AppColors.textSecondary)),
+                  style: AppTextStyles.body1.copyWith(color: AppColors.textSecondary)),
               const SizedBox(height: 16),
               ElevatedButton(
                 onPressed: myPhone.isEmpty
@@ -361,7 +359,9 @@ class _ClientMyPageScreenState extends State<ClientMyPageScreen> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                OutlinedButton(
+                SizedBox(
+                  height: 52,
+                  child: OutlinedButton(
                   onPressed: () async {
                     final code = codeCtrl.text.replaceAll(RegExp(r'[^0-9]'), '');
                     if (code.length < 10) return;
@@ -377,6 +377,7 @@ class _ClientMyPageScreenState extends State<ClientMyPageScreen> {
                     }
                   },
                   child: const Text('적용'),
+                  ),
                 ),
               ]),
               if (notice != null) ...[

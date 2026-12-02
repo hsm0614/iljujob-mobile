@@ -401,43 +401,32 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
   void _showCardActions(Job job) {
     showModalBottomSheet(
       context: context,
-      showDragHandle: true,
       builder:
           (sheetContext) => SafeArea(
+            top: false,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                AppSheetHeader(job.title, padding: const EdgeInsets.fromLTRB(20, 0, 8, 4)),
-                AppMenuRow(
-                  label: '목록에서 숨기기',
+                AppSheetHeader(job.title),
+                AppSheetTile(
+                  title: '목록에서 숨기기',
                   subtitle: '이 기기에서만 안 보여요',
-                  trailing: const SizedBox.shrink(),
                   onTap: () {
                     Navigator.pop(sheetContext);
                     _hide(job.id);
                   },
                 ),
                 if (job.status == 'active')
-                  InkWell(
+                  AppSheetTile(
+                    title: '지원 취소',
+                    destructive: true,
                     onTap: () {
                       Navigator.pop(sheetContext);
                       _confirmCancel(job);
                     },
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 16,
-                      ),
-                      child: Text(
-                        '지원 취소',
-                        style: AppTextStyles.body1.copyWith(
-                          color: AppColors.error,
-                        ),
-                      ),
-                    ),
                   ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 12),
               ],
             ),
           ),
