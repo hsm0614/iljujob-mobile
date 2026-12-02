@@ -2,6 +2,8 @@
 import 'dart:async';
 import 'package:iljujob/widget/app_ui.dart';
 import 'package:iljujob/widget/app_motion.dart';
+import 'package:iljujob/widget/app_color_icons.dart';
+import 'package:iljujob/widget/app_toss.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -575,12 +577,17 @@ class _PurchasePassScreenState extends State<PurchasePassScreen>
         title: Text(widget.fromPostJob ? '바로 올리기' : '이용권 구매'),
         bottom: TabBar(
           controller: _tabCtrl,
-          labelColor: AppColors.primary,
+          // 고른 탭 = 검정 글자 + 파란 밑줄 (토스형 #719)
+          labelColor: AppColors.textPrimary,
           unselectedLabelColor: AppColors.textTertiary,
           indicatorColor: AppColors.primary,
           indicatorWeight: 2,
           labelStyle: const TextStyle(
             fontWeight: FontWeight.w700,
+            fontSize: AppFontSize.button,
+          ),
+          unselectedLabelStyle: const TextStyle(
+            fontWeight: FontWeight.w600,
             fontSize: AppFontSize.button,
           ),
           tabs: const [Tab(text: '즉시 게시'), Tab(text: '긴급 호출')],
@@ -601,7 +608,7 @@ class _PurchasePassScreenState extends State<PurchasePassScreen>
                     ),
                   )
                 else
-                  _InstantTab(
+                  PurchaseInstantTab(
                     remainingCount: remainingInstant,
                     remainingSevenDay: remainingInstant7,
                     options: _instantOptions,
@@ -628,9 +635,11 @@ class _PurchasePassScreenState extends State<PurchasePassScreen>
 // ════════════════════════════════════════════════════════
 // 즉시 게시 탭
 // ════════════════════════════════════════════════════════
-// 큰 파란 '보유 0개' 상자·숫자 타일·가격 알약·오른쪽 아래 라디오 → 보유 한 줄 + 공고 올리기 등록 방식과 같은 선택 행.
+// 토스형 (#719, 대표 12-02 시안): '가지고 있는 이용권' 흰 카드(3일권·7일권 색 아이콘 줄 + 'N개') →
+// 상품 줄(라디오·회색 설명 줄 없이 연한 뱃지, 고른 줄만 연파랑 + 파란 테두리) → 아래 금액이 말하는 결제 버튼.
 // 처음부터 1회가 골라져 있다 — 공고 올리기에서 '결제하고 바로 올리기'로 넘어온 사장님이 대부분이다.
-class _InstantTab extends StatefulWidget {
+// 결제는 [onSelect]로 고른 상품을 넘길 뿐 — 결제·검증·지급은 화면 State가 한다.
+class PurchaseInstantTab extends StatefulWidget {
   final int remainingCount;
   final int remainingSevenDay;
   final List<Map<String, dynamic>> options;
@@ -638,7 +647,8 @@ class _InstantTab extends StatefulWidget {
   final void Function(Map<String, dynamic> option) onSelect;
   final String Function(int) formatPrice;
   final bool fromPostJob;
-  const _InstantTab({
+  const PurchaseInstantTab({
+    super.key,
     this.fromPostJob = false,
     required this.remainingCount,
     required this.remainingSevenDay,
@@ -648,10 +658,10 @@ class _InstantTab extends StatefulWidget {
     required this.formatPrice,
   });
   @override
-  State<_InstantTab> createState() => _InstantTabState();
+  State<PurchaseInstantTab> createState() => _InstantTabState();
 }
 
-class _InstantTabState extends State<_InstantTab> {
+class _InstantTabState extends State<PurchaseInstantTab> {
   late String _selectedId = widget.options.first['id'] as String;
   // 공고 올리다 넘어온 사장님 10명 중 3명만 상품을 눌렀다(11-23, 30일) — '몇 개 살까요?' 묶음 목록에서 멈췄다.
   // 이 공고 하나를 올리러 온 것이니 1회권만 먼저 보이고 묶음은 접는다.
@@ -671,48 +681,44 @@ class _InstantTabState extends State<_InstantTab> {
       children: [
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+            padding: const EdgeInsets.fromLTRB(0, 12, 0, 24),
             children: [
-              // 보유 개수는 한 줄 — 회색 상자 두 개가 페이지 배경과 같은 색이라 글자만 떠 보였다(S22 11-15)
-              _OwnedLine(
-                label: '가지고 있는 이용권',
-                value:
-                    durationPolicy
-                        ? '3일권 ${widget.remainingCount}개 · 7일권 ${widget.remainingSevenDay}개'
-                        : '${widget.remainingCount}개',
+              TossCard(
+                title: '가지고 있는 이용권',
+                action: const TossHeaderLink('만료 없음'),
+                children: [
+                  if (durationPolicy) ...[
+                    TossRow(icon: AppColorIcon.instant, label: '즉시 게시 3일권', trailing: tossValue('${widget.remainingCount}개')),
+                    TossRow(icon: AppColorIcon.instant7, label: '즉시 게시 7일권', trailing: tossValue('${widget.remainingSevenDay}개')),
+                  ] else
+                    TossRow(icon: AppColorIcon.instant, label: '즉시 게시 이용권', trailing: tossValue('${widget.remainingCount}개')),
+                ],
               ),
-              const SizedBox(height: 20),
-              if (widget.fromPostJob) ...[
-                const Text('결제하면 이 공고가 바로 공개돼요', style: AppTextStyles.h2),
-                const SizedBox(height: 4),
-                const Text('무료로 올리면 12시간 뒤에 공개돼요. 남은 이용권은 만료 없이 다음 공고에 써요.',
-                    style: AppTextStyles.body2),
-              ] else ...[
-                Text(
-                  durationPolicy ? '기간과 횟수를 고르세요' : '몇 개 살까요?',
-                  style: AppTextStyles.h2,
-                ),
-                const SizedBox(height: 4),
-                const Text('남은 이용권은 만료 없이 다음 공고에 써요', style: AppTextStyles.body2),
-              ],
-              const SizedBox(height: 16),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 10, 24, 12),
+                child: widget.fromPostJob
+                    ? const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('결제하면 이 공고가 바로 공개돼요', style: AppTextStyles.h3),
+                        SizedBox(height: 4),
+                        Text('무료로 올리면 12시간 뒤에 공개돼요',
+                            style: TextStyle(fontSize: 15, color: AppColors.textBody, height: 1.4)),
+                      ])
+                    : Text(durationPolicy ? '기간과 횟수를 고르세요' : '몇 개 살까요?', style: AppTextStyles.h3),
+              ),
               for (final o in widget.options.where((o) => _showBundles || o['count'] == 1))
                 _OptionRow(
                   title: '${o['days']}일 · ${o['count']}회',
-                  sub:
-                      o['count'] == 1
-                          ? '바로 공개 · 알바생 알림 2회'
-                          : '회당 ${widget.formatPrice(((o['price'] as int) / (o['count'] as int)).floor())}'
-                              '${_discount(o) > 0 ? ' · ${_discount(o)}% 할인' : ''}',
+                  badges: _badges(o),
                   price: widget.formatPrice(o['price'] as int),
-                  tag: o['tag'] as String?,
                   selected: _selectedId == o['id'],
                   onTap: () => setState(() => _selectedId = o['id'] as String),
                 ),
               if (!_showBundles)
-                TextButton(
-                  onPressed: () => setState(() => _showBundles = true),
-                  child: const Text('여러 개 사면 회당 더 싸요 · 묶음 보기'),
+                Center(
+                  child: TextButton(
+                    onPressed: () => setState(() => _showBundles = true),
+                    child: const Text('여러 개 사면 회당 더 싸요 · 묶음 보기'),
+                  ),
                 ),
             ],
           ),
@@ -730,20 +736,37 @@ class _InstantTabState extends State<_InstantTab> {
     );
   }
 
+  /// 상품 줄 뱃지 — 인기(주황) · 할인 10% 이상이면 'N% 할인'(파랑), 작으면 '회당 N원'(회색)
+  List<TossBadge> _badges(Map<String, dynamic> o) {
+    final count = o['count'] as int;
+    final tag = o['tag'] as String?;
+    final d = _discount(o);
+    return [
+      if (tag != null) TossBadge(tag, tone: TossBadgeTone.orange),
+      if (count > 1)
+        d >= 10
+            ? TossBadge('$d% 할인', tone: TossBadgeTone.blue)
+            : TossBadge('회당 ${widget.formatPrice(((o['price'] as int) / count).floor())}'),
+    ];
+  }
+
+  // 1회권(3일) 값 기준 — iOS는 _applyStorePrices가 바꾼 스토어 가격이 options에 들어 있다
   int _discount(Map<String, dynamic> o) {
     final c = o['count'] as int;
-    final full = 8900 * c;
-    return c == 1 || o['passType'] == 'instant_7d'
-        ? 0
-        : (((full - (o['price'] as int)) / full) * 100).round();
+    if (c == 1 || o['passType'] == 'instant_7d') return 0;
+    final single = widget.options.firstWhere(
+      (x) => x['count'] == 1 && x['passType'] != 'instant_7d',
+      orElse: () => const {'price': 8900},
+    )['price'] as int;
+    final full = single * c;
+    return full <= 0 ? 0 : (((full - (o['price'] as int)) / full) * 100).round();
   }
 }
 
 // ════════════════════════════════════════════════════════
 // 긴급 호출 탭
 // ════════════════════════════════════════════════════════
-// 빨강 보유 상자·그림자 카드·아이콘 상자 혜택 4줄·파란 구독 상자 → 즉시 게시 탭과 같은 뼈대.
-// 상품이 하나라 선택 행 하나(이미 골라짐) + 무엇을 해 주는지 세 줄.
+// 즉시 게시 탭과 같은 뼈대: 보유 카드 → 상품 줄 하나(이미 골라짐) → 하는 일 세 줄 → 구독 줄.
 class _UrgentTab extends StatelessWidget {
   final int remainingCount;
   final bool isPurchasing;
@@ -759,24 +782,17 @@ class _UrgentTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Widget line(String t) => Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.fromLTRB(20, 6, 20, 6),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Padding(
-            padding: EdgeInsets.only(top: 2),
-            child: Icon(
-              Icons.check_rounded,
-              size: 16,
-              color: AppColors.primary,
-            ),
+            padding: EdgeInsets.only(top: 3),
+            child: Icon(Icons.check_rounded, size: 18, color: AppColors.textPrimary),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 10),
           Expanded(
-            child: Text(
-              t,
-              style: AppTextStyles.body2.copyWith(color: AppColors.textPrimary),
-            ),
+            child: Text(t, style: const TextStyle(fontSize: 15, color: AppColors.textPrimary, height: 1.45)),
           ),
         ],
       ),
@@ -785,49 +801,39 @@ class _UrgentTab extends StatelessWidget {
       children: [
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+            padding: const EdgeInsets.fromLTRB(0, 12, 0, 24),
             children: [
-              _OwnedLine(label: '가지고 있는 긴급 호출', value: '${remainingCount}개'),
-              const SizedBox(height: 20),
-              const Text('갑자기 사람이 빌 때', style: AppTextStyles.h2),
-              const SizedBox(height: 4),
-              const Text(
-                '근무지 5km 안 알바생에게 사장님이 직접 연락해요',
-                style: AppTextStyles.body2,
-              ),
-              const SizedBox(height: 16),
-              _OptionRow(
-                title: '1회',
-                sub: '공고 1건',
-                price: price,
-                selected: true,
-                onTap: () {},
-              ),
-              const SizedBox(height: 12),
-              line('바로 공개되고 24시간 맨 위에 고정돼요'),
-              line('활동 많은 순으로 고른 알바생 최대 10명에게 메시지를 보내요 · 번호는 공개되지 않아요'),
-              line('아무도 답하지 않으면 이용권을 돌려드려요'),
-              const SizedBox(height: 12),
-              Row(
+              TossCard(
+                title: '가지고 있는 이용권',
+                action: const TossHeaderLink('만료 없음'),
                 children: [
-                  const Expanded(
-                    child: Text(
-                      // V3 구독엔 긴급 호출 이용권이 없다 — '더 저렴'은 비교 대상이 틀린 말이었다. 비슷한 건 직접 연락(월 10·50명)
-                      '알바생에게 직접 연락할 일이 많다면 구독도 있어요',
-                      style: AppTextStyles.body2,
-                    ),
-                  ),
-                  TextButton(
-                    onPressed:
-                        () => Navigator.pushNamed(
-                          context,
-                          '/subscribe',
-                          arguments: 'purchase',
-                        ),
-                    child: const Text('구독 보기'),
-                  ),
+                  TossRow(icon: AppColorIcon.urgent, label: '긴급 호출', trailing: tossValue('$remainingCount개')),
                 ],
               ),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(24, 10, 24, 12),
+                child: Text('갑자기 사람이 빌 때', style: AppTextStyles.h3),
+              ),
+              _OptionRow(title: '1회', badges: const [], price: price, selected: true, onTap: () {}),
+              const SizedBox(height: 4),
+              TossCard(
+                title: '하는 일',
+                children: [
+                  line('바로 공개되고 24시간 맨 위에 고정돼요'),
+                  line('근무지 5km 안에서 활동 많은 알바생 최대 10명에게 메시지를 보내요 · 번호는 공개되지 않아요'),
+                  line('아무도 답하지 않으면 이용권을 돌려드려요'),
+                  const SizedBox(height: 10),
+                ],
+              ),
+              // V3 구독엔 긴급 호출 이용권이 없다 — '더 저렴'은 비교 대상이 틀린 말이었다. 비슷한 건 직접 연락(월 10·50명)
+              TossCard(children: [
+                TossRow(
+                  icon: AppColorIcon.subscribe,
+                  label: '직접 연락이 많다면 구독',
+                  trailing: const TossBlueChip('구독 보기'),
+                  onTap: () => Navigator.pushNamed(context, '/subscribe', arguments: 'purchase'),
+                ),
+              ]),
             ],
           ),
         ),
@@ -846,102 +852,68 @@ class _UrgentTab extends StatelessWidget {
 // ════════════════════════════════════════════════════════
 // 공용 위젯
 // ════════════════════════════════════════════════════════
-class _OwnedLine extends StatelessWidget {
-  final String label;
-  final String value;
-  const _OwnedLine({required this.label, required this.value});
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-    decoration: BoxDecoration(
-      color: AppColors.bgCard,
-      borderRadius: BorderRadius.circular(AppRadius.md),
-    ),
-    child: Row(
-      children: [
-        Expanded(child: Text(label, style: AppTextStyles.body2)),
-        Text(
-          value,
-          style: AppTextStyles.body1.copyWith(
-            fontWeight: FontWeight.w700,
-            color: AppColors.textPrimary,
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
-/// 큰 선택 = 연파랑 바탕 + 파란 테두리, 라디오는 왼쪽 (공고 올리기 등록 방식과 같은 모양)
+/// 상품 줄 (높이 60) — 고른 줄만 연파랑 바탕 + 파란 테두리. 좁은 폰에선 뱃지가 아래 줄로 내려간다
 class _OptionRow extends StatelessWidget {
   final String title;
-  final String sub;
+  final List<Widget> badges;
   final String price;
-  final String? tag;
   final bool selected;
   final VoidCallback onTap;
   const _OptionRow({
     required this.title,
-    required this.sub,
+    required this.badges,
     required this.price,
-    this.tag,
     required this.selected,
     required this.onTap,
   });
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
-    child: AppSelectCard(
-      selected: selected,
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 14, 16, 14),
-        child: Row(
-          children: [
-            Icon(
-              selected
-                  ? Icons.radio_button_checked_rounded
-                  : Icons.radio_button_off_rounded,
-              size: 22,
-              color: selected ? AppColors.primary : AppColors.textDisabled,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Text(
-                        title,
-                        style: AppTextStyles.body1.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary,
-                        ),
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(14);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+      child: AppPressScale(
+        scale: 0.98,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOut,
+          constraints: const BoxConstraints(minHeight: 60),
+          decoration: BoxDecoration(
+            color: selected ? AppColors.primaryLight : AppColors.bgCard,
+            borderRadius: radius,
+            // 안 고른 줄도 같은 굵기의 투명 테두리 — 고를 때 내용이 밀리지 않게
+            border: Border.all(color: selected ? AppColors.primary : Colors.transparent, width: 1.5),
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              borderRadius: radius,
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+                          ...badges,
+                        ],
                       ),
-                      if (tag != null) ...[
-                        const SizedBox(width: 6),
-                        JobSignalBadge(label: tag!),
-                      ],
-                    ],
-                  ),
-                  const SizedBox(height: 2),
-                  Text(sub, style: AppTextStyles.body2),
-                ],
+                    ),
+                    const SizedBox(width: 8),
+                    Text(price, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.textPrimary,
+                        fontFeatures: [FontFeature.tabularFigures()])),
+                  ],
+                ),
               ),
             ),
-            Text(
-              price,
-              style: AppTextStyles.body1.copyWith(
-                fontWeight: FontWeight.w700,
-                color: AppColors.textPrimary,
-              ),
-            ),
-          ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
