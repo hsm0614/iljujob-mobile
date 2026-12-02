@@ -396,8 +396,6 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      backgroundColor: Colors.white,
       builder:
           (_) => ProposeWorkConfirmationSheet(
             chatRoomId: roomId!,

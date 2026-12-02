@@ -496,8 +496,6 @@ Future<void> showSendContractSheet(BuildContext context, WorkConfirmation c, {Vo
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      backgroundColor: Colors.white,
       builder: (ctx) => ProposeWorkConfirmationSheet(
         chatRoomId: c.chatRoomId,
         jobId: c.jobId,
@@ -890,7 +888,7 @@ class _ProposeWorkConfirmationSheetState
     }
 
     return Padding(
-      padding: EdgeInsets.only(bottom: pad + 16),
+      padding: EdgeInsets.only(bottom: pad + 12),
       child: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(horizontal: 20),
         child: Column(
