@@ -17,6 +17,8 @@ import '../../../widget/dev_account_switch.dart';
 import '../../../config/messages.dart';
 import '../../../widget/app_ui.dart';
 import '../../../widget/app_motion.dart';
+import '../../../widget/app_color_icons.dart';
+import '../../../widget/app_toss.dart';
 
 class WorkerMyPageScreen extends StatefulWidget {
   /// 정산 박스를 누르면 캘린더 탭으로 (월별 정산이 거기 있다)
@@ -42,6 +44,7 @@ class _WorkerMyPageScreenState extends State<WorkerMyPageScreen> {
   bool _loadingSettle = true;
   int _settledAmount = 0; // 정산 완료
   int _pendingAmount = 0; // 정산 예정
+  int? _completedCount; // 누적 근무 완료 수 — 옛 서버 응답엔 없다(null이면 칸을 뺀다)
 
   // ===== Activity Score =====
   bool _loadingScore = true;
@@ -280,6 +283,7 @@ class _WorkerMyPageScreenState extends State<WorkerMyPageScreen> {
       setState(() {
         _settledAmount = settled;
         _pendingAmount = pending;
+        _completedCount = (data['completedCount'] as num?)?.toInt();
       });
     } on TimeoutException {
       debugPrint('⏱️ settlement-summary timeout (서버/네트워크 응답 없음)');
@@ -415,12 +419,16 @@ class _WorkerMyPageScreenState extends State<WorkerMyPageScreen> {
 
 
   // =========================
-  // UI — 2026-10 리디자인: 떠 있는 카드·파란 아이콘 → 화면 폭 흰 블록 + 회색 아이콘 줄
-  // (토스·당근 마이). 같은 메뉴가 두 번(프로필 수정) 나오던 것도 정리
+  // UI — 토스형 (#719, 대표 12-02 시안): 회색 바탕 + 흰 카드 묶음, 줄 = 색 아이콘 · 제목 · 오른쪽 굵은 값.
+  // 돈 상자·신뢰도 줄·프로필 완성 상자 → '이번 달 일한 금액' 카드 하나(큰 금액 + 숫자 칸 + 다음 등급 줄)
   // =========================
 
   @override
   Widget build(BuildContext context) {
+    final img = _fullImageUrl(_imagePath);
+    final money = NumberFormat('#,###');
+    final (next, _, to) = _nextGrade(_grade);
+    final gradeBadge = _grade == 'NEW' ? _gradeLabel(_grade) : '$_grade ${_gradeLabel(_grade)}';
     return Scaffold(
       backgroundColor: kBg,
       body: RefreshIndicator(
@@ -432,7 +440,7 @@ class _WorkerMyPageScreenState extends State<WorkerMyPageScreen> {
             const SliverAppBar(
               pinned: true,
               automaticallyImplyLeading: false,
-              backgroundColor: AppColors.bgCard,
+              backgroundColor: AppColors.bgPage,
               surfaceTintColor: Colors.transparent,
               elevation: 0,
               toolbarHeight: 52,
@@ -441,129 +449,100 @@ class _WorkerMyPageScreenState extends State<WorkerMyPageScreen> {
             ),
             SliverList.list(
               children: [
-                Container(
-                  color: AppColors.bgCard,
-                  padding: const EdgeInsets.only(bottom: 20),
-                  child: Column(
-                    children: [
-                      AppProfileHeader(
-                        imageUrl: _fullImageUrl(_imagePath),
-                        title: _name,
-                        subtitle: _formatPhone(_phone),
-                        loading: _loading,
-                        onTap: _goEditProfile,
-                      ),
-                      if (_completeness case final c? when c.next != null)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                          child: _ProfileCompletenessCard(percent: c.percent, next: c.next!, onTap: _goEditProfile),
+                const SizedBox(height: 4),
+                TossCard(children: [
+                  InkWell(
+                    onTap: _goEditProfile,
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Row(children: [
+                        img.isEmpty || _loading
+                            ? AppColorIcon.person
+                            : CircleAvatar(radius: 24, backgroundColor: AppColors.bgMuted, backgroundImage: NetworkImage(img)),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text(_name, maxLines: 1, overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+                            if (_phone.isNotEmpty) ...[
+                              const SizedBox(height: 2),
+                              Text(_formatPhone(_phone), maxLines: 1, overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 14, color: AppColors.textSecondary)),
+                            ],
+                          ]),
                         ),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 20),
-                        child: _MoneyBox(
-                          loading: _loadingSettle,
-                          settled: _settledAmount,
-                          pending: _pendingAmount,
-                          onTap: widget.onGoCalendar,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 20),
-                        child: _TrustRow(
-                          loading: _loadingScore,
-                          score: _totalScore,
-                          grade: _grade,
-                          onTap: _showScoreSheet,
-                        ),
-                      ),
-                    ],
+                        tossChevron,
+                      ]),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 8),
-                AppMenuSection(
-                  title: '내 알바',
-                  children: [
-                    AppMenuRow(
-                      icon: Icons.favorite_border_rounded,
-                      label: '관심 공고',
-                      onTap:
-                          () =>
-                              Navigator.pushNamed(context, '/bookmarked-jobs'),
+                  // 프로필 완성 — '다음 하나만' 권한다 (자이가르닉)
+                  if (_completeness case final c? when c.next != null) ...[
+                    tossDivider,
+                    TossRow(
+                      icon: AppColorIcon.photo,
+                      label: '${c.next} 넣기',
+                      trailing: tossValue('${c.percent}%', color: AppColors.primary),
+                      onTap: _goEditProfile,
                     ),
-                    AppMenuRow(
-                      icon: Icons.notifications_none_rounded,
-                      label: '알림 설정',
-                      onTap:
-                          () => Navigator.pushNamed(context, '/notifications'),
+                  ],
+                ]),
+                TossCard(
+                  title: '${DateTime.now().month}월에 일한 금액',
+                  action: widget.onGoCalendar == null ? null : TossHeaderLink('캘린더', onTap: widget.onGoCalendar),
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
+                      child: _loadingSettle
+                          ? const Text('-', style: _bigMoney)
+                          : AppCountUp(value: _settledAmount, style: _bigMoney),
+                    ),
+                    TossStats([
+                      TossStat.text('일할 예정', _loadingSettle ? '-' : '${money.format(_pendingAmount)}원'),
+                      TossStat.text('신뢰도', _loadingScore ? '-' : '$_totalScore점', onTap: _loadingScore ? null : _showScoreSheet),
+                      // 서버가 안 주면(옛 응답) 이 칸은 뺀다
+                      if (_completedCount case final n?) TossStat.text('일한 횟수', '$n회'),
+                    ]),
+                    const SizedBox(height: 4),
+                    TossRow(
+                      icon: AppColorIcon.trust,
+                      label: next == null ? '최고 등급' : '$next등급까지',
+                      trailing: _loadingScore
+                          ? null
+                          : Row(mainAxisSize: MainAxisSize.min, children: [
+                              Flexible(child: TossBadge(gradeBadge, tone: TossBadgeTone.blue)),
+                              if (next != null) ...[const SizedBox(width: 6), tossValue('${to - _totalScore}점')],
+                            ]),
+                      onTap: _loadingScore ? null : _showScoreSheet,
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                AppMenuSection(
-                  title: '도움',
-                  children: [
-                    AppMenuRow(
-                      icon: Icons.balance_rounded,
-                      label: 'AI 노무 상담',
-                      subtitle: '임금·주휴수당·해고가 궁금할 때',
-                      onTap:
-                          () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => const LaborConsultScreen(),
-                            ),
-                          ),
-                    ),
-                    AppMenuRow(
-                      icon: Icons.headset_mic_outlined,
-                      label: '고객센터',
-                      onTap: () => Navigator.pushNamed(context, '/support'),
-                    ),
-                    AppMenuRow(
-                      icon: Icons.campaign_outlined,
-                      label: '공지사항',
-                      onTap: () => Navigator.pushNamed(context, '/notices'),
-                    ),
-                    AppMenuRow(
-                      icon: Icons.card_giftcard_rounded,
-                      label: '이벤트',
-                      onTap: () => Navigator.pushNamed(context, '/events'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                AppMenuSection(
-                  title: '안전',
-                  children: [
-                    AppMenuRow(
-                      icon: Icons.flag_outlined,
-                      label: '신고 내역',
-                      onTap:
-                          () => Navigator.pushNamed(context, '/report-history'),
-                    ),
-                    AppMenuRow(
-                      icon: Icons.block_rounded,
-                      label: '차단한 사용자',
-                      onTap:
-                          () => Navigator.pushNamed(context, '/blocked-users'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                AppMenuSection(
-                  children: [
-                    AppMenuRow(
-                      label: '약관 및 정책',
-                      onTap: () => Navigator.pushNamed(context, '/terms-list'),
-                    ),
-                    const AppBizInfoRow(),
-                  ],
-                ),
+                TossCard(title: '내 알바', children: [
+                  TossRow(icon: AppColorIcon.bookmark, label: '관심 공고', onTap: () => Navigator.pushNamed(context, '/bookmarked-jobs')),
+                  TossRow(icon: AppColorIcon.notice, label: '알림 설정', onTap: () => Navigator.pushNamed(context, '/notifications')),
+                ]),
+                TossCard(title: '도움', children: [
+                  TossRow(
+                    icon: AppColorIcon.labor,
+                    label: 'AI 노무 상담',
+                    trailing: tossValue('임금·주휴수당', color: AppColors.primary),
+                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LaborConsultScreen())),
+                  ),
+                  TossRow(icon: AppColorIcon.support, label: '고객센터', onTap: () => Navigator.pushNamed(context, '/support')),
+                  TossRow(icon: AppColorIcon.announce, label: '공지사항', onTap: () => Navigator.pushNamed(context, '/notices')),
+                  TossRow(icon: AppColorIcon.event, label: '이벤트', onTap: () => Navigator.pushNamed(context, '/events')),
+                ]),
+                TossCard(title: '안전', children: [
+                  TossRow(icon: AppColorIcon.report, label: '신고 내역', onTap: () => Navigator.pushNamed(context, '/report-history')),
+                  TossRow(icon: AppColorIcon.block, label: '차단한 사용자', onTap: () => Navigator.pushNamed(context, '/blocked-users')),
+                ]),
+                TossCard(children: [
+                  TossRow(icon: AppColorIcon.terms, label: '약관 및 정책', onTap: () => Navigator.pushNamed(context, '/terms-list')),
+                  const AppBizInfoRow(),
+                ]),
                 const DevAccountSwitchButton(),
                 // 계정 행동은 실수로 누르기 쉬운 빨간 줄 대신 맨 아래 작은 글자로 (토스·당근 공통)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 12, 8, 32),
+                  padding: const EdgeInsets.fromLTRB(8, 0, 8, 32),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
@@ -615,73 +594,6 @@ class _WorkerMyPageScreenState extends State<WorkerMyPageScreen> {
   }
 }
 
-/* --------------------------- 프로필 --------------------------- */
-
-class _MoneyBox extends StatelessWidget {
-  final bool loading;
-  final int settled;
-  final int pending;
-  final VoidCallback? onTap;
-
-  const _MoneyBox({
-    required this.loading,
-    required this.settled,
-    required this.pending,
-    this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: AppColors.bgMuted,
-      borderRadius: BorderRadius.circular(AppRadius.lg),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 16, 12, 16),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('이번 달 일한 금액', style: AppTextStyles.body2),
-                    const SizedBox(height: 4),
-                    loading
-                        ? Text('-', style: AppTextStyles.jobPayDisplay)
-                        : AppCountUp(
-                          value: settled,
-                          style: AppTextStyles.jobPayDisplay.copyWith(
-                            fontSize: AppFontSize.display,
-                          ),
-                        ),
-                    if (!loading && pending > 0) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        '일할 예정 ${NumberFormat('#,###').format(pending)}원 더 있어요',
-                        style: AppTextStyles.body2.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              if (onTap != null)
-                const Icon(
-                  Icons.chevron_right_rounded,
-                  size: 22,
-                  color: AppColors.textTertiary,
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /* --------------------------- 신뢰도 --------------------------- */
 
 // 등급 기준은 CLAUDE.md·서버와 같다: NEW <20 · C 20~39 · B 40~69 · A 70~99 · S 100+
@@ -709,139 +621,6 @@ String _gradeLabel(String grade) => switch (grade) {
   'A' => ('S', 70, 100),
   _ => (null, 100, 100),
 };
-
-/// 등급 = 일주이가 자란 정도 (2026-11): NEW 씨앗 · C 새싹 · B 잎 · A 꽃봉오리 · S 꽃.
-/// 그림만으론 등급을 못 읽으니 글자 배지를 같이 단다.
-class _GradeIljui extends StatelessWidget {
-  final String grade;
-  final Color color;
-  const _GradeIljui({required this.grade, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    final key = const {'S', 'A', 'B', 'C'}.contains(grade) ? grade.toLowerCase() : 'new';
-    return SizedBox(
-      width: 48,
-      height: 52,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Image.asset('assets/brand/grade_$key.png', width: 44, height: 50, semanticLabel: '$grade등급'),
-          Positioned(
-            right: -4,
-            bottom: 0,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-              decoration: BoxDecoration(
-                color: AppColors.bgCard,
-                borderRadius: BorderRadius.circular(AppRadius.full),
-                border: Border.all(color: color),
-              ),
-              child: Text(
-                grade,
-                style: AppTextStyles.caption.copyWith(color: color, fontWeight: FontWeight.w800),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _TrustRow extends StatelessWidget {
-  final bool loading;
-  final int score;
-  final String grade;
-  final VoidCallback onTap;
-
-  const _TrustRow({
-    required this.loading,
-    required this.score,
-    required this.grade,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final color = _gradeColor(grade);
-    final (next, from, to) = _nextGrade(grade);
-    final progress =
-        next == null ? 1.0 : ((score - from) / (to - from)).clamp(0.0, 1.0);
-
-    return InkWell(
-      onTap: loading ? null : onTap,
-      borderRadius: BorderRadius.circular(AppRadius.md),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
-        decoration: BoxDecoration(
-          border: Border.all(color: AppColors.border),
-          borderRadius: BorderRadius.circular(AppRadius.md),
-        ),
-        child:
-            loading
-                ? const SizedBox(
-                  height: 44,
-                  child: Center(
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
-                )
-                : Row(
-                  children: [
-                    _GradeIljui(grade: grade, color: color),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text.rich(
-                            TextSpan(
-                              children: [
-                                TextSpan(
-                                  text: '내 신뢰도 $score점',
-                                  style: AppTextStyles.jobTitle,
-                                ),
-                                TextSpan(
-                                  text: '  ${_gradeLabel(grade)}',
-                                  style: AppTextStyles.body2,
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(AppRadius.full),
-                            child: LinearProgressIndicator(
-                              value: progress,
-                              minHeight: 4,
-                              backgroundColor: AppColors.bgMuted,
-                              valueColor: AlwaysStoppedAnimation(color),
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            keepWords(next == null
-                                ? '최고 등급이에요. 사장님 후보 목록 맨 위에 보여요'
-                                : '$next등급까지 ${to - score}점'),
-                            style: AppTextStyles.caption.copyWith(
-                              color: AppColors.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    const Icon(
-                      Icons.chevron_right_rounded,
-                      size: 20,
-                      color: AppColors.textTertiary,
-                    ),
-                  ],
-                ),
-      ),
-    );
-  }
-}
 
 class _ScoreDetailSheet extends StatelessWidget {
   final int score;
@@ -983,63 +762,5 @@ class _DetailRow extends StatelessWidget {
   }
 }
 
-/* --------------------------- 사업자 정보 --------------------------- */
 
-/// 프로필 완성도 — '다음 하나만' 권한다 (자이가르닉)
-class _ProfileCompletenessCard extends StatelessWidget {
-  final int percent;
-  final String next;
-  final VoidCallback onTap;
-  const _ProfileCompletenessCard({required this.percent, required this.next, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) => Material(
-    color: AppColors.primaryLight,
-    borderRadius: BorderRadius.circular(AppRadius.md + 2),
-    child: InkWell(
-      borderRadius: BorderRadius.circular(AppRadius.md + 2),
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text.rich(
-                    TextSpan(children: [
-                      const TextSpan(text: '프로필 '),
-                      TextSpan(text: '$percent%', style: const TextStyle(color: AppColors.primaryDark)),
-                      TextSpan(text: ' · $next만 넣어도 더 눈에 띄어요'),
-                    ]),
-                    style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 2),
-                  Text('사장님이 지원자를 고를 때 보는 정보예요', style: AppTextStyles.body2),
-                  const SizedBox(height: 10),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(AppRadius.full),
-                    child: TweenAnimationBuilder<double>(
-                      tween: Tween(begin: 0, end: percent / 100),
-                      duration: const Duration(milliseconds: 600),
-                      curve: Curves.easeOutCubic,
-                      builder: (_, v, _) => LinearProgressIndicator(
-                        value: v,
-                        minHeight: 6,
-                        backgroundColor: AppColors.bgCard,
-                        valueColor: const AlwaysStoppedAnimation(AppColors.primary),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            const Icon(Icons.chevron_right_rounded, color: AppColors.primary),
-          ],
-        ),
-      ),
-    ),
-  );
-}
+const _bigMoney = TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: AppColors.textPrimary, letterSpacing: -0.6);
