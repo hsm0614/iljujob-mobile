@@ -296,98 +296,13 @@ class _ChatListScreenState extends State<ChatListScreen>
             ? '채팅 목록에서 사라지고, 확정되지 않은 지원은 취소됩니다.\n사장님에게 나갔다는 안내가 전달됩니다.'
             : '내 채팅 목록에서만 사라집니다.\n구직자에게 채팅이 종료됐다는 안내가 전달됩니다.';
 
-    final confirm = await showModalBottomSheet<bool>(
-      showDragHandle: false, // 투명 배경에 직접 그린 시트 — 테마 손잡이와 겹친다
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) {
-        final bottom = MediaQuery.of(context).viewPadding.bottom;
-        return Container(
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-          ),
-          padding: EdgeInsets.fromLTRB(20, 12, 20, 20 + bottom),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppColors.border,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-              ),
-              const SizedBox(height: 20),
-              Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  color: AppColors.error.withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: const Icon(
-                  Icons.exit_to_app_rounded,
-                  color: AppColors.error,
-                  size: 26,
-                ),
-              ),
-              const SizedBox(height: 12),
-              const Text(
-                '채팅방 나가기',
-                style: TextStyle(
-                  fontSize: AppFontSize.title,
-                  fontWeight: FontWeight.w800,
-                  fontFamily: 'Jalnan2TTF',
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                '$title\n$leaveDescription',
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: AppFontSize.button,
-                  color: AppColors.textSecondary,
-                  height: 1.5,
-                ),
-              ),
-              const SizedBox(height: 24),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: () => Navigator.of(context).pop(true),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.error,
-                  ),
-                  child: const Text(
-                    '나가기'),
-                ),
-              ),
-              const SizedBox(height: 10),
-              SizedBox(
-                width: double.infinity,
-                child: TextButton(
-                  onPressed: () => Navigator.of(context).pop(false),
-                  style: TextButton.styleFrom(
-                    foregroundColor: AppColors.textSecondary,
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                  child: const Text(
-                    '취소',
-                    style: TextStyle(fontSize: AppFontSize.button, fontWeight: FontWeight.w600),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
+    final confirm = await showAppSheet(
+      context,
+      title: '채팅방 나가기',
+      message: '$title\n$leaveDescription',
+      cancelLabel: '취소',
+      confirmLabel: '나가기',
+      destructive: true,
     );
 
     if (confirm == true) {
@@ -523,56 +438,47 @@ class _ChatListScreenState extends State<ChatListScreen>
 
     await showModalBottomSheet<void>(
       context: context,
-      backgroundColor: AppColors.bgCard,
-      showDragHandle: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
       builder: (sheetContext) {
         return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                AppSheetHeader(title, padding: const EdgeInsets.only(left: 4, bottom: 4)),
-                if (userType == 'worker') ...[
-                  _ChatActionTile(
-                    icon: Icons.cancel_outlined,
-                    iconColor: AppColors.error,
-                    title: '지원 취소',
-                    subtitle: '지원 상태가 취소됩니다. 다시 지원이 필요할 수 있어요.',
-                    onTap: () {
-                      Navigator.pop(sheetContext);
-                      _confirmCancelApplication(chat);
-                    },
-                  ),
-                  const Divider(height: 8, color: AppColors.borderSub),
-                ],
-                _ChatActionTile(
-                  icon: Icons.logout_rounded,
-                  iconColor: AppColors.textSecondary,
-                  title: '채팅방 나가기',
-                  subtitle: '목록에서 정리하고 새 메시지 알림을 받지 않아요.',
-                  trailing:
-                      isLeaving
-                          ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                          : null,
-                  onTap:
-                      isLeaving
-                          ? null
-                          : () {
-                            Navigator.pop(sheetContext);
-                            _confirmLeaveChat(chat);
-                          },
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AppSheetHeader(title),
+              if (userType == 'worker')
+                AppSheetTile(
+                  icon: Icons.cancel_outlined,
+                  title: '지원 취소',
+                  subtitle: '지원 상태가 취소됩니다. 다시 지원이 필요할 수 있어요.',
+                  destructive: true,
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    _confirmCancelApplication(chat);
+                  },
                 ),
-              ],
-            ),
+              AppSheetTile(
+                icon: Icons.logout_rounded,
+                title: '채팅방 나가기',
+                subtitle: '목록에서 정리하고 새 메시지 알림을 받지 않아요.',
+                trailing:
+                    isLeaving
+                        ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                        : null,
+                onTap:
+                    isLeaving
+                        ? null
+                        : () {
+                          Navigator.pop(sheetContext);
+                          _confirmLeaveChat(chat);
+                        },
+              ),
+              const SizedBox(height: 12),
+            ],
           ),
         );
       },
@@ -1406,59 +1312,6 @@ class _EmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppEmptyState(icon: icon, title: title, message: message);
-  }
-}
-
-class _ChatActionTile extends StatelessWidget {
-  final IconData icon;
-  final Color iconColor;
-  final String title;
-  final String subtitle;
-  final Widget? trailing;
-  final VoidCallback? onTap;
-
-  const _ChatActionTile({
-    required this.icon,
-    required this.iconColor,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-    this.trailing,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return ListTile(
-      enabled: onTap != null,
-      contentPadding: EdgeInsets.zero,
-      leading: Container(
-        width: 40,
-        height: 40,
-        decoration: BoxDecoration(
-          color: iconColor.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Icon(icon, color: iconColor, size: 21),
-      ),
-      title: Text(
-        title,
-        style: const TextStyle(
-          fontSize: AppFontSize.body1,
-          fontWeight: FontWeight.w800,
-          color: AppColors.textPrimary,
-        ),
-      ),
-      subtitle: Text(
-        subtitle,
-        style: const TextStyle(
-          fontSize: AppFontSize.body2,
-          color: AppColors.textSecondary,
-          height: 1.35,
-        ),
-      ),
-      trailing: trailing,
-      onTap: onTap,
-    );
   }
 }
 

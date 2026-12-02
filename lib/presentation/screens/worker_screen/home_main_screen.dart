@@ -653,35 +653,12 @@ class _HomeMainScreenState extends State<HomeMainScreen>
     final token = await AuthenticatedHttpClient.accessToken();
     if (userId == null || token.isEmpty) {
       if (!mounted) return;
-      final join = await showModalBottomSheet<bool>(
-        context: context,
-        builder:
-            (ctx) => SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const Text('관심 공고 저장하기', style: AppTextStyles.h2),
-                    const SizedBox(height: 8),
-                    const Text(
-                      '가입하면 마음에 드는 공고를 저장할 수 있어요.',
-                      style: AppTextStyles.body2,
-                    ),
-                    const SizedBox(height: 20),
-                    FilledButton(
-                      onPressed: () => Navigator.pop(ctx, true),
-                      child: const Text('가입하기'),
-                    ),
-                    TextButton(
-                      onPressed: () => Navigator.pop(ctx, false),
-                      child: const Text('계속 둘러보기'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+      final join = await showAppSheet(
+        context,
+        title: '관심 공고 저장하기',
+        message: '가입하면 마음에 드는 공고를 저장할 수 있어요.',
+        cancelLabel: '계속 둘러보기',
+        confirmLabel: '가입하기',
       );
       if (join == true && mounted) {
         Navigator.pushNamed(context, '/signup-choice');
@@ -1235,21 +1212,51 @@ class _HomeMainScreenState extends State<HomeMainScreen>
           (ctx) => StatefulBuilder(
             builder: (ctx, setS) {
               final n = base.where((j) => _passes(j, pay: tp, cat: tc)).length;
-              Widget option(String label, Set<String> set, int count) => _pill(
-                label: '$label $count',
-                selected: set.contains(label),
-                onTap:
-                    () => setS(
-                      () =>
-                          set.contains(label)
-                              ? set.remove(label)
-                              : set.add(label),
+              // 고른 칩 = 파랑 채움, 안 고른 칩 = 회색 면·숫자 옅게(DESIGN '작은 칩은 파랑 채움', 시안 #719)
+              Widget option(String label, Set<String> set, int count) {
+                final on = set.contains(label);
+                return Semantics(
+                  button: true,
+                  selected: on,
+                  child: Material(
+                    color: on ? AppColors.primary : AppColors.bgMuted,
+                    shape: const StadiumBorder(),
+                    child: InkWell(
+                      customBorder: const StadiumBorder(),
+                      onTap: () => setS(() => on ? set.remove(label) : set.add(label)),
+                      child: Container(
+                        height: 36,
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              label,
+                              style: AppTextStyles.body2.copyWith(
+                                fontSize: AppFontSize.button,
+                                color: on ? Colors.white : AppColors.textPrimary,
+                                fontWeight: on ? FontWeight.w600 : FontWeight.w500,
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              '$count',
+                              style: AppTextStyles.body2.copyWith(
+                                color: on ? Colors.white.withValues(alpha: 0.8) : AppColors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
-              );
+                  ),
+                );
+              }
               return SafeArea(
+                top: false,
                 child: ConstrainedBox(
                   constraints: BoxConstraints(
-                    maxHeight: MediaQuery.of(ctx).size.height * 0.8,
+                    maxHeight: MediaQuery.of(ctx).size.height * 0.85,
                   ),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -1258,15 +1265,15 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                       const AppSheetHeader('필터'),
                       Flexible(
                         child: SingleChildScrollView(
-                          padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+                          padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               _buildFilterSectionTitle('급여 유형'),
                               const SizedBox(height: 10),
                               Wrap(
-                                spacing: 6,
-                                runSpacing: 6,
+                                spacing: 8,
+                                runSpacing: 8,
                                 children: [
                                   for (final t in payOptions)
                                     option(
@@ -1282,12 +1289,12 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                                     ),
                                 ],
                               ),
-                              const SizedBox(height: 20),
+                              const SizedBox(height: 24),
                               _buildFilterSectionTitle('업종'),
                               const SizedBox(height: 10),
                               Wrap(
-                                spacing: 6,
-                                runSpacing: 6,
+                                spacing: 8,
+                                runSpacing: 8,
                                 children: [
                                   for (final c in catOptions)
                                     option(
@@ -1308,49 +1315,32 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                           ),
                         ),
                       ),
-                      const Divider(),
+                      const Divider(height: 1, color: AppColors.borderSub),
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-                        child: Row(
-                          children: [
-                            SizedBox(
-                              height: 52,
-                              child: TextButton(
-                                onPressed:
-                                    () => setS(() {
-                                      tp.clear();
-                                      tc.clear();
-                                    }),
-                                child: const Text('초기화'),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: SizedBox(
-                                height: 52,
-                                child: FilledButton(
-                                  onPressed:
-                                      n == 0
-                                          ? null
-                                          : () {
-                                            setState(() {
-                                              _payTypes
-                                                ..clear()
-                                                ..addAll(tp);
-                                              _categories
-                                                ..clear()
-                                                ..addAll(tc);
-                                            });
-                                            _applyFiltersThrottled();
-                                            Navigator.pop(ctx);
-                                          },
-                                  child: Text(
-                                    n == 0 ? '조건에 맞는 공고가 없어요' : '공고 $n개 보기',
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
+                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+                        child: AppSheetFrame.actions(
+                          cancelLabel: '초기화',
+                          onCancel:
+                              () => setS(() {
+                                tp.clear();
+                                tc.clear();
+                              }),
+                          confirmLabel: n == 0 ? '조건에 맞는 공고가 없어요' : '공고 $n개 보기',
+                          onConfirm:
+                              n == 0
+                                  ? null
+                                  : () {
+                                    setState(() {
+                                      _payTypes
+                                        ..clear()
+                                        ..addAll(tp);
+                                      _categories
+                                        ..clear()
+                                        ..addAll(tc);
+                                    });
+                                    _applyFiltersThrottled();
+                                    Navigator.pop(ctx);
+                                  },
                         ),
                       ),
                     ],
@@ -1362,24 +1352,9 @@ class _HomeMainScreenState extends State<HomeMainScreen>
     );
   }
 
+  // 누를 수 없는 제목 옆 파란 점은 뺐다(파랑은 누르는 것·고른 것에만)
   Widget _buildFilterSectionTitle(String title) {
-    return Row(
-      children: [
-        Text(
-          title,
-          style: const TextStyle(fontSize: AppFontSize.button, fontWeight: FontWeight.w600),
-        ),
-        const SizedBox(width: 6),
-        Container(
-          width: 4,
-          height: 4,
-          decoration: BoxDecoration(
-            color: AppColors.primary,
-            borderRadius: BorderRadius.circular(AppRadius.full),
-          ),
-        ),
-      ],
-    );
+    return Text(title, style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700));
   }
 
   String _trimProvince(String raw) {
@@ -2062,73 +2037,31 @@ class _HomeMainScreenState extends State<HomeMainScreen>
     String? errorMsg;
 
     showModalBottomSheet(
-      showDragHandle: false, // 투명 배경에 직접 그린 시트 — 테마 손잡이와 겹친다
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.transparent,
       builder:
           (ctx) => StatefulBuilder(
             builder:
-                (ctx, setS) => DraggableScrollableSheet(
+                (ctx, setS) => Padding(
+                  // 키보드가 올라오면 시트가 그 위로 — 결과 목록이 가려지지 않게
+                  padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+                  child: DraggableScrollableSheet(
+                  expand: false,
                   initialChildSize: 0.85,
                   maxChildSize: 0.95,
                   minChildSize: 0.5,
                   builder:
-                      (_, scrollCtrl) => Container(
-                        decoration: const BoxDecoration(
-                          color: AppColors.bgCard,
-                          borderRadius: BorderRadius.vertical(
-                            top: Radius.circular(AppRadius.xl),
-                          ),
-                        ),
-                        child: Column(
+                      (_, scrollCtrl) => Column(
                           children: [
-                            // 핸들
-                            Container(
-                              margin: const EdgeInsets.only(top: 10, bottom: 6),
-                              width: 40,
-                              height: 4,
-                              decoration: BoxDecoration(
-                                color: AppColors.border,
-                                borderRadius: BorderRadius.circular(
-                                  AppRadius.full,
-                                ),
-                              ),
-                            ),
+                            const AppSheetHeader('AI 자연어 검색'),
                             Padding(
-                              padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                              padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Row(
-                                    children: [
-                                      const Icon(
-                                        Icons.search_rounded,
-                                        color: AppColors.primary,
-                                        size: 18,
-                                      ),
-                                      const SizedBox(width: 6),
-                                      const Text(
-                                        'AI 자연어 검색',
-                                        style: TextStyle(
-                                          fontSize: AppFontSize.buttonLg,
-                                          fontWeight: FontWeight.w800,
-                                        ),
-                                      ),
-                                      const Spacer(),
-                                      IconButton(
-                                        tooltip: '닫기',
-                                        icon: const Icon(Icons.close, size: 20),
-                                        onPressed: () => Navigator.pop(ctx),
-                                      ),
-                                    ],
-                                  ),
                                   const Text(
                                     '말하듯이 검색하세요',
-                                    style: TextStyle(
-                                      fontSize: AppFontSize.meta,
-                                      color: AppColors.textSecondary,
-                                    ),
+                                    style: AppTextStyles.body2,
                                   ),
                                   const SizedBox(height: 12),
                                   // 예시 태그
@@ -2150,28 +2083,21 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                                                 child: Container(
                                                   padding:
                                                       const EdgeInsets.symmetric(
-                                                        horizontal: 10,
-                                                        vertical: 5,
+                                                        horizontal: 12,
+                                                        vertical: 7,
                                                       ),
                                                   decoration: BoxDecoration(
-                                                    color:
-                                                        AppColors.primaryLight,
+                                                    color: AppColors.bgMuted,
                                                     borderRadius:
                                                         BorderRadius.circular(
                                                           AppRadius.full,
                                                         ),
-                                                    border: Border.all(
-                                                      color:
-                                                          AppColors.primaryMid,
-                                                    ),
                                                   ),
                                                   child: Text(
                                                     ex,
-                                                    style: const TextStyle(
-                                                      fontSize: AppFontSize.meta,
-                                                      color: AppColors.primary,
-                                                      fontWeight:
-                                                          FontWeight.w600,
+                                                    style: AppTextStyles.body2.copyWith(
+                                                      color: AppColors.textPrimary,
+                                                      fontWeight: FontWeight.w600,
                                                     ),
                                                   ),
                                                 ),
@@ -2193,29 +2119,6 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                                               fontSize: AppFontSize.button,
                                               color: AppColors.textTertiary,
                                             ),
-                                            border: OutlineInputBorder(
-                                              borderRadius:
-                                                  BorderRadius.circular(
-                                                    AppRadius.md,
-                                                  ),
-                                              borderSide: const BorderSide(
-                                                color: AppColors.border,
-                                              ),
-                                            ),
-                                            focusedBorder: OutlineInputBorder(
-                                              borderRadius:
-                                                  BorderRadius.circular(
-                                                    AppRadius.md,
-                                                  ),
-                                              borderSide: const BorderSide(
-                                                color: AppColors.primary,
-                                              ),
-                                            ),
-                                            contentPadding:
-                                                const EdgeInsets.symmetric(
-                                                  horizontal: 14,
-                                                  vertical: 12,
-                                                ),
                                           ),
                                           style: const TextStyle(fontSize: AppFontSize.button),
                                           onSubmitted: (_) async {
@@ -2347,7 +2250,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                             ),
                           ],
                         ),
-                      ),
+                ),
                 ),
           ),
     );
@@ -2423,10 +2326,6 @@ class _HomeMainScreenState extends State<HomeMainScreen>
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
       builder:
           (ctx) => StatefulBuilder(
             builder: (ctx, setSheet) {
@@ -2438,20 +2337,15 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                   ((current['sigungu'] as List?) ?? const [])
                       .whereType<Map>()
                       .toList();
-              return SafeArea(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-                  child: Column(
+              return AppSheetFrame(
+                title: '지역으로 보기',
+                body: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const AppSheetHeader('지역으로 보기', padding: EdgeInsets.zero),
-                      const SizedBox(height: 4),
-                      Text(
+                      const Text(
                         '지금 공고가 있는 지역만 보여드려요.',
-                        style: AppTextStyles.caption.copyWith(
-                          color: AppColors.textSecondary,
-                        ),
+                        style: AppTextStyles.body2,
                       ),
                       const SizedBox(height: 14),
                       Text('시·도', style: AppTextStyles.captionBold),
@@ -2498,29 +2392,18 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                           ],
                         ),
                       ],
-                      const SizedBox(height: 20),
-                      SizedBox(
-                        width: double.infinity,
-                        height: 48,
-                        child: ElevatedButton(
-                          onPressed: () {
-                            Navigator.pop(ctx);
-                            _setScope(
-                              'region',
-                              sido: pickedSido,
-                              sigungu: pickedGu,
-                            );
-                          },
-                          child: Text(
-                            '이 지역 공고 보기',
-                            style: AppTextStyles.btnLg.copyWith(
-                              color: Colors.white,
-                            ),
-                          ),
-                        ),
-                      ),
                     ],
-                  ),
+                ),
+                bottom: AppPrimaryButton(
+                  label: '이 지역 공고 보기',
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    _setScope(
+                      'region',
+                      sido: pickedSido,
+                      sigungu: pickedGu,
+                    );
+                  },
                 ),
               );
             },
@@ -2763,6 +2646,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
           // 2026-11-15: 자주 쓰는 범위(반경·지역·전국)가 입력 예시 3덩이 아래 맨 끝에 있었다 → 위로.
           // 주소 입력은 아래로, 예시는 한 줄로
           (ctx) => SafeArea(
+            top: false,
             child: ConstrainedBox(
               constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.85),
               child: ListView(
@@ -2943,28 +2827,22 @@ class _HomeMainScreenState extends State<HomeMainScreen>
       context: context,
       builder:
           (ctx) => SafeArea(
+            top: false,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 const AppSheetHeader('정렬'),
                 for (final t in const ['추천순', '최신순', '거리순', '급여 높은 순'])
-                  ListTile(
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 20),
-                    title: Text(t, style: AppTextStyles.body1),
-                    trailing:
-                        sortType == t
-                            ? const Icon(
-                              Icons.check_rounded,
-                              color: AppColors.primary,
-                            )
-                            : null,
+                  AppSheetTile(
+                    title: t,
+                    selected: sortType == t,
                     onTap: () {
                       Navigator.pop(ctx);
                       setState(() => sortType = t);
                       _applyFiltersThrottled();
                     },
                   ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 12),
               ],
             ),
           ),

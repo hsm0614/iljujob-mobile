@@ -760,122 +760,74 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
     }
   }
 
-  /// 지원 확인 (공고 상세 시안 2번) — 조건 표 + 프로필 완성도 + 감점 안내
+  /// 지원 확인 (공고 상세 시안 2번) — 조건 표 + 프로필 완성도 한 줄 + 감점 안내
   Future<bool?> _showApplyConfirm({
     required String pay,
     required String when,
     required String place,
     required ({int percent, String? next})? completeness,
   }) {
-    Widget row(String label, String value, {bool last = false}) => Container(
-      constraints: const BoxConstraints(minHeight: 44),
+    Widget row(String label, String value, {bool last = false, bool money = false}) => Container(
+      constraints: const BoxConstraints(minHeight: 46),
       decoration: BoxDecoration(border: last ? null : const Border(bottom: BorderSide(color: AppColors.border))),
       child: Row(
         children: [
-          SizedBox(width: 56, child: Text(label, style: AppTextStyles.body2.copyWith(fontSize: AppFontSize.button))),
+          SizedBox(width: 48, child: Text(label, style: AppTextStyles.body2)),
           Expanded(
-            child: Text(value, textAlign: TextAlign.right, style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w600)),
+            child: Text(
+              value,
+              textAlign: TextAlign.right,
+              // 급여 숫자가 가장 무겁다(DESIGN)
+              style: money
+                  ? AppTextStyles.h3.copyWith(fontWeight: FontWeight.w800, fontFeatures: const [FontFeature.tabularFigures()])
+                  : AppTextStyles.body1.copyWith(fontWeight: FontWeight.w600),
+            ),
           ),
         ],
       ),
     );
-    return showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text('이 조건으로 지원할까요?', style: AppTextStyles.h2),
-              const SizedBox(height: 4),
-              Text('지원하면 사장님과 채팅방이 열려요', style: AppTextStyles.body2.copyWith(fontSize: AppFontSize.button)),
-              const SizedBox(height: 16),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                decoration: BoxDecoration(color: AppColors.bgSoft, borderRadius: BorderRadius.circular(AppRadius.lg)),
-                child: Column(children: [
-                  row('일정', when),
-                  row('급여', pay),
-                  row('장소', place, last: true),
-                ]),
-              ),
-              if (completeness != null && completeness.next != null) ...[
-                const SizedBox(height: 12),
-                Material(
-                  color: AppColors.bgCard,
-                  shape: RoundedRectangleBorder(
-                    side: const BorderSide(color: AppColors.border),
-                    borderRadius: BorderRadius.circular(AppRadius.lg),
-                  ),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(AppRadius.lg),
-                    onTap: () => Navigator.pushNamed(ctx, '/edit_profile_worker'),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text.rich(
-                                  TextSpan(children: [
-                                    const TextSpan(text: '프로필 '),
-                                    TextSpan(text: '${completeness.percent}%', style: const TextStyle(color: AppColors.primaryDark)),
-                                    TextSpan(text: ' · ${completeness.next}${objectParticle(completeness.next!)} 넣으면 사장님이 먼저 봐요'),
-                                  ]),
-                                  style: AppTextStyles.body2.copyWith(fontSize: AppFontSize.button, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
-                                ),
-                                const SizedBox(height: 8),
-                                ClipRRect(
-                                  borderRadius: BorderRadius.circular(AppRadius.full),
-                                  child: LinearProgressIndicator(
-                                    value: completeness.percent / 100,
-                                    minHeight: 6,
-                                    backgroundColor: AppColors.bgMuted,
-                                    valueColor: const AlwaysStoppedAnimation(AppColors.primary),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          const Icon(Icons.chevron_right_rounded, color: AppColors.textTertiary),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-              const SizedBox(height: 14),
-              Text('출근이 확정된 뒤 취소하면 신뢰 점수가 3점 깎여요. 갈 수 있을 때만 지원해 주세요.',
-                  style: AppTextStyles.body2),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  Expanded(
-                    child: SizedBox(
-                      height: 54,
-                      child: FilledButton(
-                        style: FilledButton.styleFrom(backgroundColor: AppColors.bgMuted, foregroundColor: AppColors.textPrimary),
-                        onPressed: () => Navigator.pop(ctx, false),
-                        child: const Text('취소'),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    flex: 2,
-                    child: AppPrimaryButton(label: '지원하기', height: 54, onPressed: () => Navigator.pop(ctx, true)),
-                  ),
-                ],
-              ),
-            ],
+    return showAppSheet(
+      context,
+      title: '이 조건으로 지원할까요?',
+      message: '지원하면 사장님과 채팅방이 열려요',
+      cancelLabel: '취소',
+      confirmLabel: '지원하기',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            decoration: BoxDecoration(color: AppColors.bgSoft, borderRadius: BorderRadius.circular(AppRadius.md)),
+            child: Column(children: [
+              row('일정', when),
+              row('급여', pay, money: true),
+              row('장소', place, last: true),
+            ]),
           ),
-        ),
+          if (completeness != null && completeness.next != null) ...[
+            const SizedBox(height: 6),
+            InkWell(
+              onTap: () => Navigator.pushNamed(context, '/edit_profile_worker'),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '프로필 ${completeness.percent}% · ${completeness.next}${objectParticle(completeness.next!)} 넣으면 사장님이 먼저 봐요',
+                        style: AppTextStyles.body2.copyWith(fontSize: AppFontSize.button, color: AppColors.textBody),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text('채우기 ›', style: AppTextStyles.body2.copyWith(fontSize: AppFontSize.button, color: AppColors.primary, fontWeight: FontWeight.w600)),
+                  ],
+                ),
+              ),
+            ),
+          ] else
+            const SizedBox(height: 14),
+          Text('출근 확정 뒤 취소하면 신뢰 점수가 3점 깎여요.', style: AppTextStyles.body2),
+        ],
       ),
     );
   }
@@ -1151,43 +1103,12 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
   }
 
   Future<void> _askSignupToApply() async {
-    final go = await showModalBottomSheet<bool>(
-      context: context,
-      builder:
-          (ctx) => SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text(
-                    '가입하고 지원하기',
-                    textAlign: TextAlign.center,
-                    style: AppTextStyles.h2,
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    '가입하면 이 공고로 바로 돌아와 지원할 수 있어요.',
-                    textAlign: TextAlign.center,
-                    style: AppTextStyles.body2,
-                  ),
-                  const SizedBox(height: 20),
-                  SizedBox(
-                    height: 52,
-                    child: FilledButton(
-                      onPressed: () => Navigator.pop(ctx, true),
-                      child: const Text('가입하기'),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () => Navigator.pop(ctx, false),
-                    child: const Text('더 둘러보기'),
-                  ),
-                ],
-              ),
-            ),
-          ),
+    final go = await showAppSheet(
+      context,
+      title: '가입하고 지원하기',
+      message: '가입하면 이 공고로 바로 돌아와 지원할 수 있어요.',
+      cancelLabel: '더 둘러보기',
+      confirmLabel: '가입하기',
     );
     if (go != true || !mounted) return;
     final prefs = await SharedPreferences.getInstance();
