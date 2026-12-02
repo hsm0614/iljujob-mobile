@@ -547,7 +547,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Padding(
               padding: EdgeInsets.only(top: 2),
-              child: Icon(Icons.check_rounded, size: 16, color: AppColors.primary),
+              child: Icon(Icons.check_rounded, size: 16, color: AppColors.textSecondary),
             ),
             const SizedBox(width: 8),
             Expanded(child: Text(t, style: AppTextStyles.body2.copyWith(color: AppColors.textBody))),
@@ -556,19 +556,12 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     final go = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
-          child: Column(
+      builder: (ctx) => AppSheetFrame(
+        title: '내 공고는 $rank번째에 보여요',
+        body: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('내 공고는 $rank번째에 보여요', style: AppTextStyles.h2),
-              const SizedBox(height: 6),
               const Text('알바생 목록은 가까운 곳, 최근에 올린 공고부터 보여요. 30km 안 활동 알바생들의 목록을 기준으로 했어요.',
                   style: AppTextStyles.body2),
               const SizedBox(height: 16),
@@ -598,18 +591,17 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
                 check('근처 활동 알바생 10명에게 직접 메시지를 보내요'),
                 check('아무도 답하지 않으면 이용권을 돌려드려요'),
                 const Text('즉시 게시 이용권은 공개를 앞당겨 주고, 목록 순서는 바꾸지 않아요.', style: AppTextStyles.caption),
-                const SizedBox(height: 16),
-                AppPrimaryButton(label: '긴급 호출로 맨 위에 올리기', onPressed: () => Navigator.pop(ctx, true)),
-                Center(
-                  child: TextButton(
-                    onPressed: () => Navigator.pop(ctx, false),
-                    child: const Text('지금은 괜찮아요', style: TextStyle(color: AppColors.textSecondary)),
-                  ),
-                ),
               ],
             ],
-          ),
         ),
+        bottom: canRaise
+            ? AppSheetFrame.actions(
+              cancelLabel: '괜찮아요',
+              onCancel: () => Navigator.pop(ctx, false),
+              confirmLabel: '긴급 호출로 올리기',
+              onConfirm: () => Navigator.pop(ctx, true),
+            )
+            : null,
       ),
     );
     if (go == true) await _raiseToTop(job);
@@ -1014,25 +1006,15 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
       if (!mounted) return;
 
       await showModalBottomSheet(
-      showDragHandle: false, // 투명 배경에 직접 그린 시트 — 테마 손잡이와 겹친다
         context: context,
         isScrollControlled: true,
         useRootNavigator: true,
-        backgroundColor: Colors.transparent,
         builder:
             (_) => FractionallySizedBox(
-              heightFactor: 0.90,
-              child: ClipRRect(
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(AppRadius.lg),
-                ),
-                child: Material(
-                  color: AppColors.bgCard,
-                  child: RecommendedWorkersSheet(
-                    api: AiApi(baseUrl),
-                    jobId: jid,
-                  ),
-                ),
+              heightFactor: 0.85,
+              child: RecommendedWorkersSheet(
+                api: AiApi(baseUrl),
+                jobId: jid,
               ),
             ),
       );
@@ -1046,97 +1028,16 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     FirebaseAnalytics.instance.logEvent(name: 'client_paywall_shown');
     if (!mounted) return;
 
-    await showModalBottomSheet(
-      showDragHandle: false, // 투명 배경에 직접 그린 시트 — 테마 손잡이와 겹친다
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.lg)),
-      ),
-      builder: (ctx) {
-        final mq = MediaQuery.of(ctx);
-        final bottomInset = mq.viewInsets.bottom;
-        final bottomPad = mq.padding.bottom;
-
-        return FractionallySizedBox(
-          heightFactor: 0.62,
-          child: ClipRRect(
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(AppRadius.lg)),
-            child: Material(
-              color: AppColors.bgCard,
-              child: SafeArea(
-                top: false,
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    16,
-                    16,
-                    16,
-                    16 + bottomInset + bottomPad,
-                  ),
-                  child: ListView(
-                    shrinkWrap: true,
-                    children: [
-                      Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          color: AppColors.primaryLight,
-                          borderRadius: BorderRadius.circular(AppRadius.lg),
-                        ),
-                        child: const Icon(
-                          Icons.recommend_outlined,
-                          color: AppColors.primary,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      const Text(
-                        '맞춤 인재 기능은 구독 전용입니다',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: AppFontSize.buttonLg,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      const Text(
-                        '공고 조건에 맞는 인재를 추천해요.\n구독하면 이용할 수 있어요.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: AppColors.textSecondary,
-                          height: 1.4,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      SizedBox(
-                        width: double.infinity,
-                        child: OutlinedButton(
-                          onPressed: () => Navigator.pop(ctx),
-                          child: const Text('닫기'),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      SizedBox(
-                        width: double.infinity,
-                        child: ElevatedButton(
-                          onPressed: () {
-                            Navigator.pop(ctx);
-                            Navigator.pushNamed(context, '/subscribe', arguments: 'home_talent_gate');
-                          },
-                          child: const Text(
-                            '구독하기'),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
+    final go = await showAppSheet(
+      context,
+      title: '맞춤 인재 기능은 구독 전용입니다',
+      message: '공고 조건에 맞는 인재를 추천해요. 구독하면 이용할 수 있어요.',
+      cancelLabel: '닫기',
+      confirmLabel: '구독하기',
     );
+    if (go && mounted) {
+      Navigator.pushNamed(context, '/subscribe', arguments: 'home_talent_gate');
+    }
   }
 
   Widget _jobCards(List<Job> list) => SliverList.builder(

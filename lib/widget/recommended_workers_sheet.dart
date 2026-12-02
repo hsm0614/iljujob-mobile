@@ -145,30 +145,12 @@ class _RecommendedWorkersSheetState extends State<RecommendedWorkersSheet> {
       top: false,
       child: Column(
         children: [
-          // ── 드래그 핸들 ──
-          const SizedBox(height: 10),
-          Container(
-            width: 40, height: 4,
-            decoration: BoxDecoration(
-              color: AppColors.border,
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-          const SizedBox(height: 14),
-
-          // ── 헤더 ──
+          // ── 헤더 ── 손잡이는 테마 하나(#719)
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.fromLTRB(20, 0, 16, 0),
             child: Row(
               children: [
-                const Text(
-                  '맞춤 인재',
-                  style: TextStyle(
-                    fontSize: AppFontSize.titleLg,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
+                const Text('맞춤 인재', style: AppTextStyles.h2),
                 if (!_loading && _items.isNotEmpty) ...[
                   const SizedBox(width: 6),
                   Container(
