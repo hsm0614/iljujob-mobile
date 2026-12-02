@@ -8,6 +8,7 @@ import 'package:iljujob/config/constants.dart';
 import 'package:iljujob/data/services/authenticated_http_client.dart';
 import 'package:iljujob/data/services/screen_analytics_service.dart';
 import 'package:iljujob/presentation/screens/TermsDetailScreen.dart';
+import 'package:iljujob/widget/app_ui.dart';
 import 'package:iljujob/widget/push_permission.dart';
 
 /// 알바생 동의 받기 — 카카오·애플 가입에는 약관 화면이 없었다.
@@ -120,10 +121,6 @@ Future<Set<String>?> _show(
     isScrollControlled: true,
     isDismissible: dismissible,
     enableDrag: dismissible,
-    backgroundColor: Colors.white,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
-    ),
     builder: (ctx) => PopScope(
       canPop: dismissible,
       child: _ConsentBody(
@@ -162,73 +159,115 @@ class _ConsentBodyState extends State<_ConsentBody> {
   bool get _canConfirm =>
       _checked.isNotEmpty && widget.items.where((i) => i.required).every((i) => _checked.contains(i.key));
 
-  Widget _row(_Item item) => Row(
-        children: [
-          Checkbox(
-            value: _checked.contains(item.key),
-            onChanged: (v) => setState(() => v == true ? _checked.add(item.key) : _checked.remove(item.key)),
-          ),
-          Expanded(child: Text(item.label, style: AppTextStyles.body2.copyWith(color: AppColors.textPrimary))),
-          TextButton(
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => TermsDetailScreen(filePath: item.asset, title: item.title)),
-            ),
-            child: const Text('보기'),
-          ),
-        ],
-      );
-
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.fromLTRB(16, 24, 16, 16 + MediaQuery.paddingOf(context).bottom),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
+    return AppSheetFrame(
+      title: widget.title,
+      closeButton: false,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Text(widget.title, style: AppTextStyles.h3.copyWith(color: AppColors.textPrimary)),
-          ),
-          if (widget.message != null) ...[
-            const SizedBox(height: 8),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Text(widget.message!,
-                  style: AppTextStyles.body2.copyWith(color: AppColors.textSecondary, height: 1.5)),
-            ),
-          ],
+          if (widget.message != null)
+            Text(widget.message!, style: AppTextStyles.body1.copyWith(color: AppColors.textSecondary)),
           const SizedBox(height: 16),
-          CheckboxListTile(
-            value: _all,
-            controlAffinity: ListTileControlAffinity.leading,
-            contentPadding: EdgeInsets.zero,
-            onChanged: (v) => setState(() {
+          ConsentAllCard(
+            label: '모두 동의하기',
+            selected: _all,
+            onTap: () => setState(() {
+              final next = !_all;
               _checked.clear();
-              if (v == true) _checked.addAll(widget.items.map((i) => i.key));
+              if (next) _checked.addAll(widget.items.map((i) => i.key));
             }),
-            title: Text('모두 동의하기', style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700)),
           ),
-          const Divider(height: 1),
-          ...widget.items.map(_row),
-          const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton(
-              onPressed: _canConfirm ? () => Navigator.pop(context, Set<String>.of(_checked)) : null,
-              child: Text(widget.confirmLabel),
-            ),
-          ),
-          if (widget.dismissible)
-            Center(
-              child: TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: Text('나중에', style: AppTextStyles.body2.copyWith(color: AppColors.textSecondary)),
+          const SizedBox(height: 6),
+          for (final item in widget.items)
+            ConsentRow(
+              label: item.label,
+              checked: _checked.contains(item.key),
+              onChanged: (v) => setState(() => v ? _checked.add(item.key) : _checked.remove(item.key)),
+              onView: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => TermsDetailScreen(filePath: item.asset, title: item.title)),
               ),
             ),
         ],
       ),
+      bodyPadding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+      bottom: AppSheetFrame.actions(
+        cancelLabel: widget.dismissible ? '나중에' : null,
+        onCancel: () => Navigator.pop(context),
+        confirmLabel: widget.confirmLabel,
+        onConfirm: _canConfirm ? () => Navigator.pop(context, Set<String>.of(_checked)) : null,
+      ),
     );
   }
+}
+
+/// 동의 시트의 '전체 동의' 큰 선택 카드(고르면 연파랑 + 파란 테두리). 가입 약관 시트와 같이 쓴다.
+class ConsentAllCard extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  const ConsentAllCard({super.key, required this.label, required this.selected, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        checked: selected,
+        child: AppSelectCard(
+          selected: selected,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Icon(
+                  selected ? Icons.check_circle_rounded : Icons.check_circle_outline_rounded,
+                  size: 24,
+                  color: selected ? AppColors.primary : AppColors.textDisabled,
+                ),
+                const SizedBox(width: 12),
+                Expanded(child: Text(label, style: AppTextStyles.h3.copyWith(fontSize: AppFontSize.buttonLg))),
+              ],
+            ),
+          ),
+        ),
+      );
+}
+
+/// 동의 항목 한 줄: 체크 + 이름 + 회색 '보기'. 파랑은 체크한 표시와 아래 버튼에만.
+class ConsentRow extends StatelessWidget {
+  final String label;
+  final bool checked;
+  final ValueChanged<bool> onChanged;
+  final VoidCallback onView;
+  const ConsentRow({
+    super.key,
+    required this.label,
+    required this.checked,
+    required this.onChanged,
+    required this.onView,
+  });
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        checked: checked,
+        child: InkWell(
+          onTap: () => onChanged(!checked),
+          child: Padding(
+            padding: const EdgeInsets.only(left: 18),
+            child: Row(
+              children: [
+                Icon(Icons.check_rounded, size: 20, color: checked ? AppColors.primary : AppColors.textDisabled),
+                const SizedBox(width: 12),
+                Expanded(child: Text(label, style: AppTextStyles.body1)),
+                TextButton(
+                  onPressed: onView,
+                  style: TextButton.styleFrom(foregroundColor: AppColors.textSecondary),
+                  child: const Text('보기'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
 }
