@@ -52,44 +52,21 @@ Future<DateTime?> showCalendarBottomPicker(
   DateTime? picked;
 
   await showModalBottomSheet<void>(
-      showDragHandle: false, // 투명 배경에 직접 그린 시트 — 테마 손잡이와 겹친다
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    backgroundColor: Colors.transparent,
     builder:
         (ctx) => StatefulBuilder(
           builder: (ctx, setSt) {
-            return Container(
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-              ),
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+            return SafeArea(
+              top: false,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Center(
-                    child: Container(
-                      width: 42,
-                      height: 5,
-                      decoration: BoxDecoration(
-                        color: AppColors.border,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    '날짜 선택',
-                    style: TextStyle(
-                      fontFamily: 'Jalnan2TTF',
-                      fontSize: AppFontSize.titleLg,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  TableCalendar(
+                  const AppSheetHeader('날짜 선택'),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    child: TableCalendar(
                     firstDay: firstDate ?? DateTime(2020),
                     lastDay: lastDate ?? DateTime(2035, 12, 31),
                     focusedDay: focused,
@@ -129,7 +106,7 @@ Future<DateTime?> showCalendarBottomPicker(
                         (day) => picked != null && isSameDay(day, picked!),
                     calendarStyle: CalendarStyle(
                       todayDecoration: BoxDecoration(
-                        color: kBrandBlue.withOpacity(0.10),
+                        color: kBrandBlue.withValues(alpha: 0.10),
                         shape: BoxShape.circle,
                       ),
                       selectedDecoration: const BoxDecoration(
@@ -157,19 +134,6 @@ Future<DateTime?> showCalendarBottomPicker(
                       Navigator.pop(ctx);
                     },
                     onPageChanged: (f) => setSt(() => focused = f),
-                  ),
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    width: double.infinity,
-                    child: TextButton(
-                      onPressed: () => Navigator.pop(ctx),
-                      child: const Text(
-                        '취소',
-                        style: TextStyle(
-                          color: kMuted,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
                     ),
                   ),
                 ],
@@ -771,11 +735,9 @@ class _WorkerCalendarScreenState extends State<WorkerCalendarScreen> {
     int batchCreatedCount = 0;
 
     final saved = await showModalBottomSheet<bool>(
-      showDragHandle: false, // 투명 배경에 직접 그린 시트 — 테마 손잡이와 겹친다
       context: context,
       isScrollControlled: true,
       useSafeArea: false,
-      backgroundColor: Colors.transparent,
       builder:
           (_) => SessionEditSheet(
             brandBlue: kBrandBlue,
@@ -1746,44 +1708,15 @@ class _WorkerCalendarScreenState extends State<WorkerCalendarScreen> {
     final overdue = _overdueScheduledCount;
 
     showModalBottomSheet(
-      showDragHandle: false, // 투명 배경에 직접 그린 시트 — 테마 손잡이와 겹친다
       context: context,
-      backgroundColor: Colors.transparent,
       isScrollControlled: true,
       builder: (ctx) {
-        final safeBottom = MediaQuery.of(ctx).padding.bottom;
-        return Container(
-          margin: const EdgeInsets.fromLTRB(14, 0, 14, 14),
-          padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + safeBottom),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: kBorder),
-          ),
-          child: Column(
+        return AppSheetFrame(
+          title: '이번달 근무 현황',
+          body: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 5,
-                  decoration: BoxDecoration(
-                    color: AppColors.border,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              const Text(
-                '이번달 근무 현황',
-                style: TextStyle(
-                  fontSize: AppFontSize.buttonLg,
-                  fontWeight: FontWeight.w900,
-                  color: kText,
-                ),
-              ),
-              const SizedBox(height: 14),
               _summaryRow('예정', scheduledCount, scheduled, kBrandBlue),
               const SizedBox(height: 8),
               _summaryRow(
@@ -2062,116 +1995,13 @@ class _WorkerCalendarScreenState extends State<WorkerCalendarScreen> {
     required String okText,
     bool danger = false,
   }) {
-    return showModalBottomSheet<bool>(
-      showDragHandle: false, // 투명 배경에 직접 그린 시트 — 테마 손잡이와 겹친다
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: false,
-      useSafeArea: false,
-      builder: (sheetCtx) {
-        // ✅ builder 전용 context 사용
-        final safeBottom = MediaQuery.of(sheetCtx).viewPadding.bottom;
-        final Color accent = danger ? AppColors.error : kBrandBlue;
-        final Color accentBg =
-            danger ? AppColors.errorLight : kBrandBlue.withOpacity(0.10);
-
-        return SafeArea(
-          top: false,
-          child: Padding(
-            padding: EdgeInsets.only(bottom: safeBottom),
-            child: Container(
-              margin: const EdgeInsets.fromLTRB(14, 0, 14, 14),
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(22),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // 드래그 핸들
-                  Container(
-                    width: 42,
-                    height: 5,
-                    decoration: BoxDecoration(
-                      color: AppColors.border,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Container(
-                    width: 56,
-                    height: 56,
-                    decoration: BoxDecoration(
-                      color: accentBg,
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    child: Icon(
-                      danger
-                          ? Icons.delete_forever_rounded
-                          : Icons.help_outline_rounded,
-                      color: accent,
-                      size: 28,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    title,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontFamily: 'Jalnan2TTF',
-                      fontSize: AppFontSize.buttonLg,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    message,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: AppFontSize.body2,
-                      height: 1.35,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            backgroundColor: AppColors.bgPage,
-                          ),
-                          onPressed:
-                              () =>
-                                  Navigator.pop(sheetCtx, false), // ✅ sheetCtx
-                          child: const Text(
-                            '취소'),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: accent,
-                          ),
-                          onPressed:
-                              () => Navigator.pop(sheetCtx, true), // ✅ sheetCtx
-                          child: Text(
-                            okText),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
+    return showAppSheet(
+      context,
+      title: title,
+      message: message,
+      cancelLabel: '취소',
+      confirmLabel: okText,
+      destructive: danger,
     );
   }
 }
@@ -2389,7 +2219,7 @@ class _SessionEditSheetState extends State<SessionEditSheet> {
     final endMinutes = _endT.hour * 60 + _endT.minute;
     if (endMinutes <= startMinutes) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('종료 시간이 시작 시간보다 빠르거나 같아요 ⏰')),
+        const SnackBar(content: Text('종료 시간이 시작 시간보다 빠르거나 같아요')),
       );
       return;
     }
@@ -2458,11 +2288,6 @@ class _SessionEditSheetState extends State<SessionEditSheet> {
       maxChildSize: 0.95,
       builder: (context, scrollController) {
         return Container(
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-          ),
-          clipBehavior: Clip.antiAlias,
           // ✅ 키보드가 올라오면 sheet 내용이 밀리도록 내부에서 패딩 처리
           child: Padding(
             padding: EdgeInsets.only(bottom: bottomInset + bottomSystem),
@@ -2475,22 +2300,9 @@ class _SessionEditSheetState extends State<SessionEditSheet> {
                   Expanded(
                     child: ListView(
                 controller: scrollController,
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
                 children: [
-                  // 드래그 핸들
-                  Center(
-                    child: Container(
-                      width: 42,
-                      height: 5,
-                      decoration: BoxDecoration(
-                        color: AppColors.border,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-
-                  // 헤더 — 2026-10: 잘난체 제목·상태 뱃지(아래 예정/완료와 중복) → 시스템 제목 한 줄
+                  // 헤더 — 손잡이는 테마 하나 — 2026-10: 잘난체 제목·상태 뱃지(아래 예정/완료와 중복) → 시스템 제목 한 줄
                   Text(
                     widget.isEdit ? '일정 수정' : '근무 일정 추가',
                     style: AppTextStyles.h2,
@@ -2686,7 +2498,7 @@ class _SessionEditSheetState extends State<SessionEditSheet> {
                   ),
                   // 버튼 영역 (고정)
                   Container(
-                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
                     decoration: const BoxDecoration(
                       border: Border(top: BorderSide(color: AppColors.borderSub)),
                     ),
@@ -2694,6 +2506,8 @@ class _SessionEditSheetState extends State<SessionEditSheet> {
                     children: [
                       if (widget.isEdit && widget.onDelete != null)
                         Expanded(
+                          child: SizedBox(
+                          height: 52,
                           child: OutlinedButton(
                             style: OutlinedButton.styleFrom(
                               foregroundColor: AppColors.error,
@@ -2722,15 +2536,13 @@ class _SessionEditSheetState extends State<SessionEditSheet> {
                             child: const Text(
                               '삭제'),
                           ),
+                          ),
                         ),
                       if (widget.isEdit && widget.onDelete != null)
-                        const SizedBox(width: 10),
+                        const SizedBox(width: 8),
                       Expanded(
                         flex: 2,
                         child: ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: widget.brandBlue,
-                          ),
                           onPressed: _saving ? null : _save,
                           child:
                               _saving

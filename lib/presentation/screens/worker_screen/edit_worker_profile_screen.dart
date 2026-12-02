@@ -565,26 +565,11 @@ class _EditWorkerProfileScreenState extends State<EditWorkerProfileScreen> {
     final isEdit = edit != null;
 
     await showModalBottomSheet<void>(
-      showDragHandle: false, // 투명 배경에 직접 그린 시트 — 테마 손잡이와 겹친다
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.transparent,
       builder: (ctx) {
-        return SafeArea(
-          top: false,
-          child: Container(
-            margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: AppColors.border),
-            ),
-            // ✅ SingleChildScrollView로 감싸서 키보드 올라올 때 overflow 방지
-            child: SingleChildScrollView(
-              child: StatefulBuilder(
+        return StatefulBuilder(
                 builder: (ctx, setLocal) {
-                  final inset = MediaQuery.of(ctx).viewInsets.bottom;
                   // 이름 2자 이상 — 'ㅇ' 같은 무의미 입력 방지
                   final canSave =
                       name.trim().length >= 2 && issuedAt.trim().isNotEmpty;
@@ -607,33 +592,12 @@ class _EditWorkerProfileScreenState extends State<EditWorkerProfileScreen> {
                     }
                   }
 
-                  return Padding(
-                    // ✅ 키보드 inset을 Column 바깥 Padding으로 처리
-                    padding: EdgeInsets.only(bottom: inset),
-                    child: Column(
+                  return AppSheetFrame(
+                    title: isEdit ? '자격증 수정' : '자격증 추가',
+                    body: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Center(
-                          child: Container(
-                            width: 42,
-                            height: 5,
-                            decoration: BoxDecoration(
-                              color: kBorder,
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          isEdit ? '자격증 수정' : '자격증 추가',
-                          style: const TextStyle(
-                            fontSize: AppFontSize.titleLg,
-                            fontWeight: FontWeight.w700,
-                            color: kText,
-                          ),
-                        ),
-                        const SizedBox(height: 14),
                         _inputField(
                           label: '자격증 이름',
                           hint: '예) 지게차 운전기능사 (2자 이상)',
@@ -658,10 +622,10 @@ class _EditWorkerProfileScreenState extends State<EditWorkerProfileScreen> {
                         ),
                         const SizedBox(height: 14),
                         _infoBox('증빙 첨부(사진/파일)는 준비중이에요.\n이름/취득일만 먼저 저장됩니다.'),
-                        const SizedBox(height: 16),
-                        SizedBox(
-                          width: double.infinity,
-                          child: ElevatedButton(
+                      ],
+                    ),
+                    bottom: AppPrimaryButton(
+                      label: isEdit ? '수정 완료' : '저장하기',
                             onPressed:
                                 canSave
                                     ? () async {
@@ -711,17 +675,9 @@ class _EditWorkerProfileScreenState extends State<EditWorkerProfileScreen> {
                                       }
                                     }
                                     : null,
-                            child: Text(
-                              isEdit ? '수정 완료' : '저장하기'),
-                          ),
-                        ),
-                      ],
                     ),
                   );
                 },
-              ),
-            ),
-          ),
         );
       },
     );
@@ -744,26 +700,11 @@ class _EditWorkerProfileScreenState extends State<EditWorkerProfileScreen> {
     );
 
     await showModalBottomSheet<void>(
-      showDragHandle: false, // 투명 배경에 직접 그린 시트 — 테마 손잡이와 겹친다
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withOpacity(0.35),
       builder: (ctx) {
-        return SafeArea(
-          top: false,
-          child: Container(
-            margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: AppColors.border),
-            ),
-            child: StatefulBuilder(
+        return StatefulBuilder(
               builder: (ctx, setLocal) {
-                final inset = MediaQuery.of(ctx).viewInsets.bottom;
-
                 Future<void> pickBirth() async {
                   final picked = await showKoWheelDatePickerSheet(
                     context,
@@ -786,7 +727,7 @@ class _EditWorkerProfileScreenState extends State<EditWorkerProfileScreen> {
                         duration: const Duration(milliseconds: 160),
                         padding: const EdgeInsets.symmetric(vertical: 12),
                         decoration: BoxDecoration(
-                          color: selected ? kBrandBlue.withOpacity(0.12) : kBg,
+                          color: selected ? AppColors.primaryLight : kBg,
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(
                             color: selected ? kBrandBlue : kBorder,
@@ -807,49 +748,11 @@ class _EditWorkerProfileScreenState extends State<EditWorkerProfileScreen> {
                   );
                 }
 
-                return ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxHeight: MediaQuery.of(ctx).size.height * 0.85,
-                  ),
-                  child: SingleChildScrollView(
-                    padding: EdgeInsets.fromLTRB(0, 0, 0, inset),
-                    child: Column(
+                return AppSheetFrame(
+                  title: '기본 정보 수정',
+                  body: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // 핸들
-                        Center(
-                          child: Container(
-                            width: 44,
-                            height: 5,
-                            decoration: BoxDecoration(
-                              color: kBorder,
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            const Expanded(
-                              child: Text(
-                                '기본 정보 수정',
-                                style: TextStyle(
-                                  fontSize: AppFontSize.titleLg,
-                                  fontWeight: FontWeight.w700,
-                                  color: kText,
-                                ),
-                              ),
-                            ),
-                            IconButton(
-                              tooltip: '닫기',
-                              onPressed: () => Navigator.pop(ctx),
-                              icon: const Icon(Icons.close_rounded),
-                              splashRadius: 20,
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-
                         // 이름
                         _sheetLabel('이름'),
                         _sheetFieldCard(
@@ -952,46 +855,23 @@ class _EditWorkerProfileScreenState extends State<EditWorkerProfileScreen> {
                             ],
                           ),
                         ),
-                        const SizedBox(height: 20),
-
-                        // 버튼
-                        Row(
-                          children: [
-                            Expanded(
-                              child: OutlinedButton(
-                                onPressed: () => Navigator.pop(ctx),
-                                style: OutlinedButton.styleFrom(
-                                  side: const BorderSide(color: kBorder),
-                                  foregroundColor: kText,
-                                ),
-                                child: const Text(
-                                  '취소'),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: ElevatedButton(
-                                onPressed: () {
-                                  setState(() {
-                                    _nameCtrl.text = tempName.trim();
-                                    _gender = tempGender;
-                                    _birthYear = _fmtYmdDigits(tempBirth);
-                                  });
-                                  Navigator.pop(ctx);
-                                },
-                                child: const Text(
-                                  '적용하기'),
-                              ),
-                            ),
-                          ],
-                        ),
                       ],
-                    ),
+                  ),
+                  bottom: AppSheetFrame.actions(
+                    cancelLabel: '취소',
+                    onCancel: () => Navigator.pop(ctx),
+                    confirmLabel: '적용하기',
+                    onConfirm: () {
+                      setState(() {
+                        _nameCtrl.text = tempName.trim();
+                        _gender = tempGender;
+                        _birthYear = _fmtYmdDigits(tempBirth);
+                      });
+                      Navigator.pop(ctx);
+                    },
                   ),
                 );
               },
-            ),
-          ),
         );
       },
     );
@@ -1006,107 +886,15 @@ class _EditWorkerProfileScreenState extends State<EditWorkerProfileScreen> {
     required String confirmLabel,
     Color confirmColor = AppColors.error,
   }) async {
-    final result = await showModalBottomSheet<bool>(
-      showDragHandle: false, // 투명 배경에 직접 그린 시트 — 테마 손잡이와 겹친다
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) {
-        final safeBottom = MediaQuery.of(ctx).viewPadding.bottom;
-        return SafeArea(
-          top: false,
-          child: Padding(
-            padding: EdgeInsets.only(bottom: safeBottom),
-            child: Container(
-              margin: const EdgeInsets.fromLTRB(14, 0, 14, 14),
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(22),
-                border: Border.all(color: kBorder),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 42,
-                    height: 5,
-                    decoration: BoxDecoration(
-                      color: kBorder,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Container(
-                    width: 56,
-                    height: 56,
-                    decoration: BoxDecoration(
-                      color: confirmColor.withOpacity(0.10),
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    child: Icon(
-                      Icons.delete_forever_rounded,
-                      color: confirmColor,
-                      size: 28,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    title,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontFamily: 'Jalnan2TTF',
-                      fontSize: AppFontSize.buttonLg,
-                      fontWeight: FontWeight.w800,
-                      color: kText,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    message,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: AppFontSize.body2,
-                      height: 1.35,
-                      fontWeight: FontWeight.w700,
-                      color: kMuted,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: kText,
-                            side: const BorderSide(color: kBorder),
-                            backgroundColor: kBg,
-                          ),
-                          onPressed: () => Navigator.pop(ctx, false),
-                          child: const Text(
-                            '취소'),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: confirmColor,
-                          ),
-                          onPressed: () => Navigator.pop(ctx, true),
-                          child: Text(
-                            confirmLabel),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
+    // 확인 시트는 공용으로(직접 그린 손잡이·아이콘 상자 삭제, #719). 빨강 = 되돌릴 수 없는 일
+    return showAppSheet(
+      context,
+      title: title,
+      message: message,
+      cancelLabel: '취소',
+      confirmLabel: confirmLabel,
+      destructive: confirmColor == AppColors.error,
     );
-    return result == true;
   }
 
   // ──────────────────────────────────────────
@@ -1132,17 +920,13 @@ class _EditWorkerProfileScreenState extends State<EditWorkerProfileScreen> {
     final text = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: AppColors.bgCard,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheet) => Padding(
-          padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + MediaQuery.paddingOf(ctx).bottom + 24),
-          child: SingleChildScrollView(
-            child: Column(
+        builder: (ctx, setSheet) => AppSheetFrame(
+          title: 'AI 메모리로 프로필 채우기',
+          body: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const AppSheetHeader('AI 메모리로 프로필 채우기', padding: EdgeInsets.zero),
-                const SizedBox(height: 6),
                 const Text('ChatGPT·Claude가 기억하는 내 경력·가능 시간을 가져와요. 원문은 저장하지 않고 요약만 채우고, 저장 전에 고칠 수 있어요.',
                     style: AppTextStyles.body2),
                 const SizedBox(height: 14),
@@ -1154,7 +938,7 @@ class _EditWorkerProfileScreenState extends State<EditWorkerProfileScreen> {
                   Expanded(child: OutlinedButton(onPressed: () => _openAiWithPrompt('https://claude.ai/new?q='), child: const Text('Claude'))),
                 ]),
                 const SizedBox(height: 4),
-                const Text('요청 문장이 채워진 채 열려요(복사도 돼 있어요). 답이 나오면 복사해서 돌아오세요.', style: AppTextStyles.caption),
+                const Text('요청 문장이 채워진 채 열려요(복사도 돼 있어요). 답이 나오면 복사해서 돌아오세요.', style: AppTextStyles.body2),
                 const SizedBox(height: 14),
                 const Text('2. 답을 붙여넣거나 메모리 파일 고르기', style: AppTextStyles.body1),
                 const SizedBox(height: 6),
@@ -1162,7 +946,7 @@ class _EditWorkerProfileScreenState extends State<EditWorkerProfileScreen> {
                   controller: ctrl,
                   minLines: 4,
                   maxLines: 8,
-                  decoration: const InputDecoration(hintText: '여기에 붙여넣기 — 키보드 마이크로 말해도 돼요', border: OutlineInputBorder()),
+                  decoration: const InputDecoration(hintText: '여기에 붙여넣기 — 키보드 마이크로 말해도 돼요'),
                 ),
                 TextButton.icon(
                   onPressed: () async {
@@ -1175,14 +959,9 @@ class _EditWorkerProfileScreenState extends State<EditWorkerProfileScreen> {
                   icon: const Icon(Icons.attach_file_rounded, size: 18),
                   label: const Text('메모리 파일 고르기 (.txt·.md·.json)'),
                 ),
-                const SizedBox(height: 4),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(onPressed: () => Navigator.pop(ctx, ctrl.text.trim()), child: const Text('요약해서 채우기')),
-                ),
               ],
-            ),
           ),
+          bottom: AppPrimaryButton(label: '요약해서 채우기', onPressed: () => Navigator.pop(ctx, ctrl.text.trim())),
         ),
       ),
     );
@@ -2229,10 +2008,7 @@ Future<DateTime?> showKoWheelDatePickerSheet(
   String pretty(DateTime d) => '${d.year}년 ${d.month}월 ${d.day}일';
 
   return showModalBottomSheet<DateTime>(
-      showDragHandle: false, // 투명 배경에 직접 그린 시트 — 테마 손잡이와 겹친다
     context: context,
-    backgroundColor: Colors.transparent,
-    barrierColor: Colors.black.withOpacity(0.35),
     builder: (ctx) {
       DateTime temp = clamp(DateTime(year, month, day));
 
@@ -2285,14 +2061,8 @@ Future<DateTime?> showKoWheelDatePickerSheet(
 
       return SafeArea(
         top: false,
-        child: Container(
-          margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: AppColors.border),
-          ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
           child: StatefulBuilder(
             builder: (ctx, setLocal) {
               void syncTemp() {
@@ -2306,45 +2076,7 @@ Future<DateTime?> showKoWheelDatePickerSheet(
               return Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Container(
-                    width: 44,
-                    height: 5,
-                    decoration: BoxDecoration(
-                      color: kBorder,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          title,
-                          style: const TextStyle(
-                            fontSize: AppFontSize.title,
-                            fontWeight: FontWeight.w700,
-                            color: kText,
-                          ),
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: () => Navigator.pop(ctx),
-                        child: const Text(
-                          '취소',
-                          style: TextStyle(color: kMuted),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      ElevatedButton(
-                        onPressed: () => Navigator.pop(ctx, temp),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: brand,
-                        ),
-                        child: const Text(
-                          '완료'),
-                      ),
-                    ],
-                  ),
+                  AppSheetHeader(title, padding: const EdgeInsets.only(bottom: 4)),
                   const SizedBox(height: 10),
                   // 선택된 날짜 미리보기
                   Container(
@@ -2354,15 +2086,14 @@ Future<DateTime?> showKoWheelDatePickerSheet(
                       vertical: 12,
                     ),
                     decoration: BoxDecoration(
-                      color: brand.withOpacity(0.08),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: brand.withOpacity(0.18)),
+                      color: AppColors.bgMuted,
+                      borderRadius: BorderRadius.circular(AppRadius.md),
                     ),
                     child: Row(
                       children: [
-                        Icon(
+                        const Icon(
                           CupertinoIcons.calendar,
-                          color: brand.withOpacity(0.9),
+                          color: AppColors.textSecondary,
                           size: 18,
                         ),
                         const SizedBox(width: 8),
@@ -2465,15 +2196,22 @@ Future<DateTime?> showKoWheelDatePickerSheet(
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(12),
                               border: Border.all(
-                                color: brand.withOpacity(0.25),
+                                color: brand.withValues(alpha: 0.25),
                                 width: 1.3,
                               ),
-                              color: Colors.white.withOpacity(0.35),
+                              color: Colors.white.withValues(alpha: 0.35),
                             ),
                           ),
                         ),
                       ],
                     ),
+                  ),
+                  const SizedBox(height: 16),
+                  AppSheetFrame.actions(
+                    cancelLabel: '취소',
+                    onCancel: () => Navigator.pop(ctx),
+                    confirmLabel: '완료',
+                    onConfirm: () => Navigator.pop(ctx, temp),
                   ),
                 ],
               );
