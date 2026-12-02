@@ -6,6 +6,7 @@ import 'package:iljujob/widget/app_motion.dart';
 import 'package:http/http.dart' as http;
 import 'package:iljujob/config/app_theme.dart';
 import 'package:iljujob/widget/app_ui.dart';
+import 'package:iljujob/widget/app_toss.dart';
 import 'package:iljujob/utils/apply_stage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:intl/intl.dart';
@@ -46,6 +47,7 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
   List<Job> bookmarkedJobs = [];
 
   List<Job> filteredApplied = [];
+  List<Job> _visibleApplied = []; // 숨김·삭제·검색만 거른 지원 — 숫자 칸·탭 개수가 센다
   List<Job> filteredBookmarked = [];
 
   Set<String> hiddenJobIds = {}; // 로컬 숨김
@@ -364,11 +366,6 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
     // ✅ 찜탭: 삭제된 공고는 숨기고 저장한 공고만 보여주기
     b = b.where((j) => j.status != 'deleted').toList();
 
-    // ✅ 진행 필터: 지원현황 탭에서만 적용
-    if (filterStatus != '전체') {
-      a = a.where((j) => _matchesActivityFilter(j, filterStatus)).toList();
-    }
-
     // 검색(둘 다 적용)
     if (searchQuery.trim().isNotEmpty) {
       final q = searchQuery.trim();
@@ -381,9 +378,16 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
               .where((j) => j.title.contains(q) || j.location.contains(q))
               .toList();
     }
+    final visible = a;
+
+    // ✅ 진행 필터: 지원현황 탭에서만 적용 (숫자 칸은 이 앞 목록에서 센다)
+    if (filterStatus != '전체') {
+      a = a.where((j) => _matchesActivityFilter(j, filterStatus)).toList();
+    }
 
     if (!mounted) return;
     setState(() {
+      _visibleApplied = visible;
       filteredApplied = a;
       filteredBookmarked = b; // ✅ 이제 deleted만 들어감
     });
@@ -534,40 +538,42 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
   }
 
   // ---------------------------
-  // UI bits (스샷 톤)
+  // UI — 토스형 (#719, 대표 12-02 시안): 알약 칩 → 숫자 칸(누르면 그 묶음만), 상태 색 글자 → 제목 옆 뱃지,
+  // 회사 이름은 날짜 줄 앞에 합친다(넘치면 회사 이름부터 말줄임)
   // ---------------------------
   Widget _headerSearch() {
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-      color: Colors.white,
-      child: Container(
-        height: 44,
-        decoration: BoxDecoration(
-          color: AppColors.bgMuted,
-          borderRadius: BorderRadius.circular(AppRadius.md),
-        ),
-        child: TextField(
-          onChanged: (v) {
-            searchQuery = v;
-            _applyFilters();
-          },
-          decoration: const InputDecoration(
-            prefixIcon: Icon(
-              Icons.search_rounded,
-              color: AppColors.textTertiary,
-              size: 20,
-            ),
-            hintText: '제목 또는 지역으로 검색',
-            hintStyle: TextStyle(color: AppColors.textTertiary, fontSize: AppFontSize.button),
-            border: InputBorder.none,
-            contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-            isDense: true,
+      margin: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+      height: 44,
+      decoration: BoxDecoration(
+        color: AppColors.bgCard,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+      ),
+      child: TextField(
+        onChanged: (v) {
+          searchQuery = v;
+          _applyFilters();
+        },
+        decoration: const InputDecoration(
+          prefixIcon: Icon(
+            Icons.search_rounded,
+            color: AppColors.textTertiary,
+            size: 20,
           ),
+          hintText: '제목 또는 지역으로 검색',
+          hintStyle: TextStyle(color: AppColors.textTertiary, fontSize: AppFontSize.button),
+          border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          filled: false,
+          contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          isDense: true,
         ),
       ),
     );
   }
 
+  /// 고른 탭 = 검정 굵은 글자 + 파란 밑줄. 개수는 글자 그대로
   Widget _topTabs() {
     Widget tabItem({
       required int idx,
@@ -578,98 +584,20 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
       return Expanded(
         child: InkWell(
           onTap: () => setState(() => _tabIndex = idx),
-          child: SizedBox(
-            height: 48,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                const SizedBox(height: 6),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      title,
-                      style: TextStyle(
-                        fontSize: AppFontSize.button,
-                        fontWeight:
-                            selected ? FontWeight.w700 : FontWeight.w500,
-                        color:
-                            selected
-                                ? AppColors.textPrimary
-                                : AppColors.textTertiary,
-                      ),
-                    ),
-                    const SizedBox(width: 5),
-                    AnimatedContainer(
-                      duration: const Duration(milliseconds: 180),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: selected ? kBrandBlue : AppColors.border,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        '$count',
-                        style: TextStyle(
-                          fontSize: AppFontSize.caption,
-                          fontWeight: FontWeight.w700,
-                          color:
-                              selected ? Colors.white : AppColors.textTertiary,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  height: 3,
-                  width: double.infinity,
-                  color: selected ? kBrandBlue : Colors.transparent,
-                ),
-              ],
+          child: Container(
+            height: 46,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              border: Border(
+                bottom: BorderSide(color: selected ? AppColors.primary : Colors.transparent, width: 2),
+              ),
             ),
-          ),
-        ),
-      );
-    }
-
-    return Column(
-      children: [
-        Row(
-          children: [
-            tabItem(idx: 0, title: '지원 현황', count: filteredApplied.length),
-            tabItem(idx: 1, title: '관심 공고', count: filteredBookmarked.length),
-          ],
-        ),
-        Container(height: 1, color: AppColors.border),
-      ],
-    );
-  }
-
-  /// 상태 묶음 칩: 전체 · 할 일 · 답장 대기 · 지난 지원 (개수 함께). 할 일이 있으면 그게 먼저 보인다
-  Widget _statusChips() {
-    Widget chip(String key, String label) {
-      final selected = filterStatus == key;
-      final n = _activityCount(key);
-      return Material(
-        color: selected ? AppColors.primaryLight : AppColors.bgMuted,
-        borderRadius: BorderRadius.circular(AppRadius.full),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(AppRadius.full),
-          onTap: () {
-            setState(() => filterStatus = key);
-            _applyFilters();
-          },
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
             child: Text(
-              '$label $n',
-              style: AppTextStyles.captionBold.copyWith(
-                fontSize: AppFontSize.body2,
-                color: selected ? AppColors.primary : AppColors.textSecondary,
+              '$title $count',
+              style: TextStyle(
+                fontSize: AppFontSize.button,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                color: selected ? AppColors.textPrimary : AppColors.textTertiary,
               ),
             ),
           ),
@@ -677,31 +605,47 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
       );
     }
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: Wrap(
-          spacing: 6,
-          children: [
-            chip('전체', '전체'),
-            chip('todo', '할 일'),
-            chip('waiting', '답장 대기'),
-            chip('done', '지난 지원'),
-          ],
-        ),
+    return Container(
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: AppColors.border)),
+      ),
+      child: Row(
+        children: [
+          tabItem(idx: 0, title: '지원 현황', count: _visibleApplied.length),
+          tabItem(idx: 1, title: '관심 공고', count: filteredBookmarked.length),
+        ],
       ),
     );
+  }
+
+  static const _groups = {'todo': '할 일', 'waiting': '답장 대기', 'done': '지난 지원'};
+
+  /// 숫자 칸: 할 일 · 답장 대기 · 지난 지원. 누르면 그 묶음만(고른 칸만 파랑), 다시 누르면 전체
+  Widget _statusStats() {
+    return TossCard(children: [
+      const SizedBox(height: 10),
+      TossStats([
+        for (final e in _groups.entries)
+          TossStat.text(
+            e.value,
+            '${_activityCount(e.key)}',
+            selected: filterStatus == e.key,
+            onTap: () {
+              setState(() => filterStatus = filterStatus == e.key ? '전체' : e.key);
+              _applyFilters();
+            },
+          ),
+      ]),
+      const SizedBox(height: 10),
+    ]);
   }
 
   bool _matchesActivityFilter(Job job, String key) =>
       key == '전체' || _stage(job).group == key;
 
+  // 목록과 같은 대상(숨김·삭제·검색 반영)에서 센다 — 숫자와 목록이 어긋나지 않게
   int _activityCount(String key) =>
-      appliedJobs
-          .where((job) => job.status != 'deleted')
-          .where((job) => _matchesActivityFilter(job, key))
-          .length;
+      _visibleApplied.where((job) => _matchesActivityFilter(job, key)).length;
 
   Widget _emptyView({required bool forBookmark}) {
     return AppEmptyState(
@@ -722,13 +666,19 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
     );
   }
 
-  Widget _jobRow(Job job, {required bool bookmarkedTab, bool last = false}) {
+  /// 상태 색 → 뱃지 색 (apply_stage.dart가 정한 색을 그대로 따른다)
+  static TossBadgeTone _toneOf(ApplyStage s) => switch (s.color) {
+    AppColors.badgeUrgent => TossBadgeTone.orange,
+    AppColors.primary => TossBadgeTone.blue,
+    AppColors.badgeSameDay => TossBadgeTone.green,
+    AppColors.error => TossBadgeTone.red,
+    _ => TossBadgeTone.neutral,
+  };
+
+  Widget _jobRow(Job job, {required bool bookmarkedTab}) {
     final reviewKey = '${job.clientId}-${job.title}';
     final reviewed = reviewStatusMap[reviewKey] == true;
     final isDeleted = job.status == 'deleted';
-    // 지원일은 applications.created_at(=applied_at). 공고 생성일(job.createdAt)을
-    // 쓰면 "3일 전에 올라온 공고에 오늘 지원"이 "지원일 3일 전"으로 표시된다.
-    final appliedDate = job.appliedAt ?? job.createdAt;
     final fmt = DateFormat('MM.dd');
     final start = job.startDate != null ? fmt.format(job.startDate!) : '';
     final end = job.endDate != null ? fmt.format(job.endDate!) : '';
@@ -741,12 +691,6 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
         job.workingHours.replaceAll('~', '').trim().isEmpty
             ? ''
             : job.workingHours;
-    final meta = [
-      if (period.isNotEmpty) period,
-      if (hours.isNotEmpty) hours,
-      if (!bookmarkedTab && appliedDate != null)
-        '${fmt.format(appliedDate.toLocal())} 지원',
-    ].join(' · ');
 
     final stage = _stage(job);
     final company = (job.company ?? '').trim();
@@ -761,6 +705,28 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
             : _replySpeedByJob['${job.id}'];
     final negotiable = isNegotiablePayType(job.payType);
 
+    // 날짜 · 시간 · 급여(굵게) 일급
+    final rest = <InlineSpan>[
+      TextSpan(text: [if (period.isNotEmpty) period, if (hours.isNotEmpty) hours].join(' · ')),
+      if (job.pay.isNotEmpty) ...[
+        if (period.isNotEmpty || hours.isNotEmpty) const TextSpan(text: ' · '),
+        TextSpan(
+          text: formatJobPay(job.pay, job.payType),
+          style: negotiable ? null : const TextStyle(fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+        ),
+        if (!negotiable && job.payType.isNotEmpty) TextSpan(text: ' ${job.payType}'),
+      ],
+    ];
+
+    Widget link(String text, VoidCallback? onTap, {Color color = AppColors.primary}) => GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Text(text, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: color)),
+      ),
+    );
+
     return InkWell(
       onTap:
           (bookmarkedTab && isDeleted)
@@ -773,18 +739,8 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
               },
       child: Opacity(
         opacity: (bookmarkedTab && isDeleted) ? 0.55 : 1.0,
-        // 홈 목록과 같은 흰 줄 + 아래 구분선 (마지막 줄 뒤엔 없음)
-        child: Container(
-          decoration: BoxDecoration(
-            color: AppColors.bgCard,
-            border:
-                last
-                    ? null
-                    : const Border(
-                      bottom: BorderSide(color: AppColors.borderSub),
-                    ),
-          ),
-          padding: const EdgeInsets.fromLTRB(20, 14, 8, 14),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 4, 14),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -792,130 +748,63 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // 회사(없으면 시·구) · 오른쪽에 지금 상태
+                    // 제목 · 오른쪽에 지금 상태 뱃지
                     Row(
                       children: [
                         Expanded(
                           child: Text(
-                            head,
+                            job.title,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: AppTextStyles.jobMeta,
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: -0.2,
+                              color: done ? AppColors.textSecondary : AppColors.textPrimary,
+                            ),
                           ),
                         ),
                         if (!bookmarkedTab) ...[
                           const SizedBox(width: 8),
-                          Text(
-                            stage.label,
-                            style: AppTextStyles.captionBold.copyWith(
-                              color: stage.color,
-                            ),
-                          ),
+                          TossBadge(stage.label, tone: _toneOf(stage)),
                         ],
                       ],
                     ),
                     const SizedBox(height: 4),
-                    Text(
-                      job.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTextStyles.jobTitle.copyWith(
-                        color: done ? AppColors.textSecondary : null,
-                      ),
-                    ),
-                    if (meta.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(meta, style: AppTextStyles.jobMeta),
-                    ],
-                    if (job.pay.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text.rich(
-                        TextSpan(
-                          children: [
-                            TextSpan(
-                              text: formatJobPay(job.pay, job.payType),
-                              style:
-                                  negotiable
-                                      ? AppTextStyles.body2.copyWith(
-                                        fontWeight: FontWeight.w600,
-                                        color: AppColors.textSecondary,
-                                      )
-                                      : AppTextStyles.body1.copyWith(
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                            ),
-                            if (!negotiable && job.payType.isNotEmpty)
-                              TextSpan(
-                                text: ' ${job.payType}',
-                                style: AppTextStyles.jobMeta,
-                              ),
-                          ],
-                        ),
-                      ),
-                    ],
+                    CompanyMetaLine(company: head, rest: rest),
                     if (replySpeed != null) ...[
-                      const SizedBox(height: 6),
-                      Text(replySpeed, style: AppTextStyles.caption),
+                      const SizedBox(height: 4),
+                      Text(replySpeed, style: const TextStyle(fontSize: 14, color: AppColors.textBody)),
                     ],
 
-                    // 지금 해야 할 일 — 상태와 같은 기준(apply_stage.dart)
-                    if (!bookmarkedTab && stage.next != null) ...[
-                      const SizedBox(height: 8),
-                      GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap:
-                            stage == ApplyStage.waitingLong
-                                ? widget.onGoHome
-                                : () => _openChatRoom(job),
-                        child: Text(
-                          '${stage.next} ›',
-                          style: AppTextStyles.captionBold.copyWith(
-                            fontSize: AppFontSize.body2,
-                            color: AppColors.primary,
-                          ),
-                        ),
+                    // 지금 해야 할 일 — 상태와 같은 기준(apply_stage.dart). 누르는 것이라 파랑
+                    if (!bookmarkedTab && stage.next != null)
+                      link(
+                        '${stage.next} ›',
+                        stage == ApplyStage.waitingLong ? widget.onGoHome : () => _openChatRoom(job),
                       ),
-                    ],
                     // 끝난 지원 중 사장님과 이야기했고 근무일이 지난 것만 후기 (지원 취소·숨기기는 ⋯ 더보기).
                     // 작성한 후기는 기준과 상관없이 '작성 완료'로 보여준다
-                    if (done &&
-                        (reviewed || _reviewableJobs.contains('${job.id}'))) ...[
-                      const SizedBox(height: 8),
-                      GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap:
-                            reviewed
-                                ? null
-                                : () => Navigator.pushNamed(
-                                  context,
-                                  '/review',
-                                  arguments: {
-                                    'jobId': job.id,
-                                    'clientId': job.clientId,
-                                    'jobTitle': job.title,
-                                    'companyName': job.company,
-                                  },
-                                ),
-                        child: Text(
-                          reviewed ? '후기 작성 완료' : '후기 남기기 ›',
-                          style: AppTextStyles.captionBold.copyWith(
-                            fontSize: AppFontSize.body2,
-                            color:
-                                reviewed
-                                    ? AppColors.textTertiary
-                                    : AppColors.primary,
-                          ),
-                        ),
+                    if (done && (reviewed || _reviewableJobs.contains('${job.id}')))
+                      link(
+                        reviewed ? '후기 작성 완료' : '후기 남기기 ›',
+                        reviewed
+                            ? null
+                            : () => Navigator.pushNamed(
+                              context,
+                              '/review',
+                              arguments: {
+                                'jobId': job.id,
+                                'clientId': job.clientId,
+                                'jobTitle': job.title,
+                                'companyName': job.company,
+                              },
+                            ),
+                        color: reviewed ? AppColors.textTertiary : AppColors.primary,
                       ),
-                    ],
                   ],
                 ),
               ),
-
-              if (job.imageUrls.isNotEmpty) ...[
-                const SizedBox(width: 12),
-                _thumb(job),
-              ],
 
               // 오른쪽 아이콘 (채팅 · 더보기 / 관심 해제)
               const SizedBox(width: 4),
@@ -936,12 +825,14 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
                       ),
                       color: AppColors.textSecondary,
                       tooltip: '채팅하기',
+                      visualDensity: VisualDensity.compact,
                       onPressed: () => _openChatRoom(job),
                     ),
                     IconButton(
                       icon: const Icon(Icons.more_horiz_rounded, size: 22),
                       color: AppColors.textTertiary,
                       tooltip: '더보기',
+                      visualDensity: VisualDensity.compact,
                       onPressed: () => _showCardActions(job),
                     ),
                   ],
@@ -954,31 +845,16 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
     );
   }
 
-  // 실제 이미지가 있을 때만
-  Widget _thumb(Job job) {
-    final raw = job.imageUrls.first;
-    final url = raw.startsWith('http') ? raw : '$baseUrl$raw';
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(AppRadius.md),
-      child: Image.network(
-        url,
-        width: 64,
-        height: 64,
-        cacheWidth: 192,
-        fit: BoxFit.cover,
-        errorBuilder:
-            (_, __, ___) =>
-                Container(width: 64, height: 64, color: AppColors.bgMuted),
-      ),
-    );
-  }
-
   // ---------------------------
   // Build
   // ---------------------------
   @override
   Widget build(BuildContext context) {
     final list = _tabIndex == 0 ? filteredApplied : filteredBookmarked;
+    final showStats = _tabIndex == 0 && appliedJobs.isNotEmpty;
+    final listTitle = _tabIndex == 1
+        ? null
+        : '${filterStatus == '전체' ? '전체' : _groups[filterStatus]} ${list.length}';
 
     return GestureDetector(
       onTap: () => FocusScope.of(context).unfocus(),
@@ -1001,38 +877,82 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
                 ? const AppSkeletonList()
                 : Column(
                   children: [
-                    // 지원 0건이면 검색창·'0'짜리 칩 없이 빈 화면 안내만 (평가 2026-10)
-                    if (appliedJobs.isNotEmpty || bookmarkedJobs.isNotEmpty)
-                      _headerSearch(),
                     _topTabs(),
-                    if (_tabIndex == 0 && appliedJobs.isNotEmpty) ...[
-                      _statusChips(),
-                    ] else
+                    // 지원 0건이면 검색창·'0'짜리 숫자 칸 없이 빈 화면 안내만 (평가 2026-10)
+                    if (appliedJobs.isNotEmpty || bookmarkedJobs.isNotEmpty)
+                      _headerSearch()
+                    else
                       const SizedBox(height: 12),
                     Expanded(
                       child:
-                          list.isEmpty
+                          list.isEmpty && !showStats
                               ? _emptyView(forBookmark: _tabIndex == 1)
-                              : ListView.builder(
+                              : ListView(
                                 padding: const EdgeInsets.only(bottom: 24),
-                                itemCount: list.length,
-                                itemBuilder:
-                                    (context, i) => AppFadeSlideIn(
-                                      key: ValueKey(
-                                        'act_${_tabIndex}_${list[i].id}',
-                                      ),
-                                      index: i,
-                                      child: _jobRow(
-                                        list[i],
-                                        bookmarkedTab: _tabIndex == 1,
-                                        last: i == list.length - 1,
-                                      ),
+                                children: [
+                                  if (showStats) _statusStats(),
+                                  if (list.isEmpty)
+                                    SizedBox(height: 360, child: _emptyView(forBookmark: false))
+                                  else
+                                    TossCard(
+                                      title: listTitle,
+                                      action: filterStatus != '전체' && _tabIndex == 0
+                                          ? TossHeaderLink('전체보기', onTap: () {
+                                              setState(() => filterStatus = '전체');
+                                              _applyFilters();
+                                            })
+                                          : null,
+                                      children: [
+                                        for (var i = 0; i < list.length; i++) ...[
+                                          if (i > 0) tossDivider,
+                                          AppFadeSlideIn(
+                                            key: ValueKey('act_${_tabIndex}_${list[i].id}'),
+                                            index: i,
+                                            child: _jobRow(list[i], bookmarkedTab: _tabIndex == 1),
+                                          ),
+                                        ],
+                                      ],
                                     ),
+                                ],
                               ),
                     ),
                   ],
                 ),
       ),
     );
+  }
+}
+
+/// '회사 · 12.04 · 22:00~06:00 · 130,000원 일급' 한 줄 — 넘치면 회사 이름부터 말줄임 (대표 12-02)
+class CompanyMetaLine extends StatelessWidget {
+  final String company;
+  final List<InlineSpan> rest;
+  const CompanyMetaLine({super.key, required this.company, required this.rest});
+
+  static const _style = TextStyle(fontSize: 14, color: AppColors.textBody, height: 1.4);
+
+  @override
+  Widget build(BuildContext context) {
+    final restSpan = TextSpan(children: [if (company.isNotEmpty) const TextSpan(text: ' · '), ...rest]);
+    if (company.isEmpty) {
+      return Text.rich(restSpan, maxLines: 1, overflow: TextOverflow.ellipsis, style: _style);
+    }
+    return LayoutBuilder(builder: (context, c) {
+      final tp = TextPainter(
+        text: TextSpan(style: DefaultTextStyle.of(context).style.merge(_style), children: [restSpan]),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 1,
+      )..layout();
+      final companyMax = (c.maxWidth - tp.width - 1).clamp(0.0, c.maxWidth);
+      tp.dispose();
+      return Row(children: [
+        ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: companyMax),
+          child: Text(company, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: _style),
+        ),
+        Flexible(child: Text.rich(restSpan, maxLines: 1, overflow: TextOverflow.ellipsis, style: _style)),
+      ]);
+    });
   }
 }
