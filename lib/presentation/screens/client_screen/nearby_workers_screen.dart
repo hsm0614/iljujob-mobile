@@ -104,106 +104,13 @@ class _NearbyWorkersScreenState extends State<NearbyWorkersScreen> {
     }
   }
 
-  Future<String?> _showMessageSheet() async {
-    final controller = TextEditingController(
-      text: '${widget.jobTitle} 공고에서 지금 바로 일할 분을 찾고 있어요. 가능하시면 답장해주세요!',
-    );
-    final result = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
-      ),
-      builder: (sheetContext) {
-        final bottomInset = MediaQuery.of(sheetContext).viewInsets.bottom;
-        return SafeArea(
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(20, 20, 20, 16 + bottomInset),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  '긴급호출 문구 수정',
-                  style: TextStyle(
-                    fontSize: AppFontSize.titleLg,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  '${_selected.length}명에게 채팅과 푸시로 함께 전달돼요.',
-                  style: const TextStyle(
-                    fontSize: AppFontSize.body2,
-                    height: 1.35,
-                    color: AppColors.textSecondary,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                TextField(
-                  controller: controller,
-                  autofocus: true,
-                  minLines: 3,
-                  maxLines: 5,
-                  maxLength: 120,
-                  textInputAction: TextInputAction.newline,
-                  decoration: InputDecoration(
-                    hintText: '예: 오늘 18시부터 가능하신 분을 찾고 있어요. 시급 우대합니다.',
-                    filled: true,
-                    fillColor: AppColors.bgMuted,
-                    contentPadding: const EdgeInsets.all(14),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(AppRadius.md),
-                      borderSide: const BorderSide(color: AppColors.border),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(AppRadius.md),
-                      borderSide: const BorderSide(color: AppColors.border),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(AppRadius.md),
-                      borderSide: const BorderSide(
-                        color: AppColors.primary,
-                        width: 1.5,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () => Navigator.pop(sheetContext),
-                        child: const Text('취소'),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: ElevatedButton(
-                        onPressed:
-                            () => Navigator.pop(
-                              sheetContext,
-                              controller.text.trim(),
-                            ),
-                        child: const Text(
-                          '긴급 호출 보내기'),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-    controller.dispose();
-    return result;
-  }
+  Future<String?> _showMessageSheet() => showPushMessageSheet(
+    context,
+    title: '긴급호출 문구 수정',
+    subtitle: '${_selected.length}명에게 채팅과 푸시로 함께 전달돼요.',
+    initialText: '${widget.jobTitle} 공고에서 지금 바로 일할 분을 찾고 있어요. 가능하시면 답장해주세요!',
+    actionLabel: '긴급 호출 보내기',
+  );
 
   void _showError(String msg) {
     if (!mounted) return;
@@ -714,4 +621,52 @@ class _NearbyWorkersScreenState extends State<NearbyWorkersScreen> {
       secondaryAction: true,
     );
   }
+}
+
+/// 긴급 호출·먼저 연락·알림 문구 고치기 시트 — 근처 알바생 목록·지도 공용(복사본 두 벌이던 것, #719).
+/// 보내기 = 다듬은 글, 취소·닫기 = null. 보내는 건 부르는 쪽이 한다.
+Future<String?> showPushMessageSheet(
+  BuildContext context, {
+  required String title,
+  required String subtitle,
+  required String initialText,
+  required String actionLabel,
+}) async {
+  final controller = TextEditingController(text: initialText);
+  final result = await showModalBottomSheet<String>(
+    context: context,
+    isScrollControlled: true,
+    builder:
+        (sheetContext) => AppSheetFrame(
+          title: title,
+          closeButton: false,
+          body: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(subtitle, style: AppTextStyles.body1.copyWith(color: AppColors.textSecondary)),
+              const SizedBox(height: 16),
+              TextField(
+                controller: controller,
+                autofocus: true,
+                minLines: 3,
+                maxLines: 5,
+                maxLength: 120,
+                textInputAction: TextInputAction.newline,
+                decoration: const InputDecoration(
+                  hintText: '예: 오늘 18시부터 가능하신 분을 찾고 있어요. 시급 우대합니다.',
+                ),
+              ),
+            ],
+          ),
+          bottom: AppSheetFrame.actions(
+            cancelLabel: '취소',
+            onCancel: () => Navigator.pop(sheetContext),
+            confirmLabel: actionLabel,
+            onConfirm: () => Navigator.pop(sheetContext, controller.text.trim()),
+          ),
+        ),
+  );
+  controller.dispose();
+  return result;
 }
