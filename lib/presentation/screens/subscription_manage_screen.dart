@@ -12,6 +12,9 @@ import '../../data/services/authenticated_http_client.dart';
 import '../widgets/albailju_common.dart';
 import '../../config/app_theme.dart';
 import '../../data/models/subscription_product_config.dart';
+import '../../widget/app_color_icons.dart';
+import '../../widget/app_toss.dart';
+import 'package:intl/intl.dart';
 
 // ─── 플랜 레이블 ─────────────────────────────────────────────────
 String _planLabel(String? plan) {
@@ -42,6 +45,7 @@ class _SubscriptionManageScreenState extends State<SubscriptionManageScreen> {
   String? _entitlementVersion;
   DateTime? _expiresAt;
   bool? _isTrial;
+  bool _canceled = false;
   int? _instantRemaining;
   int? _directRemaining;
   int? _pushRemaining;
@@ -82,6 +86,7 @@ class _SubscriptionManageScreenState extends State<SubscriptionManageScreen> {
         _entitlementVersion = s.entitlementVersion;
         _expiresAt = s.expiresAt;
         _isTrial = s.isTrial;
+        _canceled = s.canceled;
         _instantRemaining = s.instantRemaining;
         _directRemaining = s.directMonthlyRemaining;
         _pushRemaining = s.pushMonthlyRemaining;
@@ -215,17 +220,15 @@ class _SubscriptionManageScreenState extends State<SubscriptionManageScreen> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
-  // 파란/회색 통 상자(흰 글자)·색색 아이콘 상자 혜택·파란 아이콘 상자 메뉴 → 마이와 같은 흰 블록 문법
+  // 토스형 (#719, 대표 12-02 시안): 왕관 + 플랜 카드(결제일·남은 기간 줄) → 남은 혜택 숫자 칸 → 색 아이콘 메뉴 줄.
+  // 회색 설명 줄 대신 오른쪽 값, 맨 아래 안내문은 '해지하면 · 기간 끝까지 사용' 줄로.
   @override
   Widget build(BuildContext context) {
     final label = _planLabel(_plan);
-    final remaining = _entitlementVersion == 'v3'
-        ? <(String, String)>[
-            ('즉시 게시', _instantRemaining == -1 ? '무제한' : '${_instantRemaining ?? 0}회 남음'),
-            ('먼저 연락', '${_directRemaining ?? 0}명 남음'),
-            ('지도 알림', '${_pushRemaining ?? 0}회 남음'),
-          ]
-        : const <(String, String)>[];
+    final plan = subscriptionProductConfigs.where((p) => p.key == _plan?.toLowerCase()).firstOrNull;
+    final pro = subscriptionProductConfigs.where((p) => p.key == 'pro').firstOrNull;
+    final hasRemaining = _entitlementVersion == 'v3' &&
+        (_instantRemaining != null || _directRemaining != null || _pushRemaining != null);
     final benefits = _active
         ? subscriptionBenefitLabels(_plan?.toLowerCase(), _entitlementVersion)
         : const <String>[];
@@ -234,21 +237,19 @@ class _SubscriptionManageScreenState extends State<SubscriptionManageScreen> {
         : label.isEmpty
         ? '구독 중'
         : '$label 구독 중';
+    // iOS 자동 갱신만 '다음 결제일'. Android(PortOne 30일)·해지 예약은 '만료일'
+    final renews = Platform.isIOS && !_canceled;
 
-    Widget row(String k, String v) => Padding(
-      padding: const EdgeInsets.only(top: 10),
-      child: Row(
-        children: [
-          Expanded(child: Text(k, style: AppTextStyles.body2)),
-          Text(
-            v,
-            style: AppTextStyles.body2.copyWith(
-              color: AppColors.textPrimary,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
-      ),
+    // '3 / 4회' — 전체 횟수는 앱 상품표(catalog와 같은 값)
+    TossStat remain(String k, int? left, int? total, String unit) => TossStat(
+      k,
+      Text.rich(TextSpan(children: [
+        TextSpan(text: '${left ?? 0}'),
+        TextSpan(
+          text: total == null || total <= 0 ? unit : ' / $total$unit',
+          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.textTertiary),
+        ),
+      ])),
     );
 
     return Scaffold(
@@ -269,122 +270,119 @@ class _SubscriptionManageScreenState extends State<SubscriptionManageScreen> {
               : RefreshIndicator(
                 onRefresh: _refresh,
                 child: ListView(
-                  padding: const EdgeInsets.only(bottom: 24),
+                  padding: const EdgeInsets.fromLTRB(0, 4, 0, 24),
                   children: [
-                    Container(
-                      color: AppColors.bgCard,
-                      padding: const EdgeInsets.all(20),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Flexible(child: Text(title, style: AppTextStyles.h2)),
-                              if (_isTrial == true) ...[
-                                const SizedBox(width: 6),
-                                const JobSignalBadge(label: '체험 중'),
-                              ],
-                              if (_active && _entitlementVersion == 'legacy_v1') ...[
-                                const SizedBox(width: 6),
-                                const JobSignalBadge(label: '기존 혜택 유지'),
-                              ],
-                            ],
-                          ),
-                          if (_active) ...[
-                            row('만료일', _expiresText()),
-                            row('남은 기간', _remainText()),
-                          ] else ...[
-                            const SizedBox(height: 4),
-                            const Text(
-                              '구독하면 즉시 게시와 먼저 연락하기를 매달 쓸 수 있어요',
-                              style: AppTextStyles.body2,
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                    if (remaining.isNotEmpty || benefits.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      Container(
-                        color: AppColors.bgCard,
-                        padding: const EdgeInsets.all(20),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                    TossCard(children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 14, 20, 8),
+                        child: Row(
                           children: [
-                            Text(
-                              remaining.isNotEmpty ? '이번 기간 남은 혜택' : '혜택',
-                              style: AppTextStyles.h3,
+                            AppColorIcon.crown,
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700,
+                                      color: AppColors.textPrimary, letterSpacing: -0.4)),
                             ),
-                            for (final (k, v) in remaining) row(k, v),
-                            if (remaining.isEmpty)
-                              for (final b in benefits)
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 10),
-                                  child: Row(
-                                    children: [
-                                      const Icon(
-                                        Icons.check_rounded,
-                                        size: 16,
-                                        color: AppColors.primary,
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        child: Text(
-                                          b,
-                                          style: AppTextStyles.body2.copyWith(
-                                            color: AppColors.textPrimary,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
+                            if (_isTrial == true) ...[
+                              const SizedBox(width: 6),
+                              const TossBadge('체험 중', tone: TossBadgeTone.green),
+                            ],
+                            if (_active && _entitlementVersion == 'legacy_v1') ...[
+                              const SizedBox(width: 6),
+                              const TossBadge('기존 혜택 유지'),
+                            ],
                           ],
                         ),
                       ),
-                    ],
-                    const SizedBox(height: 8),
-                    AppMenuSection(
-                      children: [
-                        if (_active || !Platform.isIOS)
-                        AppMenuRow(
+                      if (_active) ...[
+                        TossRow(icon: AppColorIcon.calendar, label: renews ? '다음 결제일' : '만료일', trailing: tossValue(_expiresText())),
+                        TossRow(icon: AppColorIcon.clock, label: '남은 기간', trailing: tossValue(_remainText())),
+                      ] else
+                        const Padding(
+                          padding: EdgeInsets.fromLTRB(20, 0, 20, 14),
+                          child: Text('구독하면 즉시 게시와 먼저 연락하기를 매달 쓸 수 있어요',
+                              style: TextStyle(fontSize: 15, color: AppColors.textBody, height: 1.4)),
+                        ),
+                    ]),
+                    if (hasRemaining)
+                      TossCard(title: '이번 기간 남은 혜택', children: [
+                        const SizedBox(height: 10),
+                        TossStats([
+                          _instantRemaining == -1 || (plan?.unlimitedInstant ?? false)
+                              ? TossStat.text('즉시 게시', '무제한')
+                              : remain('즉시 게시', _instantRemaining, plan?.instantCredits, '회'),
+                          remain('먼저 연락', _directRemaining, plan?.directMonthly, '명'),
+                          remain('지도 알림', _pushRemaining, plan?.pushMonthly, '회'),
+                        ]),
+                        const SizedBox(height: 12),
+                      ])
+                    else if (benefits.isNotEmpty)
+                      // 체험·기존(legacy) 구독은 남은 수가 없어 혜택 글자 목록으로
+                      TossCard(title: '혜택', children: [
+                        for (final b in benefits)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(20, 6, 20, 6),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Padding(
+                                  padding: EdgeInsets.only(top: 3),
+                                  child: Icon(Icons.check_rounded, size: 18, color: AppColors.textPrimary),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(child: Text(b, style: const TextStyle(fontSize: 15, color: AppColors.textPrimary, height: 1.45))),
+                              ],
+                            ),
+                          ),
+                        const SizedBox(height: 8),
+                      ]),
+                    TossCard(children: [
+                      // 베이직 → 무제한: 지금은 구독 중이면 플랜 화면으로 가는 길이 없었다. 결제는 플랜 화면이 한다(차액 결제 포함)
+                      if (_active && _plan?.toLowerCase() == 'lite' && pro != null)
+                        TossRow(
+                          icon: AppColorIcon.instant,
+                          label: '${pro.name} 플랜',
+                          trailing: TossBlueChip('월 ${NumberFormat('#,###').format(pro.price)}원'),
+                          onTap: () async {
+                            final result = await Navigator.pushNamed(context, '/subscribe', arguments: 'manage');
+                            if (mounted && result == true) await _refresh();
+                          },
+                        ),
+                      if (_active || !Platform.isIOS)
+                        TossRow(
+                          icon: AppColorIcon.appStore,
                           label: Platform.isIOS ? '구독 변경·해지' : '결제 방식 안내',
-                          subtitle:
-                              Platform.isIOS
-                                  ? 'App Store에서 바꾸거나 해지해요'
-                                  : '30일 이용 · 자동으로 다시 결제되지 않아요',
+                          trailing: tossValue(Platform.isIOS ? 'App Store' : '30일 · 자동 결제 없음'),
                           onTap: _openStore,
                         ),
-                        AppMenuRow(
-                          label: Platform.isIOS ? '구매 복원' : '결제 상태 다시 확인',
-                          onTap: _restore,
-                        ),
-                        AppMenuRow(
-                          label: '구독 문의',
-                          subtitle: 'support@albailju.co.kr',
-                          onTap:
-                              () => launchUrl(
-                                Uri(
-                                  scheme: 'mailto',
-                                  path: 'support@albailju.co.kr',
-                                  queryParameters: {
-                                    'subject': '[알바일주] 구독 문의',
-                                    'body': '문의 내용을 입력해주세요.',
-                                  },
-                                ),
-                              ),
-                        ),
-                      ],
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-                      child: Text(
-                        Platform.isIOS
-                            ? '해지는 App Store 구독 관리에서 하고, 해지해도 기간 끝까지 쓸 수 있어요. 환불은 Apple 정책을 따라요.'
-                            : '기간이 끝나면 다시 결제해서 이어 쓸 수 있어요. 환불과 영수증은 고객센터로 문의해 주세요.',
-                        style: AppTextStyles.caption,
+                      TossRow(
+                        icon: AppColorIcon.restore,
+                        label: Platform.isIOS ? '구매 복원' : '결제 상태 다시 확인',
+                        onTap: _restore,
                       ),
-                    ),
+                      TossRow(
+                        icon: AppColorIcon.mail,
+                        label: '구독 문의',
+                        onTap:
+                            () => launchUrl(
+                              Uri(
+                                scheme: 'mailto',
+                                path: 'support@albailju.co.kr',
+                                queryParameters: {
+                                  'subject': '[알바일주] 구독 문의',
+                                  'body': '문의 내용을 입력해주세요.',
+                                },
+                              ),
+                            ),
+                      ),
+                      if (_active)
+                        TossRow(
+                          icon: AppColorIcon.info,
+                          label: Platform.isIOS ? '해지하면' : '기간이 끝나면',
+                          trailing: tossValue(Platform.isIOS ? '기간 끝까지 사용' : '다시 결제해 이어 쓰기'),
+                        ),
+                    ]),
                   ],
                 ),
               ),
@@ -407,3 +405,4 @@ class _SubscriptionManageScreenState extends State<SubscriptionManageScreen> {
     );
   }
 }
+

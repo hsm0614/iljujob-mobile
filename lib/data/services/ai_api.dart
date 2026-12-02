@@ -406,6 +406,7 @@ extension SubscriptionApi on AiApi {
             directMonthlyRemaining:
                 (m['directMonthlyRemaining'] as num?)?.toInt(),
             pushMonthlyRemaining: (m['pushMonthlyRemaining'] as num?)?.toInt(),
+            canceled: m['canceled'] == true,
           );
         }
       }
@@ -461,6 +462,8 @@ class SubscriptionStatus {
   final int? instantRemaining;
   final int? directMonthlyRemaining;
   final int? pushMonthlyRemaining;
+  /// 해지 예약(자동 갱신 꺼짐) — 구독 관리 '다음 결제일' 대신 '만료일'
+  final bool canceled;
   const SubscriptionStatus({
     required this.active,
     this.plan,
@@ -470,6 +473,7 @@ class SubscriptionStatus {
     this.instantRemaining,
     this.directMonthlyRemaining,
     this.pushMonthlyRemaining,
+    this.canceled = false,
   });
 }
 
