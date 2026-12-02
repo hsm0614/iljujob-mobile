@@ -13,6 +13,8 @@ import 'package:iljujob/config/constants.dart';
 import 'package:iljujob/main.dart'; // ✅ sendFcmTokenUnified 사용을 위해
 import 'package:iljujob/presentation/screens/webview_screen.dart';
 import 'package:iljujob/presentation/screens/TermsDetailScreen.dart';
+import 'package:iljujob/widget/app_ui.dart';
+import 'package:iljujob/widget/worker_consent_sheet.dart';
 import 'package:iljujob/data/services/screen_analytics_service.dart';
 import '../../../config/messages.dart';
 import '../../../config/app_theme.dart';
@@ -514,193 +516,74 @@ class _SignupWorkerScreenState extends State<SignupWorkerScreen> {
   // 약관 동의 모달
   // ============================================================
   void _showAgreementModal() {
+    // 항목 → (값 읽기, 값 쓰기, 약관 파일, 약관 제목)
+    final items = <(String, bool Function(), void Function(bool), String, String)>[
+      ('[필수] 서비스 이용약관 및 커뮤니티 정책 동의', () => _agreedTerms, (v) => _agreedTerms = v, 'assets/terms/terms_of_service.txt', '서비스 이용약관'),
+      ('[필수] 개인정보 수집 및 이용 동의', () => _agreedPrivacy, (v) => _agreedPrivacy = v, 'assets/terms/privacy_policy.txt', '개인정보 처리방침'),
+      ('[필수] 위치기반서비스 이용 동의', () => _agreedLocation, (v) => _agreedLocation = v, 'assets/terms/location_terms.txt', '위치기반서비스 이용약관'),
+      ('[선택] 마케팅 정보 수신 동의', () => _agreedMarketing, (v) => _agreedMarketing = v, 'assets/terms/marketing_terms.txt', '마케팅 수신 동의'),
+    ];
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
       builder:
           (context) => StatefulBuilder(
-            builder:
-                (context, setModalState) => Padding(
-                  padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.paddingOf(context).bottom),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      // 전체 동의
-                      CheckboxListTile(
-                        value:
-                            _agreedTerms &&
-                            _agreedPrivacy &&
-                            _agreedMarketing &&
-                            _agreedLocation,
-                        onChanged: (val) {
-                          final newValue = val ?? false;
-                          setState(() {
-                            _agreedTerms = newValue;
-                            _agreedPrivacy = newValue;
-                            _agreedMarketing = newValue;
-                            _agreedLocation = newValue;
-                          });
+            builder: (context, setModalState) {
+              final all = _agreedTerms && _agreedPrivacy && _agreedMarketing && _agreedLocation;
+              // 꺼짐 조건은 제출 함수 검사와 같다(필수 두 개). 위치는 막지 않는다(12-02 대표 미답)
+              final canSubmit = _agreedTerms && _agreedPrivacy && !_isLoading;
+              return AppSheetFrame(
+                title: '약관에 동의해 주세요',
+                closeButton: false,
+                body: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const SizedBox(height: 10),
+                    ConsentAllCard(
+                      label: '전체 동의하기',
+                      selected: all,
+                      onTap: () {
+                        final newValue = !all;
+                        setState(() {
+                          _agreedTerms = newValue;
+                          _agreedPrivacy = newValue;
+                          _agreedMarketing = newValue;
+                          _agreedLocation = newValue;
+                        });
+                        setModalState(() {});
+                      },
+                    ),
+                    const SizedBox(height: 6),
+                    for (final (label, read, write, file, title) in items)
+                      ConsentRow(
+                        label: label,
+                        checked: read(),
+                        onChanged: (v) {
+                          setState(() => write(v));
                           setModalState(() {});
                         },
-                        title: const Text('전체 동의하기'),
-                      ),
-                      const Divider(),
-
-                      // [필수] 서비스 이용약관
-                      Row(
-                        children: [
-                          Checkbox(
-                            value: _agreedTerms,
-                            onChanged: (val) {
-                              setState(() => _agreedTerms = val ?? false);
-                              setModalState(() {});
-                            },
-                          ),
-                          const Expanded(
-                            child: Text('[필수] 서비스 이용약관 및 커뮤니티 정책 동의'),
-                          ),
-                          TextButton(
-                            onPressed: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder:
-                                      (_) => const TermsDetailScreen(
-                                        filePath:
-                                            'assets/terms/terms_of_service.txt',
-                                        title: '서비스 이용약관',
-                                      ),
-                                ),
-                              );
-                            },
-                            child: const Text('보기'),
-                          ),
-                        ],
-                      ),
-
-                      // [필수] 개인정보 수집
-                      Row(
-                        children: [
-                          Checkbox(
-                            value: _agreedPrivacy,
-                            onChanged: (val) {
-                              setState(() => _agreedPrivacy = val ?? false);
-                              setModalState(() {});
-                            },
-                          ),
-                          const Expanded(child: Text('[필수] 개인정보 수집 및 이용 동의')),
-                          TextButton(
-                            onPressed: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder:
-                                      (_) => const TermsDetailScreen(
-                                        filePath:
-                                            'assets/terms/privacy_policy.txt',
-                                        title: '개인정보 처리방침',
-                                      ),
-                                ),
-                              );
-                            },
-                            child: const Text('보기'),
-                          ),
-                        ],
-                      ),
-
-                      // [필수] 위치기반서비스
-                      Row(
-                        children: [
-                          Checkbox(
-                            value: _agreedLocation,
-                            onChanged: (val) {
-                              setState(() => _agreedLocation = val ?? false);
-                              setModalState(() {});
-                            },
-                          ),
-                          const Expanded(child: Text('[필수] 위치기반서비스 이용 동의')),
-                          TextButton(
-                            onPressed: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder:
-                                      (_) => const TermsDetailScreen(
-                                        filePath:
-                                            'assets/terms/location_terms.txt',
-                                        title: '위치기반서비스 이용약관',
-                                      ),
-                                ),
-                              );
-                            },
-                            child: const Text('보기'),
-                          ),
-                        ],
-                      ),
-
-                      // [선택] 마케팅
-                      Row(
-                        children: [
-                          Checkbox(
-                            value: _agreedMarketing,
-                            onChanged: (val) {
-                              setState(() => _agreedMarketing = val ?? false);
-                              setModalState(() {});
-                            },
-                          ),
-                          const Expanded(child: Text('[선택] 마케팅 정보 수신 동의')),
-                          TextButton(
-                            onPressed: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder:
-                                      (_) => const TermsDetailScreen(
-                                        filePath:
-                                            'assets/terms/marketing_terms.txt',
-                                        title: '마케팅 수신 동의',
-                                      ),
-                                ),
-                              );
-                            },
-                            child: const Text('보기'),
-                          ),
-                        ],
-                      ),
-
-                      const SizedBox(height: 12),
-
-                      // 가입 버튼
-                      SafeArea(
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: SizedBox(
-                            width: double.infinity,
-                            child: ElevatedButton(
-                              onPressed:
-                                  _isLoading
-                                      ? null
-                                      : () {
-                                        Navigator.pop(context);
-                                        _submitSignupData();
-                                      },
-                              style: ElevatedButton.styleFrom(
-                                textStyle: const TextStyle(
-                                  fontSize: AppFontSize.buttonLg,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              child: const Text('동의하고 가입하기'),
-                            ),
+                        onView: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => TermsDetailScreen(filePath: file, title: title),
                           ),
                         ),
                       ),
-                    ],
-                  ),
+                  ],
                 ),
+                bodyPadding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                bottom: AppPrimaryButton(
+                  label: '동의하고 가입하기',
+                  onPressed:
+                      canSubmit
+                          ? () {
+                            Navigator.pop(context);
+                            _submitSignupData();
+                          }
+                          : null,
+                ),
+              );
+            },
           ),
     );
   }
