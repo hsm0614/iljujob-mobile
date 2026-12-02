@@ -128,10 +128,14 @@ class _PromotionRequestScreenState extends State<PromotionRequestScreen> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl))),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) => Padding(
-          padding: EdgeInsets.fromLTRB(20, 20, 20, 16 + MediaQuery.of(ctx).viewInsets.bottom),
+          padding: EdgeInsets.fromLTRB(
+            20,
+            0,
+            20,
+            12 + MediaQuery.of(ctx).viewInsets.bottom + MediaQuery.paddingOf(ctx).bottom,
+          ),
           child: Form(
             key: formKey,
             child: SingleChildScrollView(
@@ -140,7 +144,6 @@ class _PromotionRequestScreenState extends State<PromotionRequestScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   AppSheetHeader(payFor == null ? '광고 문의' : '결제 문의', padding: EdgeInsets.zero),
-                  const SizedBox(height: 4),
                   Text('남겨 주신 연락처로 운영팀이 연락드려요', style: AppTextStyles.body2),
                   const SizedBox(height: 16),
                   TextFormField(controller: manager, validator: need, decoration: const InputDecoration(hintText: '담당자 이름')),
@@ -296,14 +299,12 @@ class _PromotionRequestScreenState extends State<PromotionRequestScreen> {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
-      ),
       builder:
           (sheetContext) => SafeArea(
+            top: false,
             child: SingleChildScrollView(
               child: Padding(
-                padding: const EdgeInsets.all(24),
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -413,39 +414,16 @@ class _PromotionRequestScreenState extends State<PromotionRequestScreen> {
     try {
       final price = await _purchase!.loadPrice(request.kind);
       if (!mounted) return;
-      final accepted = await showModalBottomSheet<bool>(
-        context: context,
-        builder:
-            (context) => SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      request.kind == 'home_banner' ? '홈 배너 결제' : '채용 광고 카드 결제',
-                      style: AppTextStyles.h2,
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      '${request.title} · 30일 · $price',
-                      style: AppTextStyles.body1,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      '결제 확인 후 운영자가 시작일을 협의하고 게시합니다.',
-                      style: AppTextStyles.body2,
-                    ),
-                    const SizedBox(height: 16),
-                    FilledButton(
-                      onPressed: () => Navigator.pop(context, true),
-                      child: const Text('스토어에서 결제'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+      final accepted = await showAppSheet(
+        context,
+        title: request.kind == 'home_banner' ? '홈 배너 결제' : '채용 광고 카드 결제',
+        message: '${request.title} · 30일 · $price',
+        child: const Text(
+          '결제 확인 후 운영자가 시작일을 협의하고 게시합니다.',
+          style: AppTextStyles.body2,
+        ),
+        cancelLabel: '취소',
+        confirmLabel: '스토어에서 결제',
       );
       if (accepted != true) return;
       await _purchase!.buy(request.id, request.kind);
