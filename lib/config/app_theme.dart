@@ -469,7 +469,7 @@ class AppTheme {
           thumbIcon: const WidgetStatePropertyAll(Icon(Icons.circle, color: Colors.transparent)),
         ),
         // 시트 표준(11-15): 70개 시트가 손잡이(직접 그림 28·기본 4·없음)·모서리(16/20/24)가 제각각이었다.
-        // 기본 손잡이 + 상단 24px(DESIGN.md) 하나로. 직접 그린 시트는 호출부에서 showDragHandle: false.
+        // 손잡이 하나 + 상단 24px(DESIGN.md). 호출부에서 shape·바탕·손잡이를 다시 주지 않는다 — 틀은 app_ui.dart AppSheetFrame·showAppSheet(#719)
         bottomSheetTheme: const BottomSheetThemeData(
           backgroundColor: AppColors.bgCard,
           surfaceTintColor: Colors.transparent,

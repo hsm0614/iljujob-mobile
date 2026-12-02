@@ -293,12 +293,13 @@ class _AIJobDescriptionWidgetState extends State<AIJobDescriptionWidget> {
   Widget build(BuildContext context) {
     final content = generatedContent;
     final issues = qualityReport?.issues ?? const <String>[];
+    // 시트 바탕·모서리·손잡이는 테마(#719) — 여기선 내용만
     return Material(
       color: AppColors.bgCard,
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(AppRadius.xxl)),
       child: SafeArea(
+        top: false,
         child: Padding(
-          padding: EdgeInsets.fromLTRB(20, 8, 20, 12 + MediaQuery.of(context).viewInsets.bottom),
+          padding: EdgeInsets.fromLTRB(20, 0, 20, 12 + MediaQuery.of(context).viewInsets.bottom),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,

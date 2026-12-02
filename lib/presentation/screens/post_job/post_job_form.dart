@@ -760,71 +760,8 @@ class _PostJobFormState extends State<PostJobForm>
   }
 
   /// 프로젝트 규칙: 사용자 확인 모달은 AlertDialog 대신 바텀시트.
-  void _showError(String msg) => showModalBottomSheet(
-      showDragHandle: false, // 투명 배경에 직접 그린 시트 — 테마 손잡이와 겹친다
-    context: context,
-    backgroundColor: Colors.transparent,
-    builder:
-        (ctx) => Container(
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xxl)),
-          ),
-          padding: EdgeInsets.fromLTRB(
-            24,
-            20,
-            24,
-            MediaQuery.of(ctx).padding.bottom + 24,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppColors.border,
-                  borderRadius: BorderRadius.circular(AppRadius.full),
-                ),
-              ),
-              const SizedBox(height: 20),
-              Container(
-                width: 52,
-                height: 52,
-                decoration: const BoxDecoration(
-                  color: AppColors.warningLight,
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.error_outline_rounded,
-                  size: 26,
-                  color: AppColors.warningDark,
-                ),
-              ),
-              const SizedBox(height: 14),
-              Text(
-                msg,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: AppFontSize.body1,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.textPrimary,
-                  height: 1.5,
-                ),
-              ),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  child: const Text(
-                    '확인'),
-                ),
-              ),
-            ],
-          ),
-        ),
-  );
+  // 오류 안내 — 공고 수정 화면과 같은 공용 확인 시트(#719)
+  void _showError(String msg) => showAppSheet(context, title: '확인해 주세요', message: msg);
 
   // 연타 방지 잠금. _isSubmitting 은 await 뒤에 켜져서 그 사이 두 번째 탭이 통과했다.
   bool _submitLock = false;
@@ -977,18 +914,11 @@ class _PostJobFormState extends State<PostJobForm>
         isDismissible: false,
         enableDrag: false,
         useSafeArea: true,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xxl)),
-        ),
-        backgroundColor: Colors.white,
         builder:
-            (sheetCtx) => Padding(
-              padding: EdgeInsets.fromLTRB(
-                28,
-                32,
-                28,
-                MediaQuery.of(sheetCtx).padding.bottom + 24,
-              ),
+            (sheetCtx) => SafeArea(
+              top: false,
+              child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -1029,11 +959,7 @@ class _PostJobFormState extends State<PostJobForm>
                   const SizedBox(height: 20),
                   Text(
                     isUrgent ? '긴급 공고를 올렸어요' : isDelayed ? '공고를 올렸어요' : '공고가 공개됐어요',
-                    style: const TextStyle(
-                      fontSize: AppFontSize.h2,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.textPrimary,
-                    ),
+                    style: AppTextStyles.h2,
                   ),
                   const SizedBox(height: 10),
                   Text(
@@ -1043,13 +969,9 @@ class _PostJobFormState extends State<PostJobForm>
                         ? '$etaStr에 공개되고 근처 알바생에게 알려요.\n그 전까지 언제든 고칠 수 있어요.'
                         : '근처 알바생에게 알림이 가요.\n지원이 오면 바로 알려 드릴게요.',
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: AppFontSize.button,
-                      color: AppColors.textSecondary,
-                      height: 1.55,
-                    ),
+                    style: AppTextStyles.body1.copyWith(color: AppColors.textSecondary),
                   ),
-                  const SizedBox(height: 32),
+                  const SizedBox(height: 24),
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton(
@@ -1095,8 +1017,11 @@ class _PostJobFormState extends State<PostJobForm>
                   ),
                   // 공고 퍼뜨리기(#462) — 공개된 공고만. 등록 완료 시트 위에 열고, 닫으면 이 시트로 돌아온다
                   if (!isDelayed && jobId != null && userType == 'client') ...[
-                    const SizedBox(height: 4),
-                    TextButton.icon(
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 52,
+                      child: OutlinedButton.icon(
                       onPressed: () async {
                         final job = await JobService.fetchJobByIdWithToken(
                           jobId,
@@ -1109,9 +1034,11 @@ class _PostJobFormState extends State<PostJobForm>
                       icon: const Icon(Icons.ios_share_rounded, size: 18),
                       label: const Text('단골·동네에 공고 퍼뜨리기'),
                     ),
+                    ),
                   ],
                 ],
               ),
+            ),
             ),
       );
     } catch (e) {
@@ -1160,55 +1087,16 @@ class _PostJobFormState extends State<PostJobForm>
 
   /// 급여 단위 확인 바텀시트. "맞아요" 면 true.
   Future<bool?> _confirmPayUnit(String message) {
-    return showModalBottomSheet<bool>(
-      context: context,
-      useSafeArea: true,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xxl)),
+    return showAppSheet(
+      context,
+      title: '급여를 한 번만 확인해주세요',
+      message: message,
+      cancelLabel: '고칠게요',
+      confirmLabel: '맞아요',
+      child: const Text(
+        '단위가 잘못되면 알림에도 그대로 나가서 지원이 줄어요.',
+        style: AppTextStyles.body2,
       ),
-      builder:
-          (ctx) => Padding(
-            padding: EdgeInsets.fromLTRB(
-              24,
-              28,
-              24,
-              MediaQuery.of(ctx).padding.bottom + 20,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text('급여를 한 번만 확인해주세요', style: AppTextStyles.h3),
-                const SizedBox(height: 12),
-                Text(message, style: AppTextStyles.body1),
-                const SizedBox(height: 8),
-                Text(
-                  '단위가 잘못되면 알림에도 그대로 나가서 지원이 줄어요.',
-                  style: AppTextStyles.body2,
-                ),
-                const SizedBox(height: 24),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () => Navigator.pop(ctx, false),
-                        child: const Text('고칠게요'),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: ElevatedButton(
-                        onPressed: () => Navigator.pop(ctx, true),
-                        child: const Text('맞아요'),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
     );
   }
 
@@ -1663,71 +1551,24 @@ class _PostJobFormState extends State<PostJobForm>
     if (raw == null || raw.isEmpty || !mounted) return;
 
     final shouldRestore = await showModalBottomSheet<bool>(
-      showDragHandle: false, // 손잡이를 직접 그린 시트 — 테마 손잡이와 겹친다
       context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
-      ),
+      isScrollControlled: true,
       isDismissible: false,
       enableDrag: false,
       builder:
-          (ctx) => SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 40,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: AppColors.border,
-                        borderRadius: BorderRadius.circular(AppRadius.full),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  const Text(
-                    '작성 중인 공고가 있어요',
-                    style: TextStyle(
-                      fontSize: AppFontSize.titleLg,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    '이전에 입력하던 내용을 이어서 작성할까요?',
-                    style: TextStyle(
-                      fontSize: AppFontSize.button,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: () => Navigator.pop(ctx, false),
-                          child: const Text('새로 시작'),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: ElevatedButton(
-                          onPressed: () => Navigator.pop(ctx, true),
-                          child: const Text(
-                            '이어서 작성'),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                ],
-              ),
+          (ctx) => AppSheetFrame(
+            title: '작성 중인 공고가 있어요',
+            closeButton: false,
+            body: Text(
+              '이전에 입력하던 내용을 이어서 작성할까요?',
+              style: AppTextStyles.body1.copyWith(color: AppColors.textSecondary),
+            ),
+            bodyPadding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+            bottom: AppSheetFrame.actions(
+              cancelLabel: '새로 시작',
+              onCancel: () => Navigator.pop(ctx, false),
+              confirmLabel: '이어서 작성',
+              onConfirm: () => Navigator.pop(ctx, true),
             ),
           ),
     );
@@ -2293,22 +2134,23 @@ class _PostJobFormState extends State<PostJobForm>
   Future<void> _fillFromPhoto() async {
     final source = await showModalBottomSheet<ImageSource>(
       context: context,
-      backgroundColor: AppColors.bgCard,
       builder: (ctx) => SafeArea(
+        top: false,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             const AppSheetHeader('사진 고르기'),
-            ListTile(
-              leading: const Icon(Icons.photo_camera_outlined),
-              title: const Text('사진 찍기'),
+            AppSheetTile(
+              icon: Icons.photo_camera_outlined,
+              title: '사진 찍기',
               onTap: () => Navigator.pop(ctx, ImageSource.camera),
             ),
-            ListTile(
-              leading: const Icon(Icons.photo_library_outlined),
-              title: const Text('앨범에서 고르기'),
+            AppSheetTile(
+              icon: Icons.photo_library_outlined,
+              title: '앨범에서 고르기',
               onTap: () => Navigator.pop(ctx, ImageSource.gallery),
             ),
+            const SizedBox(height: 12),
           ],
         ),
       ),
@@ -3174,226 +3016,19 @@ class _PostJobFormState extends State<PostJobForm>
   static String _fmt12(TimeOfDay t) =>
       '${t.period == DayPeriod.am ? '오전' : '오후'} ${t.hourOfPeriod == 0 ? 12 : t.hourOfPeriod}:${t.minute.toString().padLeft(2, '0')}';
 
-  void _showTimeSheet() {
-    TimeOfDay align10(TimeOfDay t) {
-      int m = ((t.minute + 5) ~/ 10) * 10;
-      int h = t.hour;
-      if (m == 60) {
-        m = 0;
-        h = (h + 1) % 24;
-      }
-      return TimeOfDay(hour: h, minute: m);
-    }
-
-    int toMin(TimeOfDay t) => t.hour * 60 + t.minute;
-    int durMin(TimeOfDay s, TimeOfDay e) {
-      int d = toMin(e) - toMin(s);
-      if (d <= 0) d += 1440;
-      return d;
-    }
-
-    String fmt12(TimeOfDay t) {
-      final p = t.period == DayPeriod.am ? '오전' : '오후';
-      int h = t.hourOfPeriod == 0 ? 12 : t.hourOfPeriod;
-      return '$p $h:${t.minute.toString().padLeft(2, '0')}';
-    }
-
-    TimeOfDay s = align10(_startTime ?? TimeOfDay.now());
-    TimeOfDay e = align10(_endTime ?? s.replacing(hour: (s.hour + 1) % 24));
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      enableDrag: false,
-      useSafeArea: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
-      ),
-      builder:
-          (ctx) => StatefulBuilder(
-            builder: (ctx, set) {
-              return FractionallySizedBox(
-                heightFactor: 0.85,
-                child: Column(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-                      child: Column(
-                        children: [
-                          // enableDrag:false라 닫기 버튼이 없으면 탈출구가
-                          // 시스템 뒤로가기뿐이다.
-                          Row(
-                            children: [
-                              const SizedBox(width: 44),
-                              const Expanded(
-                                child: Text(
-                                  '근무 시간 설정',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontSize: AppFontSize.buttonLg,
-                                    fontWeight: FontWeight.bold,
-                                    color: AppColors.textPrimary,
-                                  ),
-                                ),
-                              ),
-                              Semantics(
-                                button: true,
-                                label: '닫기',
-                                child: GestureDetector(
-                                  behavior: HitTestBehavior.opaque,
-                                  onTap: () => Navigator.pop(ctx),
-                                  child: const SizedBox(
-                                    width: 44,
-                                    height: 44,
-                                    child: Icon(
-                                      Icons.close_rounded,
-                                      size: 20,
-                                      color: AppColors.textSecondary,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 4),
-                          Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: AppColors.primaryLight,
-                              borderRadius: BorderRadius.circular(AppRadius.md),
-                            ),
-                            child: Text(
-                              '${fmt12(s)} ~ ${toMin(e) <= toMin(s) ? "익일 " : ""}${fmt12(e)}  '
-                              '(${(() {
-                                int d = durMin(s, e);
-                                final h = d ~/ 60;
-                                final m = d % 60;
-                                return h == 0
-                                    ? '$m분'
-                                    : m == 0
-                                    ? '$h시간'
-                                    : '$h시간 $m분';
-                              })()})',
-                              style: const TextStyle(
-                                fontSize: AppFontSize.body1,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    const Divider(height: 1),
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
-                        child: LayoutBuilder(
-                          builder: (ctx, box) {
-                            double each = ((box.maxHeight - 80) / 2).clamp(
-                              120,
-                              double.infinity,
-                            );
-                            return Column(
-                              children: [
-                                const Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: Text(
-                                    '시작 시간',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                SizedBox(
-                                  height: each,
-                                  child: KoTimeWheel(
-                                    key: const ValueKey('s'),
-                                    hour: s.hour,
-                                    minute: s.minute,
-                                    onTimeChange:
-                                        (dt) => set(
-                                          () =>
-                                              s = align10(
-                                                TimeOfDay.fromDateTime(dt),
-                                              ),
-                                        ),
-                                  ),
-                                ),
-                                const SizedBox(height: 20),
-                                const Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: Text(
-                                    '종료 시간',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                SizedBox(
-                                  height: each,
-                                  child: KoTimeWheel(
-                                    key: const ValueKey('e'),
-                                    hour: e.hour,
-                                    minute: e.minute,
-                                    onTimeChange:
-                                        (dt) => set(
-                                          () =>
-                                              e = align10(
-                                                TimeOfDay.fromDateTime(dt),
-                                              ),
-                                        ),
-                                  ),
-                                ),
-                              ],
-                            );
-                          },
-                        ),
-                      ),
-                    ),
-                    SafeArea(
-                      top: false,
-                      minimum: EdgeInsets.fromLTRB(
-                        20,
-                        8,
-                        20,
-                        MediaQuery.of(ctx).viewInsets.bottom > 0
-                            ? MediaQuery.of(ctx).viewInsets.bottom
-                            : MediaQuery.of(ctx).viewPadding.bottom + 8,
-                      ),
-                      child: SizedBox(
-                        width: double.infinity,
-                        child: ElevatedButton(
-                          onPressed: () {
-                            if (toMin(s) == toMin(e)) {
-                              ScaffoldMessenger.of(ctx).showSnackBar(
-                                const SnackBar(
-                                  content: Text('시작 시간과 종료 시간이 같아요.'),
-                                ),
-                              );
-                              return;
-                            }
-                            setState(() {
-                              _startTime = s;
-                              _endTime = e;
-                            });
-                            _validatePay();
-                            Navigator.pop(ctx);
-                          },
-                          child: const Text(
-                            '확인'),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
+  Future<void> _showTimeSheet() async {
+    final start = _startTime ?? TimeOfDay.now();
+    final r = await pickTimeRangeSheet(
+      context,
+      start: start,
+      end: _endTime ?? start.replacing(hour: (start.hour + 1) % 24),
     );
+    if (r == null || !mounted) return;
+    setState(() {
+      _startTime = r.$1;
+      _endTime = r.$2;
+    });
+    _validatePay();
   }
 
   // Q5: 급여
@@ -3959,15 +3594,13 @@ class _PostJobFormState extends State<PostJobForm>
     }
     setState(() => _isAIGenerating = true);
     showModalBottomSheet(
-      showDragHandle: false, // 투명 배경에 직접 그린 시트 — 테마 손잡이와 겹친다
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      backgroundColor: Colors.transparent,
       builder:
           (ctx) => Container(
             constraints: BoxConstraints(
-              maxHeight: MediaQuery.of(ctx).size.height * 0.9,
+              maxHeight: MediaQuery.of(ctx).size.height * 0.85,
             ),
             child: AIJobDescriptionWidget(
               title: _titleCtrl.text.trim(),
