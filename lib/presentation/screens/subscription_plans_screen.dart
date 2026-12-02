@@ -430,71 +430,27 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
   }
 
   void _showSuccess() {
+    // 닫기 막음(isDismissible·enableDrag false)과 확인 → 시트 닫고 구독 화면도 true로 닫기는 그대로(#719)
     showModalBottomSheet(
-      showDragHandle: false, // 투명 배경에 직접 그린 시트 — 테마 손잡이와 겹친다
       context: context,
       isDismissible: false,
       enableDrag: false,
       isScrollControlled: true,
-      backgroundColor: Colors.transparent,
       builder: (_) {
-        final bottom = MediaQuery.of(context).viewPadding.bottom;
-        return Container(
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(
-              top: Radius.circular(AppRadius.xxl),
-            ),
+        return AppSheetFrame(
+          title: '구독이 시작되었어요!',
+          closeButton: false,
+          body: Text(
+            '${_plan.name} 플랜의 기간 혜택이 시작됐어요. 즉시게시·먼저 연락·지도 알림 잔여량을 확인해 주세요.',
+            style: AppTextStyles.body1.copyWith(color: AppColors.textSecondary),
           ),
-          padding: EdgeInsets.fromLTRB(20, 28, 20, 24 + bottom),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 64,
-                height: 64,
-                decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.10),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.workspace_premium_rounded,
-                  size: 32,
-                  color: AppColors.primary,
-                ),
-              ),
-              const SizedBox(height: 16),
-              const Text(
-                '구독이 시작되었어요!',
-                style: TextStyle(
-                  fontSize: AppFontSize.h2,
-                  fontWeight: FontWeight.w800,
-                  fontFamily: 'Jalnan2TTF',
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                '${_plan.name} 플랜의 기간 혜택이 시작됐어요.\n즉시게시·먼저 연락·지도 알림 잔여량을 확인해 주세요.',
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: AppFontSize.button,
-                  color: AppColors.textSecondary,
-                  height: 1.5,
-                ),
-              ),
-              const SizedBox(height: 28),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () {
-                    Navigator.pop(context);
-                    Navigator.pop(context, true);
-                  },
-                  child: const Text('확인'),
-                ),
-              ),
-            ],
+          bodyPadding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          bottom: AppPrimaryButton(
+            label: '확인',
+            onPressed: () {
+              Navigator.pop(context);
+              Navigator.pop(context, true);
+            },
           ),
         );
       },
