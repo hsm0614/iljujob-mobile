@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:iljujob/config/app_theme.dart';
 import 'package:iljujob/data/services/screen_analytics_service.dart';
 import 'package:iljujob/main.dart' show sendFcmTokenUnified;
+import 'package:iljujob/widget/app_ui.dart';
 
 /// 알림 권한 — 앱을 켜자마자 묻지 않는다.
 /// 이유를 모르는 첫 실행 팝업에서 거부가 많았다(9월 신규 구직자 58% 토큰 없음).
@@ -107,62 +108,12 @@ Future<void> maybeShowPushPrimer(
   await markPushPrimerShown(prefs);
   if (!context.mounted) return;
 
-  final want = await showModalBottomSheet<bool>(
-    context: context,
-    backgroundColor: Colors.white,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-    ),
-    builder:
-        (ctx) => SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(
-                  Icons.notifications_active_outlined,
-                  size: 36,
-                  color: AppColors.primary,
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  title,
-                  textAlign: TextAlign.center,
-                  style: AppTextStyles.h3.copyWith(
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  '일급 알바는 하루 안에 마감되는 경우가 많아요.\n사장님이 먼저 연락하면 그것도 알려드려요.',
-                  textAlign: TextAlign.center,
-                  style: AppTextStyles.body2.copyWith(
-                    color: AppColors.textSecondary,
-                    height: 1.5,
-                  ),
-                ),
-                const SizedBox(height: 20),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: () => Navigator.pop(ctx, true),
-                    child: const Text('알림 받기'),
-                  ),
-                ),
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx, false),
-                  child: Text(
-                    '나중에',
-                    style: AppTextStyles.body2.copyWith(
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
+  final want = await showAppSheet(
+    context,
+    title: title,
+    message: '일급 알바는 하루 안에 마감되는 경우가 많아요. 사장님이 먼저 연락하면 그것도 알려드려요.',
+    cancelLabel: '나중에',
+    confirmLabel: '알림 받기',
   );
   if (want == true) {
     await requestPushPermission(source: source);
@@ -192,54 +143,12 @@ Future<void> maybeShowFirstApplyPushPrimer(BuildContext context) async {
   await markPushPrimerShown(prefs);
   if (!context.mounted) return;
 
-  final want = await showModalBottomSheet<bool>(
-    context: context,
-    backgroundColor: Colors.white,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-    ),
-    builder:
-        (ctx) => SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(
-                  Icons.notifications_active_outlined,
-                  size: 36,
-                  color: AppColors.primary,
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  '사장님 답장이 오면\n알려드릴까요?',
-                  textAlign: TextAlign.center,
-                  style: AppTextStyles.h3,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  '알림이 꺼져 있어도 채팅에서 답장을 확인할 수 있어요.',
-                  textAlign: TextAlign.center,
-                  style: AppTextStyles.body2.copyWith(
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-                const SizedBox(height: 20),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: () => Navigator.pop(ctx, true),
-                    child: const Text('답장 알림 받기'),
-                  ),
-                ),
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx, false),
-                  child: const Text('나중에'),
-                ),
-              ],
-            ),
-          ),
-        ),
+  final want = await showAppSheet(
+    context,
+    title: '사장님 답장이 오면 알려드릴까요?',
+    message: '알림이 꺼져 있어도 채팅에서 답장을 확인할 수 있어요.',
+    cancelLabel: '나중에',
+    confirmLabel: '답장 알림 받기',
   );
   if (want == true) {
     await requestPushPermission(source: 'first_apply_reply');

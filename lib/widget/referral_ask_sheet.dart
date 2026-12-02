@@ -46,10 +46,6 @@ Future<bool> maybeShowReferralAsk(BuildContext context) async {
   final picked = await showModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: AppColors.bgCard,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xxl)),
-    ),
     builder: (ctx) => _ReferralAskBody(isWorker: role == 'worker'),
   );
   ScreenAnalyticsService.instance.logEvent(
@@ -76,23 +72,13 @@ class _ReferralAskBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final items = _sources.where((s) => isWorker || s.$1 != 'owner_link');
     return SafeArea(
+      top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppColors.border,
-                  borderRadius: BorderRadius.circular(AppRadius.full),
-                ),
-              ),
-            ),
-            const SizedBox(height: 20),
             Text('알바일주를 어디서 알게 되셨어요?', style: AppTextStyles.h2),
             const SizedBox(height: 6),
             Text(
@@ -128,17 +114,12 @@ class _ReferralAskBody extends StatelessWidget {
                   ),
               ],
             ),
-            const SizedBox(height: 12),
-            Align(
-              alignment: Alignment.center,
-              child: TextButton(
+            const SizedBox(height: 24),
+            SizedBox(
+              height: 52,
+              child: OutlinedButton(
                 onPressed: () => Navigator.pop(context),
-                child: Text(
-                  '건너뛰기',
-                  style: AppTextStyles.body2.copyWith(
-                    color: AppColors.textTertiary,
-                  ),
-                ),
+                child: const Text('건너뛰기'),
               ),
             ),
           ],
