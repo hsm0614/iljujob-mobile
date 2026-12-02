@@ -804,139 +804,28 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
     }
   }
 
-  void _showReplaceWorkerSheet(BuildContext context, WorkConfirmation confirm) {
+  // 노쇼 처리 뒤 대체 알바생 찾기 — 공용 확인 시트(#719). 환급은 서버가 노쇼 처리 때 이미 한다(여기선 안내만)
+  Future<void> _showReplaceWorkerSheet(BuildContext context, WorkConfirmation confirm) async {
     final jobTitle =
         widget.jobInfo['title']?.toString() ??
         widget.jobInfo['job_title']?.toString() ??
         '공고';
-    showModalBottomSheet(
-      showDragHandle: false, // 투명 배경에 직접 그린 시트 — 테마 손잡이와 겹친다
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder:
-          (_) => Container(
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-            ),
-            padding: EdgeInsets.fromLTRB(24, 16, 24, 36 + MediaQuery.paddingOf(context).bottom),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: AppColors.border,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 20),
-                Row(
-                  children: [
-                    Container(
-                      width: 36,
-                      height: 36,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFEE2E2),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: const Icon(
-                        Icons.warning_amber_rounded,
-                        color: AppColors.urgentCall,
-                        size: 20,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    const Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '노쇼 처리됐어요',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: AppFontSize.buttonLg,
-                              color: AppColors.textPrimary,
-                            ),
-                          ),
-                          SizedBox(height: 2),
-                          Text(
-                            '즉시게시 이용권 1개가 자동 환급됩니다.',
-                            style: TextStyle(
-                              fontSize: AppFontSize.body2,
-                              color: AppColors.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 24),
-                GestureDetector(
-                  onTap: () {
-                    Navigator.pop(context);
-                    Navigator.pushNamed(
-                      context,
-                      '/nearby-workers',
-                      arguments: {
-                        'jobId': confirm.jobId,
-                        'clientId': confirm.clientId,
-                        'jobTitle': jobTitle,
-                      },
-                    );
-                  },
-                  child: Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    decoration: BoxDecoration(
-                      color: AppColors.urgentCall,
-                      borderRadius: BorderRadius.circular(14),
-                      
-                    ),
-                    child: const Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.flash_on_rounded,
-                          color: Colors.white,
-                          size: 18,
-                        ),
-                        SizedBox(width: 6),
-                        Text(
-                          '지금 바로 대체 알바생 찾기',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w700,
-                            fontSize: AppFontSize.body1,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                SizedBox(
-                  width: double.infinity,
-                  child: TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text(
-                      '나중에 하기',
-                      style: TextStyle(
-                        color: AppColors.textSecondary,
-                        fontWeight: FontWeight.w500,
-                        fontSize: AppFontSize.button,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+    final go = await showAppSheet(
+      context,
+      title: '노쇼 처리됐어요',
+      message: '즉시게시 이용권 1개가 자동 환급됩니다.',
+      cancelLabel: '나중에 하기',
+      confirmLabel: '대체 알바생 찾기',
+    );
+    if (!go || !context.mounted) return;
+    Navigator.pushNamed(
+      context,
+      '/nearby-workers',
+      arguments: {
+        'jobId': confirm.jobId,
+        'clientId': confirm.clientId,
+        'jobTitle': jobTitle,
+      },
     );
   }
 
