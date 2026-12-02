@@ -452,8 +452,12 @@ class AppEmptyState extends StatelessWidget {
   }
 }
 
-/// 고르는 시트(정렬·필터·위치 등)의 머리: 제목 + 닫기. 시트마다 제목·닫기 유무가 달라 매번 다른 창처럼 보였다(2026-11-15).
-/// 확인 시트([showAppSheet])는 버튼으로 닫으니 쓰지 않는다.
+// ── 바텀시트 공통 틀 (2026-12 #719) ──────────────────────────────
+// 모양은 테마(bottomSheetTheme: 손잡이 하나·위 24 모서리·흰 바탕)와 여기서만 정한다.
+// 호출부에서 shape·backgroundColor·showDragHandle을 다시 주지 않는다. 손잡이를 직접 그리지 않는다.
+// 제목은 손잡이 칸 바로 아래 20/w700 왼쪽 · 좌우 20 · 버튼 52, 간격 8, [회색 1 : 파랑 2] · 아래 12 + 안전영역 한 번.
+
+/// 고르기·정보 시트의 머리: 제목 + 닫기. 확인 시트([showAppSheet])는 버튼으로 닫으니 쓰지 않는다.
 class AppSheetHeader extends StatelessWidget {
   final String title;
   /// 시트 본문이 이미 좌우 여백을 주면 그에 맞춘다(기본 20 · 오른쪽은 닫기 버튼 몫으로 8)
@@ -461,7 +465,7 @@ class AppSheetHeader extends StatelessWidget {
   const AppSheetHeader(
     this.title, {
     super.key,
-    this.padding = const EdgeInsets.fromLTRB(20, 12, 8, 4),
+    this.padding = const EdgeInsets.fromLTRB(20, 0, 8, 4),
   });
 
   @override
@@ -470,7 +474,7 @@ class AppSheetHeader extends StatelessWidget {
     child: Row(
       children: [
         Expanded(
-          child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTextStyles.h3),
+          child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTextStyles.h2),
         ),
         IconButton(
           tooltip: '닫기',
@@ -482,78 +486,208 @@ class AppSheetHeader extends StatelessWidget {
   );
 }
 
+/// 정보·입력 시트 틀: 머리(제목 + 닫기) 고정 · 본문 스크롤(화면 85%까지) · 아래 버튼 고정.
+/// 키보드가 올라오면 아래 버튼이 따라 올라온다 — 부르는 쪽은 `isScrollControlled: true`.
+class AppSheetFrame extends StatelessWidget {
+  final String? title;
+  final Widget body;
+  final Widget? bottom;
+  final EdgeInsetsGeometry bodyPadding;
+  /// 머리 없이 제목만 본문에 두는 시트(확인처럼 버튼으로 닫는 입력 시트)
+  final bool closeButton;
+
+  const AppSheetFrame({
+    super.key,
+    this.title,
+    required this.body,
+    this.bottom,
+    this.bodyPadding = const EdgeInsets.fromLTRB(20, 0, 20, 12),
+    this.closeButton = true,
+  });
+
+  /// 시트 아래 버튼 줄. 둘이면 [회색 보조 1 : 파란 주 2], 되돌릴 수 없는 일([destructive])은 [1 : 1] 빨강.
+  static Widget actions({
+    String? cancelLabel,
+    VoidCallback? onCancel,
+    required String confirmLabel,
+    required VoidCallback? onConfirm,
+    bool destructive = false,
+    bool loading = false,
+  }) {
+    return Row(
+      children: [
+        if (cancelLabel != null) ...[
+          Expanded(
+            child: SizedBox(
+              height: 52,
+              child: OutlinedButton(onPressed: onCancel, child: Text(cancelLabel)),
+            ),
+          ),
+          const SizedBox(width: 8),
+        ],
+        Expanded(
+          flex: cancelLabel == null || destructive ? 1 : 2,
+          child: destructive
+              ? SizedBox(
+                height: 52,
+                child: FilledButton(
+                  style: FilledButton.styleFrom(backgroundColor: AppColors.error),
+                  onPressed: loading ? null : onConfirm,
+                  child: Text(confirmLabel),
+                ),
+              )
+              : AppPrimaryButton(label: confirmLabel, onPressed: onConfirm, loading: loading),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final mq = MediaQuery.of(context);
+    return Padding(
+      padding: EdgeInsets.only(bottom: mq.viewInsets.bottom),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: mq.size.height * 0.85),
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (title != null)
+                closeButton
+                    ? AppSheetHeader(title!)
+                    : Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
+                      child: Text(title!, style: AppTextStyles.h2),
+                    ),
+              Flexible(
+                child: SingleChildScrollView(padding: bodyPadding, child: body),
+              ),
+              if (bottom != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                  child: bottom,
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 고르기 시트의 한 줄(56). 아이콘은 회색 22 — 파랑은 고른 줄의 체크에만.
+/// [selected]면 굵게 + 오른쪽 파란 체크. [destructive]면 빨간 글자(신고·나가기).
+class AppSheetTile extends StatelessWidget {
+  final IconData? icon;
+  final String title;
+  final String? subtitle;
+  final bool selected;
+  final bool destructive;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+
+  const AppSheetTile({
+    super.key,
+    this.icon,
+    required this.title,
+    this.subtitle,
+    this.selected = false,
+    this.destructive = false,
+    this.trailing,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final color = destructive ? AppColors.error : AppColors.textPrimary;
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 56),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+            child: Row(
+              children: [
+                if (icon != null) ...[
+                  Icon(icon, size: 22, color: destructive ? AppColors.error : AppColors.textSecondary),
+                  const SizedBox(width: 14),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        title,
+                        style: AppTextStyles.body1.copyWith(
+                          color: color,
+                          fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+                        ),
+                      ),
+                      if (subtitle != null) Text(subtitle!, style: AppTextStyles.body2),
+                    ],
+                  ),
+                ),
+                if (trailing != null)
+                  trailing!
+                else if (selected)
+                  const Icon(Icons.check_rounded, size: 22, color: AppColors.primary),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// 확인·안내용 바텀시트 (가운데 AlertDialog 대신 — DESIGN.md 바텀시트 원칙).
 /// [cancelLabel] 이 없으면 버튼 하나짜리 안내. 확인을 누르면 true.
+/// [child]: 설명 아래 요약 상자·선택 카드 등(상태가 필요하면 StatefulBuilder로 감싸 넘긴다).
 /// 되돌릴 수 없는 경고(노쇼·차단·지원 취소)와 이미지 미리보기는 예외로 팝업을 쓴다.
 Future<bool> showAppSheet(
   BuildContext context, {
   required String title,
   String? message,
+  Widget? child,
   String confirmLabel = '확인',
   String? cancelLabel,
   bool destructive = false,
 }) async {
   final ok = await showModalBottomSheet<bool>(
     context: context,
+    isScrollControlled: true,
     builder:
-        (ctx) => SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 24, 20, 12),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(title, style: AppTextStyles.h2),
-                if (message != null) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    keepWords(message), // 확인 시트 설명은 낱말 단위로
-                    style: AppTextStyles.body1.copyWith(
-                      color: AppColors.textSecondary,
-                      height: 1.5,
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 24),
-                Row(
-                  children: [
-                    if (cancelLabel != null) ...[
-                      Expanded(
-                        child: SizedBox(
-                          height: 52,
-                          child: FilledButton(
-                            style: FilledButton.styleFrom(
-                              backgroundColor: AppColors.bgMuted,
-                              foregroundColor: AppColors.textPrimary,
-                            ),
-                            onPressed: () => Navigator.pop(ctx, false),
-                            child: Text(cancelLabel),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                    ],
-                    Expanded(
-                      child: AppPressScale(
-                        child: SizedBox(
-                        height: 52,
-                        child: FilledButton(
-                          style:
-                              destructive
-                                  ? FilledButton.styleFrom(
-                                    backgroundColor: AppColors.error,
-                                  )
-                                  : null,
-                          onPressed: () => Navigator.pop(ctx, true),
-                          child: Text(confirmLabel),
-                        ),
-                      ),
-                      ),
-                    ),
-                  ],
+        (ctx) => AppSheetFrame(
+          title: title,
+          closeButton: false,
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (message != null)
+                Text(
+                  keepWords(message), // 확인 시트 설명은 낱말 단위로
+                  style: AppTextStyles.body1.copyWith(color: AppColors.textSecondary),
                 ),
+              if (child != null) ...[
+                if (message != null) const SizedBox(height: 16),
+                child,
               ],
-            ),
+            ],
+          ),
+          bodyPadding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          bottom: AppSheetFrame.actions(
+            cancelLabel: cancelLabel,
+            onCancel: () => Navigator.pop(ctx, false),
+            confirmLabel: confirmLabel,
+            onConfirm: () => Navigator.pop(ctx, true),
+            destructive: destructive,
           ),
         ),
   );

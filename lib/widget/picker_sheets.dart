@@ -10,69 +10,20 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:iljujob/config/app_theme.dart';
+import 'package:iljujob/widget/app_ui.dart';
 import 'package:table_calendar/table_calendar.dart';
 
 const _blue = AppColors.primary;
-const _border = AppColors.border;
 const _text = AppColors.textPrimary;
 
 
-Widget _sheetHeader(BuildContext ctx, String title) => Padding(
-  // 손잡이는 테마(bottomSheetTheme) — 직접 그리던 것과 두 개가 됐다
-  padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
-  child: Column(
-    children: [
-      Row(
-        children: [
-          const SizedBox(width: 44),
-          Expanded(
-            child: Text(
-              title,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: AppFontSize.buttonLg,
-                fontWeight: FontWeight.w800,
-                color: _text,
-              ),
-            ),
-          ),
-          Semantics(
-            button: true,
-            label: '닫기',
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => Navigator.pop(ctx),
-              child: const SizedBox(
-                width: 44,
-                height: 44,
-                child: Icon(
-                  Icons.close_rounded,
-                  size: 20,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    ],
-  ),
-);
-
+// 머리는 공용 AppSheetHeader, 손잡이·모서리는 테마(#719)
 Widget _confirmButton(BuildContext ctx, {required VoidCallback? onPressed}) =>
     SafeArea(
       top: false,
-      minimum: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-      child: SizedBox(
-        width: double.infinity,
-        child: ElevatedButton(
-          onPressed: onPressed,
-          style: ElevatedButton.styleFrom(
-            disabledBackgroundColor: _border,
-            disabledForegroundColor: AppColors.textSecondary,
-          ),
-          child: const Text('선택 완료'),
-        ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+        child: AppPrimaryButton(label: '선택 완료', onPressed: onPressed),
       ),
     );
 
@@ -90,19 +41,15 @@ Future<DateTime?> pickDateSheet(
 
   return showModalBottomSheet<DateTime>(
     context: context,
-    backgroundColor: Colors.white,
     isScrollControlled: true,
     useSafeArea: true,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-    ),
     builder:
         (ctx) => StatefulBuilder(
           builder:
               (ctx, set) => Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  _sheetHeader(ctx, title),
+                  AppSheetHeader(title),
                   const SizedBox(height: 4),
                   TableCalendar(
                     locale: 'ko_KR',
@@ -185,19 +132,15 @@ Future<TimeOfDay?> pickTimeSheet(
 
   return showModalBottomSheet<TimeOfDay>(
     context: context,
-    backgroundColor: Colors.white,
     isScrollControlled: true,
     useSafeArea: true,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-    ),
     builder:
         (ctx) => StatefulBuilder(
           builder:
               (ctx, set) => Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  _sheetHeader(ctx, title),
+                  AppSheetHeader(title),
                   const SizedBox(height: 8),
                   SizedBox(
                     height: 200,
