@@ -44,13 +44,19 @@ String _daangn(Job job) => [
 void _track(Job job, String event, [Map<String, dynamic>? more]) =>
     ClientTrackingService.instance.track(event, properties: {'job_id': job.id, ...?more});
 
+// 카톡 브랜드색·단톡방 바탕 — 앱 토큰에 없는 바깥 색이라 이 파일에만 둔다(12-02 대표 A안)
+const _kakao = Color(0xFFFEE500);
+const _kakaoInk = Color(0xFF191600);
+const _chatBg = Color(0xFFB2C7DA);
+const _chatLabel = Color(0xFF4A5A6A);
+
 /// [from]: card(홈 공고 카드) · menu(공고 관리) · post_done(등록 완료)
+/// 12-02 대표 A안: 받는 사람에게 보일 메시지부터 보여 주고 → 카톡 큰 버튼 → 바로 끝나는 3칸 → 이미지 2칸.
 Future<void> showJobShareSheet(BuildContext context, Job job, {required String from}) {
   _track(job, 'share_sheet_open', {'from': from});
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    showDragHandle: true,
     builder: (ctx) {
       Rect origin() {
         final box = ctx.findRenderObject() as RenderBox?;
@@ -65,75 +71,248 @@ Future<void> showJobShareSheet(BuildContext context, Job job, {required String f
         await run();
       }
 
-      Widget line(IconData icon, String label, String sub, String channel, Future<void> Function() run) => InkWell(
-        onTap: () => tap(channel, run),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-          child: Row(
-            children: [
-              Icon(icon, size: 22, color: AppColors.textSecondary),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(label, style: AppTextStyles.body1),
-                    Text(sub, style: AppTextStyles.caption),
-                  ],
-                ),
+      Future<void> kakao() => SharePlus.instance.share(
+        ShareParams(text: _message(job, 'kakao'), sharePositionOrigin: origin()),
+      );
+      Future<void> sms() async {
+        final body = Uri.encodeComponent(_message(job, 'sms'));
+        // iOS는 sms:&body=, Android는 sms:?body=
+        final ok = await launchUrl(Uri.parse('sms:${Platform.isIOS ? '&' : '?'}body=$body'));
+        if (!ok) snack('문자 앱을 열 수 없어요');
+      }
+      Future<void> copy() async {
+        await Clipboard.setData(ClipboardData(text: jobShareLink(job, 'copy')));
+        snack('링크를 복사했어요');
+      }
+      Future<void> daangn() async {
+        await Clipboard.setData(ClipboardData(text: _daangn(job)));
+        snack('글을 복사했어요. 당근 앱에 붙여 넣어 주세요');
+      }
+      Future<void> image(bool poster) =>
+          Navigator.push(ctx, MaterialPageRoute(builder: (_) => _ShareCardScreen(job: job, poster: poster)));
+
+      Widget small(IconData icon, String label, String channel, Future<void> Function() run) => Expanded(
+        child: Material(
+          color: AppColors.bgMuted,
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            onTap: () => tap(channel, run),
+            child: SizedBox(
+              height: 72,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(icon, size: 22, color: AppColors.textBody),
+                  const SizedBox(height: 6),
+                  Text(label, style: AppTextStyles.body2.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.w600)),
+                ],
               ),
-              const Icon(Icons.chevron_right_rounded, size: 20, color: AppColors.textTertiary),
-            ],
+            ),
+          ),
+        ),
+      );
+
+      Widget paper(bool poster, String label, String sub) => Expanded(
+        child: Material(
+          color: AppColors.bgCard,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            side: const BorderSide(color: AppColors.border),
+          ),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            onTap: () => tap(poster ? 'poster' : 'story', () => image(poster)),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                children: [
+                  _Thumb(width: poster ? 38 : 30),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(label, style: AppTextStyles.body2.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.w700)),
+                        const SizedBox(height: 2),
+                        Text(sub, style: AppTextStyles.body2),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       );
 
       return SafeArea(
+        top: false,
         child: SingleChildScrollView(
+          padding: const EdgeInsets.only(bottom: 14),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const AppSheetHeader('공고 퍼뜨리기'),
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-                child: Text(
-                  '가까운 사람일수록 많이 지원해요. 단골·동네 단톡방·가게 앞에 알려 보세요.',
-                  style: AppTextStyles.body2,
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Text('아는 사람이 보내 준 공고는 더 많이 지원해요.', style: AppTextStyles.body2),
+              ),
+              const SizedBox(height: 16),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: _Preview(job: job),
+              ),
+              const SizedBox(height: 14),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: SizedBox(
+                  height: 54,
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: _kakao,
+                      foregroundColor: _kakaoInk,
+                      textStyle: const TextStyle(fontSize: AppFontSize.buttonLg, fontWeight: FontWeight.w700),
+                    ),
+                    onPressed: () => tap('kakao', kakao),
+                    icon: const Icon(Icons.chat_bubble_rounded, size: 22),
+                    label: const Text('카카오톡으로 보내기'),
+                  ),
                 ),
               ),
-              line(Icons.chat_bubble_outline_rounded, '카카오톡으로 보내기', '단골·동네 단톡방에', 'kakao', () async {
-                await SharePlus.instance.share(
-                  ShareParams(text: _message(job, 'kakao'), sharePositionOrigin: origin()),
-                );
-              }),
-              line(Icons.sms_outlined, '문자로 보내기', '아는 분에게 직접', 'sms', () async {
-                final body = Uri.encodeComponent(_message(job, 'sms'));
-                // iOS는 sms:&body=, Android는 sms:?body=
-                final ok = await launchUrl(Uri.parse('sms:${Platform.isIOS ? '&' : '?'}body=$body'));
-                if (!ok) snack('문자 앱을 열 수 없어요');
-              }),
-              line(Icons.link_rounded, '링크 복사', '어디든 붙여 넣기', 'copy', () async {
-                await Clipboard.setData(ClipboardData(text: jobShareLink(job, 'copy')));
-                snack('링크를 복사했어요');
-              }),
-              line(Icons.storefront_outlined, '당근에 올릴 글 복사', '당근 알바·동네생활에 붙여 넣기', 'daangn', () async {
-                await Clipboard.setData(ClipboardData(text: _daangn(job)));
-                snack('글을 복사했어요. 당근 앱에 붙여 넣어 주세요');
-              }),
-              line(Icons.photo_outlined, '인스타 스토리 카드', '이미지로 저장해 스토리에', 'story', () async {
-                await Navigator.push(ctx, MaterialPageRoute(builder: (_) => _ShareCardScreen(job: job, poster: false)));
-              }),
-              line(Icons.qr_code_2_rounded, '가게 앞 QR 포스터', 'A4로 뽑아 붙이면 찍고 바로 지원', 'poster', () async {
-                await Navigator.push(ctx, MaterialPageRoute(builder: (_) => _ShareCardScreen(job: job, poster: true)));
-              }),
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Row(
+                  children: [
+                    small(Icons.sms_outlined, '문자', 'sms', sms),
+                    const SizedBox(width: 8),
+                    small(Icons.link_rounded, '링크 복사', 'copy', copy),
+                    const SizedBox(width: 8),
+                    small(Icons.storefront_outlined, '당근 글 복사', 'daangn', daangn),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Row(
+                  children: [
+                    paper(false, '스토리 카드', '인스타에 올릴 이미지'),
+                    const SizedBox(width: 8),
+                    paper(true, 'QR 포스터', '뽑아서 가게 앞에'),
+                  ],
+                ),
+              ),
             ],
           ),
         ),
       );
     },
   );
+}
+
+/// 단톡방에 보일 모습: 카톡 채팅방 바탕 위 말풍선에 보내는 글(_message) 그대로. 첫 줄·급여만 굵게.
+class _Preview extends StatelessWidget {
+  final Job job;
+  const _Preview({required this.job});
+
+  @override
+  Widget build(BuildContext context) {
+    final lines = _message(job, 'kakao').split('\n');
+    final pay = _pay(job);
+    const ink = Color(0xFF191919);
+    const base = TextStyle(fontSize: AppFontSize.button, height: 1.5, color: ink);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 16),
+      decoration: BoxDecoration(color: _chatBg, borderRadius: BorderRadius.circular(AppRadius.lg)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('단톡방에 이렇게 보여요', style: TextStyle(fontSize: AppFontSize.meta, fontWeight: FontWeight.w600, color: _chatLabel)),
+          const SizedBox(height: 8),
+          FractionallySizedBox(
+            widthFactor: 0.88,
+            alignment: Alignment.centerLeft,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.only(
+                  topLeft: Radius.circular(4),
+                  topRight: Radius.circular(14),
+                  bottomLeft: Radius.circular(14),
+                  bottomRight: Radius.circular(14),
+                ),
+              ),
+              child: Text.rich(
+                TextSpan(
+                  style: base,
+                  children: [
+                    for (var i = 0; i < lines.length; i++) ...[
+                      if (i > 0) const TextSpan(text: '\n'),
+                      if (i == 0)
+                        TextSpan(text: lines[i], style: const TextStyle(fontWeight: FontWeight.w700))
+                      else if (pay.isNotEmpty && lines[i].startsWith(pay)) ...[
+                        TextSpan(
+                          text: pay,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: AppFontSize.buttonLg,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                        TextSpan(text: lines[i].substring(pay.length)),
+                      ] else
+                        TextSpan(text: lines[i]),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 스토리·포스터 작은 그림: 흰 종이에 제목·급여 줄 + 귀퉁이 QR
+class _Thumb extends StatelessWidget {
+  final double width;
+  const _Thumb({required this.width});
+
+  @override
+  Widget build(BuildContext context) {
+    Widget bar(double w, double h, Color c) => Container(
+      width: (width - 10) * w,
+      height: h,
+      margin: const EdgeInsets.only(bottom: 2),
+      decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(1)),
+    );
+    return Container(
+      width: width,
+      height: 52,
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: AppColors.bgCard,
+        border: Border.all(color: AppColors.border),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          bar(0.7, 4, AppColors.textPrimary),
+          bar(1, 3, AppColors.textDisabled),
+          bar(0.8, 6, AppColors.textPrimary),
+          bar(0.6, 3, AppColors.textDisabled),
+          const Spacer(),
+          const Icon(Icons.qr_code_2_rounded, size: 14, color: AppColors.textPrimary),
+        ],
+      ),
+    );
+  }
 }
 
 /// 스토리(9:16) · 포스터(A4 세로) 미리보기 → PNG로 공유 시트(저장·인스타·프린트는 OS가).
