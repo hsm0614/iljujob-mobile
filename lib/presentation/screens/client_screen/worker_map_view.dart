@@ -940,14 +940,11 @@ class _WorkerMapViewState extends State<WorkerMapView> {
     };
     showModalBottomSheet(
       context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.lg)),
-      ),
       builder:
           (_) => SafeArea(
+            top: false,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -974,14 +971,7 @@ class _WorkerMapViewState extends State<WorkerMapView> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              _maskName(worker.name),
-                              style: const TextStyle(
-                                fontSize: AppFontSize.title,
-                                fontWeight: FontWeight.w800,
-                                color: AppColors.textPrimary,
-                              ),
-                            ),
+                            Text(_maskName(worker.name), style: AppTextStyles.h2),
                             const SizedBox(height: 4),
                             Text(
                               '${_distanceLabel(worker.distanceM)} · 활동등급 ${worker.grade}',
@@ -1034,7 +1024,7 @@ class _WorkerMapViewState extends State<WorkerMapView> {
                     children: [
                       Expanded(
                         child: SizedBox(
-                          height: 48,
+                          height: 52,
                           child: OutlinedButton(
                             onPressed: () {
                               Navigator.pop(context);
@@ -1049,9 +1039,10 @@ class _WorkerMapViewState extends State<WorkerMapView> {
                           ),
                         ),
                       ),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 8),
                       // 빨간 채운 버튼 → 파랑(누르는 건 파랑 하나)
                       Expanded(
+                        flex: 2,
                         child: AppPrimaryButton(
                           label:
                               worker.alreadySent
