@@ -5,6 +5,8 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:iljujob/widget/picker_sheets.dart';
 import 'package:iljujob/widget/app_motion.dart';
+import 'package:iljujob/widget/app_color_icons.dart';
+import 'package:iljujob/widget/app_toss.dart';
 import 'package:flutter/services.dart';
 import 'package:table_calendar/table_calendar.dart';
 import 'package:intl/intl.dart';
@@ -187,6 +189,7 @@ class _WorkerCalendarScreenState extends State<WorkerCalendarScreen> {
   // 직접 기록하는 사람은 90일에 15명뿐이라, 지원만으로도 달력이 차게 한다 (2026-10)
   final Map<DateTime, List<(Job, ApplyStage)>> _appliedByDay = {};
   int _waitingCount = 0;
+  bool _showBreakdown = false; // 공고별 정산 펼침
 
   // ──────────────────────────────────────────
   // 초기화
@@ -392,16 +395,6 @@ class _WorkerCalendarScreenState extends State<WorkerCalendarScreen> {
     return sorted;
   }
 
-  /// 이번달 근무일수 (취소 제외)
-  int get _workDayCount {
-    final days = <DateTime>{};
-    for (final it in _items) {
-      if (_isCancelled(it)) continue;
-      days.add(_asDate(it['work_date']));
-    }
-    return days.length;
-  }
-
   List<Map<String, dynamic>> get _activeItems =>
       _items.where((it) => !_isCancelled(it)).toList();
 
@@ -414,12 +407,6 @@ class _WorkerCalendarScreenState extends State<WorkerCalendarScreen> {
       _activeItems
           .where((it) => (it['status'] ?? '').toString() == _kScheduled)
           .length;
-
-  int get _completionRate {
-    final total = _completedSessionCount + _scheduledSessionCount;
-    if (total <= 0) return 0;
-    return ((_completedSessionCount / total) * 100).round().clamp(0, 100);
-  }
 
   int get _overdueScheduledCount {
     final today = _dateOnly(DateTime.now());
@@ -808,7 +795,8 @@ class _WorkerCalendarScreenState extends State<WorkerCalendarScreen> {
   }
 
   // ──────────────────────────────────────────
-  // build
+  // build — 토스형 (#719, 대표 12-02 시안): 요약·근무 관리·공고별 정산 카드 3장 → 카드 하나(큰 합계 + 숫자 칸 +
+  // 다음 근무/완료 처리 필요 줄, 공고별 정산은 머리글 링크로 접음). 둥근 + 버튼 → 고른 날 카드 머리 '+ 근무 기록'
   // ──────────────────────────────────────────
   @override
   Widget build(BuildContext context) {
@@ -828,17 +816,6 @@ class _WorkerCalendarScreenState extends State<WorkerCalendarScreen> {
           ),
         ],
       ),
-      floatingActionButton: SafeArea(
-        child: FloatingActionButton(
-          backgroundColor: kBrandBlue,
-          foregroundColor: Colors.white,
-          onPressed:
-              () => _openEditSheet(
-                forceDate: _selectedDay ?? _dateOnly(DateTime.now()),
-              ),
-          child: const Icon(Icons.add_rounded),
-        ),
-      ),
       body: SafeArea(
         top: false,
         bottom: false,
@@ -848,20 +825,15 @@ class _WorkerCalendarScreenState extends State<WorkerCalendarScreen> {
               _loading
                   ? const AppSkeletonList(rows: 4)
                   : SingleChildScrollView(
-                    padding: const EdgeInsets.only(bottom: 88),
+                    padding: const EdgeInsets.only(top: 4, bottom: 24),
                     child: Column(
                       children: [
                         if (_error != null) _warningBox(_error!),
                         if (_items.where((it) => !_isCancelled(it)).isEmpty)
                           _buildEmptyMonth()
-                        else ...[
+                        else
                           _buildSummaryCard(total),
-                          _buildMonthInsightCard(),
-                          _buildBreakdownCard(),
-                        ],
-                        const SizedBox(height: 12),
                         _buildCalendar(),
-                        const SizedBox(height: 10),
                         _buildDayPanel(_selectedDay),
                       ],
                     ),
@@ -877,431 +849,203 @@ class _WorkerCalendarScreenState extends State<WorkerCalendarScreen> {
 
   /// 이번 달 기록이 없을 때. 예전엔 0원 타일 3개 + 0% 막대 + 빈 안내가 화면 절반이었다
   Widget _buildEmptyMonth() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(20),
-        decoration: _cardDecoration(),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('이번 달 근무 기록이 없어요', style: AppTextStyles.h3),
-            const SizedBox(height: 6),
-            const Text(
-              '일한 날을 기록하면 번 돈이 자동으로 계산돼요.',
-              style: AppTextStyles.body2,
-            ),
-            if (_waitingCount > 0 && widget.onGoActivity != null) ...[
-              const SizedBox(height: 14),
-              InkWell(
-                onTap: widget.onGoActivity,
-                borderRadius: BorderRadius.circular(AppRadius.md),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 12,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.bgMuted,
-                    borderRadius: BorderRadius.circular(AppRadius.md),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '답장 기다리는 지원 $_waitingCount건',
-                          style: AppTextStyles.body2.copyWith(
-                            color: AppColors.textPrimary,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
+    return TossCard(
+      title: '이번 달 근무 기록이 없어요',
+      children: [
+        const Padding(
+          padding: EdgeInsets.fromLTRB(20, 2, 20, 8),
+          child: Text(
+            '일한 날을 기록하면 번 돈이 자동으로 계산돼요',
+            style: TextStyle(fontSize: 15, color: AppColors.textBody, height: 1.4),
+          ),
+        ),
+        if (_waitingCount > 0 && widget.onGoActivity != null)
+          TossRow(
+            icon: AppColorIcon.applicants,
+            label: '답장 기다리는 지원',
+            trailing: tossValue('$_waitingCount건'),
+            onTap: widget.onGoActivity,
+          ),
+        // 반반 버튼 — 칸이 모자라면 줄바꿈 대신 글자를 줄인다 (FittedBox)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+          child: Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed:
+                      () => _openEditSheet(
+                        forceDate: _selectedDay ?? _dateOnly(DateTime.now()),
                       ),
-                      const Icon(
-                        Icons.chevron_right_rounded,
-                        size: 20,
-                        color: AppColors.textTertiary,
-                      ),
-                    ],
-                  ),
+                  child: const FittedBox(child: Text('근무 기록하기', maxLines: 1)),
                 ),
               ),
-            ],
-            const SizedBox(height: 14),
-            // 반반 버튼 — 칸이 모자라면 줄바꿈 대신 글자를 줄인다 (FittedBox)
-            Row(
-              children: [
+              if (widget.onGoHome != null) ...[
+                const SizedBox(width: 8),
                 Expanded(
-                  child: OutlinedButton(
-                    onPressed:
-                        () => _openEditSheet(
-                          forceDate: _selectedDay ?? _dateOnly(DateTime.now()),
-                        ),
-                    child: const FittedBox(child: Text('근무 기록하기', maxLines: 1)),
+                  child: FilledButton(
+                    onPressed: widget.onGoHome,
+                    child: const FittedBox(child: Text('근처 공고 보기', maxLines: 1)),
                   ),
                 ),
-                if (widget.onGoHome != null) ...[
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: FilledButton(
-                      onPressed: widget.onGoHome,
-                      child: const FittedBox(child: Text('근처 공고 보기', maxLines: 1)),
-                    ),
-                  ),
-                ],
               ],
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
+      ],
     );
   }
 
+  /// 이달 합계 큰 숫자 + 숫자 칸(일한 금액·일할 예정·근무 건수) + 다음 근무(지난 근무 미완료가 있으면 '완료 처리 필요')
   Widget _buildSummaryCard(int total) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-      child: Container(
-        width: double.infinity, // 내용 폭으로 줄어 가운데 좁게 떠 있었다(11-15)
-        padding: const EdgeInsets.all(14),
-        decoration: _cardDecoration(),
-        // 같은 크기 세 칸 → 이달 합계 큰 숫자 하나 + 완료·예정 한 줄 (2026-10, 화면의 포인트 하나)
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '${_focusedDay.month}월에 버는 돈',
-              style: AppTextStyles.body2,
-            ),
-            const SizedBox(height: 4),
-            AppCountUp(
-              key: ValueKey('${_focusedDay.year}-${_focusedDay.month}'),
-              value: total,
-              style: AppTextStyles.jobPayDisplay.copyWith(
-                fontSize: AppFontSize.display,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              '일한 금액 ${NumberFormat('#,###').format(_completedTotal)}원 · 일할 예정 ${NumberFormat('#,###').format(_scheduledTotal)}원',
-              style: AppTextStyles.body2,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildMonthInsightCard() {
+    final won = NumberFormat('#,###');
     final next = _nextScheduledItem;
     final overdue = _overdueScheduledCount;
-    final completionRate = _completionRate;
-    final nextTitle = (next?['title'] ?? '예정된 근무가 없어요').toString();
-    final nextDate =
-        next == null
-            ? '이번 달 일정을 추가해보세요'
-            : DateFormat(
-              'M월 d일 (E)',
-              'ko_KR',
-            ).format(_asDate(next['work_date']));
-    final nextTime =
-        next == null
-            ? ''
-            : _timeRangeText(
-              next['start_time'] ?? next['start_at'],
-              next['end_time'] ?? next['end_at'],
-            );
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: _cardDecoration(),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: kBrandBlue.withOpacity(0.10),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Icon(
-                    Icons.insights_rounded,
-                    color: kBrandBlue,
-                    size: 20,
-                  ),
-                ),
-                const SizedBox(width: 10),
+    final breakdown = _jobBreakdown;
+    return TossCard(
+      title: '${_focusedDay.month}월에 버는 돈',
+      action: breakdown.isEmpty
+          ? null
+          : TossHeaderLink(
+              _showBreakdown ? '접기' : '공고별 정산',
+              onTap: () => _safeSetState(() => _showBreakdown = !_showBreakdown),
+            ),
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
+          child: AppCountUp(
+            key: ValueKey('${_focusedDay.year}-${_focusedDay.month}'),
+            value: total,
+            style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: AppColors.textPrimary, letterSpacing: -0.6),
+          ),
+        ),
+        TossStats([
+          TossStat.text('일한 금액', '${won.format(_completedTotal)}원'),
+          TossStat.text('일할 예정', '${won.format(_scheduledTotal)}원'),
+          TossStat.text('근무', '${_scheduledSessionCount + _completedSessionCount}건'),
+        ]),
+        const SizedBox(height: 4),
+        // 할 일이 있을 때만 — 예정 근무만 있는데 '정리 완료'(완료율 0%)는 말이 안 됐다(11-15)
+        if (overdue > 0)
+          TossRow(
+            icon: AppColorIcon.done,
+            label: '완료 처리 필요',
+            trailing: tossValue('$overdue건', color: AppColors.primary),
+            onTap: _showOverdueSheet,
+          )
+        else if (next != null)
+          TossRow(
+            icon: AppColorIcon.calendar,
+            label: '다음 근무',
+            trailing: tossValue(DateFormat('M월 d일 (E)', 'ko_KR').format(_asDate(next['work_date']))),
+            onTap: () {
+              final d = _asDate(next['work_date']);
+              _safeSetState(() => _selectedDay = d);
+            },
+          ),
+        if (_showBreakdown && breakdown.isNotEmpty) ...[
+          tossDivider,
+          const SizedBox(height: 4),
+          for (final e in breakdown)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+              child: Row(children: [
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        '이번 달 근무 관리',
-                        style: TextStyle(
-                          fontSize: AppFontSize.body2,
-                          fontWeight: FontWeight.w900,
-                          color: kText,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        '완료율 $completionRate% · 예정 $_scheduledSessionCount건 · 완료 $_completedSessionCount건',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: AppFontSize.caption,
-                          color: kMuted,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ],
-                  ),
+                  child: Text(e.key, maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 15, color: AppColors.textPrimary)),
                 ),
                 const SizedBox(width: 8),
-                // 할 일이 있을 때만 — 예정 근무만 있는데 '정리 완료'(완료율 0%)는 말이 안 됐다(11-15)
-                if (overdue > 0)
-                  GestureDetector(
-                    onTap: _showOverdueSheet,
-                    child: _pill(
-                      label: overdue > 0 ? '완료 처리 필요 $overdue건' : '정리 완료',
-                      bg:
-                          overdue > 0
-                              ? AppColors.warningLight
-                              : const Color(0xFFDCFCE7),
-                      fg:
-                          overdue > 0
-                              ? AppColors.warningDark
-                              : AppColors.badgeSameDay,
-                    ),
-                  ),
-              ],
+                Text('${won.format(e.value)}원', style: tossValueStyle),
+              ]),
             ),
-            const SizedBox(height: 12),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(999),
-              child: LinearProgressIndicator(
-                value: completionRate / 100,
-                minHeight: 8,
-                backgroundColor: AppColors.border,
-                valueColor: AlwaysStoppedAnimation<Color>(
-                  overdue > 0 ? AppColors.badgeUrgent : kBrandBlue,
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: AppColors.bgPage,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: kBorder),
-              ),
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.event_available_rounded,
-                    color: kBrandBlue,
-                    size: 20,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          next == null
-                              ? '다가오는 근무가 아직 없어요'
-                              : '$nextDate${nextTime.isEmpty ? '' : ' · $nextTime'}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: next == null ? AppFontSize.body2 : AppFontSize.meta,
-                            color: next == null ? kText : kMuted,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          // 빈 상태는 같은 말 반복 대신 다음 행동을 안내
-                          next == null
-                              ? '공고에 지원하고 출근이 확정되면 여기에 쌓여요'
-                              : nextTitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: next == null ? AppFontSize.meta : AppFontSize.body2,
-                            color: next == null ? kMuted : kText,
-                            fontWeight:
-                                next == null
-                                    ? FontWeight.w600
-                                    : FontWeight.w900,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (overdue > 0) ...[
-              const SizedBox(height: 10),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: const [
-                  Icon(
-                    Icons.info_outline_rounded,
-                    color: AppColors.badgeUrgent,
-                    size: 16,
-                  ),
-                  SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      '지난 근무 중 아직 완료 처리되지 않은 일정이 있어요. 완료된 근무는 밀어서 완료 처리하면 일한 금액에 반영돼요.',
-                      style: TextStyle(
-                        fontSize: AppFontSize.caption,
-                        height: 1.35,
-                        color: AppColors.warningDark,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ],
-        ),
-      ),
+          const SizedBox(height: 6),
+        ],
+      ],
     );
   }
 
   Widget _buildCalendar() {
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16),
-      decoration: _cardDecoration(),
-      child: TableCalendar(
-        firstDay: DateTime(2020, 1, 1),
-        lastDay: DateTime(2035, 12, 31),
-        focusedDay: _focusedDay,
-        locale: 'ko_KR',
-        startingDayOfWeek: StartingDayOfWeek.monday,
-        availableGestures: AvailableGestures.all,
-        headerStyle: HeaderStyle(
-          formatButtonVisible: false,
-          titleCentered: true,
-          titleTextStyle: const TextStyle(
-            fontWeight: FontWeight.w900,
-            color: kText,
+    Widget dot(Color c) => Container(
+      margin: const EdgeInsets.symmetric(horizontal: 1),
+      width: 5,
+      height: 5,
+      decoration: BoxDecoration(color: c, shape: BoxShape.circle),
+    );
+    return TossCard(
+      children: [
+        TableCalendar(
+          firstDay: DateTime(2020, 1, 1),
+          lastDay: DateTime(2035, 12, 31),
+          focusedDay: _focusedDay,
+          locale: 'ko_KR',
+          startingDayOfWeek: StartingDayOfWeek.monday,
+          availableGestures: AvailableGestures.all,
+          headerStyle: HeaderStyle(
+            formatButtonVisible: false,
+            titleCentered: false,
+            headerPadding: const EdgeInsets.fromLTRB(20, 10, 4, 6),
+            titleTextStyle: AppTextStyles.h3,
+            titleTextFormatter:
+                (date, locale) => DateFormat('yyyy년 M월', locale).format(date),
+            leftChevronIcon: const Icon(Icons.chevron_left_rounded, color: AppColors.textTertiary),
+            rightChevronIcon: const Icon(Icons.chevron_right_rounded, color: AppColors.textTertiary),
           ),
-          titleTextFormatter:
-              (date, locale) => DateFormat('yyyy년 M월', locale).format(date),
-          leftChevronIcon: const Icon(Icons.chevron_left_rounded, color: kText),
-          rightChevronIcon: const Icon(
-            Icons.chevron_right_rounded,
-            color: kText,
+          daysOfWeekStyle: const DaysOfWeekStyle(
+            weekdayStyle: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+            weekendStyle: TextStyle(fontSize: 12, color: AppColors.textSecondary),
           ),
-        ),
-        daysOfWeekStyle: const DaysOfWeekStyle(
-          weekdayStyle: TextStyle(color: kMuted, fontWeight: FontWeight.w800),
-          weekendStyle: TextStyle(color: kMuted, fontWeight: FontWeight.w800),
-        ),
-        selectedDayPredicate: (day) => isSameDay(day, _selectedDay),
-        onDaySelected: (selectedDay, focusedDay) {
-          _safeSetState(() {
-            _selectedDay = _dateOnly(selectedDay);
-            _focusedDay = _dateOnly(focusedDay);
-          });
-        },
-        onPageChanged: (focusedDay) {
-          final today = _dateOnly(DateTime.now());
-          final isCurrentMonth =
-              focusedDay.year == today.year && focusedDay.month == today.month;
-          _safeSetState(() {
-            _focusedDay = _dateOnly(focusedDay);
-            _selectedDay = isCurrentMonth ? today : null;
-          });
-          _fetchMonth(_focusedDay);
-        },
-        calendarStyle: CalendarStyle(
-          todayDecoration: BoxDecoration(
-            color: kBrandBlue.withOpacity(0.10),
-            shape: BoxShape.circle,
+          selectedDayPredicate: (day) => isSameDay(day, _selectedDay),
+          onDaySelected: (selectedDay, focusedDay) {
+            _safeSetState(() {
+              _selectedDay = _dateOnly(selectedDay);
+              _focusedDay = _dateOnly(focusedDay);
+            });
+          },
+          onPageChanged: (focusedDay) {
+            final today = _dateOnly(DateTime.now());
+            final isCurrentMonth =
+                focusedDay.year == today.year && focusedDay.month == today.month;
+            _safeSetState(() {
+              _focusedDay = _dateOnly(focusedDay);
+              _selectedDay = isCurrentMonth ? today : null;
+            });
+            _fetchMonth(_focusedDay);
+          },
+          // 고른 날만 파란 원, 오늘은 파란 굵은 글자
+          calendarStyle: const CalendarStyle(
+            todayDecoration: BoxDecoration(shape: BoxShape.circle),
+            todayTextStyle: TextStyle(color: kBrandBlue, fontWeight: FontWeight.w800),
+            selectedDecoration: BoxDecoration(color: kBrandBlue, shape: BoxShape.circle),
+            selectedTextStyle: TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
           ),
-          selectedDecoration: const BoxDecoration(
-            color: kBrandBlue,
-            shape: BoxShape.circle,
-          ),
-          selectedTextStyle: const TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.w900,
-          ),
-          todayTextStyle: const TextStyle(
-            color: kBrandBlue,
-            fontWeight: FontWeight.w900,
-          ),
-        ),
-        calendarBuilders: CalendarBuilders(
-          markerBuilder: (context, day, _) {
-            final bucket = _sumByDay[_dateOnly(day)];
-            final scheduled = bucket?['scheduled'] ?? 0;
-            final completed = bucket?['completed'] ?? 0;
-            if (scheduled <= 0 && completed <= 0) {
-              if (!_appliedByDay.containsKey(_dateOnly(day))) {
-                return const SizedBox.shrink();
-              }
-              // 지원만 한 날 — 금액 대신 회색 점 (확정 전이라 돈으로 안 셈)
+          calendarBuilders: CalendarBuilders(
+            // 예정 = 파란 점 · 완료 = 초록 점 · 지원만 한 날 = 회색 점 (확정 전이라 돈으로 안 셈)
+            markerBuilder: (context, day, _) {
+              final bucket = _sumByDay[_dateOnly(day)];
+              final scheduled = (bucket?['scheduled'] ?? 0) > 0;
+              final completed = (bucket?['completed'] ?? 0) > 0;
+              final applied = _appliedByDay.containsKey(_dateOnly(day));
+              if (!scheduled && !completed && !applied) return const SizedBox.shrink();
+              final selected = isSameDay(day, _selectedDay);
               return Align(
                 alignment: Alignment.bottomCenter,
-                child: Container(
-                  margin: const EdgeInsets.only(bottom: 6),
-                  width: 5,
-                  height: 5,
-                  decoration: BoxDecoration(
-                    color:
-                        isSameDay(day, _selectedDay)
-                            ? Colors.white
-                            : AppColors.textTertiary,
-                    shape: BoxShape.circle,
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (scheduled) dot(selected ? Colors.white : kBrandBlue),
+                      if (completed) dot(selected ? Colors.white : AppColors.badgeSameDay),
+                      if (!scheduled && !completed) dot(selected ? Colors.white : AppColors.textTertiary),
+                    ],
                   ),
                 ),
               );
-            }
-
-            final showAmount = scheduled > 0 ? scheduled : completed;
-            final markerColor =
-                completed > 0 && scheduled == 0
-                    ? AppColors.badgeSameDay
-                    : kBrandBlue;
-            final isSelected = isSameDay(day, _selectedDay);
-
-            return Align(
-              alignment: Alignment.bottomCenter,
-              child: Container(
-                margin: const EdgeInsets.only(bottom: 3),
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                decoration: BoxDecoration(
-                  color:
-                      isSelected
-                          ? Colors.white.withOpacity(0.30)
-                          : markerColor.withOpacity(0.12),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  NumberFormat.compact(locale: 'ko_KR').format(showAmount),
-                  style: TextStyle(
-                    fontSize: AppFontSize.caption,
-                    color: isSelected ? Colors.white : markerColor,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-              ),
-            );
-          },
+            },
+          ),
         ),
-      ),
+        const SizedBox(height: 6),
+      ],
     );
   }
 
@@ -1314,322 +1058,161 @@ class _WorkerCalendarScreenState extends State<WorkerCalendarScreen> {
                 (_appliedByDay[_dateOnly(day)] ?? const []).isEmpty))) {
       return const SizedBox.shrink();
     }
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-      padding: const EdgeInsets.all(12),
-      decoration: _cardDecoration(),
-      child: day == null ? _buildNoDaySelected() : _buildDayList(day),
-    );
-  }
-
-  Widget _buildNoDaySelected() {
-    return const Center(
-      child: Text(
-        '날짜를 선택하면\n일정을 확인할 수 있어요',
-        textAlign: TextAlign.center,
-        style: TextStyle(
-          color: AppColors.textSecondary,
-          height: 1.5,
-          fontWeight: FontWeight.w700,
-        ),
+    final list = day == null ? const <Map<String, dynamic>>[] : _itemsOf(day);
+    final applied = day == null ? const <(Job, ApplyStage)>[] : (_appliedByDay[_dateOnly(day)] ?? const []);
+    return TossCard(
+      title: day == null ? '날짜를 골라 주세요' : DateFormat('M월 d일 (E)', 'ko_KR').format(day),
+      action: TossHeaderLink(
+        '+ 근무 기록',
+        blue: true,
+        onTap: () => _openEditSheet(forceDate: day ?? _dateOnly(DateTime.now())),
       ),
-    );
-  }
-
-  Widget _buildDayList(DateTime day) {
-    final list = _itemsOf(day);
-    final title = DateFormat('yyyy.MM.dd (E)', 'ko_KR').format(day);
-    final applied = _appliedByDay[_dateOnly(day)] ?? const [];
-
-    if (list.isEmpty && applied.isNotEmpty) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: AppTextStyles.h3),
-          const SizedBox(height: 4),
-          const Text('이날 근무하는 공고에 지원했어요', style: AppTextStyles.caption),
-          const SizedBox(height: 8),
+      children: [
+        if (day != null && list.isEmpty && applied.isEmpty)
+          const Padding(
+            padding: EdgeInsets.fromLTRB(20, 2, 20, 14),
+            child: Text('일정이 없어요', style: TextStyle(fontSize: 15, color: AppColors.textBody)),
+          ),
+        for (final it in list) _buildSessionCard(it),
+        // 지원만 한 공고 (근무 기록이 없는 날)
+        if (list.isEmpty)
           for (final (job, stage) in applied)
             InkWell(
-              onTap:
-                  () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => JobDetailScreen(job: job),
-                    ),
-                  ),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => JobDetailScreen(job: job)),
+              ),
               child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10),
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
                 child: Row(
                   children: [
+                    _timeColumn(
+                      job.workingHours.split('~').first.trim(),
+                      job.workingHours.contains('~') ? job.workingHours.split('~').last.trim() : '',
+                    ),
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            job.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTextStyles.body1.copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            job.workingHours,
-                            style: AppTextStyles.caption,
-                          ),
-                        ],
-                      ),
+                      child: Text(job.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: _rowTitle),
                     ),
                     const SizedBox(width: 8),
-                    Text(
-                      stage.label,
-                      style: AppTextStyles.captionBold.copyWith(
-                        color: stage.color,
-                      ),
-                    ),
+                    TossBadge(stage.label, tone: _toneOf(stage.color)),
                   ],
                 ),
               ),
             ),
-        ],
-      );
-    }
-
-    if (list.isEmpty) {
-      // 세 줄·180px 빈 칸 → 한 줄
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Text(
-          '${DateFormat('M월 d일', 'ko_KR').format(day)}은 일정이 없어요',
-          style: AppTextStyles.body2,
-        ),
-      );
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // 헤더
-        Text(
-          title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            fontSize: AppFontSize.button,
-            fontWeight: FontWeight.w900,
-            color: kText,
-          ),
-        ),
-        const SizedBox(height: 10),
-
-        ListView.separated(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: list.length,
-          separatorBuilder: (_, __) => const SizedBox(height: 10),
-          itemBuilder: (_, i) => _buildSessionCard(list[i]),
-        ),
+        const SizedBox(height: 4),
       ],
     );
   }
 
+  static const _rowTitle = TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: AppColors.textPrimary, letterSpacing: -0.2);
+
+  static TossBadgeTone _toneOf(Color c) => switch (c) {
+    AppColors.badgeUrgent => TossBadgeTone.orange,
+    AppColors.primary => TossBadgeTone.blue,
+    AppColors.badgeSameDay => TossBadgeTone.green,
+    AppColors.error => TossBadgeTone.red,
+    _ => TossBadgeTone.neutral,
+  };
+
+  /// 왼쪽 시간 칸 — 시작 굵게 / 끝 회색
+  Widget _timeColumn(String start, String end) => SizedBox(
+    width: 52,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(start.isEmpty ? '--:--' : start,
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.textPrimary,
+                fontFeatures: [FontFeature.tabularFigures()])),
+        if (end.isNotEmpty)
+          Text(end, style: const TextStyle(fontSize: 13, color: AppColors.textSecondary,
+              fontFeatures: [FontFeature.tabularFigures()])),
+      ],
+    ),
+  );
+
+  /// 날짜 줄: 시간 · 제목 · 상태 뱃지 · 금액, 아래 완료·수정·삭제
   Widget _buildSessionCard(Map<String, dynamic> it) {
-    final source = _sourceOf(it);
     final isJob = _isJobSource(it);
-    final isConfirmation = source == 'confirmation';
     final cancelled = _isCancelled(it);
     final completed = (it['status'] ?? '').toString() == _kCompleted;
     final amount = _amount(it);
-    final company = (it['company'] ?? it['company_name'] ?? '기업').toString();
     final jobTitle = (it['title'] ?? '공고').toString();
     final start = (it['start_time'] ?? it['start_at'] ?? '').toString();
     final end = (it['end_time'] ?? it['end_at'] ?? '').toString();
+    String hhmm(String s) => s.length >= 5 ? s.substring(0, 5) : s;
 
-    final badgeText =
+    final (String, TossBadgeTone) badge =
         completed
-            ? '완료'
+            ? ('완료', TossBadgeTone.green)
             : cancelled
-            ? '취소됨'
-            : '예정';
-    final badgeBg =
-        completed
-            ? const Color(0xFFDCFCE7)
-            : cancelled
-            ? AppColors.bgMuted
-            : AppColors.primaryLight;
-    final badgeFg =
-        completed
-            ? AppColors.badgeSameDay
-            : cancelled
-            ? AppColors.textSecondary
-            : kBrandBlue;
+            ? ('취소됨', TossBadgeTone.neutral)
+            : ('예정', TossBadgeTone.neutral);
 
     return Opacity(
       opacity: cancelled ? 0.68 : 1.0,
-      child: Container(
-        decoration: BoxDecoration(
-          color: AppColors.bgPage,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: kBorder),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.035),
-              blurRadius: 14,
-              offset: const Offset(0, 6),
-            ),
-          ],
-        ),
-        child: Column(
-          children: [
-            // ── 메인 내용 (탭 → 잡디테일 or 수정 시트)
-            InkWell(
-              onTap: () {
-                if (isJob) {
-                  _navigateToJobDetail(it);
-                } else {
-                  _openEditSheet(item: it);
-                }
-              },
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(18),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: AppColors.primaryLight,
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: const Icon(
-                        Icons.event_note_rounded,
-                        color: kBrandBlue,
-                        size: 22,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            jobTitle.isEmpty ? '공고' : jobTitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: AppFontSize.button,
-                              fontWeight: FontWeight.w900,
-                              color: kText,
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  company,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: AppFontSize.meta,
-                                    color: kMuted,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                              if (start.isNotEmpty || end.isNotEmpty) ...[
-                                const SizedBox(width: 8),
-                                Text(
-                                  '${start.isEmpty ? '--:--' : start}~${end.isEmpty ? '--:--' : end}',
-                                  style: const TextStyle(
-                                    fontSize: AppFontSize.caption,
-                                    color: kMuted,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          Row(
-                            children: [
-                              _pill(label: badgeText, bg: badgeBg, fg: badgeFg),
-                              if (isJob) ...[
-                                const SizedBox(width: 6),
-                                _pill(
-                                  label: isConfirmation ? '채팅확정' : '공고',
-                                  bg: AppColors.bgMuted,
-                                  fg: AppColors.textSecondary,
-                                ),
-                              ],
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  alignment: Alignment.centerLeft,
-                                  child: Text(
-                                    '${NumberFormat('#,###').format(amount)}원',
-                                    style: const TextStyle(
-                                      fontSize: AppFontSize.button,
-                                      fontWeight: FontWeight.w900,
-                                      color: kText,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              if (isJob)
-                                const Icon(
-                                  Icons.open_in_new_rounded,
-                                  size: 14,
-                                  color: kMuted,
-                                ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-            // ── 액션 버튼 행
-            const Divider(height: 1, thickness: 1),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // ── 메인 내용 (탭 → 잡디테일 or 수정 시트)
+          InkWell(
+            onTap: () {
+              if (isJob) {
+                _navigateToJobDetail(it);
+              } else {
+                _openEditSheet(item: it);
+              }
+            },
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
               child: Row(
                 children: [
-                  if (!completed && !cancelled)
-                    _actionBtn(
-                      icon: Icons.check_circle_outline_rounded,
-                      label: '완료',
-                      color: AppColors.badgeSameDay,
-                      onTap: () => _markCompleted(it),
+                  _timeColumn(hhmm(start), hhmm(end)),
+                  Expanded(
+                    child: Text(
+                      jobTitle.isEmpty ? '공고' : jobTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: _rowTitle,
                     ),
-                  if (!isJob && !completed && !cancelled)
-                    _actionBtn(
-                      icon: Icons.edit_outlined,
-                      label: '수정',
-                      color: kBrandBlue,
-                      onTap: () => _openEditSheet(item: it),
-                    ),
-                  const Spacer(),
-                  _actionBtn(
-                    icon: Icons.delete_outline_rounded,
-                    label: '삭제',
-                    color: AppColors.error,
-                    onTap: () => _deleteSession(it),
                   ),
+                  const SizedBox(width: 8),
+                  TossBadge(badge.$1, tone: badge.$2),
+                  const SizedBox(width: 8),
+                  Text('${NumberFormat('#,###').format(amount)}원', style: tossValueStyle),
                 ],
               ),
             ),
-          ],
-        ),
+          ),
+          // ── 완료 · 수정 · 삭제
+          Padding(
+            padding: const EdgeInsets.fromLTRB(62, 0, 10, 6),
+            child: Row(
+              children: [
+                if (!completed && !cancelled)
+                  _actionBtn(
+                    icon: Icons.check_circle_outline_rounded,
+                    label: '완료',
+                    color: AppColors.badgeSameDay,
+                    onTap: () => _markCompleted(it),
+                  ),
+                if (!isJob && !completed && !cancelled)
+                  _actionBtn(
+                    icon: Icons.edit_outlined,
+                    label: '수정',
+                    color: kBrandBlue,
+                    onTap: () => _openEditSheet(item: it),
+                  ),
+                const Spacer(),
+                _actionBtn(
+                  icon: Icons.delete_outline_rounded,
+                  label: '삭제',
+                  color: AppColors.error,
+                  onTap: () => _deleteSession(it),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1821,15 +1404,9 @@ class _WorkerCalendarScreenState extends State<WorkerCalendarScreen> {
   // ──────────────────────────────────────────
   // small UI atoms
   // ──────────────────────────────────────────
-  BoxDecoration _cardDecoration() => BoxDecoration(
-    color: kCard,
-    borderRadius: BorderRadius.circular(18),
-    border: Border.all(color: AppColors.borderSub),
-  );
-
   Widget _warningBox(String text) {
     return Container(
-      margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: AppColors.warningLight,
@@ -1851,130 +1428,6 @@ class _WorkerCalendarScreenState extends State<WorkerCalendarScreen> {
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildBreakdownCard() {
-    final breakdown = _jobBreakdown;
-    if (breakdown.isEmpty) return const SizedBox.shrink();
-
-    final display = breakdown.take(4).toList();
-    final extra = breakdown.length - display.length;
-    final dayCount = _workDayCount;
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-        decoration: _cardDecoration(),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Expanded(
-                  child: Text(
-                    '이번 달 공고별 정산',
-                    style: TextStyle(
-                      fontSize: AppFontSize.body2,
-                      fontWeight: FontWeight.w900,
-                      color: kText,
-                    ),
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  // 누를 수 없는 정보 — 파랑 대신 중립 칩(CTA Blue)
-                  decoration: BoxDecoration(
-                    color: AppColors.bgMuted,
-                    borderRadius: BorderRadius.circular(AppRadius.xs),
-                  ),
-                  child: Text(
-                    '총 $dayCount일 근무',
-                    style: const TextStyle(
-                      fontSize: AppFontSize.caption,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            for (final e in display) ...[
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 6,
-                      height: 6,
-                      decoration: const BoxDecoration(
-                        color: kBrandBlue,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        e.key,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: AppFontSize.meta,
-                          fontWeight: FontWeight.w700,
-                          color: kText,
-                        ),
-                      ),
-                    ),
-                    Text(
-                      '${NumberFormat('#,###').format(e.value)}원',
-                      style: const TextStyle(
-                        fontSize: AppFontSize.meta,
-                        fontWeight: FontWeight.w900,
-                        color: kText,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-            if (extra > 0)
-              Text(
-                '+ $extra개 더',
-                style: const TextStyle(
-                  fontSize: AppFontSize.caption,
-                  color: kMuted,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  String _timeRangeText(dynamic start, dynamic end) {
-    final s = (start ?? '').toString().trim();
-    final e = (end ?? '').toString().trim();
-    if (s.isEmpty && e.isEmpty) return '';
-    return '${s.isEmpty ? '--:--' : s}~${e.isEmpty ? '--:--' : e}';
-  }
-
-  Widget _pill({required String label, required Color bg, required Color fg}) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(fontSize: AppFontSize.meta, color: fg, fontWeight: FontWeight.w900),
       ),
     );
   }
