@@ -44,7 +44,8 @@ class _PromotionRequestScreenState extends State<PromotionRequestScreen> {
   String _destination = 'external_url';
   bool _destinationTouched = false;
   // 스토어 가격(안드로이드). 없으면 기본 표시 가격
-  static const _defaultPrice = '150,000원';
+  // 12-02 대표 '10만 원 선': 카드 10만·배너 5만 (iOS·가격 못 불러올 때)
+  static const _defaultPrices = {'partner_recruit': '100,000원', 'home_banner': '50,000원'};
   final Map<String, String> _prices = {};
   // 홈 배너 예시 — 지금 알바생 홈 맨 위에 실제로 걸려 있는 배너. 이미지를 고르기 전까지 미리보기에 보여 준다
   String? _sampleBannerUrl;
@@ -89,7 +90,7 @@ class _PromotionRequestScreenState extends State<PromotionRequestScreen> {
     }
   }
 
-  String _price(String kind) => _prices[kind] ?? _defaultPrice;
+  String _price(String kind) => _prices[kind] ?? _defaultPrices[kind] ?? '100,000원';
 
   // 노출 기록은 남기지 않는다(logEvent 안 부름) — 광고주 노출 수를 부풀리지 않게
   Future<void> _loadSampleBanner() async {

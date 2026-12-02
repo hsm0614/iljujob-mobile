@@ -117,7 +117,7 @@ class _PostChooseScreenState extends State<PostChooseScreen> {
               icon: Icons.campaign_outlined,
               title: '채용 홍보',
               body: '내 공고를 알바생 홈에 30일 동안 크게 보여요. 배너나 광고 카드로 올라가요.',
-              price: '검수 후 게시\n30일 150,000원',
+              price: '검수 후 게시\n30일 5만~10만 원',
               onTap: () => setState(() => _promotion = true),
             ),
           ],
