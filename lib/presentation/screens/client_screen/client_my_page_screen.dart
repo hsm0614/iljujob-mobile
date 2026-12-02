@@ -15,6 +15,7 @@ import '../../../widget/dev_account_switch.dart';
 import '../../../widget/app_ui.dart';
 import '../../../widget/app_motion.dart';
 import '../../../widget/app_color_icons.dart';
+import '../../../widget/app_toss.dart';
 import '../../../data/models/subscription_product_config.dart';
 import 'package:intl/intl.dart';
 import '../worker_screen/labor_consult_screen.dart';
@@ -401,10 +402,10 @@ class _ClientMyPageScreenState extends State<ClientMyPageScreen> {
   }
 
   Widget _passValue(int n) => _passLoading
-      ? const Text('-', style: _valueStyle)
+      ? const Text('-', style: tossValueStyle)
       : n < 0
-      ? const Text('무제한', style: _valueStyle)
-      : AppCountUp(value: n, suffix: '개', style: _valueStyle);
+      ? const Text('무제한', style: tossValueStyle)
+      : AppCountUp(value: n, suffix: '개', style: tossValueStyle);
 
   // 토스형 (#719, 대표 12-02 시안 A): 회색 바탕 + 흰 카드 묶음, 줄 = 색 아이콘 · 제목 · 오른쪽 굵은 값.
   // 회색 설명 줄은 두지 않는다 — 설명 대신 오른쪽 값(이용권 'N개', 구독 가격, 소개 혜택).
@@ -437,7 +438,7 @@ class _ClientMyPageScreenState extends State<ClientMyPageScreen> {
             SliverList.list(
               children: [
                 const SizedBox(height: 4),
-                _Card(children: [
+                TossCard(children: [
                   InkWell(
                     onTap: () async {
                       await Navigator.pushNamed(context, '/edit_profile');
@@ -459,16 +460,16 @@ class _ClientMyPageScreenState extends State<ClientMyPageScreen> {
                                 style: const TextStyle(fontSize: 14, color: AppColors.textSecondary)),
                           ]),
                         ),
-                        _chevron,
+                        tossChevron,
                       ]),
                     ),
                   ),
                   const Divider(height: 1, thickness: 1, indent: 20, endIndent: 20, color: AppColors.bgPage),
                   const SizedBox(height: 4),
-                  _Row(icon: AppColorIcon.instant, label: '즉시 게시 이용권', trailing: _passValue(_instant), onTap: _openPurchasePass),
+                  TossRow(icon: AppColorIcon.instant, label: '즉시 게시 이용권', trailing: _passValue(_instant), onTap: _openPurchasePass),
                   if (_instant7 > 0)
-                    _Row(icon: AppColorIcon.instant, label: '즉시 게시 7일권', trailing: _passValue(_instant7), onTap: _openPurchasePass),
-                  _Row(icon: AppColorIcon.urgent, label: '긴급 호출 이용권', trailing: _passValue(_urgent), onTap: _openPurchasePass),
+                    TossRow(icon: AppColorIcon.instant, label: '즉시 게시 7일권', trailing: _passValue(_instant7), onTap: _openPurchasePass),
+                  TossRow(icon: AppColorIcon.urgent, label: '긴급 호출 이용권', trailing: _passValue(_urgent), onTap: _openPurchasePass),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(20, 4, 20, 18),
                     child: SizedBox(
@@ -487,49 +488,49 @@ class _ClientMyPageScreenState extends State<ClientMyPageScreen> {
                   ),
                 ]),
                 // 알바일주 주력 = AI 알바 채용 (2026-11-12 대표) — 매니저 설정을 위에
-                _Card(title: 'AI 일주 매니저', children: [
-                  _Row(
+                TossCard(title: 'AI 일주 매니저', children: [
+                  TossRow(
                     icon: AppColorIcon.aiManager,
                     label: 'AI 매니저 설정',
                     onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AiManagerScreen())),
                   ),
-                  _Row(
+                  TossRow(
                     icon: AppColorIcon.labor,
                     label: 'AI 노무 상담',
                     onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LaborConsultScreen())),
                   ),
                 ]),
-                _Card(title: '혜택', children: [
-                  _Row(
+                TossCard(title: '혜택', children: [
+                  TossRow(
                     icon: AppColorIcon.subscribe,
                     label: subActive ? '구독 관리' : '구독하기',
                     trailing: subActive
-                        ? (_subLoading || _subLine() == null ? null : _valueText(_subLine()!))
-                        : _BlueChip(_lowestSubPrice()),
+                        ? (_subLoading || _subLine() == null ? null : tossValue(_subLine()!))
+                        : TossBlueChip(_lowestSubPrice()),
                     onTap: () async {
                       await Navigator.pushNamed(context, subActive ? '/subscription/manage' : '/subscribe', arguments: 'mypage');
                       if (mounted) _refreshAll();
                     },
                   ),
-                  _Row(
+                  TossRow(
                     icon: AppColorIcon.referral,
                     label: '사장님 소개하기',
-                    trailing: _valueText('즉시 게시 1장씩', color: AppColors.primary),
+                    trailing: tossValue('즉시 게시 1장씩', color: AppColors.primary),
                     onTap: _openReferralSheet,
                   ),
                 ]),
-                _Card(children: [
-                  _Row(icon: AppColorIcon.notice, label: '알림 설정', onTap: () => Navigator.pushNamed(context, '/notifications')),
-                  _Row(icon: AppColorIcon.support, label: '고객센터', onTap: () => Navigator.pushNamed(context, '/support')),
-                  _Row(icon: AppColorIcon.announce, label: '공지사항', onTap: () => Navigator.pushNamed(context, '/notices')),
-                  _Row(icon: AppColorIcon.event, label: '이벤트', onTap: () => Navigator.pushNamed(context, '/events')),
+                TossCard(children: [
+                  TossRow(icon: AppColorIcon.notice, label: '알림 설정', onTap: () => Navigator.pushNamed(context, '/notifications')),
+                  TossRow(icon: AppColorIcon.support, label: '고객센터', onTap: () => Navigator.pushNamed(context, '/support')),
+                  TossRow(icon: AppColorIcon.announce, label: '공지사항', onTap: () => Navigator.pushNamed(context, '/notices')),
+                  TossRow(icon: AppColorIcon.event, label: '이벤트', onTap: () => Navigator.pushNamed(context, '/events')),
                 ]),
-                _Card(children: [
-                  _Row(icon: AppColorIcon.report, label: '신고 내역', onTap: () => Navigator.pushNamed(context, '/report-history')),
-                  _Row(icon: AppColorIcon.block, label: '차단한 사용자', onTap: () => Navigator.pushNamed(context, '/blocked-users')),
+                TossCard(children: [
+                  TossRow(icon: AppColorIcon.report, label: '신고 내역', onTap: () => Navigator.pushNamed(context, '/report-history')),
+                  TossRow(icon: AppColorIcon.block, label: '차단한 사용자', onTap: () => Navigator.pushNamed(context, '/blocked-users')),
                 ]),
-                _Card(children: [
-                  _Row(icon: AppColorIcon.terms, label: '약관 및 정책', onTap: () => Navigator.pushNamed(context, '/terms-list')),
+                TossCard(children: [
+                  TossRow(icon: AppColorIcon.terms, label: '약관 및 정책', onTap: () => Navigator.pushNamed(context, '/terms-list')),
                   const AppBizInfoRow(),
                 ]),
                 const DevAccountSwitchButton(),
@@ -573,86 +574,4 @@ String _lowestSubPrice() {
   if (subscriptionProductConfigs.isEmpty) return '보기';
   final min = subscriptionProductConfigs.map((p) => p.price).reduce((a, b) => a < b ? a : b);
   return '월 ${NumberFormat('#,###').format(min)}원부터';
-}
-
-const _valueStyle = TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.textPrimary);
-const _chevron = Icon(Icons.chevron_right_rounded, size: 22, color: AppColors.textTertiary);
-
-Widget _valueText(String s, {Color color = AppColors.textPrimary}) =>
-    Text(s, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.right, style: _valueStyle.copyWith(color: color));
-
-/// 흰 카드 한 묶음 (모서리 20, 좌우 12). 제목이 있으면 굵은 17 머리글.
-class _Card extends StatelessWidget {
-  final String? title;
-  final List<Widget> children;
-  const _Card({this.title, required this.children});
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-    child: Material(
-      color: AppColors.bgCard,
-      borderRadius: BorderRadius.circular(AppRadius.xl),
-      clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: EdgeInsets.only(bottom: title == null ? 6 : 8, top: title == null ? 6 : 0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (title != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 4),
-                child: Text(title!, style: AppTextStyles.h3),
-              ),
-            ...children,
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
-/// 줄 한 개 — 색 아이콘 · 제목 · 오른쪽 값(없으면 ›)
-class _Row extends StatelessWidget {
-  final Widget icon;
-  final String label;
-  final Widget? trailing;
-  final VoidCallback onTap;
-  const _Row({required this.icon, required this.label, this.trailing, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) => InkWell(
-    onTap: onTap,
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 60),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-        child: Row(children: [
-          icon,
-          const SizedBox(width: 14),
-          Expanded(
-            child: Text(label, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: AppColors.textPrimary)),
-          ),
-          const SizedBox(width: 8),
-          trailing == null ? _chevron : ConstrainedBox(constraints: const BoxConstraints(maxWidth: 170), child: trailing),
-        ]),
-      ),
-    ),
-  );
-}
-
-/// 오른쪽 파란 작은 버튼 모양(줄 전체가 눌림)
-class _BlueChip extends StatelessWidget {
-  final String label;
-  const _BlueChip(this.label);
-
-  @override
-  Widget build(BuildContext context) => Container(
-    height: 34,
-    padding: const EdgeInsets.symmetric(horizontal: 12),
-    alignment: Alignment.center,
-    decoration: BoxDecoration(color: AppColors.primaryLight, borderRadius: BorderRadius.circular(10)),
-    child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.primary)),
-  );
 }

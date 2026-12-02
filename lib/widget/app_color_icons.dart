@@ -52,4 +52,21 @@ class AppColorIcon extends StatelessWidget {
   static const wage = AppColorIcon(Icons.payments_rounded, _green);
 
   static const store = AppColorIcon(Icons.storefront_rounded, _orange, size: 48);
+
+  // 알바생 마이
+  static const person = AppColorIcon(Icons.person_rounded, AppColors.primary, size: 48);
+  static const photo = AppColorIcon(Icons.photo_camera_rounded, AppColors.primary);
+  static const trust = AppColorIcon(Icons.verified_user_rounded, AppColors.primary);
+  static const bookmark = AppColorIcon(Icons.favorite_rounded, _red);
+
+  // 이용권 구매·구독 관리
+  static const instant7 = AppColorIcon(Icons.bolt_rounded, Color(0xFF2B4C7E));
+  static const crown = AppColorIcon(Icons.workspace_premium_rounded, _amber, size: 44);
+  static const calendar = AppColorIcon(Icons.event_rounded, _red);
+  static const clock = AppColorIcon(Icons.schedule_rounded, _green);
+  static const appStore = AppColorIcon(Icons.storefront_rounded, _orange);
+  static const restore = AppColorIcon(Icons.sync_rounded, _green);
+  static const mail = AppColorIcon(Icons.mail_rounded, _sky);
+  static const info = AppColorIcon(Icons.info_rounded, AppColors.textSecondary);
+  static const done = AppColorIcon(Icons.check_circle_rounded, AppColors.primary);
 }
