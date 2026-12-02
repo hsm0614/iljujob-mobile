@@ -1620,85 +1620,46 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     } catch (_) {}
     if (!mounted) return;
 
-    // 무료 공고 → 즉시게시 확인 바텀시트
-    final selectedPassType = await showModalBottomSheet<String>(
-      showDragHandle: false, // 손잡이를 직접 그린 시트 — 테마 손잡이와 겹친다
-      context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
+    // 무료 공고 → 즉시게시 확인 바텀시트(12-02 대표 승인 시안 6). 돌려주는 값은 그대로 'instant' / 'instant_7d'.
+    // 7일권이 있을 때만 무엇을 쓸지 고르는 카드, 없으면 버튼만.
+    var pick = 'instant';
+    Widget passCard(String value, String label, StateSetter set) => AppSelectCard(
+      selected: pick == value,
+      onTap: () => set(() => pick = value),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: Row(
+          children: [
+            Icon(
+              pick == value ? Icons.radio_button_checked_rounded : Icons.radio_button_unchecked_rounded,
+              size: 22,
+              color: pick == value ? AppColors.primary : AppColors.textDisabled,
+            ),
+            const SizedBox(width: 12),
+            Expanded(child: Text(label, style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w600))),
+          ],
+        ),
       ),
-      builder:
-          (_) => Padding(
-            padding: EdgeInsets.fromLTRB(24, 20, 24, 32 + MediaQuery.paddingOf(context).bottom),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+    );
+    final ok = await showAppSheet(
+      context,
+      title: '즉시게시로 전환할까요?',
+      message: '12시간 기다리지 않고 지금 바로 공개해요.',
+      cancelLabel: '취소',
+      confirmLabel: '바로 공개',
+      child: sevenDayAvailable
+          ? StatefulBuilder(
+            builder: (_, set) => Column(
               children: [
-                Center(
-                  child: Container(
-                    width: 36,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: AppColors.border,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 20),
-                const Text(
-                  '즉시게시로 전환할까요?',
-                  style: TextStyle(
-                    fontSize: AppFontSize.titleLg,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
+                passCard('instant', v3Available || isUnlimited ? '구독 혜택으로 공개하기' : '즉시게시 이용권 1개 쓰기', set),
                 const SizedBox(height: 8),
-                Text(
-                  '선택한 이용권 또는 구독 혜택으로 12시간 기다리지 않고 이 공고를 바로 공개합니다. 7일권을 선택하면 별도 7일권 1개를 사용합니다.',
-                  style: const TextStyle(
-                    fontSize: AppFontSize.button,
-                    color: AppColors.textSecondary,
-                    height: 1.5,
-                  ),
-                ),
-                const SizedBox(height: 24),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () => Navigator.pop(context),
-                        child: const Text(
-                          '취소',
-                          style: TextStyle(color: AppColors.textSecondary),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: ElevatedButton(
-                        onPressed: () => Navigator.pop(context, 'instant'),
-                        child: Text(
-                          v3Available || isUnlimited ? '즉시 게시' : '이용권 사용'),
-                      ),
-                    ),
-                  ],
-                ),
-                if (sevenDayAvailable) ...[
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton(
-                      onPressed: () => Navigator.pop(context, 'instant_7d'),
-                      child: const Text('보유한 7일권으로 바로 공개'),
-                    ),
-                  ),
-                ],
+                passCard('instant_7d', '보유한 7일권 1개 쓰기', set),
               ],
             ),
-          ),
+          )
+          : null,
     );
+    final String? selectedPassType = ok ? pick : null;
 
     if (selectedPassType == null || !mounted) return;
 
@@ -1709,73 +1670,41 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     } on NoPassException {
       if (!mounted) return;
       showModalBottomSheet(
-      showDragHandle: false, // 손잡이를 직접 그린 시트 — 테마 손잡이와 겹친다
         context: context,
-        backgroundColor: Colors.white,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
-        ),
+        isScrollControlled: true,
         builder:
-            (_) => Padding(
-              padding: EdgeInsets.fromLTRB(24, 20, 24, 32 + MediaQuery.paddingOf(context).bottom),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
+            (ctx) => AppSheetFrame(
+              title: '이용권이 없어요',
+              closeButton: false,
+              body: Text(
+                '즉시게시 이용권을 구매하거나 구독 플랜을 이용해보세요.',
+                style: AppTextStyles.body1.copyWith(color: AppColors.textSecondary),
+              ),
+              bodyPadding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+              bottom: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Center(
-                    child: Container(
-                      width: 36,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: AppColors.border,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  const Text(
-                    '이용권이 없어요',
-                    style: TextStyle(
-                      fontSize: AppFontSize.titleLg,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.textPrimary,
-                    ),
+                  AppPrimaryButton(
+                    label: '이용권 구매하기',
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder:
+                              (_) => const PurchasePassScreen(
+                                fromPostJob: false,
+                              ),
+                        ),
+                      );
+                    },
                   ),
                   const SizedBox(height: 8),
-                  const Text(
-                    '즉시게시 이용권을 구매하거나 구독 플랜을 이용해보세요.',
-                    style: TextStyle(
-                      fontSize: AppFontSize.button,
-                      color: AppColors.textSecondary,
-                      height: 1.5,
-                    ),
-                  ),
-                  const SizedBox(height: 24),
                   SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton(
-                      onPressed: () {
-                        Navigator.pop(context);
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder:
-                                (_) => const PurchasePassScreen(
-                                  fromPostJob: false,
-                                ),
-                          ),
-                        );
-                      },
-                      child: const Text(
-                        '이용권 구매하기'),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    width: double.infinity,
+                    height: 52,
                     child: OutlinedButton(
                       onPressed: () async {
-                        Navigator.pop(context);
+                        Navigator.pop(ctx);
                         final purchased = await Navigator.push<bool>(
                           context,
                           MaterialPageRoute(
