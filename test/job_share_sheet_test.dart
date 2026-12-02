@@ -23,7 +23,7 @@ void main() {
     expect(jobShareLink(job, 'kakao'), 'https://albailju.co.kr/jobs/3045?src=owner_share_kakao');
   });
 
-  for (final card in ['가게 앞 QR 포스터', '인스타 스토리 카드']) {
+  for (final card in ['QR 포스터', '스토리 카드']) {
     testWidgets('320pt 폰: 시트 → $card', (tester) async {
       SharedPreferences.setMockInitialValues({});
       tester.view.physicalSize = const Size(320, 640);
