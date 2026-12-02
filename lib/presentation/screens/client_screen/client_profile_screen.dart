@@ -177,24 +177,27 @@ class _ClientProfileScreenState extends State<ClientProfileScreen> {
       context: context,
       builder:
           (ctx) => SafeArea(
+            top: false,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 const AppSheetHeader('더보기'),
-                ListTile(
-                  title: const Text('신고하기'),
+                AppSheetTile(
+                  title: '신고하기',
                   onTap: () {
                     Navigator.pop(ctx);
                     _showReportDialog('client', widget.clientId);
                   },
                 ),
-                ListTile(
-                  title: Text(isBlocked ? '차단 풀기' : '차단하기', style: TextStyle(color: isBlocked ? AppColors.textPrimary : AppColors.error)),
+                AppSheetTile(
+                  title: isBlocked ? '차단 풀기' : '차단하기',
+                  destructive: !isBlocked,
                   onTap: () {
                     Navigator.pop(ctx);
                     _toggleBlockStatus();
                   },
                 ),
+                const SizedBox(height: 12),
               ],
             ),
           ),

@@ -121,19 +121,21 @@ class _WorkerProfileScreenState extends State<WorkerProfileScreen> {
       context: context,
       builder:
           (ctx) => SafeArea(
+            top: false,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 const AppSheetHeader('더보기'),
-                ListTile(
-                  title: const Text('신고하기'),
+                AppSheetTile(
+                  title: '신고하기',
                   onTap: () {
                     Navigator.pop(ctx);
                     _showReportDialog('worker', widget.workerId);
                   },
                 ),
-                ListTile(
-                  title: Text(isBlocked ? '차단한 알바생이에요' : '차단하기', style: TextStyle(color: isBlocked ? AppColors.textTertiary : AppColors.error)),
+                AppSheetTile(
+                  title: isBlocked ? '차단한 알바생이에요' : '차단하기',
+                  destructive: !isBlocked,
                   onTap:
                       isBlocked
                           ? null
@@ -142,6 +144,7 @@ class _WorkerProfileScreenState extends State<WorkerProfileScreen> {
                             _block('worker', widget.workerId);
                           },
                 ),
+                const SizedBox(height: 12),
               ],
             ),
           ),

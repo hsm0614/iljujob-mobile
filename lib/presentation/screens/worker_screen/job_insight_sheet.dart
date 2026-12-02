@@ -28,10 +28,6 @@ class JobInsightSheet extends StatefulWidget {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
       builder: (_) => JobInsightSheet(jobId: jobId, jobTitle: jobTitle),
     );
   }
@@ -83,26 +79,14 @@ class _JobInsightSheetState extends State<JobInsightSheet> {
       builder:
           (_, ctrl) => Column(
             children: [
-              // ── 핸들 ──
-              const SizedBox(height: 12),
-              Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppColors.border,
-                  borderRadius: BorderRadius.circular(99),
-                ),
-              ),
-              const SizedBox(height: 16),
-
-              // ── 헤더 ── 다른 고르는 시트와 같은 머리(제목+닫기). 파란 아이콘 상자는 뺐다
+              // ── 헤더 ── 손잡이는 테마 하나(직접 그린 것과 두 개였다). 다른 시트와 같은 머리(제목+닫기)
               const AppSheetHeader('공고 통계', padding: EdgeInsets.fromLTRB(20, 0, 8, 0)),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 child: Text(
                   widget.jobTitle,
                   maxLines: 1,
-                  style: const TextStyle(fontSize: AppFontSize.meta, color: _label),
+                  style: AppTextStyles.body2,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),

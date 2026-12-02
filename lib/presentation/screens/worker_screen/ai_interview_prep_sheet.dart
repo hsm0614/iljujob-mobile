@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:iljujob/config/constants.dart';
 import 'package:iljujob/data/services/authenticated_http_client.dart';
 import '../../../config/app_theme.dart';
+import '../../../widget/app_ui.dart';
 
 /// 공고 상세에서 호출: showModalBottomSheet
 class AiInterviewPrepSheet extends StatefulWidget {
@@ -113,79 +114,19 @@ class _AiInterviewPrepSheetState extends State<AiInterviewPrepSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final bottomPad =
-        MediaQuery.of(context).viewInsets.bottom +
-        MediaQuery.of(context).padding.bottom;
-
-    final maxH = MediaQuery.of(context).size.height * 0.85;
-
-    return ConstrainedBox(
-      constraints: BoxConstraints(maxHeight: maxH),
-      child: Container(
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        padding: EdgeInsets.fromLTRB(20, 8, 20, 20 + bottomPad),
-        child: SingleChildScrollView(
-          child: Column(
+    return AppSheetFrame(
+      title: 'AI 면접 준비',
+      body: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // 핸들
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 16),
-                  decoration: BoxDecoration(
-                    color: AppColors.textDisabled,
-                    borderRadius: BorderRadius.circular(99),
-                  ),
-                ),
+              Text(
+                widget.jobTitle,
+                style: AppTextStyles.body2,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
-
-              // 헤더
-              Row(
-                children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: AppColors.primary,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Icon(
-                      Icons.auto_awesome_rounded,
-                      size: 20,
-                      color: Colors.white,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'AI 면접 준비 도우미',
-                        style: TextStyle(
-                          fontSize: AppFontSize.buttonLg,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      Text(
-                        widget.jobTitle,
-                        style: TextStyle(
-                          fontSize: AppFontSize.meta,
-                          color: AppColors.textTertiary,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 16),
 
               if (_loading) ...[
                 const Center(
@@ -261,6 +202,7 @@ class _AiInterviewPrepSheetState extends State<AiInterviewPrepSheet> {
                   const SizedBox(height: 16),
                   SizedBox(
                     width: double.infinity,
+                    height: 52,
                     child: OutlinedButton.icon(
                       onPressed: _generate,
                       icon: const Icon(Icons.refresh_rounded),
@@ -274,19 +216,12 @@ class _AiInterviewPrepSheetState extends State<AiInterviewPrepSheet> {
                   width: double.infinity,
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF5F8FF),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: AppColors.primary.withOpacity(0.15),
-                    ),
+                    color: AppColors.bgMuted,
+                    borderRadius: BorderRadius.circular(AppRadius.md),
                   ),
                   child: Text(
                     _result ?? '',
-                    style: const TextStyle(
-                      fontSize: AppFontSize.button,
-                      height: 1.65,
-                      color: Color(0xFF1E2A3A),
-                    ),
+                    style: AppTextStyles.body1.copyWith(height: 1.65),
                   ),
                 ),
                 const SizedBox(height: 14),
@@ -314,23 +249,16 @@ class _AiInterviewPrepSheetState extends State<AiInterviewPrepSheet> {
                 // 다시 생성 버튼
                 SizedBox(
                   width: double.infinity,
+                  height: 52,
                   child: OutlinedButton.icon(
                     onPressed: _generate,
                     icon: const Icon(Icons.refresh_rounded, size: 16),
-                    label: const Text(
-                      '다시 생성'),
-                    style: OutlinedButton.styleFrom(
-                      side: BorderSide(
-                        color: AppColors.primary.withOpacity(0.4),
-                      ),
-                    ),
+                    label: const Text('다시 생성'),
                   ),
                 ),
               ],
             ],
           ),
-        ),
-      ),
     );
   }
 }

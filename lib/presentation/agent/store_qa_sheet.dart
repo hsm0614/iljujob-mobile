@@ -9,7 +9,6 @@ import '../../data/services/authenticated_http_client.dart';
 Future<void> showStoreQaSheet(BuildContext context, int confirmId) => showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: AppColors.bgCard,
       builder: (_) => _StoreQa(confirmId: confirmId),
     );
 
@@ -48,14 +47,12 @@ class _StoreQaState extends State<_StoreQa> {
   }
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(context).viewInsets.bottom + 24),
-        child: Column(
+  Widget build(BuildContext context) => AppSheetFrame(
+        title: '매장에 물어보기',
+        body: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const AppSheetHeader('매장에 물어보기', padding: EdgeInsets.zero),
-            const SizedBox(height: 4),
             const Text('사장님이 적어 둔 매장 안내서에서 AI가 찾아 답해요.', style: AppTextStyles.body2),
             const SizedBox(height: 12),
             Wrap(spacing: 6, runSpacing: 6, children: [
@@ -70,7 +67,6 @@ class _StoreQaState extends State<_StoreQa> {
               onSubmitted: (_) => _ask(),
               decoration: InputDecoration(
                 hintText: '궁금한 걸 적어 주세요',
-                border: const OutlineInputBorder(),
                 suffixIcon: IconButton(onPressed: _asking ? null : _ask, icon: const Icon(Icons.send_rounded)),
               ),
             ),

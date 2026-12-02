@@ -28,32 +28,28 @@ Future<String> _translate(String text) async {
 
 Future<void> showChatTranslation(BuildContext context, String text) => showModalBottomSheet(
       context: context,
-      backgroundColor: AppColors.bgCard,
       isScrollControlled: true,
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
-          child: FutureBuilder<String>(
-            future: _translate(text),
-            builder: (ctx, snap) => Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const AppSheetHeader('번역', padding: EdgeInsets.zero),
-                Text(text, style: AppTextStyles.caption, maxLines: 4, overflow: TextOverflow.ellipsis),
-                const SizedBox(height: 12),
-                if (snap.connectionState != ConnectionState.done)
-                  const AppShimmer(height: 48) // 번역 기다리는 동안 빛줄기
-                else if (snap.hasError)
-                  Text(snap.error.toString().replaceFirst('Exception: ', ''),
-                      style: AppTextStyles.body2.copyWith(color: AppColors.error))
-                else ...[
-                  SelectableText(snap.data!, style: AppTextStyles.body1),
-                  const SizedBox(height: 10),
-                  const Text('AI 번역이라 틀릴 수 있어요. 시간·금액은 원문을 확인하세요.', style: AppTextStyles.caption),
-                ],
+      builder: (ctx) => AppSheetFrame(
+        title: '번역',
+        body: FutureBuilder<String>(
+          future: _translate(text),
+          builder: (ctx, snap) => Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(text, style: AppTextStyles.body2, maxLines: 4, overflow: TextOverflow.ellipsis),
+              const SizedBox(height: 12),
+              if (snap.connectionState != ConnectionState.done)
+                const AppShimmer(height: 48) // 번역 기다리는 동안 빛줄기
+              else if (snap.hasError)
+                Text(snap.error.toString().replaceFirst('Exception: ', ''),
+                    style: AppTextStyles.body2.copyWith(color: AppColors.error))
+              else ...[
+                SelectableText(snap.data!, style: AppTextStyles.body1),
+                const SizedBox(height: 10),
+                const Text('AI 번역이라 틀릴 수 있어요. 시간·금액은 원문을 확인하세요.', style: AppTextStyles.body2),
               ],
-            ),
+            ],
           ),
         ),
       ),
