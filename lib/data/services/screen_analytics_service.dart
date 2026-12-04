@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:synchronized/synchronized.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../config/api_headers.dart';
 import '../../config/constants.dart';
 import 'authenticated_http_client.dart';
 
@@ -43,10 +44,7 @@ class ScreenAnalyticsService {
       await http
           .post(
             Uri.parse('$baseUrl/api/tracking/screen-view'),
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': 'Bearer $token',
-            },
+            headers: authHeaders(token),
             body: jsonEncode({
               'screen_name': screenName,
               'user_type': userType,
@@ -133,10 +131,9 @@ class ScreenAnalyticsService {
     final response = await http
         .post(
           Uri.parse('$baseUrl/api/tracking/event'),
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': 'Bearer $token',
-          },
+          // authHeaders에 X-App-Version이 들어 있다 — 서버가 client_events.app_version을 여기서 채운다.
+          // 예전엔 헤더를 손으로 적어 알바생 이벤트 app_version이 전부 NULL이었다(12-01)
+          headers: authHeaders(token),
           body: jsonEncode({
             'event_type': eventName,
             'event_id': eventId,
