@@ -1,0 +1,140 @@
+// 아리 첫 묶음(#419): 퇴근 먼저 흐름 단계 · KST 시각 · 30초 QR 갱신 · 320pt 기록 카드.
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:iljujob/config/app_theme.dart';
+import 'package:iljujob/data/services/ari_service.dart';
+import 'package:iljujob/presentation/ari/ari_assignment_screen.dart';
+import 'package:iljujob/presentation/ari/ari_owner_screens.dart';
+
+Map<String, dynamic> _a({String answer = 'yes', Map? record}) => {
+  'id': 12,
+  'status': 'active',
+  'answer': answer,
+  'replaces_id': null,
+  'company_name': '도윤카페',
+  'slot': {'work_date': '2026-12-05', 'start_time': '09:00', 'end_time': '15:00'},
+  'staff': {'id': 3, 'name': '도윤', 'has_app': false},
+  'record': {
+    'in_at': null,
+    'out_at': null,
+    'break_min': null,
+    'version': 1,
+    'state': 'before',
+    'next': null,
+    ...?record,
+  },
+  'open_correction': null,
+};
+
+// 근무 시작 09:00 KST = 00:00 UTC
+final _start = DateTime.utc(2026, 12, 5);
+
+void main() {
+  group('알바생 단계(퇴근 먼저)', () {
+    test('전날: 묻기만, 찍기 버튼 없음', () {
+      expect(ariWorkerSteps(_a(answer: 'pending'), [], nowUtc: _start.subtract(const Duration(hours: 15))), [
+        AriStep.answer,
+      ]);
+    });
+    test('당일 출근 전: 출근과 함께 퇴근도 늘 보인다', () {
+      expect(ariWorkerSteps(_a(), [], nowUtc: _start), [AriStep.punchIn, AriStep.punchOut]);
+    });
+    test('출근을 놓치고 퇴근 → 몇 시부터 → 쉰 시간 → 확인', () {
+      final a = _a(record: {'out_at': '2026-12-05T06:05:00.000Z'});
+      final punches = [
+        {'kind': 'out', 'side': 'worker', 'method': 'qr'},
+      ];
+      expect(ariWorkerSteps(a, punches, nowUtc: _start), [AriStep.askStart, AriStep.askBreak, AriStep.review]);
+    });
+    test('사장님이 출근을 대신 적어 두었으면 몇 시부터는 묻지 않는다', () {
+      final a = _a(record: {'in_at': '2026-12-05T00:02:00.000Z', 'out_at': '2026-12-05T06:05:00.000Z', 'break_min': 0});
+      final punches = [
+        {'kind': 'in', 'side': 'owner', 'method': 'owner'},
+        {'kind': 'out', 'side': 'worker', 'method': 'app'},
+      ];
+      expect(ariWorkerSteps(a, punches, nowUtc: _start), [AriStep.review]);
+    });
+    test('못 가요·닫힘', () {
+      expect(ariWorkerSteps(_a(answer: 'no'), [], nowUtc: _start), [AriStep.declined]);
+      expect(ariWorkerSteps({..._a(), 'status': 'closed'}, [], nowUtc: _start), [AriStep.closed]);
+    });
+  });
+
+  test('시각: UTC → KST, 자정 넘김 퇴근은 다음 날', () {
+    expect(ariHm('2026-12-05T00:02:00.000Z'), '09:02');
+    expect(ariHm(null), '—');
+    expect(ariAt('2026-12-05', '06:00', notBefore: '22:00'), '2026-12-06 06:00');
+    expect(ariAt('2026-12-05', '15:00', notBefore: '09:00'), '2026-12-05 15:00');
+    expect(ariBreak(null), '미응답');
+    expect(ariBreak(0), '못 쉬었어요');
+    expect(ariMinutes(333), '5시간 33분');
+    expect(ariTodayYmd(DateTime.utc(2026, 12, 4, 15, 30)), '2026-12-05'); // KST 00:30
+  });
+
+  testWidgets('QR: expires_in 뒤 새 코드로 바뀐다(320pt)', (t) async {
+    t.view.physicalSize = const Size(320, 568);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    var n = 0;
+    Future<Map<String, dynamic>> fetch() async => {'code': 'ari1.330.${++n}.AAAAAAAAAAAAAAAA', 'expires_in': 2};
+    await t.pumpWidget(MaterialApp(theme: AppTheme.theme, home: Scaffold(body: AriQrView(fetch: fetch))));
+    await t.pump();
+    expect(find.byKey(const ValueKey('ari1.330.1.AAAAAAAAAAAAAAAA')), findsOneWidget);
+    await t.pump(const Duration(seconds: 1));
+    await t.pump(const Duration(seconds: 1));
+    await t.pump();
+    expect(n, 2);
+    expect(find.byKey(const ValueKey('ari1.330.2.AAAAAAAAAAAAAAAA')), findsOneWidget);
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox()); // 타이머 정리
+  });
+
+  testWidgets('기록 카드: 320pt에서 긴 이름·정정·찍힌 길이 넘치지 않는다', (t) async {
+    t.view.physicalSize = const Size(320, 900);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final a = {
+      ..._a(
+        record: {
+          'in_at': '2026-12-05T00:02:00.000Z',
+          'out_at': '2026-12-05T06:05:00.000Z',
+          'break_min': 30,
+          'state': 'waiting',
+          'next': 'worker',
+          'minutes': {'agreed': 303, 'pending': 30},
+        },
+      ),
+      'staff': {'id': 3, 'name': '아주아주긴이름을가진직원분입니다정말로길어요', 'has_app': false},
+      'open_correction': {
+        'id': 9,
+        'status': 'open',
+        'by_side': 'owner',
+        'reason': '퇴근 버튼을 늦게 눌렀대요. 실제로는 14시 35분에 나갔어요.',
+        'before': {'in_at': '2026-12-05T00:02:00.000Z', 'out_at': '2026-12-05T06:05:00.000Z', 'break_min': 30},
+        'after': {'in_at': '2026-12-05T00:02:00.000Z', 'out_at': '2026-12-05T05:35:00.000Z', 'break_min': 30},
+      },
+    };
+    final punches = [
+      {'kind': 'in', 'side': 'worker', 'method': 'qr', 'server_at': '2026-12-05T00:02:00.000Z', 'stated_at': null},
+      {
+        'kind': 'in',
+        'side': 'owner',
+        'method': 'owner',
+        'server_at': '2026-12-05T00:40:00.000Z',
+        'stated_at': '2026-12-05T00:10:00.000Z',
+      },
+      {'kind': 'out', 'side': 'worker', 'method': 'app', 'server_at': '2026-12-05T06:05:00.000Z', 'stated_at': null},
+    ];
+    await t.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.theme,
+        home: Scaffold(body: SingleChildScrollView(child: AriRecordCard(a: a, punches: punches, owner: true))),
+      ),
+    );
+    expect(t.takeException(), isNull);
+    expect(find.text('5시간 3분 일치 · 30분 확인 중'), findsOneWidget);
+    expect(find.text('00:40에 적음 · 적어 준 시각 09:10 · 사장님 대신 적기'), findsNothing); // KST로 보여야 한다
+    expect(find.text('09:40에 적음 · 적어 준 시각 09:10 · 사장님 대신 적기'), findsOneWidget);
+    expect(find.text('퇴근 15:05 → 14:35'), findsOneWidget);
+  });
+}

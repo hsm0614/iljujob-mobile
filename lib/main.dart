@@ -84,6 +84,8 @@ import 'package:iljujob/config/crashlytics_error_policy.dart';
 import 'package:iljujob/presentation/screens/force_update_screen.dart';
 import 'package:iljujob/presentation/vacancy/vacancy_recovery_screen.dart';
 import 'package:iljujob/presentation/vacancy/vacancy_offers_screen.dart';
+import 'package:iljujob/presentation/ari/ari_assignment_screen.dart';
+import 'package:iljujob/presentation/ari/ari_owner_screens.dart' show AriTodayScreen;
 import 'package:iljujob/presentation/agent/job_rescue_screen.dart';
 import 'package:iljujob/presentation/agent/regulars_screen.dart';
 import 'package:iljujob/presentation/agent/ai_manager_screen.dart';
@@ -583,6 +585,16 @@ bool _openVacancy(NavigatorState? nav, Map<String, dynamic> data) {
     nav?.pushNamed('/regulars', arguments: rescueJobId);
     return true;
   }
+  // 아리(#419): 알바생 묻기·대신 근무 부탁·기록 정정 → 근무 한 건, 사장님 하루 묶음 → 근무 화면
+  final ariId = int.tryParse('${data['assignmentId'] ?? ''}');
+  if ((type == 'ari_ask' || type == 'ari_replace_ask' || type == 'ari_correction') && ariId != null) {
+    nav?.push(MaterialPageRoute(builder: (_) => AriAssignmentScreen(id: ariId)));
+    return true;
+  }
+  if (type == 'ari_owner_digest' || data['route'] == 'ari_home') {
+    nav?.push(MaterialPageRoute(builder: (_) => const AriTodayScreen()));
+    return true;
+  }
   final confirmId = int.tryParse('${data['confirmId'] ?? ''}');
   final recover = type == 'work_d1_no_answer' || type == 'work_no_response_warning' || type == 'vacancy_auto_sent' ||
       (type == 'work_confirmation_cancelled' && data['vacancy'] == '1');
@@ -687,6 +699,8 @@ int? _pendingJobLinkId;
 Future<void> _openJobLink(Uri uri) async {
   await AcquisitionService.captureDeepLink(uri);
   if (uri.scheme == 'albailju' && uri.host == 'ai-trial') return _openAiTrialLink();
+  // 사장님 출퇴근 QR을 휴대폰 카메라로 찍으면 albailju://ari/punch?qr=… 로 열린다(#419)
+  if (uri.scheme == 'albailju' && uri.host == 'ari') return openAriQrLink(navigatorKey.currentState, uri);
   if (uri.scheme != 'albailju' || uri.host != 'job') return;
   final id = int.tryParse(uri.pathSegments.isEmpty ? '' : uri.pathSegments.first);
   if (id == null) return;
@@ -721,7 +735,7 @@ Future<void> openPendingJobLink() async {
   await _openJobLink(Uri.parse('albailju://job/$id'));
 }
 
-/// 앱스토어 인앱 이벤트 '사장님 AI 자동화 무료 체험'(3.0.34 제출) — albailju://ai-trial → AI 일주 매니저.
+/// 앱스토어 인앱 이벤트 '사장님 AI 자동화 무료 체험'(3.0.34 제출) — albailju://ai-trial → 아리(옛 AI 일주 매니저).
 /// 사장님 로그인이 아니면 사장님 로그인 화면을 띄우고, 로그인 뒤 사장님 메인에서 이어 연다(openPendingAiTrial).
 bool _pendingAiTrial = false;
 

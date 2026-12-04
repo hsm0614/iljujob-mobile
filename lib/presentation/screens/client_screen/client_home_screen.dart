@@ -38,6 +38,7 @@ import 'package:iljujob/main.dart'; // sendFcmTokenUnified
 import 'package:iljujob/data/services/screen_analytics_service.dart';
 import 'package:iljujob/presentation/screens/post_job/promotion_request_screen.dart';
 import 'package:iljujob/presentation/screens/post_job/post_choose_screen.dart';
+import 'package:iljujob/presentation/ari/ari_owner_screens.dart';
 
 DateTime _nowLocal() => DateTime.now();
 
@@ -136,6 +137,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
   String companyName = '';
   int? freeRemaining; // 이번 달 무료 등록 남은 횟수 (모르면 null)
   bool _loadedOnce = false; // 첫 조회 전엔 '공고 없음' 화면을 띄우지 않는다
+  int _ariTick = 0; // 당겨서 새로고침하면 아리 첫 줄도 다시 받는다
 
   // ======= Utils =======
   String getExpiryText(Job job) {
@@ -1060,7 +1062,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
         ('전단·메모 사진 한 장이면 공고 칸이 다 채워져요', '공고 올리기에서 사진 찍기', () => Navigator.pushNamed(context, '/post_job')),
         (
           '지원 0명인 공고, 어디를 고치면 되는지 바로 알려 드려요',
-          zero == null ? 'AI 일주 매니저에서 보기' : "'${zero.title}' 공고 보기",
+          zero == null ? '아리에서 보기' : "'${zero.title}' 공고 보기",
           () => zeroId == null
               ? Navigator.pushNamed(context, '/ai-manager')
               : Navigator.pushNamed(context, '/job-rescue', arguments: zeroId),
@@ -1976,12 +1978,15 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
       style: const TextStyle(letterSpacing: -0.3),
       child: RefreshIndicator(
       onRefresh: () async {
+        setState(() => _ariTick++);
         await _loadFreeQuota();
         await _loadMyJobs(page: 1);
       },
       child: ListView(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
         children: [
+          // 아리 첫 줄(#419) — 공고가 없어도. 시범 가게가 아니면 안 보인다
+          AriFirstLine(key: ValueKey(_ariTick), margin: const EdgeInsets.only(bottom: 16)),
           Text(
             '${companyName.isEmpty ? '' : '$companyName '}사장님,\n오늘 사람이 필요하세요?',
             style: AppTextStyles.h1.copyWith(fontWeight: FontWeight.w700, height: 1.4),
@@ -2052,6 +2057,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
         style: const TextStyle(letterSpacing: -0.3), // 시안 자간 — 따로 자간을 정한 제목 스타일은 그대로
         child: RefreshIndicator(
         onRefresh: () async {
+          setState(() => _ariTick++);
           await _fetchClientProfile();
           await _loadSummaryData();
           await _loadBannerAds();
@@ -2059,6 +2065,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
         },
         child: CustomScrollView(
           slivers: [
+            SliverToBoxAdapter(child: AriFirstLine(key: ValueKey(_ariTick))), // 아리 첫 줄(#419)
             SliverToBoxAdapter(child: _buildWhatsNew()),
             SliverToBoxAdapter(child: _buildFilterHeader()),
             SliverToBoxAdapter(child: _buildSearchBar()),

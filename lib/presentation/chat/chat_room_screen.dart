@@ -902,7 +902,7 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
       ),
       child: Row(
         children: [
-          const Iljui(size: 18), // AI 일주 매니저 = 일주이
+          const Iljui(size: 18), // 아리 = 일주이
           const SizedBox(width: 6),
           Expanded(
             child: Text(

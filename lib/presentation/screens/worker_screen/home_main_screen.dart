@@ -25,6 +25,7 @@ import 'package:visibility_detector/visibility_detector.dart';
 
 import 'package:iljujob/widget/app_ui.dart';
 import 'package:iljujob/widget/whats_new_card.dart';
+import 'package:iljujob/presentation/ari/ari_owner_screens.dart';
 import 'package:iljujob/widget/job_list_tile.dart';
 import 'package:iljujob/widget/ad_banner_widget.dart';
 import 'package:iljujob/data/services/ad_banner_service.dart';
@@ -1442,6 +1443,8 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                 ),
                 // 공고 위에는 '사장님이 먼저 연락했어요' 같은 내 일 안내만 둔다.
                 // 알림 꺼짐·성별 안내·배너·파트너 광고는 목록 3번째 공고 뒤 한 칸으로 (첫 공고를 위로)
+                // 아리(#419): 사장님이 넣은 근무 — 갈게요·출근·퇴근. 없으면 안 보인다
+                if (!_isGuest) const SliverToBoxAdapter(child: AriWorkerLine()),
                 const SliverPadding(
                   padding: EdgeInsets.fromLTRB(16, 0, 16, 0),
                   sliver: SliverToBoxAdapter(child: HomeNudges()),

@@ -46,7 +46,7 @@ class _VacancyRecoveryScreenState extends State<VacancyRecoveryScreen> {
           value: _auto!,
           onChanged: _toggleAuto,
           title: const Text('다음부터 자동으로 대타 찾기', style: AppTextStyles.body1),
-          subtitle: const Text('알바생이 취소하면 일주 매니저가 후보 5명에게 바로 제안을 보내고 알려드려요. 확정은 먼저 수락한 분으로 돼요.',
+          subtitle: const Text('알바생이 취소하면 아리가 후보 5명에게 바로 제안을 보내고 알려드려요. 확정은 먼저 수락한 분으로 돼요.',
               style: AppTextStyles.body2),
         );
 
@@ -178,7 +178,7 @@ class _VacancyRecoveryScreenState extends State<VacancyRecoveryScreen> {
         Text(filled ? '대체 근무자가 확정됐어요' : '${offers.length}명에게 보냈어요', style: AppTextStyles.h2),
         if (r['isAuto'] == true) ...[
           const SizedBox(height: 4),
-          const Text('일주 매니저가 자동으로 보냈어요', style: AppTextStyles.body2),
+          const Text('아리가 자동으로 보냈어요', style: AppTextStyles.body2),
         ],
         const SizedBox(height: 4),
         Text(filled ? '채팅에서 근무 카드를 확인하세요.' : '먼저 수락한 한 분과 확정되면 알려드려요.', style: AppTextStyles.body2),

@@ -488,10 +488,10 @@ class _ClientMyPageScreenState extends State<ClientMyPageScreen> {
                   ),
                 ]),
                 // 알바일주 주력 = AI 알바 채용 (2026-11-12 대표) — 매니저 설정을 위에
-                TossCard(title: 'AI 일주 매니저', children: [
+                TossCard(title: '아리', children: [
                   TossRow(
                     icon: AppColorIcon.aiManager,
-                    label: 'AI 매니저 설정',
+                    label: '아리 설정',
                     onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AiManagerScreen())),
                   ),
                   TossRow(

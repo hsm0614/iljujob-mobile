@@ -6,7 +6,7 @@ import '../../config/constants.dart';
 import '../../data/services/authenticated_http_client.dart';
 import '../../data/services/vacancy_service.dart';
 
-/// 사장님: AI 일주 매니저 — 매니저가 대신 하는 일 한눈에 + 자동 대타 + 매장 안내서
+/// 사장님: 아리(옛 AI 일주 매니저) — 매니저가 대신 하는 일 한눈에 + 자동 대타 + 매장 안내서
 class AiManagerScreen extends StatefulWidget {
   const AiManagerScreen({super.key});
   @override
@@ -67,12 +67,12 @@ class _AiManagerScreenState extends State<AiManagerScreen> {
   Widget build(BuildContext context) => Scaffold(
         // 흰 바탕 — 회색 페이지 위에선 회색으로 채운 안내서 입력칸이 안 보였다(S22 11-15)
         backgroundColor: AppColors.bgCard,
-        appBar: AppBar(title: const Text('AI 일주 매니저')),
+        appBar: AppBar(title: const Text('아리')),
         body: ListView(
           // 아래 시스템 내비 바만큼 더 — 마지막 줄 '채팅 번역'이 가려졌다
           padding: EdgeInsets.fromLTRB(20, 16, 20, 32 + MediaQuery.paddingOf(context).bottom),
           children: [
-            // AI 일주 매니저의 얼굴 = 일주이 (2026-11 리브랜딩)
+            // 아리의 얼굴 = 일주이 (2026-11 리브랜딩)
             const Row(
               children: [
                 Iljui(size: 64, animate: true),
@@ -81,7 +81,7 @@ class _AiManagerScreenState extends State<AiManagerScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('공고부터 출근까지, AI 매니저가 대신 챙겨요', style: AppTextStyles.h2),
+                      Text('공고부터 출근까지, 아리가 대신 챙겨요', style: AppTextStyles.h2),
                       SizedBox(height: 6),
                       Text('채용 확정·돈이 드는 일은 사장님이 마지막에 정해요.', style: AppTextStyles.body2),
                     ],
@@ -102,12 +102,12 @@ class _AiManagerScreenState extends State<AiManagerScreen> {
                       });
                     },
               title: const Text('자동 대타', style: AppTextStyles.body1),
-              subtitle: const Text('알바생이 근무를 취소하면 AI가 바로 후보 5명에게 연락해요', style: AppTextStyles.caption),
+              subtitle: const Text('알바생이 근무를 취소하면 아리가 바로 후보 5명에게 연락해요', style: AppTextStyles.caption),
             ),
             const Divider(height: 32, color: AppColors.border),
             const Text('매장 안내서', style: AppTextStyles.h3),
             const SizedBox(height: 4),
-            const Text('출입 방법·복장·준비물·주차·누구를 찾으면 되는지 적어 두세요. 첫 출근 브리핑에 들어가고, 알바생이 물으면 AI가 여기 적힌 것만 답해요.',
+            const Text('출입 방법·복장·준비물·주차·누구를 찾으면 되는지 적어 두세요. 첫 출근 브리핑에 들어가고, 알바생이 물으면 아리가 여기 적힌 것만 답해요.',
                 style: AppTextStyles.body2),
             const SizedBox(height: 10),
             TextField(
@@ -129,7 +129,7 @@ class _AiManagerScreenState extends State<AiManagerScreen> {
               ),
             ),
             const Divider(height: 40, color: AppColors.border),
-            const Text('AI 매니저가 하는 일', style: AppTextStyles.h3),
+            const Text('아리가 하는 일', style: AppTextStyles.h3),
             const SizedBox(height: 8),
             for (final (t, d) in _jobs)
               Padding(
