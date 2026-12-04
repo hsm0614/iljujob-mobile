@@ -197,6 +197,43 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
     });
   }
 
+  /// '갈게요' 뒤 못 가게 됐을 때 — 한 번 더 묻고, 이유는 선택
+  Future<void> _cancel() async {
+    final ctl = TextEditingController();
+    final ok = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      builder:
+          (ctx) => AppSheetFrame(
+            title: '못 가게 됐나요?',
+            closeButton: false,
+            body: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text('사장님께 바로 알려요. 결근으로 남지 않고, 사장님이 대신 갈 사람을 찾아요.', style: AppTextStyles.body2),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: ctl,
+                  maxLength: 100,
+                  decoration: const InputDecoration(labelText: '이유(선택)', hintText: '예) 몸이 안 좋아요'),
+                ),
+              ],
+            ),
+            bottom: AppSheetFrame.actions(
+              cancelLabel: '닫기',
+              onCancel: () => Navigator.pop(ctx, false),
+              confirmLabel: '못 가요',
+              onConfirm: () => Navigator.pop(ctx, true),
+            ),
+          ),
+    );
+    if (ok != true || !mounted) return;
+    await _run(() async {
+      await AriService.answer(widget.id, false, reason: ctl.text.trim());
+      return '사장님께 알렸어요.';
+    });
+  }
+
   Future<void> _answer(bool yes) async {
     if (!yes) {
       final ok = await showAppSheet(
@@ -391,6 +428,11 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
           out.add(_note('이 근무는 닫혔어요. 다른 분이 맡았거나 부탁이 끝났어요.'));
         case AriStep.declined:
           out.add(_note('못 간다고 답했어요. 사장님께 알렸어요.'));
+        case AriStep.cancel:
+          out
+            ..add(_note('갈게요로 답했어요.'))
+            ..add(_outline('못 가게 됐어요', _cancel))
+            ..add(_gap);
         case AriStep.answer:
           out
             ..add(Text(a['replaces_id'] != null ? '대신 오실 수 있어요?' : '이 근무 오실 수 있어요?', style: AppTextStyles.h3))

@@ -59,8 +59,13 @@ class AriService {
   // ── 공통 ──
   static Future<Map<String, dynamic>> detail(int id) => _call('GET', '/assignments/$id');
   static Future<List<Map<String, dynamic>>> me() async => _list((await _call('GET', '/me'))['assignments']);
-  static Future<Map<String, dynamic>> answer(int id, bool yes) =>
-      _call('POST', '/assignments/$id/answer', {'answer': yes ? 'yes' : 'no'});
+
+  /// [reason]은 선택. 지금 서버는 저장하지 않고 받기만 한다
+  static Future<Map<String, dynamic>> answer(int id, bool yes, {String? reason}) => _call(
+    'POST',
+    '/assignments/$id/answer',
+    {'answer': yes ? 'yes' : 'no', if (reason != null && reason.isNotEmpty) 'reason': reason},
+  );
 
   /// 출근·퇴근. request_id는 누를 때마다 새로, 통신 오류로 다시 보낼 때는 같은 값(서버가 한 번만 남긴다).
   /// REQUEST_ID_REUSED(다른 근무에 쓴 값과 겹침)면 새 값으로 한 번 더.
@@ -185,7 +190,7 @@ const ariMethodLabel = {'qr': 'QR 확인', 'owner': '사장님 대신 적기', '
 String ariQrData(String code) => 'albailju://ari/punch?qr=${Uri.encodeQueryComponent(code)}';
 
 // ── 알바생 근무 한 건에서 지금 보여 줄 단계 ──
-enum AriStep { closed, declined, answer, punchIn, punchOut, askStart, askBreak, review }
+enum AriStep { closed, declined, answer, cancel, punchIn, punchOut, askStart, askBreak, review }
 
 /// 출근을 놓쳐도 [퇴근]은 늘 보인다 → 퇴근 뒤 "몇 시부터"(출근 기록이 비었을 때) → 쉰 시간(미응답이면) → 확인·고치기.
 /// 찍기 버튼은 시작 3시간 전부터(서버 TOO_EARLY와 같음).
@@ -198,10 +203,15 @@ List<AriStep> ariWorkerSteps(Map a, List punches, {DateTime? nowUtc}) {
   final r = (a['record'] as Map?) ?? const {};
   final slot = (a['slot'] as Map?) ?? const {};
   final steps = <AriStep>[];
+  final start = DateTime.parse('${slot['work_date']}T${slot['start_time']}:00Z').subtract(_kst);
+  final now = nowUtc ?? DateTime.now().toUtc();
   if (a['answer'] == 'pending' && !myIn && !myOut) steps.add(AriStep.answer);
+  // 원래 직원은 '갈게요' 뒤에도 시작 전이면 [못 가게 됐어요]. 대타로 수락한 사람은 못 바꾼다(ACCEPTED_LOCKED)
+  if (a['answer'] == 'yes' && a['replaces_id'] == null && !myIn && !myOut && now.isBefore(start)) {
+    steps.add(AriStep.cancel);
+  }
   if (!myOut) {
-    final start = DateTime.parse('${slot['work_date']}T${slot['start_time']}:00Z').subtract(_kst);
-    if ((nowUtc ?? DateTime.now().toUtc()).isAfter(start.subtract(const Duration(hours: 3)))) {
+    if (now.isAfter(start.subtract(const Duration(hours: 3)))) {
       if (!myIn) steps.add(AriStep.punchIn);
       steps.add(AriStep.punchOut);
     }

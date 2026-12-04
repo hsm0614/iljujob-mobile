@@ -37,7 +37,10 @@ void main() {
       ]);
     });
     test('당일 출근 전: 출근과 함께 퇴근도 늘 보인다', () {
-      expect(ariWorkerSteps(_a(), [], nowUtc: _start), [AriStep.punchIn, AriStep.punchOut]);
+      expect(ariWorkerSteps(_a(), [], nowUtc: _start.add(const Duration(seconds: 1))), [
+        AriStep.punchIn,
+        AriStep.punchOut,
+      ]);
     });
     test('출근을 놓치고 퇴근 → 몇 시부터 → 쉰 시간 → 확인', () {
       final a = _a(record: {'out_at': '2026-12-05T06:05:00.000Z'});
@@ -53,6 +56,20 @@ void main() {
         {'kind': 'out', 'side': 'worker', 'method': 'app'},
       ];
       expect(ariWorkerSteps(a, punches, nowUtc: _start), [AriStep.review]);
+    });
+    test("갈게요 뒤 시작 전엔 [못 가게 됐어요], 대타 수락·시작 뒤엔 없음", () {
+      final before = _start.subtract(const Duration(hours: 5));
+      expect(ariWorkerSteps(_a(), [], nowUtc: before), [AriStep.cancel]);
+      expect(ariWorkerSteps({..._a(), 'replaces_id': 7}, [], nowUtc: before), isEmpty);
+      expect(ariWorkerSteps(_a(), [], nowUtc: _start.add(const Duration(minutes: 1))), [
+        AriStep.punchIn,
+        AriStep.punchOut,
+      ]);
+      expect(ariWorkerSteps(_a(), [], nowUtc: _start.subtract(const Duration(hours: 1))), [
+        AriStep.cancel,
+        AriStep.punchIn,
+        AriStep.punchOut,
+      ]);
     });
     test('못 가요·닫힘', () {
       expect(ariWorkerSteps(_a(answer: 'no'), [], nowUtc: _start), [AriStep.declined]);
