@@ -71,6 +71,8 @@ class _HomeMainScreenState extends State<HomeMainScreen>
   double selectedDistance = 30;
   bool _firstHomeNearby = false;
   bool _firstHomeNearbyLogged = false;
+  // 가입 직후 첫 홈 맨 위 '곧 일할 수 있는 공고' 3개. 아래 목록에서는 뺀다
+  List<Job> _soonJobs = const [];
   // 가입 직후 첫 홈인지 읽기 전엔 '새로 생겼어요'를 띄우지 않는다 — 떴다 사라지며 조회만 찍힌다(#443)
   bool _firstHomeRead = false;
   int _itemsToShow = 10;
@@ -880,7 +882,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
         _firstHomeNearbyLogged = true;
         ScreenAnalyticsService.instance.logEvent(
           'worker_first_home_nearby_shown',
-          params: {'count': filteredJobs.length, 'radius_km': selectedDistance.toInt()},
+          params: {'count': filteredJobs.length, 'radius_km': selectedDistance.toInt(), 'soon_count': _soonJobs.length},
         );
       }
       if (_isNearScope && hasLocation && filtered.length < 8) {
@@ -1110,6 +1112,9 @@ class _HomeMainScreenState extends State<HomeMainScreen>
 
     setState(() {
       filteredJobs = tempJobs;
+      _soonJobs = _firstHomeNearby && _nearEmptyCase
+          ? pickSoonNearbyJobs(tempJobs, currentLatitude, currentLongitude, nowUtc)
+          : const [];
       _itemsToShow = 10;
     });
   }
@@ -1479,11 +1484,26 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                       ),
                     ),
                   ),
-                if (!isLoading && filteredJobs.isNotEmpty && _isNearScope)
+                // 가입 직후 첫 홈: 공고 상세를 본 사람 중 지원 버튼을 누른 건 3.8%(11-16~30) → 맨 위에 바로 지원할 3개(#684)
+                if (!isLoading && _showSoon) ...[
                   SliverToBoxAdapter(
-                    child: _listHeader('내 주변 공고',
-                        count: '${filteredJobs.length}', trailing: '${selectedDistance.toStringAsFixed(0)}km 안'),
+                    child: _listHeader('곧 일할 수 있는 공고', trailing: '${selectedDistance.toStringAsFixed(0)}km 안'),
                   ),
+                  if (_widenNote != null) SliverToBoxAdapter(child: _widenNote!),
+                  SliverList.list(children: [
+                    for (var i = 0; i < _soonJobs.length; i++)
+                      _buildJobCard(_soonJobs[i], last: i == _soonJobs.length - 1),
+                  ]),
+                ],
+                if (!isLoading && filteredJobs.length > (_showSoon ? _soonJobs.length : 0) && _isNearScope) ...[
+                  SliverToBoxAdapter(
+                    child: _showSoon
+                        ? _listHeader('다른 공고', count: '${filteredJobs.length - _soonJobs.length}')
+                        : _listHeader('내 주변 공고',
+                            count: '${filteredJobs.length}', trailing: '${selectedDistance.toStringAsFixed(0)}km 안'),
+                  ),
+                  if (!_showSoon && _widenNote != null) SliverToBoxAdapter(child: _widenNote!),
+                ],
                 if (isLoading)
                   _buildSkeletonList()
                 else if (filteredJobs.isEmpty && _nearEmptyCase)
@@ -1501,10 +1521,14 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                     padding: EdgeInsets.zero,
                     sliver: Builder(
                       builder: (_) {
+                        // 맨 위 '곧 일할 수 있는 공고'는 목록에서 다시 보이지 않게
+                        final listJobs = _showSoon
+                            ? filteredJobs.where((j) => !_soonJobs.contains(j)).toList()
+                            : filteredJobs;
                         final visibleCount =
-                            (_itemsToShow < filteredJobs.length)
+                            (_itemsToShow < listJobs.length)
                                 ? _itemsToShow
-                                : filteredJobs.length;
+                                : listJobs.length;
                         final slotAt = visibleCount < 3 ? visibleCount : 3;
                         return SliverList.builder(
                           itemCount: visibleCount + 1,
@@ -1515,10 +1539,10 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                             final jobIdx = index > slotAt ? index - 1 : index;
                             // 처음 그려질 때 위에서부터 차례로 떠오른다 (같은 공고는 다시 재생 안 함)
                             return AppFadeSlideIn(
-                              key: ValueKey('job_${filteredJobs[jobIdx].id}'),
+                              key: ValueKey('job_${listJobs[jobIdx].id}'),
                               index: jobIdx,
                               child: _buildJobCard(
-                                filteredJobs[jobIdx],
+                                listJobs[jobIdx],
                                 // 바로 뒤에 광고 자리가 오거나 목록 끝이면 구분선 없음
                                 last:
                                     jobIdx == visibleCount - 1 ||
@@ -3151,6 +3175,17 @@ class _HomeMainScreenState extends State<HomeMainScreen>
     ),
   );
 
+  bool get _showSoon => _firstHomeNearby && _soonJobs.isNotEmpty;
+
+  /// 첫 홈이 5km 밖까지 넓혔을 때 한 줄로 알린다(#684). 슬라이더로 직접 고르면 _firstHomeNearby가 꺼져 사라진다
+  Widget? get _widenNote => _firstHomeNearby && _firstHomeNearbyLogged && selectedDistance > 5
+      ? Container(
+          color: AppColors.bgCard,
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+          child: Text('가까운 공고가 적어 ${selectedDistance.toStringAsFixed(0)}km까지 넓혔어요', style: AppTextStyles.body2),
+        )
+      : null;
+
   Widget _listHeader(String title, {String? count, String? trailing, VoidCallback? onTrailing}) => Container(
     color: AppColors.bgCard,
     padding: const EdgeInsets.fromLTRB(20, 24, 12, 4),
@@ -3317,4 +3352,25 @@ double pickFirstHomeRadiusKm(Iterable<double> jobKms) {
     if (jobKms.where((k) => k <= r).length >= 3) return r;
   }
   return 30;
+}
+
+/// 가입 직후 첫 홈 '곧 일할 수 있는 공고'(#684): 시작일이 없거나(상시) 7일 안에 시작하고
+/// 아직 안 끝난 공고를 가까운 순으로 n개. 모집 중 23개 중 20개가 시작일 없이 올라와(12-05)
+/// '7일 안에 시작'만 고르면 거의 늘 비었다.
+List<Job> pickSoonNearbyJobs(Iterable<Job> jobs, double lat, double lng, DateTime nowUtc, {int n = 3}) {
+  final kst = nowUtc.add(const Duration(hours: 9));
+  // Job.startDate·endDate는 KST 자정을 UTC로 담는다
+  final today = DateTime.utc(kst.year, kst.month, kst.day).subtract(const Duration(hours: 9));
+  final weekLater = today.add(const Duration(days: 7));
+  final picks = <(Job, double)>[];
+  for (final j in jobs) {
+    if (j.isNationwide) continue;
+    final km = j.distanceKmFrom(lat, lng);
+    if (km == null) continue;
+    if (j.startDate != null && !j.startDate!.isBefore(weekLater)) continue;
+    if (j.endDate != null && j.endDate!.isBefore(today)) continue;
+    picks.add((j, km));
+  }
+  picks.sort((a, b) => a.$2.compareTo(b.$2));
+  return [for (final p in picks.take(n)) p.$1];
 }
