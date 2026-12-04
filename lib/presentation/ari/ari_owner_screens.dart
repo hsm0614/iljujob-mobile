@@ -21,12 +21,14 @@ class _AriLine extends StatelessWidget {
   final String title;
   final String? body;
   final VoidCallback onTap;
+  final VoidCallback? onAll; // 할 일이 떠 있을 때도 근무 화면으로 갈 길
   final EdgeInsets margin;
   const _AriLine({
     required this.label,
     required this.title,
     this.body,
     required this.onTap,
+    this.onAll,
     this.margin = const EdgeInsets.fromLTRB(16, 8, 16, 4),
   });
 
@@ -60,6 +62,14 @@ class _AriLine extends StatelessWidget {
                     ),
                     if (body != null)
                       Text(body!, maxLines: 2, overflow: TextOverflow.ellipsis, style: AppTextStyles.body2),
+                    if (onAll != null)
+                      InkWell(
+                        onTap: onAll,
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 8, bottom: 2),
+                          child: Text('근무·출퇴근 전체 보기', style: AppTextStyles.captionBold.copyWith(color: AppColors.primary)),
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -114,6 +124,7 @@ class _AriFirstLineState extends State<AriFirstLine> {
       title: item == null ? '오늘 확인할 일이 없어요' : '${item['title']}',
       body: item == null ? '근무와 출퇴근 기록을 볼 수 있어요.' : item['body'] as String?,
       onTap: () => _open(item),
+      onAll: item == null ? null : () => _open(null),
       margin: widget.margin,
     );
   }
@@ -156,7 +167,7 @@ class _AriWorkerLineState extends State<AriWorkerLine> {
   Future<void> _load() async {
     try {
       final yesterday = ariTodayYmd(DateTime.now().toUtc().subtract(const Duration(days: 1)));
-      final a =
+      final open =
           (await AriService.me())
               .where(
                 (a) =>
@@ -164,7 +175,9 @@ class _AriWorkerLineState extends State<AriWorkerLine> {
                     (a['record'] as Map)['state'] != 'confirmed' &&
                     '${(a['slot'] as Map)['work_date']}'.compareTo(yesterday) >= 0,
               )
-              .firstOrNull;
+              .toList();
+      // 사장님 확인만 남은 근무보다 내가 답·출근할 근무를 먼저 보여 준다
+      final a = open.where((a) => (a['record'] as Map)['next'] != 'owner').firstOrNull ?? open.firstOrNull;
       if (mounted) setState(() => _a = a);
     } catch (_) {
       if (mounted) setState(() => _a = null);
@@ -185,6 +198,8 @@ class _AriWorkerLineState extends State<AriWorkerLine> {
               ? (a['replaces_id'] != null ? '대신 오실 수 있어요? 눌러서 답해 주세요.' : '오실 수 있어요? 눌러서 답해 주세요.')
               : a['answer'] == 'no'
               ? '못 간다고 답했어요.'
+              : r['next'] == 'worker' || r['next'] == 'both'
+              ? '기록을 확인해 주세요. 눌러서 맞아요·고치기.'
               : '${ariStateLabel[r['state']] ?? ''} · 출근·퇴근은 여기서 남겨요.',
       onTap: () async {
         await Navigator.push(
@@ -404,7 +419,7 @@ Future<Map<String, dynamic>?> _pickStaff(BuildContext context) async {
 /// 배정 뒤: 앱 없는 직원이면 링크 공유를 권한다. 우리 쪽에서 문자를 보내지 않는다.
 Future<void> _afterAssign(BuildContext context, Map staff, String? link) async {
   if (staff['has_app'] == true || link == null) {
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('넣었어요. 전날 저녁에 아리가 앱으로 "오실 수 있어요?" 물어봐요.')));
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('넣었어요. 아리가 앱으로 "오실 수 있어요?" 물어봐요. 당일 근무는 바로, 아니면 전날 저녁에요.')));
     return;
   }
   final send = await showAppSheet(

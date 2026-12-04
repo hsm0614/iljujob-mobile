@@ -142,7 +142,7 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
       message:
           '사장님 휴대폰의 QR을 내 휴대폰 카메라로 찍으면 알바일주가 열리면서 $word이 남아요. '
           'QR이 없으면 앱으로만 남길 수 있어요(사장님이 따로 확인해요).',
-      cancelLabel: '카메라로 찍을게요',
+      cancelLabel: 'QR 찍을게요',
       confirmLabel: 'QR 없이 $word',
     );
     if (!noQr || !mounted) return;

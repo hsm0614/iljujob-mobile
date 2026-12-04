@@ -235,7 +235,7 @@ Future<(TimeOfDay, TimeOfDay)?> pickTimeRangeSheet(
                         padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
                         child: LayoutBuilder(
                           builder: (ctx, box) {
-                            final each = ((box.maxHeight - 80) / 2).clamp(120.0, double.infinity);
+                            final each = ((box.maxHeight - 96) / 2).clamp(120.0, double.infinity);
                             final content = Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               mainAxisSize: MainAxisSize.min,
@@ -265,7 +265,7 @@ Future<(TimeOfDay, TimeOfDay)?> pickTimeRangeSheet(
                                 ),
                               ],
                             );
-                            return each * 2 + 80 > box.maxHeight
+                            return each * 2 + 96 > box.maxHeight
                                 ? SingleChildScrollView(physics: const ClampingScrollPhysics(), child: content)
                                 : content;
                           },
