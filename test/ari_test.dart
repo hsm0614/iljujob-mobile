@@ -159,4 +159,16 @@ void main() {
     expect(find.text('09:40에 적음 · 적어 준 시각 09:10 · 사장님 대신 적기'), findsOneWidget);
     expect(find.text('퇴근 15:05 → 14:35'), findsOneWidget);
   });
+
+  testWidgets('기록 카드 뱃지: 배정 state(못 와요·대타 찾는 중·닫힘)가 기록 상태보다 먼저', (t) async {
+    for (final (state, label) in [('cant_come', '못 와요'), ('finding', '대타 찾는 중'), ('closed', '닫힘'), (null, '예정')]) {
+      await t.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.theme,
+          home: Scaffold(body: AriRecordCard(a: {..._a(), if (state != null) 'state': state}, owner: true)),
+        ),
+      );
+      expect(find.text(label), findsOneWidget, reason: '$state');
+    }
+  });
 }

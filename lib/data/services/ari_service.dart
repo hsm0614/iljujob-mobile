@@ -183,6 +183,10 @@ const ariStateLabel = {
   'waiting': '확인 대기',
   'disputed': '확인 중',
   'confirmed': '양쪽 확인',
+  // 배정 state(12-05): 기록 상태보다 먼저 보여 준다
+  'cant_come': '못 와요',
+  'finding': '대타 찾는 중',
+  'closed': '닫힘',
 };
 const ariMethodLabel = {'qr': 'QR 확인', 'owner': '사장님 대신 적기', 'link': '링크', 'app': '앱(확인 없음)'};
 

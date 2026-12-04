@@ -611,10 +611,11 @@ class AriRecordCard extends StatelessWidget {
     final r = (a['record'] as Map?) ?? const {};
     final slot = (a['slot'] as Map?) ?? const {};
     final staff = (a['staff'] as Map?) ?? const {};
-    final state = '${r['state']}';
+    final state = '${a['state'] ?? r['state']}'; // 배정 state가 있으면 그것(못 와요·대타 찾는 중·닫힘)
     final tone = switch (state) {
       'confirmed' => TossBadgeTone.green,
-      'disputed' || 'needs_check' => TossBadgeTone.orange,
+      'finding' => TossBadgeTone.blue,
+      'cant_come' || 'disputed' || 'needs_check' => TossBadgeTone.orange,
       _ => TossBadgeTone.neutral,
     };
     final m = (r['minutes'] as Map?) ?? const {};
