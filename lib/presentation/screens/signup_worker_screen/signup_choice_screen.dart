@@ -20,9 +20,9 @@ import 'package:iljujob/data/services/acquisition_service.dart';
 import 'package:iljujob/main.dart';
 import 'package:iljujob/presentation/screens/signup_worker_screen/signup_worker_screen.dart';
 import 'package:iljujob/presentation/screens/signup_worker_screen/worker_quick_setup_screen.dart';
-import 'package:iljujob/presentation/screens/AppleExtraInfoScreen.dart';
 import '../../../config/app_theme.dart';
 import 'package:iljujob/widget/worker_consent_sheet.dart';
+import 'package:iljujob/widget/review_login_sheet.dart';
 
 const kBrand = AppColors.primary;
 
@@ -93,19 +93,12 @@ class _SignupChoiceScreenState extends State<SignupChoiceScreen> {
     if (!mounted) return;
 
     if (isNewUser) {
-      if (provider == 'apple') {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => AppleProfileSetupScreen(workerId: data['workerId']),
-          ),
-        );
-      } else {
-        Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => const WorkerQuickSetupScreen()),
-        );
-      }
+      // Apple도 카카오와 같은 빠른 설정(전부 선택·'나중에'). 예전 Apple 전용 화면은 이름·전화번호·출생년도를
+      // 필수로 다시 물어 12-04 심사 거절(Guideline 4: Apple이 준 이름·이메일을 다시 묻지 말 것)
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const WorkerQuickSetupScreen()),
+      );
     } else {
       Navigator.pushNamedAndRemoveUntil(context, '/home', (_) => false);
     }
@@ -340,6 +333,15 @@ class _SignupChoiceScreenState extends State<SignupChoiceScreen> {
                   foregroundColor: AppColors.textBody,
                 ),
                 child: const Text('휴대폰 번호로 시작하기'),
+              ),
+              // 앱스토어 심사용(12-04 Guideline 2.1(a)) — 아이디·비밀번호는 서버에만
+              TextButton(
+                onPressed: _loading ? null : () async {
+                  final data = await showReviewLoginSheet(context, path: 'api/worker/social/login');
+                  if (data != null) await _saveAndGoHome(data);
+                },
+                style: TextButton.styleFrom(minimumSize: const Size.fromHeight(44), foregroundColor: AppColors.textSecondary),
+                child: const Text('아이디로 로그인'),
               ),
             ],
           ),

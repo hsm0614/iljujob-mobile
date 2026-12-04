@@ -10,8 +10,10 @@ import '../../../config/app_theme.dart';
 /// 담당자 이름을 추가로 입력받는 화면
 class ClientExtraInfoScreen extends StatefulWidget {
   final int clientId;
+  /// Apple 로그인 가입(12-04 심사 거절 Guideline 4): Apple이 이름을 안 줬을 때만 이 화면이 뜨고, 이름은 선택(건너뛰기 가능)
+  final bool optional;
 
-  const ClientExtraInfoScreen({super.key, required this.clientId});
+  const ClientExtraInfoScreen({super.key, required this.clientId, this.optional = false});
 
   @override
   State<ClientExtraInfoScreen> createState() => _ClientExtraInfoScreenState();
@@ -24,9 +26,14 @@ class _ClientExtraInfoScreenState extends State<ClientExtraInfoScreen> {
   void _toast(String m) =>
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
 
+  void _skip() {
+    Navigator.pushNamedAndRemoveUntil(context, '/client_welcome', (_) => false);
+  }
+
   Future<void> _submit() async {
     final manager = _managerController.text.trim();
     if (manager.isEmpty) {
+      if (widget.optional) return _skip();
       _toast('담당자 이름을 입력해주세요');
       return;
     }
@@ -80,8 +87,8 @@ class _ClientExtraInfoScreenState extends State<ClientExtraInfoScreen> {
               const SizedBox(height: 12),
 
               // 헤더
-              const Text(
-                '담당자 이름을\n알려주세요',
+              Text(
+                widget.optional ? '담당자 이름을\n알려주세요 (선택)' : '담당자 이름을\n알려주세요',
                 style: TextStyle(
                   fontSize: AppFontSize.h1,
                   fontWeight: FontWeight.w800,
@@ -176,6 +183,17 @@ class _ClientExtraInfoScreenState extends State<ClientExtraInfoScreen> {
                             '완료하고 시작하기'),
                 ),
               ),
+              if (widget.optional) ...[
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: TextButton(
+                    onPressed: _isLoading ? null : _skip,
+                    child: const Text('건너뛰기'),
+                  ),
+                ),
+              ],
             ],
           ),
         ),

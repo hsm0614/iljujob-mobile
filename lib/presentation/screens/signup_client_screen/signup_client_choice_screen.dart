@@ -20,6 +20,7 @@ import 'package:iljujob/main.dart'; // sendFcmTokenUnified
 import 'package:iljujob/presentation/screens/signup_client_screen/signup_client_screen.dart';
 import 'package:iljujob/presentation/screens/signup_client_screen/client_extra_info_screen.dart';
 import '../../../config/app_theme.dart';
+import 'package:iljujob/widget/review_login_sheet.dart';
 
 
 class SignupClientChoiceScreen extends StatefulWidget {
@@ -53,7 +54,9 @@ class _SignupClientChoiceScreenState extends State<SignupClientChoiceScreen> {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
 
   // ── 소셜 로그인 공통 처리 ────────────────────────────────────
-  Future<void> _handleSocialResponse(Map<String, dynamic> data) async {
+  /// [appleGaveName]: Apple 로그인에서 Apple이 이름을 넘겨줬는지(null = Apple 아님).
+  /// Apple 심사 Guideline 4(12-04 거절): Apple이 준 이름을 다시 묻지 않는다 — 줬으면 이름 화면 없이, 안 줬으면 선택으로.
+  Future<void> _handleSocialResponse(Map<String, dynamic> data, {bool? appleGaveName}) async {
     if (data['success'] != true) {
       _toast('로그인 실패: ${data['message'] ?? '알 수 없음'}');
       return;
@@ -100,13 +103,17 @@ class _SignupClientChoiceScreenState extends State<SignupClientChoiceScreen> {
       return;
     }
 
-    if (isNewUser) {
-      // ✅ 신규: 담당자 이름 입력 화면으로
+    if (isNewUser && appleGaveName == true) {
+      // 이름은 서버가 Apple 이름으로 저장했고 위에서 userName에도 넣었다
+      Navigator.pushNamedAndRemoveUntil(context, '/client_welcome', (_) => false);
+    } else if (isNewUser) {
+      // ✅ 신규: 담당자 이름 입력 화면으로(Apple이 이름을 안 줬으면 선택)
       Navigator.push(
         context,
         MaterialPageRoute(
           builder: (_) => ClientExtraInfoScreen(
             clientId: data['clientId'] as int,
+            optional: appleGaveName == false,
           ),
         ),
       );
@@ -203,12 +210,17 @@ class _SignupClientChoiceScreenState extends State<SignupClientChoiceScreen> {
         }),
       );
 
-      await _handleSocialResponse(jsonDecode(res.body));
+      await _handleSocialResponse(jsonDecode(res.body), appleGaveName: fullName.isNotEmpty);
     } catch (e) {
       _toast('Apple 로그인 오류: $e');
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  Future<void> _reviewLogin() async {
+    final data = await showReviewLoginSheet(context, path: 'api/client/social-login');
+    if (data != null) await _handleSocialResponse(data);
   }
 
   // ── 전화번호(PASS) ───────────────────────────────────────────
@@ -296,6 +308,13 @@ class _SignupClientChoiceScreenState extends State<SignupClientChoiceScreen> {
                     '공고를 올리면 지원자와 채팅으로 바로 이어져요',
                     style: TextStyle(fontSize: AppFontSize.body2, color: AppColors.textSecondary),
                     textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 8),
+                  // 앱스토어 심사용(12-04 Guideline 2.1(a)) — 아이디·비밀번호는 서버에만
+                  TextButton(
+                    onPressed: _loading ? null : _reviewLogin,
+                    style: TextButton.styleFrom(minimumSize: const Size.fromHeight(44), foregroundColor: AppColors.textSecondary),
+                    child: const Text('아이디로 로그인'),
                   ),
                 ],
               ),
