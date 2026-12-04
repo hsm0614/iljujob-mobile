@@ -107,7 +107,13 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
     return ok;
   }
 
+  ({String kind, DateTime at})? _lastPunch; // 같은 버튼 연달아 누르기 막기(같은 초 두 번이면 서버가 BAD_RANGE로 남긴다)
+
   Future<void> _punch(String kind, {String? method, String? qr, String? at}) async {
+    final now = DateTime.now();
+    final last = _lastPunch;
+    if (_busy || (last != null && last.kind == kind && now.difference(last.at) < const Duration(seconds: 2))) return;
+    _lastPunch = (kind: kind, at: now);
     final word = kind == 'in' ? '출근' : '퇴근';
     var fresh = false;
     await _run(() async {
@@ -127,6 +133,7 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
   }
 
   Future<void> _workerPunch(String kind) async {
+    if (_busy) return;
     final word = kind == 'in' ? '출근' : '퇴근';
     ariPendingQr = (id: widget.id, kind: kind, at: DateTime.now());
     final noQr = await showAppSheet(
@@ -151,7 +158,7 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
       requireTouch: true,
     );
     if (hm == null) return;
-    await _punch('in', method: 'app', at: ariAt('${_slot['work_date']}', hm));
+    await _punch('in', method: 'app', at: ariAt(_slot, hm));
   }
 
   Future<void> _askBreak() async {
@@ -217,8 +224,7 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
       initial: '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
     );
     if (hm == null) return;
-    final wd = '${_slot['work_date']}';
-    await _punch(kind, at: kind == 'out' ? ariAt(wd, hm, notBefore: '${_slot['start_time']}') : ariAt(wd, hm));
+    await _punch(kind, at: ariAt(_slot, hm));
   }
 
   Future<void> _share(String? link) async {
@@ -247,7 +253,6 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
   }
 
   Future<Map<String, dynamic>?> _correctSheet() {
-    final wd = '${_slot['work_date']}';
     final origIn = _rec['in_at'] == null ? null : ariHm(_rec['in_at']);
     final origOut = _rec['out_at'] == null ? null : ariHm(_rec['out_at']);
     final origBreak = _rec['break_min'] == null ? '' : '${_rec['break_min']}';
@@ -307,9 +312,8 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
                       reasonCtl.text.trim().isEmpty
                           ? null
                           : () => Navigator.pop(ctx, <String, dynamic>{
-                            if (inHm != origIn && inHm != null) 'in_at': ariAt(wd, inHm!),
-                            if (outHm != origOut && outHm != null)
-                              'out_at': ariAt(wd, outHm!, notBefore: inHm ?? '${_slot['start_time']}'),
+                            if (inHm != origIn && inHm != null) 'in_at': ariAt(_slot, inHm!),
+                            if (outHm != origOut && outHm != null) 'out_at': ariAt(_slot, outHm!),
                             if (breakCtl.text.trim() != origBreak && breakCtl.text.trim().isNotEmpty)
                               'break_min': int.parse(breakCtl.text.trim()),
                             'reason': reasonCtl.text.trim(),
@@ -378,6 +382,9 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
   List<Widget> _workerActions(Map a) {
     final steps = ariWorkerSteps(a, _punches);
     final out = <Widget>[];
+    if (a['replaces_id'] != null && a['answer'] == 'yes' && a['status'] == 'active') {
+      out.add(_note('대신 가기로 했어요. 못 가게 되면 사장님께 직접 알려 주세요.')); // ACCEPTED_LOCKED: 앱에선 못 바꿈
+    }
     for (final s in steps) {
       switch (s) {
         case AriStep.closed:
@@ -508,8 +515,10 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
   }
 
   Future<void> _answerCorr(Map oc, bool agree) => _run(() async {
-    await AriService.answerCorrection((oc['id'] as num).toInt(), agree);
-    return agree ? '고친 값으로 확인했어요.' : '달라요를 남겼어요. 일치하는 시간까지는 인정돼요.';
+    final r = await AriService.answerCorrection((oc['id'] as num).toInt(), agree);
+    if (!agree) return '달라요를 남겼어요. 일치하는 시간까지는 인정돼요.';
+    // 양쪽 확인 여부는 서버 both_ok 그대로(다른 칸이 그사이 바뀌었으면 다시 [맞아요])
+    return r['both_ok'] == true ? '고친 값으로 양쪽 확인됐어요.' : '고친 값을 반영했어요. 다른 기록이 바뀌어서 양쪽이 다시 [맞아요]를 눌러 주세요.';
   });
 
   Widget _history(List list) {

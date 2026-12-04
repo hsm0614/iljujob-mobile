@@ -21,7 +21,8 @@ class AriService {
       m = const {};
     }
     if (r.statusCode >= 300) {
-      throw AriException(m['message']?.toString() ?? '잠시 후 다시 해 주세요.', m['code']?.toString());
+      final code = m['code']?.toString();
+      throw AriException(_friendly[code] ?? m['message']?.toString() ?? '잠시 후 다시 해 주세요.', code);
     }
     return m;
   }
@@ -62,20 +63,23 @@ class AriService {
       _call('POST', '/assignments/$id/answer', {'answer': yes ? 'yes' : 'no'});
 
   /// 출근·퇴근. request_id는 누를 때마다 새로, 통신 오류로 다시 보낼 때는 같은 값(서버가 한 번만 남긴다).
+  /// REQUEST_ID_REUSED(다른 근무에 쓴 값과 겹침)면 새 값으로 한 번 더.
   static Future<Map<String, dynamic>> punch(int id, String kind, {String? method, String? qr, String? at}) async {
-    final body = {
+    Map<String, dynamic> body() => {
       'kind': kind,
       'request_id': const Uuid().v4(),
       if (method != null) 'method': method,
       if (qr != null) 'qr': qr,
       if (at != null) 'at': at,
     };
+    final b = body();
     try {
-      return await _call('POST', '/assignments/$id/punch', body);
-    } on AriException {
-      rethrow;
+      return await _call('POST', '/assignments/$id/punch', b);
+    } on AriException catch (e) {
+      if (e.code != 'REQUEST_ID_REUSED') rethrow;
+      return _call('POST', '/assignments/$id/punch', body());
     } catch (_) {
-      return _call('POST', '/assignments/$id/punch', body); // 같은 request_id로 한 번 더
+      return _call('POST', '/assignments/$id/punch', b); // 같은 request_id로 한 번 더
     }
   }
 
@@ -88,6 +92,14 @@ class AriService {
   static Future<Map<String, dynamic>> answerCorrection(int correctionId, bool agree) =>
       _call('POST', '/corrections/$correctionId/answer', {'answer': agree ? 'agree' : 'disagree'});
 }
+
+/// 서버 오류 코드 → 쉬운 안내(나머지는 서버 message 그대로)
+const _friendly = {
+  'BAD_RANGE': '출근이 퇴근보다 늦거나 같아서 남기지 않았어요. 시간이 다르면 [고치기]로 바로잡아 주세요.',
+  'FUTURE_AT': '아직 오지 않은 시각은 적을 수 없어요. 지금보다 이른 시각으로 골라 주세요.',
+  'STALE_CORRECTION': '그사이 새 기록이 들어와 이 고친 값은 쓸 수 없게 됐어요. 다시 고쳐 주세요.',
+  'ACCEPTED_LOCKED': '대신 가기로 한 뒤에는 앱에서 못 가요로 바꿀 수 없어요. 사장님께 직접 알려 주세요.',
+};
 
 class AriException implements Exception {
   final String message;
@@ -123,11 +135,23 @@ String ariDay(String ymd) {
 
 String ariWhen(Map slot) => '${ariDay('${slot['work_date']}')} ${slot['start_time']}~${slot['end_time']}';
 
-/// 근무일 + 'HH:mm' → 보낼 KST 'YYYY-MM-DD HH:mm'. [notBefore]('HH:mm')보다 이르거나 같으면 다음 날(자정 넘김 퇴근)
-String ariAt(String workDate, String hm, {String? notBefore}) {
-  var d = DateTime.parse(workDate);
-  if (notBefore != null && hm.compareTo(notBefore) <= 0) d = d.add(const Duration(days: 1));
-  return '${ariYmd(d)} $hm';
+/// 'HH:mm' → 보낼 KST 'YYYY-MM-DD HH:mm'. 근무 시간대(시작~끝, 끝이 이르면 다음 날)에 가장 가까운 날짜로 본다
+/// — 서버 링크 규칙과 같다. 22:00~02:00 근무의 '01:00'은 다음 날, 09:00~15:00의 '15:05'는 그날.
+String ariAt(Map slot, String hm) {
+  final wd = DateTime.parse('${slot['work_date']}');
+  DateTime at(DateTime d, String t) =>
+      DateTime(d.year, d.month, d.day, int.parse(t.substring(0, 2)), int.parse(t.substring(3, 5)));
+  final start = at(wd, '${slot['start_time']}');
+  var end = at(wd, '${slot['end_time']}');
+  if (!end.isAfter(start)) end = end.add(const Duration(days: 1));
+  int gap(DateTime c) =>
+      c.isBefore(start)
+          ? start.difference(c).inMinutes
+          : c.isAfter(end)
+          ? c.difference(end).inMinutes
+          : 0;
+  final best = [-1, 0, 1].map((n) => at(wd.add(Duration(days: n)), hm)).reduce((a, b) => gap(b) < gap(a) ? b : a);
+  return '${ariYmd(best)} $hm';
 }
 
 String ariMinutes(int m) {

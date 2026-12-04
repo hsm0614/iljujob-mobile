@@ -63,8 +63,13 @@ void main() {
   test('시각: UTC → KST, 자정 넘김 퇴근은 다음 날', () {
     expect(ariHm('2026-12-05T00:02:00.000Z'), '09:02');
     expect(ariHm(null), '—');
-    expect(ariAt('2026-12-05', '06:00', notBefore: '22:00'), '2026-12-06 06:00');
-    expect(ariAt('2026-12-05', '15:00', notBefore: '09:00'), '2026-12-05 15:00');
+    const night = {'work_date': '2026-12-05', 'start_time': '22:00', 'end_time': '02:00'};
+    const day = {'work_date': '2026-12-05', 'start_time': '09:00', 'end_time': '15:00'};
+    expect(ariAt(night, '01:00'), '2026-12-06 01:00'); // 자정 넘김: 근무 시간대에 가장 가까운 날
+    expect(ariAt(night, '21:50'), '2026-12-05 21:50');
+    expect(ariAt(night, '02:30'), '2026-12-06 02:30');
+    expect(ariAt(day, '15:05'), '2026-12-05 15:05');
+    expect(ariAt(day, '08:55'), '2026-12-05 08:55');
     expect(ariBreak(null), '미응답');
     expect(ariBreak(0), '못 쉬었어요');
     expect(ariMinutes(333), '5시간 33분');
