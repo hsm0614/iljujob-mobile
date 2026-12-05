@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -100,6 +101,7 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
       if (m != null && mounted) _say(m);
     } catch (e) {
       if (mounted) _say('$e');
+      if (e is AriException && e.code == 'USE_WORK_CONFIRMATION') unawaited(_openWorkChat());
     } finally {
       await _load();
       if (mounted) setState(() => _busy = false);
@@ -197,8 +199,25 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
     });
   }
 
+  /// 공고로 잡힌 근무(근무 약속에서 온 배정)는 갈게요·못 가요·대타를 채팅의 근무 약속에서 한다(묶음 2a, 서버 409 USE_WORK_CONFIRMATION)
+  bool get _fromJob => _a?['confirmation_id'] != null;
+
+  Future<void> _openWorkChat() async {
+    final a = _a;
+    if (a == null) return;
+    final me = _owner ? null : (await SharedPreferences.getInstance()).getInt('userId');
+    final roomId = await AriService.workChatRoom(a, workerId: me).catchError((_) => null);
+    if (!mounted) return;
+    if (roomId == null) return _say('채팅 목록에서 이 가게와의 근무 약속을 열어 주세요.');
+    Navigator.of(context, rootNavigator: true).pushNamed(
+      '/chat-room',
+      arguments: <String, dynamic>{'chatRoomId': roomId, 'jobInfo': {'id': (a['slot'] as Map?)?['job_id']}},
+    );
+  }
+
   /// '갈게요' 뒤 못 가게 됐을 때 — 한 번 더 묻고, 이유는 선택
   Future<void> _cancel() async {
+    if (_fromJob) return _openWorkChat();
     final ctl = TextEditingController();
     final ok = await showModalBottomSheet<bool>(
       context: context,
@@ -235,6 +254,7 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
   }
 
   Future<void> _answer(bool yes) async {
+    if (_fromJob) return _openWorkChat();
     if (!yes) {
       final ok = await showAppSheet(
         context,
@@ -430,8 +450,8 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
           out.add(_note('못 간다고 답했어요. 사장님께 알렸어요.'));
         case AriStep.cancel:
           out
-            ..add(_note('갈게요로 답했어요.'))
-            ..add(_outline('못 가게 됐어요', _cancel))
+            ..add(_note(_fromJob ? '공고로 잡힌 근무예요. 못 가게 되면 채팅의 근무 약속에서 알려 주세요.' : '갈게요로 답했어요.'))
+            ..add(_outline(_fromJob ? '근무 약속 열기' : '못 가게 됐어요', _cancel))
             ..add(_gap);
         case AriStep.answer:
           out

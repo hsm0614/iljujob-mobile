@@ -11,6 +11,7 @@ import '../../data/services/work_confirmation_service.dart';
 import '../../data/services/contract_service.dart';
 import '../contract/contract_sheets.dart';
 import '../agent/store_qa_sheet.dart';
+import '../ari/ari_assignment_screen.dart';
 import '../../utils/condition_guard.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:iljujob/widget/app_ui.dart';
@@ -72,9 +73,9 @@ class WorkConfirmationCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // 근무일이 지난 '제안'은 수락할 수 없다 — 6월 제안 카드에 지금도 '수락하기'가 떠 있었다
-    final expiredProposal =
-        confirm.status == 'proposed' && isWorkDatePast(confirm.workDate);
+    // 근무가 끝난 '제안'은 수락할 수 없다(서버 expired, PROPOSAL_EXPIRED) — 확정처럼 보이지 않게 회색 '지난 제안'
+    final expiredProposal = confirm.isExpiredProposal;
+    final ariId = confirm.ariAssignmentId;
     final isProposed = confirm.status == 'proposed' && !expiredProposal;
     final isPast =
         expiredProposal ||
@@ -91,6 +92,10 @@ class WorkConfirmationCard extends StatelessWidget {
         expiredProposal ? AppColors.textTertiary : _statusColor(confirm.status);
     final workerNext =
         userType == 'worker' && onWorkerStatus != null ? _workerNext() : null;
+    // 시범 가게(아리): 출발·도착 대신 아리 출퇴근 기록으로 — 근무 약속에는 '갈게요'(전날 확인)·'못 가요'만 남긴다
+    final ariPunch = ariId != null && (workerNext?.$2 == 'day_of_confirmed' || workerNext?.$2 == 'checked_in');
+    void openAri() => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => AriAssignmentScreen(id: ariId!)));
+    final showAriLink = ariId != null && !ariPunch && !isProposed && !expiredProposal && confirm.status != 'cancelled';
 
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
@@ -164,7 +169,19 @@ class WorkConfirmationCard extends StatelessWidget {
             ],
             if (!isPast) ...[
               const SizedBox(height: 16),
-              _StatusHint(status: confirm.status, userType: userType),
+              _StatusHint(confirm: confirm, userType: userType),
+            ],
+            if (expiredProposal) ...[
+              const SizedBox(height: 12),
+              Text('근무 시간이 지나 이 제안은 끝났어요.', style: AppTextStyles.body2.copyWith(color: AppColors.textTertiary)),
+            ],
+            // 시범 가게: 출퇴근·쉰 시간·정정은 아리 근무 기록에서(사장님 [대신 적기] 포함)
+            if (showAriLink) ...[
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton(onPressed: openAri, child: const Text('출퇴근 기록 보기')),
+              ),
             ],
 
             // 근로계약서(자체 전자서명) — 양쪽 모두 언제든 열람·저장(교부)
@@ -241,8 +258,8 @@ class WorkConfirmationCard extends StatelessWidget {
                   Expanded(
                     flex: 2,
                     child: ElevatedButton(
-                      onPressed: () => onWorkerStatus!(workerNext.$2),
-                      child: Text(workerNext.$1),
+                      onPressed: ariPunch ? openAri : () => onWorkerStatus!(workerNext.$2),
+                      child: Text(ariPunch ? '출퇴근 기록하기' : workerNext.$1),
                     ),
                   ),
                 ],
@@ -283,8 +300,7 @@ class WorkConfirmationCard extends StatelessWidget {
                   Expanded(
                     child: OutlinedButton(
                       onPressed: onReject,
-                      child: const Text(
-                        '거절'),
+                      child: const Text('어려워요', maxLines: 1),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -292,12 +308,13 @@ class WorkConfirmationCard extends StatelessWidget {
                     flex: 2,
                     child: ElevatedButton(
                       onPressed: onAccept,
-                      child: const Text(
-                        '수락하기'),
+                      child: Text(confirm.contractStatus == 'client_signed' ? '동의하고 할게요' : '할게요', maxLines: 1),
                     ),
                   ),
                 ],
               ),
+              const SizedBox(height: 8),
+              const Text('수락 전에 [어려워요]를 눌러도 감점은 없어요.', style: AppTextStyles.caption),
             ],
 
             // 노쇼 신고 버튼 (사장님 전용, 수락 이후 ~ 출근 완료 전)
@@ -316,8 +333,13 @@ class WorkConfirmationCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 6),
-              // 서버 workConfirmationController.AUTO_COMPLETE_HOURS 와 같은 값
-              const Text('근무가 끝나고 48시간 안에 신고가 없으면 출근한 것으로 완료돼요', style: AppTextStyles.caption),
+              // 서버 workConfirmationController.AUTO_COMPLETE_HOURS 와 같은 값. 시범 가게(아리)는 출근 기록 기준(48시간 자동 완료 없음)
+              Text(
+                ariId != null
+                    ? '근무가 끝나면 출근 기록이 있을 때 완료돼요. 기록이 비면 여쭤봐요'
+                    : '근무가 끝나고 48시간 안에 신고가 없으면 출근한 것으로 완료돼요',
+                style: AppTextStyles.caption,
+              ),
             ],
           ],
         ),
@@ -368,35 +390,30 @@ class _Row extends StatelessWidget {
   );
 }
 
-/// 출근확정 진행 단계. 배달 앱 주문 추적처럼 지금 어디인지 한눈에 보이게 한다.
-/// 상태값 순서는 work_confirmations.status 와 같다.
+/// 근무 약속 진행 단계(묶음 2a): 제안 보냄 → 수락 대기 → 확정 → 출근 → 완료. 배달 앱 주문 추적처럼 지금 어디인지 한눈에.
+/// 단계 번호는 WorkConfirmation.progressStep.
 class _StatusHint extends StatelessWidget {
-  final String status;
+  final WorkConfirmation confirm;
   final String userType;
-  const _StatusHint({required this.status, required this.userType});
+  const _StatusHint({required this.confirm, required this.userType});
 
-  static const _steps = ['제안', '수락', '전날', '당일', '출근', '완료'];
+  static const _steps = ['제안 보냄', '수락 대기', '확정', '출근', '완료'];
 
-  int get _current => switch (status) {
-    'proposed' => 0,
-    'accepted' || 'scheduled' => 1,
-    'day_before_confirmed' => 2,
-    'day_of_confirmed' => 3,
-    'checked_in' => 4,
-    'completed' => 5,
-    _ => 0,
-  };
+  String get status => confirm.status;
+  int get _current => confirm.progressStep.clamp(0, _steps.length - 1);
 
   @override
   Widget build(BuildContext context) {
     final text = switch (status) {
-      'proposed' => '수락하면 근무가 확정돼요.',
+      'proposed' when userType == 'client' => '알바생이 [할게요]를 누르면 근무가 확정돼요.',
+      'proposed' => '[할게요]를 누르면 근무가 확정돼요.',
       'accepted' || 'scheduled' when userType == 'client' =>
         '알바생이 아직 출근 확인 전이에요. 전날 18시에 알바생에게 물어봐요.',
       'accepted' || 'scheduled' => '근무가 확정됐어요. 전날 18시에 출근 확인을 물어봐요.',
       'day_before_confirmed' => '내일 출근 확인 완료. 당일 시작 3시간 전에 한 번 더 물어봐요.',
       'day_of_confirmed' => '출발 확인 완료.',
       'checked_in' => '출근 확인 완료. 근무 완료 처리만 남았어요.',
+      'completed' => '근무가 끝났어요.',
       _ => '출근 확정이 진행 중이에요.',
     };
     final cur = _current;
@@ -500,7 +517,6 @@ Future<void> showSendContractSheet(BuildContext context, WorkConfirmation c, {Vo
         chatRoomId: c.chatRoomId,
         jobId: c.jobId,
         workerId: c.workerId,
-        clientId: c.clientId,
         jobLocation: c.location,
         defaultWage: c.hourlyWage,
         payType: '시급',
@@ -515,13 +531,12 @@ Future<void> showSendContractSheet(BuildContext context, WorkConfirmation c, {Vo
       ),
     );
 
-// ── 근무 확정 제안 바텀시트 (사장님용) ────────────────────────
-// 공고 값(근무일·시간·급여)으로 자동 채움. 근로계약서 정보도 이 시트 안에서 확인·수정(중첩 시트 없음)
+// ── 채용 제안 = 조건 확인 카드 (사장님용, 묶음 2a) ────────────────
+// 지원자 관리·채팅의 [채용]이 모두 여기로 온다(옛 '채용 확정' 즉시 확정은 없앴다). 공고 값(근무일·시간·급여·장소)으로 자동 채움. 근로계약서 정보도 이 시트 안에서 확인·수정(중첩 시트 없음)
 class ProposeWorkConfirmationSheet extends StatefulWidget {
-  final int chatRoomId;
+  final int? chatRoomId; // 없으면 서버가 공고·알바생 방을 찾거나 만든다
   final int jobId;
   final int workerId;
-  final int clientId;
   final String? jobLocation;
   final int? defaultWage; // 공고 급여 그대로 — 시급이 아니면 시트가 시급으로 바꾼다
   final String? payType; // 시급·일급·주급·월급
@@ -535,10 +550,9 @@ class ProposeWorkConfirmationSheet extends StatefulWidget {
 
   const ProposeWorkConfirmationSheet({
     super.key,
-    required this.chatRoomId,
+    this.chatRoomId,
     required this.jobId,
     required this.workerId,
-    required this.clientId,
     this.jobLocation,
     this.defaultWage,
     this.payType,
@@ -815,6 +829,26 @@ class _ProposeWorkConfirmationSheetState
     }
   }
 
+  Future<void> _send(String? impUid) async {
+    if (_attach) {
+      await ContractService.attach(widget.attachConfirmId!, terms: _contractTerms, identityImpUid: impUid);
+      return;
+    }
+    await WorkConfirmationService.propose(
+      chatRoomId: widget.chatRoomId,
+      jobId: widget.jobId,
+      workerId: widget.workerId,
+      workDate: DateFormat('yyyy-MM-dd').format(_date!),
+      startTime: _hm(_startTime!),
+      endTime: _hm(_endTime!),
+      hourlyWage: _wage,
+      location: _location,
+      contract: _withContract,
+      contractTerms: _contractTerms,
+      identityImpUid: impUid,
+    );
+  }
+
   Future<void> _submit() async {
     if (!_canSubmit) return;
     setState(() {
@@ -823,30 +857,14 @@ class _ProposeWorkConfirmationSheetState
     });
     try {
       await _saveProfileIfEditing();
-      // 계약서를 붙이면 사장님도 본인인증 후 서명(누가 서명했는지 계약서에 남는다)
-      String? impUid;
-      if (_withContract) {
-        if (!mounted) return;
-        impUid = await verifyIdentityForSigning(context);
-        if (impUid == null) throw Exception('본인인증을 마쳐야 근로계약서와 함께 보낼 수 있어요.');
-      }
-      if (_attach) {
-        await ContractService.attach(widget.attachConfirmId!, terms: _contractTerms, identityImpUid: impUid!);
-      } else {
-      await WorkConfirmationService.propose(
-        chatRoomId: widget.chatRoomId,
-        jobId: widget.jobId,
-        workerId: widget.workerId,
-        clientId: widget.clientId,
-        workDate: DateFormat('yyyy-MM-dd').format(_date!),
-        startTime: _hm(_startTime!),
-        endTime: _hm(_endTime!),
-        hourlyWage: _wage ?? 0,
-        location: _location,
-        contract: _withContract,
-        contractTerms: _contractTerms,
-        identityImpUid: impUid,
-      );
+      // 사장님 서명 본인인증은 첫 계약만(묶음 2a) — 먼저 인증 없이 보내고, 서버가 NEED_IDENTITY면 인증 뒤 다시
+      try {
+        await _send(null);
+      } on WorkConfirmationException catch (e) {
+        if (e.code != 'NEED_IDENTITY' || !mounted) rethrow;
+        final impUid = await verifyIdentityForSigning(context);
+        if (impUid == null) throw Exception('처음 계약서를 보낼 때는 본인인증을 마쳐야 해요.');
+        await _send(impUid);
       }
       if (mounted) {
         widget.onPropose({'success': true});
@@ -860,6 +878,10 @@ class _ProposeWorkConfirmationSheetState
           _error = e.toString().replaceFirst('Exception: ', '');
           // 사업주 정보가 형식에 안 맞으면 그 칸들을 펼쳐서 고치게 한다
           if (e is WorkConfirmationException && e.code == 'NEED_CONTRACT_PROFILE') _profileEditing = true;
+          if (e is WorkConfirmationException && e.code == 'CONTRACTS_UNAVAILABLE' && !_attach) {
+            _contractsAvailable = false;
+            _withContract = false;
+          }
         });
       }
     }
@@ -896,14 +918,14 @@ class _ProposeWorkConfirmationSheetState
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // 손잡이는 테마(bottomSheetTheme)
-            Text(_attach ? '근로계약서 보내기' : '출근 확정 제안', style: AppTextStyles.h2),
+            Text(_attach ? '근로계약서 보내기' : '채용 제안', style: AppTextStyles.h2),
             const SizedBox(height: 4),
             Text(
               _attach
                   ? '확정된 근무 조건으로 만들어요. 알바생이 휴대폰으로 서명해요'
                   : _isWeekdaysJob
                   ? '${widget.weekdays!.replaceAll(',', '·')} 공고예요 · 첫 출근 날짜를 골라 주세요'
-                  : '공고 조건으로 채워 뒀어요. 알바생이 수락하면 근무가 확정돼요',
+                  : '공고 조건으로 채워 뒀어요. 다르면 고쳐서 보내 주세요. 알바생이 [할게요]를 누르면 확정돼요',
               style: AppTextStyles.body2,
             ),
             const SizedBox(height: 20),
@@ -1019,7 +1041,7 @@ class _ProposeWorkConfirmationSheetState
                     children: [
                       Text('근로계약서 함께 보내기', style: AppTextStyles.body1),
                       SizedBox(height: 2),
-                      Text('보낼 때 본인인증으로 사장님 서명, 알바생이 수락하면 서명 완료',
+                      Text('처음 보낼 때만 본인인증으로 사장님 서명을 해요. 알바생이 수락하면 서명 완료',
                           style: AppTextStyles.caption),
                     ],
                   ),

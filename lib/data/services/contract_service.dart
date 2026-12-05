@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:iljujob/config/constants.dart';
 import 'authenticated_http_client.dart';
+import 'work_confirmation_service.dart';
 
 /// 자체 전자 근로계약서 (서버 /api/contracts, 2026-11-12)
 class ContractService {
@@ -47,9 +48,10 @@ class ContractService {
     return ((jsonDecode(r.body) as Map)['contract'] as Map?)?.cast<String, dynamic>();
   }
 
-  /// 수락된 근무 약속에 계약서 붙이기(사장님 서명) — 제안 때 '계약서 함께 보내기'와 같은 검증·본인인증 (#576)
-  static Future<void> attach(int confirmId, {Map<String, dynamic> terms = const {}, required String identityImpUid}) =>
-      _post('$baseUrl/api/contracts/confirm/$confirmId', {...terms, 'identityImpUid': identityImpUid});
+  /// 수락된 근무 약속에 계약서 붙이기(사장님 서명) — 제안 때 '계약서 함께 보내기'와 같은 검증 (#576).
+  /// 본인인증은 첫 계약만: 없으면 서버가 지난 인증으로 서명, 그것도 없으면 NEED_IDENTITY
+  static Future<void> attach(int confirmId, {Map<String, dynamic> terms = const {}, String? identityImpUid}) =>
+      _post('$baseUrl/api/contracts/confirm/$confirmId', {...terms, if (identityImpUid != null) 'identityImpUid': identityImpUid});
 
   /// 알바생: 수락한 뒤에 받은 계약서 서명 (제안과 함께 온 계약서는 [수락하기]가 서명)
   static Future<void> sign(int confirmId, {required String identityImpUid}) =>
@@ -58,11 +60,11 @@ class ContractService {
   static Future<void> _post(String url, Map<String, dynamic> body) async {
     final r = await AuthenticatedHttpClient.postJson(Uri.parse(url), body: body);
     if (r.statusCode == 200 || r.statusCode == 201) return;
-    String? msg;
+    Map b = const {};
     try {
-      msg = (jsonDecode(r.body) as Map)['message']?.toString();
+      b = jsonDecode(r.body) as Map;
     } catch (_) {}
-    throw Exception(msg ?? '계약서를 보내지 못했어요');
+    throw WorkConfirmationException.from(b, '계약서를 보내지 못했어요');
   }
 
   /// 근무 카드의 계약서 — 없으면 null

@@ -38,7 +38,7 @@ class ChatMessageList extends StatelessWidget {
   /// 채용 확정 유도 버블 표시 여부
   final bool showHireNudge;
 
-  /// "채용 확정하기" 버튼 콜백
+  /// [채용 제안하기] 버튼 콜백 — 조건 확인 카드를 연다
   final VoidCallback? onConfirmHire;
   final List<WorkConfirmation> workConfirmations;
   final void Function(WorkConfirmation confirm)? onAcceptWorkConfirmation;
@@ -671,7 +671,7 @@ class _BotMessageBubble extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────
-// 출근 확정 제안 유도 버블
+// 채용 제안 유도 버블
 // ─────────────────────────────────────────────
 
 class _HireNudgeBubble extends StatelessWidget {
@@ -705,7 +705,7 @@ class _HireNudgeBubble extends StatelessWidget {
                   ),
                   SizedBox(width: 6),
                   Text(
-                    '출근 확정을 제안해보세요',
+                    '마음에 들면 채용을 제안해 보세요',
                     style: TextStyle(
                       fontSize: AppFontSize.body2,
                       fontWeight: FontWeight.w800,
@@ -716,7 +716,7 @@ class _HireNudgeBubble extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               const Text(
-                '일정을 확정하면 전날 알림과\n출근 자동 확인이 진행돼요.',
+                '알바생이 수락하면 확정돼요.\n전날·당일 출근 확인도 알아서 물어봐요.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: AppFontSize.body2,
@@ -738,7 +738,7 @@ class _HireNudgeBubble extends StatelessWidget {
                     color: Colors.white,
                   ),
                   label: const Text(
-                    '출근 확정 제안하기'),
+                    '채용 제안하기'),
                 ),
               ),
             ],

@@ -50,6 +50,7 @@ class ChatRoomController extends ChangeNotifier {
     onSystemMessage = null;
     onShowEvaluationDialog = null;
     onWorkConfirmationAccepted = null;
+    onOpenAriAssignment = null;
     onPopScreen = null;
     onShowCalendarBlockedDialog = null;
     super.dispose();
@@ -141,6 +142,7 @@ class ChatRoomController extends ChangeNotifier {
   void Function()? onPopScreen;
   void Function()? onShowCalendarBlockedDialog;
   void Function(WorkConfirmation)? onWorkConfirmationAccepted;
+  void Function(int ariAssignmentId)? onOpenAriAssignment;
 
   // ─────────────────────────────────────────────
   // 계산 프로퍼티
@@ -772,31 +774,6 @@ class ChatRoomController extends ChangeNotifier {
   }
 
   // ─────────────────────────────────────────────
-  // 채용 확정
-  // ─────────────────────────────────────────────
-
-  Future<void> confirmHire() async {
-    if (_disposed) return;
-    try {
-      final resp = await AuthenticatedHttpClient.postJson(
-        Uri.parse('$baseUrl/api/chat/confirm/$chatRoomId'),
-      );
-      if (_disposed) return;
-      if (resp.statusCode == 200) {
-        isConfirmed = true;
-        _notify();
-        onShowSnackbar?.call('채용을 확정했어요.');
-      } else {
-        debugPrint('❌ 채용 확정 실패: ${resp.statusCode}');
-        onShowSnackbar?.call(Msg.server);
-      }
-    } catch (e) {
-      debugPrint('❌ 오류 발생: $e');
-      if (!_disposed) onShowSnackbar?.call(Msg.server);
-    }
-  }
-
-  // ─────────────────────────────────────────────
   // 출근 확정 카드
   // ─────────────────────────────────────────────
 
@@ -838,13 +815,13 @@ class ChatRoomController extends ChangeNotifier {
       if (nextStatus == 'accepted') {
         // 완료 화면이 같은 말을 한다 — 알림 띠가 그 위 [캘린더에서 보기]를 가렸다(11-15)
         if (onWorkConfirmationAccepted == null) {
-          onShowSnackbar?.call('출근 확정 제안을 수락했어요. 근무일에 꼭 출근해주세요!');
+          onShowSnackbar?.call('근무가 확정됐어요. 근무일에 꼭 출근해 주세요!');
         }
         onWorkConfirmationAccepted?.call(confirm);
       } else if (nextStatus == 'cancelled') {
         onShowSnackbar?.call(
           confirm.status == 'proposed'
-              ? '출근 확정 제안을 거절했어요.'
+              ? '제안을 거절했어요. 감점은 없어요.'
               : '근무를 취소했어요. 사장님에게 알렸어요.',
         );
       } else if (const {
@@ -858,6 +835,8 @@ class ChatRoomController extends ChangeNotifier {
     } catch (e) {
       debugPrint('처리에 실패했어요: $e');
       if (!_disposed) onShowSnackbar?.call(e is WorkConfirmationException ? e.message : Msg.server);
+      // 재시도로 받은 409(이미 반영됨)·만료 — 지금 상태를 다시 불러와 보여 준다
+      if (!_disposed) unawaited(fetchWorkConfirmations());
     } finally {
       if (_disposed) return;
       workLoading = false;
@@ -868,6 +847,15 @@ class ChatRoomController extends ChangeNotifier {
   // ─────────────────────────────────────────────
   // 알바 완료
   // ─────────────────────────────────────────────
+
+  static Map _jsonMap(String body) {
+    try {
+      final v = jsonDecode(body);
+      return v is Map ? v : const {};
+    } catch (_) {
+      return const {};
+    }
+  }
 
   Future<void> markJobAsCompleted() async {
     if (_disposed) return;
@@ -882,7 +870,11 @@ class ChatRoomController extends ChangeNotifier {
         _notify();
         onShowSnackbar?.call('알바를 완료 처리했어요.');
       } else {
-        onShowSnackbar?.call('알바 완료 실패');
+        // 시범 가게(아리): 출근 기록이 없으면 NEED_PUNCH → 출퇴근 기록 화면에서 [대신 적기]
+        final e = WorkConfirmationException.from(_jsonMap(resp.body), '알바 완료 처리를 못 했어요.');
+        onShowSnackbar?.call(e.message);
+        final ariId = workConfirmations.where((c) => c.ariAssignmentId != null).firstOrNull?.ariAssignmentId;
+        if (e.code == 'NEED_PUNCH' && ariId != null) onOpenAriAssignment?.call(ariId);
       }
     } catch (e) {
       debugPrint('서버 오류: $e');
@@ -937,71 +929,6 @@ class ChatRoomController extends ChangeNotifier {
   // ─────────────────────────────────────────────
   // 근무 확정 (캘박)
   // ─────────────────────────────────────────────
-
-  Future<bool> confirmStartWork() async {
-    if (_disposed) return false;
-    final src = jobSource;
-    final jobId = int.tryParse(
-      (src['job_id'] ?? src['jobId'] ?? src['id'])?.toString() ?? '',
-    );
-    final applicationId = int.tryParse(
-      (src['application_id'] ?? src['applicationId'])?.toString() ?? '',
-    );
-    final startDate = (src['start_date'] ?? src['startDate'])?.toString();
-    final startTime = (src['start_time'] ?? src['startTime'])?.toString();
-    String? startAt;
-    if (startDate != null &&
-        startDate.length >= 10 &&
-        startTime != null &&
-        startTime.isNotEmpty) {
-      final t =
-          startTime.length == 5 ? '$startTime:00' : startTime.substring(0, 8);
-      startAt = '${startDate.substring(0, 10)} $t';
-    }
-
-    try {
-      final body = <String, dynamic>{
-        'roomId': chatRoomId,
-        if (jobId != null) 'jobId': jobId,
-        if (applicationId != null) 'applicationId': applicationId,
-        if (startAt != null) 'startAt': startAt,
-      };
-      final resp = await AuthenticatedHttpClient.postJson(
-        Uri.parse('$baseUrl/api/chat/confirm-work'),
-        body: body,
-      );
-      if (_disposed) return false;
-      if (resp.statusCode == 200 || resp.statusCode == 409) {
-        await fetchWorkState();
-        return !_disposed;
-      }
-      String msg = '근무확정 실패 (${resp.statusCode})';
-      try {
-        final data = jsonDecode(resp.body);
-        if (data is Map && data['message'] is String) msg = data['message'];
-      } catch (_) {}
-      if (!_disposed) onShowSnackbar?.call(msg);
-      return false;
-    } catch (e) {
-      debugPrint('네트워크 오류: $e');
-      if (!_disposed) onShowSnackbar?.call(Msg.network);
-      return false;
-    }
-  }
-
-  Future<void> addCurrentWorkToCalendar() async {
-    if (_disposed || workLoading) return;
-    workLoading = true;
-    _notify();
-    try {
-      final ok = await confirmStartWork();
-      if (ok) onShowSnackbar?.call('캘린더에 등록했어요.');
-    } finally {
-      if (_disposed) return;
-      workLoading = false;
-      _notify();
-    }
-  }
 
   Future<void> fetchWorkState() async {
     if (_disposed) return;

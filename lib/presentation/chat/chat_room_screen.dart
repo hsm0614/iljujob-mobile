@@ -34,6 +34,7 @@ import 'chat_room_job_panel.dart';
 import 'message_list.dart';
 import 'chat_room_helpers.dart';
 import 'work_confirmation_card.dart';
+import '../ari/ari_assignment_screen.dart';
 import '../../data/services/work_confirmation_service.dart';
 import '../screens/worker_calendar_screen.dart';
 
@@ -176,7 +177,7 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
         children: [
           // 근무 약속 안내 줄이 떠 있으면 그 줄의 [보내기]가 같은 일을 한다
           if (ctrl.workConfirmations.isEmpty && _promiseNudgeKind(ctrl) == null)
-            chip('근무 약속 보내기', () => _showProposeSheet(ctrl), primary: true),
+            chip('채용 제안', () => _showProposeSheet(ctrl), primary: true),
           // 바로 보내지 않고 입력창에 넣는다 — 고쳐서 보낼 수 있게
           for (final s in _suggestions)
             chip(s, () {
@@ -307,6 +308,11 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
 
       ctrl.onWorkConfirmationAccepted =
           (conf) => _showAddToCalendarDialog(conf);
+
+      ctrl.onOpenAriAssignment = (id) {
+        if (!mounted) return;
+        Navigator.push(context, MaterialPageRoute<void>(builder: (_) => AriAssignmentScreen(id: id)));
+      };
 
       ctrl.init();
     });
@@ -442,8 +448,7 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
       jobSource['id']?.toString() ?? jobSource['job_id']?.toString() ?? '',
     );
     final workerId = ctrl.roomWorkerId;
-    final clientId = ctrl.roomClientId;
-    if (jobId == null || workerId == null || clientId == null) {
+    if (jobId == null || workerId == null) {
       ctrl.onShowSnackbar?.call('채팅방 정보를 불러오는 중이에요.');
       return;
     }
@@ -456,7 +461,6 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
             chatRoomId: ctrl.chatRoomId,
             jobId: jobId,
             workerId: workerId,
-            clientId: clientId,
             jobLocation: jobSource['location']?.toString(),
             // 급여는 그대로 넘기고 시트가 시급으로 바꾼다(일급 ÷ 근무시간). 예전엔 일급이 '시급' 칸에 그대로 들어갔다
             defaultWage: int.tryParse(
@@ -469,7 +473,7 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
             weekdays: jobSource['weekdays']?.toString(),
             onPropose: (_) {
               ctrl.fetchWorkConfirmations();
-              ctrl.onShowSnackbar?.call('출근 확정 제안을 보냈어요!');
+              ctrl.onShowSnackbar?.call('채용 제안을 보냈어요. 알바생이 수락하면 알려 드려요.');
             },
           ),
     );
@@ -1254,7 +1258,6 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
                     hasPendingWorkConfirmation: ctrl.hasPendingWorkConfirmation,
                     workConfirmationStatus: ctrl.openWorkConfirmation?.status,
                     status: ctrl.status,
-                    onConfirmHire: ctrl.confirmHire,
                     onProposeWorkConfirmation: () => _showProposeSheet(ctrl),
                     onMarkCompleted: ctrl.markJobAsCompleted,
                     onEvaluate:
@@ -1269,7 +1272,6 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
                     checkinLoading: ctrl.checkinLoading,
                     hasReviewed: ctrl.hasReviewed,
                     workerWorkConfirmed: ctrl.workerWorkConfirmed,
-                    onAddToCalendar: ctrl.addCurrentWorkToCalendar,
                     onOpenCalendar: () => _openWorkerCalendar(ctrl),
                     onCancelWorkSession: ctrl.cancelWorkSession,
                     onCheckin: ctrl.checkinNow,
