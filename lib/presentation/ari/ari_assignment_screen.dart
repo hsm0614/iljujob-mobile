@@ -671,7 +671,8 @@ class AriRecordCard extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
           child: Text(
-            '${ariWhen(slot)}${owner ? ' · ${ariAnswerLabel[a['answer']] ?? ''}' : ''}${a['status'] == 'closed' ? ' · 닫힘' : ''}',
+            // 장소: 대타 부탁 받은 사람은 어디로 가는지 몰랐다(교차 검토 #5)
+            '${ariWhen(slot)}${'${slot['place'] ?? ''}'.trim().isEmpty ? '' : ' · ${slot['place']}'}${owner ? ' · ${ariAnswerLabel[a['answer']] ?? ''}' : ''}${a['status'] == 'closed' ? ' · 닫힘' : ''}',
             style: AppTextStyles.body2,
           ),
         ),

@@ -72,6 +72,8 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
   int? myUserId;
   bool isBlocked = false;
   double? _distanceMeters;
+  // 근무지가 여러 곳이면 내 위치에서 가장 가까운 곳 — 목록과 같은 지점(교차 검토 #6)
+  JobLocation? _site;
   String? _nearStationName;
   int? _nearStationWalkMin;
 
@@ -332,18 +334,22 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
         desiredAccuracy: LocationAccuracy.low,
         timeLimit: const Duration(seconds: 3),
       );
+      final site = widget.job.geoPoints.length > 1 ? widget.job.nearestFrom(pos.latitude, pos.longitude) : null;
       final meters = Geolocator.distanceBetween(
         pos.latitude,
         pos.longitude,
-        lat,
-        lng,
+        site?.lat ?? lat,
+        site?.lng ?? lng,
       );
-      setState(() => _distanceMeters = meters);
+      setState(() {
+        _distanceMeters = meters;
+        _site = site;
+      });
 
       // 2) (선택/강추) 서버에서 “가까운 지하철역” 조회해서 가져오기
       // - 앱에 카카오 로컬 REST 키 박지 말고 서버에서 처리!
       final res = await http.get(
-        Uri.parse('$baseUrl/api/geo/nearby-station?lat=$lat&lng=$lng'),
+        Uri.parse('$baseUrl/api/geo/nearby-station?lat=${site?.lat ?? lat}&lng=${site?.lng ?? lng}'),
       );
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body) as Map<String, dynamic>;
@@ -1867,9 +1873,9 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
       m % 60 == 0 ? '${m ~/ 60}시간' : m < 60 ? '$m분' : '${m ~/ 60}시간 ${m % 60}분';
 
   Widget _buildLocationSection() {
-    final lat = double.tryParse(widget.job.lat.toString()) ?? 0;
-    final lng = double.tryParse(widget.job.lng.toString()) ?? 0;
-    final address = widget.job.location.toString().trim();
+    final lat = _site?.lat ?? double.tryParse(widget.job.lat.toString()) ?? 0;
+    final lng = _site?.lng ?? double.tryParse(widget.job.lng.toString()) ?? 0;
+    final address = (_site?.address ?? widget.job.location).toString().trim();
 
     String stationText() {
       if (_nearStationName == null || _nearStationName!.isEmpty) return '';

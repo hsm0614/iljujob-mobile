@@ -1,3 +1,4 @@
+import 'package:iljujob/widget/push_permission.dart';
 import 'package:iljujob/widget/referral_ask_sheet.dart';
 import 'package:iljujob/config/app_theme.dart';
 import 'dart:async';
@@ -57,7 +58,6 @@ class _ClientMainScreenState extends State<ClientMainScreen>
 
     _initialize();
     _startUnreadTimer();
-    _requestNotificationPermission();
     _listenFirebaseNotifications();
     WidgetsBinding.instance.addPostFrameCallback((_) => openPendingAiTrial());
 
@@ -66,6 +66,14 @@ class _ClientMainScreenState extends State<ClientMainScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       if (await maybeShowReferralAsk(context)) return;
+      // 설명 없는 OS 팝업 대신 구직자와 같은 안내 시트 → 권한(교차 검토 #8)
+      if (!mounted) return;
+      await maybeShowPushPrimer(
+        context,
+        source: 'client_home_primer',
+        title: '지원자가 오면\n바로 알려드릴까요?',
+        message: '지원·채팅·출근 확인을 놓치지 않게 알려드려요. 답이 빠를수록 사람이 빨리 구해져요.',
+      );
       if (mounted && _selectedIndex == 2) {
         _maybeFetchAndShowServerPromo();
       }
@@ -314,13 +322,6 @@ class _ClientMainScreenState extends State<ClientMainScreen>
 
     await _fetchUnreadCount();
     _initSocket();
-  }
-
-  void _requestNotificationPermission() async {
-    final settings = await FirebaseMessaging.instance.requestPermission();
-    if (settings.authorizationStatus != AuthorizationStatus.authorized) {
-      debugPrint('notification permission denied');
-    }
   }
 
   void _listenFirebaseNotifications() {

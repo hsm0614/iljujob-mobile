@@ -40,6 +40,9 @@ bool _isPassProduct(String id) =>
     id == _kIosUrgent1 ||
     id == _kIosInstant7;
 
+// 서버는 구독 무제한을 -1로 준다(pass.js).
+String _countLabel(int n) => n < 0 ? '무제한' : '$n개';
+
 class _StoreVerifyFailure implements Exception {
   final String message;
   // 400: 다시 보내도 안 되는 거래(번들·상품 불일치 등). 그 외는 재시도 대상.
@@ -514,11 +517,11 @@ class _PurchasePassScreenState extends State<PurchasePassScreen>
               : sevenDay
               ? '보유 7일권'
               : '보유 즉시 게시',
-          '${urgent
+          _countLabel(urgent
               ? remainingUrgent
               : sevenDay
               ? remainingInstant7
-              : remainingInstant}개',
+              : remainingInstant),
         ),
       ],
       primaryLabel: '공고 올리기',
@@ -688,10 +691,10 @@ class _InstantTabState extends State<PurchaseInstantTab> {
                 action: const TossHeaderLink('만료 없음'),
                 children: [
                   if (durationPolicy) ...[
-                    TossRow(icon: AppColorIcon.instant, label: '즉시 게시 3일권', trailing: tossValue('${widget.remainingCount}개')),
-                    TossRow(icon: AppColorIcon.instant7, label: '즉시 게시 7일권', trailing: tossValue('${widget.remainingSevenDay}개')),
+                    TossRow(icon: AppColorIcon.instant, label: '즉시 게시 3일권', trailing: tossValue(_countLabel(widget.remainingCount))),
+                    TossRow(icon: AppColorIcon.instant7, label: '즉시 게시 7일권', trailing: tossValue(_countLabel(widget.remainingSevenDay))),
                   ] else
-                    TossRow(icon: AppColorIcon.instant, label: '즉시 게시 이용권', trailing: tossValue('${widget.remainingCount}개')),
+                    TossRow(icon: AppColorIcon.instant, label: '즉시 게시 이용권', trailing: tossValue(_countLabel(widget.remainingCount))),
                 ],
               ),
               Padding(
@@ -807,7 +810,7 @@ class _UrgentTab extends StatelessWidget {
                 title: '가지고 있는 이용권',
                 action: const TossHeaderLink('만료 없음'),
                 children: [
-                  TossRow(icon: AppColorIcon.urgent, label: '긴급 호출', trailing: tossValue('$remainingCount개')),
+                  TossRow(icon: AppColorIcon.urgent, label: '긴급 호출', trailing: tossValue(_countLabel(remainingCount))),
                 ],
               ),
               const Padding(

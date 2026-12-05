@@ -101,6 +101,7 @@ Future<void> maybeShowPushPrimer(
   BuildContext context, {
   String source = 'job_detail_primer',
   String title = '이런 공고, 근처에 올라오면\n바로 알려드릴까요?',
+  String message = '일급 알바는 하루 안에 마감되는 경우가 많아요. 사장님이 먼저 연락하면 그것도 알려드려요.',
 }) async {
   final prefs = await SharedPreferences.getInstance();
   if (await isPushAllowed()) return;
@@ -111,7 +112,7 @@ Future<void> maybeShowPushPrimer(
   final want = await showAppSheet(
     context,
     title: title,
-    message: '일급 알바는 하루 안에 마감되는 경우가 많아요. 사장님이 먼저 연락하면 그것도 알려드려요.',
+    message: message,
     cancelLabel: '나중에',
     confirmLabel: '알림 받기',
   );

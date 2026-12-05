@@ -1151,10 +1151,12 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Builder(builder: (_) {
-            final live = myJobs.where(_isLive).length;
+            // 공개 대기 공고는 아직 알바생에게 안 보인다 — 모집 중으로 세지 않는다
+            final live = myJobs.where((j) => _isLive(j) && !isJobReserved(j)).length;
+            final waiting = myJobs.where((j) => _isLive(j) && isJobReserved(j)).length;
             return Text.rich(
               live == 0
-                  ? const TextSpan(text: '지금 모집 중인 공고가 없어요')
+                  ? TextSpan(text: waiting > 0 ? '곧 공개되는 공고 $waiting개' : '지금 모집 중인 공고가 없어요')
                   : TextSpan(children: [
                       const TextSpan(text: '지금 모집 중 '),
                       TextSpan(text: '$live', style: const TextStyle(color: AppColors.primary)),

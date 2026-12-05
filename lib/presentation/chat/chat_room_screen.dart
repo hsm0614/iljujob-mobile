@@ -649,7 +649,7 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
     final r = await showAppSuccess(
       context,
       title: '출근이 확정됐어요',
-      message: '근무 전날과 2시간 전에 알림으로 다시 알려드려요.',
+      message: '근무 전날과 3시간 전에 알림으로 다시 알려드려요.',
       facts: [
         if (conf.companyName != null) ('근무지', conf.companyName!),
         (
@@ -664,7 +664,7 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
         ),
         // 예전 카드는 일급이 '시급' 칸에 들어갔다 (work_confirmation_card.dart 참고)
         (
-          conf.hourlyWage >= 20000 ? '급여' : '시급',
+          conf.hourlyWage >= 20000 ? '일급' : '시급',
           '${fmt.format(conf.hourlyWage)}원',
         ),
       ],

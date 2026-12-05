@@ -578,8 +578,7 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
     Widget tabItem({
       required int idx,
       required String title,
-      required int count,
-    }) {
+      }) {
       final selected = _tabIndex == idx;
       return Expanded(
         child: InkWell(
@@ -593,7 +592,7 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
               ),
             ),
             child: Text(
-              '$title $count',
+              title,
               style: TextStyle(
                 fontSize: AppFontSize.button,
                 fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
@@ -611,8 +610,9 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
       ),
       child: Row(
         children: [
-          tabItem(idx: 0, title: '지원 현황', count: _visibleApplied.length),
-          tabItem(idx: 1, title: '관심 공고', count: filteredBookmarked.length),
+          // 숫자는 아래 할 일·답장 대기·지난 지원 칸에서 한 번만 (교차 검토 #13)
+          tabItem(idx: 0, title: '지원 현황'),
+          tabItem(idx: 1, title: '관심 공고'),
         ],
       ),
     );
@@ -705,18 +705,9 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
             : _replySpeedByJob['${job.id}'];
     final negotiable = isNegotiablePayType(job.payType);
 
-    // 날짜 · 시간 · 급여(굵게) 일급
-    final rest = <InlineSpan>[
-      TextSpan(text: [if (period.isNotEmpty) period, if (hours.isNotEmpty) hours].join(' · ')),
-      if (job.pay.isNotEmpty) ...[
-        if (period.isNotEmpty || hours.isNotEmpty) const TextSpan(text: ' · '),
-        TextSpan(
-          text: formatJobPay(job.pay, job.payType),
-          style: negotiable ? null : const TextStyle(fontWeight: FontWeight.w700, color: AppColors.textPrimary),
-        ),
-        if (!negotiable && job.payType.isNotEmpty) TextSpan(text: ' ${job.payType}'),
-      ],
-    ];
+    // 회사 · 날짜 · 시간 한 줄, 급여는 다음 줄에 끝까지 — 한 줄에 다 넣으면 '120,000…'로 잘렸다(교차 검토 #7)
+    final when = [if (period.isNotEmpty) period, if (hours.isNotEmpty) hours].join(' · ');
+    final rest = <InlineSpan>[if (when.isNotEmpty) TextSpan(text: when)];
 
     Widget link(String text, VoidCallback? onTap, {Color color = AppColors.primary}) => GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -772,6 +763,17 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
                     ),
                     const SizedBox(height: 4),
                     CompanyMetaLine(company: head, rest: rest),
+                    if (job.pay.isNotEmpty)
+                      Text.rich(
+                        TextSpan(children: [
+                          TextSpan(
+                            text: formatJobPay(job.pay, job.payType),
+                            style: negotiable ? null : const TextStyle(fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+                          ),
+                          if (!negotiable && job.payType.isNotEmpty) TextSpan(text: ' ${job.payType}'),
+                        ]),
+                        style: CompanyMetaLine._style,
+                      ),
                     if (replySpeed != null) ...[
                       const SizedBox(height: 4),
                       Text(replySpeed, style: const TextStyle(fontSize: 14, color: AppColors.textBody)),
@@ -852,9 +854,7 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
   Widget build(BuildContext context) {
     final list = _tabIndex == 0 ? filteredApplied : filteredBookmarked;
     final showStats = _tabIndex == 0 && appliedJobs.isNotEmpty;
-    final listTitle = _tabIndex == 1
-        ? null
-        : '${filterStatus == '전체' ? '전체' : _groups[filterStatus]} ${list.length}';
+    final listTitle = _tabIndex == 1 || filterStatus == '전체' ? null : _groups[filterStatus];
 
     return GestureDetector(
       onTap: () => FocusScope.of(context).unfocus(),
@@ -946,6 +946,11 @@ class CompanyMetaLine extends StatelessWidget {
       )..layout();
       final companyMax = (c.maxWidth - tp.width - 1).clamp(0.0, c.maxWidth);
       tp.dispose();
+      // 회사 칸이 거의 0이면 줄이 ' · '로 시작했다 — 그땐 두 줄까지 그대로 잇는다
+      if (companyMax < 48) {
+        return Text.rich(TextSpan(children: [TextSpan(text: company), restSpan]),
+            maxLines: 2, overflow: TextOverflow.ellipsis, style: _style);
+      }
       return Row(children: [
         ConstrainedBox(
           constraints: BoxConstraints(maxWidth: companyMax),

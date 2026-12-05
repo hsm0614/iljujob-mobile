@@ -149,9 +149,9 @@ class WorkConfirmationCard extends StatelessWidget {
             const SizedBox(height: 8),
             _Row(
               icon: Icons.payments_rounded,
-              // ponytail: 예전 카드는 일급이 '시급' 칸에 들어갔다 — 2만 원 이상이면 '급여'로만 표기.
-              // 정확히 하려면 카드에 pay_type 저장 필요
-              label: confirm.hourlyWage >= 20000 ? '급여' : '시급',
+              // ponytail: 카드에 pay_type이 없다. 운영 실측(12-05) 2만 원 이상 32건 모두 일급(최대 11만) → '일급'.
+              // 주급·월급 카드가 생기면 pay_type 저장 필요
+              label: confirm.hourlyWage >= 20000 ? '일급' : '시급',
               value: '${NumberFormat('#,###').format(confirm.hourlyWage)}원',
             ),
             if (confirm.location != null && confirm.location!.isNotEmpty) ...[
