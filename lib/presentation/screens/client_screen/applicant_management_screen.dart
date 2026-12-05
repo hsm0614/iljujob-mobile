@@ -12,6 +12,8 @@ import '../../../data/services/screen_analytics_service.dart';
 import '../../../data/services/client_tracking_service.dart';
 import '../../chat/chat_room_screen.dart'; // 경로 맞게 수정
 import '../../chat/work_confirmation_card.dart';
+import '../../../data/services/ari_service.dart';
+import '../../ari/ari_hiring_screens.dart';
 import '../../widgets/albailju_common.dart';
 import '../../../config/app_theme.dart';
 import '../../../config/messages.dart';
@@ -276,9 +278,30 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
       'client_applicant_management',
     );
     _fetch();
+    // 아리 시범 가게면 공고별 지원자 카드 길을 연다(아니면 서버가 꺼짐 → 안 보임)
+    AriService.today().then((t) {
+      if (!mounted || t['enabled'] != true) return;
+      setState(() => _ariPilot = true);
+      _ariIntro();
+    }, onError: (_) {});
   }
 
   bool _promiseNudgeLogged = false;
+  bool _ariPilot = false;
+  bool _ariIntroTried = false;
+
+  // 시범 가게 사장님이 지원자 화면을 처음 열 때 AI 응대 안내 한 번(본 적 있음은 기기에)
+  void _ariIntro() {
+    final g = _groups.where((g) => g.jobStatus == 'active').firstOrNull;
+    if (!_ariPilot || _ariIntroTried || g == null) return;
+    _ariIntroTried = true;
+    maybeShowAriAiIntro(context, g.jobId);
+  }
+
+  void _openAriCards(JobApplicantGroup g) => Navigator.push(
+    context,
+    MaterialPageRoute<void>(builder: (_) => AriApplicantsScreen(group: g)),
+  ).then((_) => _fetch());
 
   Future<void> _fetch() async {
     setState(() {
@@ -318,6 +341,7 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
       if (groups.any((g) => g.applicants.any((a) => !a.isCanceled))) {
         Future.delayed(const Duration(seconds: 2), maybeRequestStoreReview);
       }
+      _ariIntro();
       // #259 노출: 화면 한 번에 1회 — 근무 약속 보내기 줄이 붙은 지원자 수
       final promisable = groups
           .where((g) => g.jobStatus == 'active')
@@ -869,6 +893,8 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
             ],
           ),
         ),
+        // 아리 시범 가게: 공고별 지원자 카드(지원 순서·확인된 사실만)
+        if (_ariPilot && _peopleTab == 'todo') ..._ariCardLinks(),
         // 확정된 사람이 없으면 숨긴다 (사장님들이 출근 확정을 잘 안 눌러 대부분 비어 있다)
         if (_peopleTab == 'todo' && soon.isNotEmpty)
           Container(
@@ -919,6 +945,32 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
           Text('공고별 지원·조회 숫자는 홈에서 봐요', textAlign: TextAlign.center, style: AppTextStyles.body2),
       ],
     );
+  }
+
+  List<Widget> _ariCardLinks() {
+    final groups = _groups.where((g) => g.activeApplicants.isNotEmpty).toList();
+    if (groups.isEmpty) return const [];
+    return [
+      Container(
+        margin: const EdgeInsets.only(top: 16),
+        padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
+        decoration: BoxDecoration(color: AppColors.bgSoft, borderRadius: BorderRadius.circular(AppRadius.lg)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('아리가 정리한 지원자 카드', style: AppTextStyles.body2.copyWith(fontWeight: FontWeight.w700)),
+            for (final g in groups)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(g.jobTitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTextStyles.body1),
+                subtitle: Text('지원자 ${g.activeApplicants.length}명 · 지원한 순서대로', style: AppTextStyles.body2),
+                trailing: const Icon(Icons.chevron_right_rounded, color: AppColors.textTertiary),
+                onTap: () => _openAriCards(g),
+              ),
+          ],
+        ),
+      ),
+    ];
   }
 
   // ─── 필터·정렬 ─────────────────────────────────────────────────

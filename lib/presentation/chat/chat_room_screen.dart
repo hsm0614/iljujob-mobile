@@ -308,6 +308,8 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
 
       ctrl.onWorkConfirmationAccepted =
           (conf) => _showAddToCalendarDialog(conf);
+      ctrl.onWorkConfirmationsAccepted =
+          (days) => _showAddToCalendarDialog(days.first, days);
 
       ctrl.onOpenAriAssignment = (id) {
         if (!mounted) return;
@@ -648,22 +650,22 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
   // ─────────────────────────────────────────────
 
   /// 출근 확정 = 이 앱에서 가장 좋은 순간. 작은 팝업 대신 완료 화면 (2026-10)
-  Future<void> _showAddToCalendarDialog(WorkConfirmation conf) async {
+  /// [days]: 여러 날 [모두 할게요]로 수락한 날들 — 날짜 칸에 모두 보인다
+  Future<void> _showAddToCalendarDialog(WorkConfirmation conf, [List<WorkConfirmation>? days]) async {
     if (!mounted) return;
     final fmt = NumberFormat('#,###');
-    final day = DateTime.tryParse(conf.workDate.split('T').first);
+    String dayText(WorkConfirmation c) {
+      final d = DateTime.tryParse(c.workDate.split('T').first);
+      return d == null ? c.workDate.split('T').first : DateFormat('M월 d일 (E)', 'ko_KR').format(d);
+    }
+    final many = days != null && days.length > 1;
     final r = await showAppSuccess(
       context,
-      title: '출근이 확정됐어요',
-      message: '근무 전날과 3시간 전에 알림으로 다시 알려드려요.',
+      title: many ? '${days.length}일 출근이 확정됐어요' : '출근이 확정됐어요',
+      message: acceptedReminderText(conf.workDate),
       facts: [
         if (conf.companyName != null) ('근무지', conf.companyName!),
-        (
-          '날짜',
-          day == null
-              ? conf.workDate.split('T').first
-              : DateFormat('M월 d일 (E)', 'ko_KR').format(day),
-        ),
+        ('날짜', many ? days.map(dayText).join('\n') : dayText(conf)),
         (
           '시간',
           '${conf.startTime.substring(0, 5)} ~ ${conf.endTime.substring(0, 5)}',
@@ -953,7 +955,7 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
       if (open.isNotEmpty) {
         return _statusStrip(
           Icons.event_available_rounded,
-          '출근 제안이 왔어요 · 아래 카드에서 수락해 주세요',
+          '채용 제안이 왔어요 · 아래 카드에서 답해 주세요',
           AppColors.badgeUrgent,
         );
       }
@@ -961,7 +963,7 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
       if (proposals.isNotEmpty) return const SizedBox.shrink();
       return _statusStrip(
         Icons.hourglass_empty_rounded,
-        '긴급호출에 응답했어요 · 사장님의 출근 제안을 기다리는 중',
+        '긴급호출에 응답했어요 · 사장님의 채용 제안을 기다리는 중',
         AppColors.textSecondary,
       );
     }
@@ -1357,12 +1359,14 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
                                           }
                                           await ctrl.respondToWorkConfirmation(confirm, 'accepted');
                                         },
-                                    onRejectWorkConfirmation:
-                                        (confirm) =>
-                                            ctrl.respondToWorkConfirmation(
-                                              confirm,
-                                              'cancelled',
-                                            ),
+                                    onAcceptAllWorkConfirmations: ctrl.acceptAllWorkConfirmations,
+                                    checkedIn: ctrl.userType == 'worker' && ctrl.checkedIn,
+                                    onRejectWorkConfirmation: (confirm) async {
+                                      // [어려워요]는 한 번 확인(감점 없음)
+                                      if (await confirmDeclineProposal(context)) {
+                                        await ctrl.respondToWorkConfirmation(confirm, 'cancelled');
+                                      }
+                                    },
                                     onWorkConfirmationsChanged: ctrl.fetchWorkConfirmations,
                                     onNoShowWorkConfirmation:
                                         (confirm) => _confirmNoShow(

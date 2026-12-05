@@ -491,6 +491,12 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
     final mine = _punches.whereType<Map>().where((p) => p['side'] == 'owner');
     final offers = ((a['offers'] as List?) ?? const []).whereType<Map>().toList();
     final out = <Widget>[];
+    // 공고로 채용한 근무: 채용·계약·노쇼는 채팅의 근무 약속이 원본(묶음 2a) — 서버가 방을 알려 줄 때만
+    if (a['chat_room_id'] != null) {
+      out
+        ..add(_outline('채팅에서 근무 약속 보기', _openWorkChat))
+        ..add(_gap);
+    }
     if (a['status'] == 'active' && a['answer'] == 'no' && a['replaces_id'] == null) {
       if (offers.isNotEmpty) {
         out.add(_note('물어본 분: ${offers.map((o) => '${o['name']}(${ariAnswerLabel[o['answer']] ?? ''})').join(', ')}'));

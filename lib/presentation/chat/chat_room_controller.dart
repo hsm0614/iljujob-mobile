@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:socket_io_client/socket_io_client.dart' as IO;
 import 'package:uuid/uuid.dart';
 
+import '../../config/api_headers.dart';
 import '../../config/constants.dart';
 import '../../utils/store_review.dart';
 import '../../data/services/ai_api.dart';
@@ -142,6 +143,8 @@ class ChatRoomController extends ChangeNotifier {
   void Function()? onPopScreen;
   void Function()? onShowCalendarBlockedDialog;
   void Function(WorkConfirmation)? onWorkConfirmationAccepted;
+  /// 여러 날 [모두 할게요] — 수락한 날들
+  void Function(List<WorkConfirmation> days)? onWorkConfirmationsAccepted;
   void Function(int ariAssignmentId)? onOpenAriAssignment;
 
   // ─────────────────────────────────────────────
@@ -395,8 +398,13 @@ class ChatRoomController extends ChangeNotifier {
       'timeout': 5000,
       // 서버가 handshake에서 JWT를 요구한다. extraHeaders는 전송 방식에 따라
       // 안 실릴 수 있어 auth로도 같이 보낸다(서버가 둘 다 읽는다).
-      'auth': {'token': token},
-      'extraHeaders': {'Authorization': 'Bearer $token'},
+      // appVersion·platform: 서버가 새 앱의 옛 채용 확정(confirm_hire)을 막는 데 쓴다(#419)
+      'auth': {
+        'token': token,
+        if (appHeaders['X-App-Version'] case final v?) 'appVersion': v,
+        if (appHeaders['X-Platform'] case final p?) 'platform': p,
+      },
+      'extraHeaders': {...appHeaders, 'Authorization': 'Bearer $token'},
     });
 
     socket!
@@ -841,6 +849,35 @@ class ChatRoomController extends ChangeNotifier {
       if (_disposed) return;
       workLoading = false;
       _notify();
+    }
+  }
+
+  /// 여러 날 제안 [모두 할게요](묶음 2b) — 날짜마다 차례로 수락. 중간 실패는 그 날짜만 다시 누르게 한다
+  Future<void> acceptAllWorkConfirmations(List<WorkConfirmation> open) async {
+    if (_disposed || workLoading || open.isEmpty) return;
+    workLoading = true;
+    _notify();
+    var failed = 0;
+    final accepted = <WorkConfirmation>[];
+    for (final c in open) {
+      try {
+        await WorkConfirmationService.updateStatus(c.id, 'accepted', actorType: userType);
+        accepted.add(c);
+      } catch (_) {
+        failed++;
+      }
+    }
+    if (_disposed) return;
+    await fetchWorkConfirmations();
+    await fetchWorkState();
+    workLoading = false;
+    _notify();
+    final ok = open.length - failed;
+    if (failed == 0) {
+      if (onWorkConfirmationsAccepted == null) onShowSnackbar?.call('${open.length}일 근무가 확정됐어요.');
+      onWorkConfirmationsAccepted?.call(accepted);
+    } else {
+      onShowSnackbar?.call('$ok일은 확정됐고 $failed일은 처리하지 못했어요. 남은 날짜를 다시 눌러 주세요.');
     }
   }
 

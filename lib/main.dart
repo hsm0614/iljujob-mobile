@@ -85,6 +85,7 @@ import 'package:iljujob/presentation/screens/force_update_screen.dart';
 import 'package:iljujob/presentation/vacancy/vacancy_recovery_screen.dart';
 import 'package:iljujob/presentation/vacancy/vacancy_offers_screen.dart';
 import 'package:iljujob/presentation/ari/ari_assignment_screen.dart';
+import 'package:iljujob/presentation/ari/ari_hiring_screens.dart';
 import 'package:iljujob/presentation/ari/ari_owner_screens.dart' show AriTodayScreen;
 import 'package:iljujob/presentation/agent/job_rescue_screen.dart';
 import 'package:iljujob/presentation/agent/regulars_screen.dart';
@@ -587,12 +588,25 @@ bool _openVacancy(NavigatorState? nav, Map<String, dynamic> data) {
   }
   // 아리(#419): 알바생 묻기·대신 근무 부탁·기록 정정 → 근무 한 건, 사장님 하루 묶음 → 근무 화면
   final ariId = int.tryParse('${data['assignmentId'] ?? ''}');
-  if ((type == 'ari_ask' || type == 'ari_replace_ask' || type == 'ari_correction') && ariId != null) {
+  // 묶음 2b: 늦음 알림(ari_late)도 근무 한 건 — [전화]·[대신 적기]·[대타]
+  if ((type == 'ari_ask' || type == 'ari_replace_ask' || type == 'ari_correction' || type == 'ari_late' ||
+          data['route'] == 'ari_assignment') &&
+      ariId != null) {
     nav?.push(MaterialPageRoute(builder: (_) => AriAssignmentScreen(id: ariId)));
     return true;
   }
   if (type == 'ari_owner_digest' || data['route'] == 'ari_home') {
     nav?.push(MaterialPageRoute(builder: (_) => const AriTodayScreen()));
+    return true;
+  }
+  // 묶음 2b: 사장님 지원 알림 묶음 → 지원자 탭(공고별 지원자 카드 길이 맨 위)
+  if (type == 'ari_hiring_digest') {
+    nav?.pushNamedAndRemoveUntil('/client_main', (_) => false, arguments: {'initialTabIndex': 0});
+    return true;
+  }
+  // 묶음 2b: 알바생 24시간 무응답 → 다른 공고 3개(지원은 그대로)
+  if ((type == 'apply_no_reply_alt' || data['route'] == 'job_alternatives') && rescueJobId != null) {
+    nav?.push(MaterialPageRoute(builder: (_) => AriAlternativesScreen(jobId: rescueJobId)));
     return true;
   }
   final confirmId = int.tryParse('${data['confirmId'] ?? ''}');
@@ -637,7 +651,16 @@ Future<void> _handleNotificationData(Map<String, String> data) async {
   } else if (data['chatRoomId'] != null || data['roomId'] != null) {
     // 채팅 초대·동의 결과 푸시는 예전 서버가 roomId 로만 보냈다(눌러도 안 열렸음).
     await _handleChatNotification(RemoteMessage(data: data));
+    await _offerAriClosing(data);
   }
+}
+
+/// 묶음 2b: 시범 가게 사장님이 '근무를 수락했어요'를 누르면 채팅방 위에 '나머지 N명에게 마감 안내' 시트(보낼 사람이 있을 때만)
+Future<void> _offerAriClosing(Map<String, dynamic> data) async {
+  final jobId = int.tryParse('${data['jobId'] ?? ''}');
+  final nav = navigatorKey.currentState;
+  if (data['type'] != 'work_confirmation_accepted' || jobId == null || nav == null) return;
+  await maybeOfferAriClosing(nav.context, jobId);
 }
 
 Future<void> _handleJobNotification(RemoteMessage message) async {
@@ -839,6 +862,7 @@ Future<void> _handleInitialMessage(
       navigator.push(MaterialPageRoute(builder: (_) => homeWithChatTab));
       // 상세 조회로 연다 — 푸시 데이터만으로 만든 jobInfo 엔 먼저 연락 수락 버튼 정보가 없다.
       await _handleChatNotification(initialMessage);
+      await _offerAriClosing(initialMessage.data);
     }
   });
 }

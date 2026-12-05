@@ -106,6 +106,38 @@ class AriService {
       _call('POST', '/assignments/$id/corrections', body);
   static Future<Map<String, dynamic>> answerCorrection(int correctionId, bool agree) =>
       _call('POST', '/corrections/$correctionId/answer', {'answer': agree ? 'agree' : 'disagree'});
+
+  // ── 묶음 2b 비서다운 채용(사장님 쪽은 시범 가게만, 아니면 ARI_OFF). 계약: 2026-12-05-ari-bundle2b-api.md ──
+  static Future<Map<String, dynamic>> aiReplyInfo(int jobId) => _call('GET', '/jobs/$jobId/ai-reply');
+
+  /// AI 응대 켜기·끄기 — 지금 공고 API 그대로. 켤 때 묻는 것은 시범 기본값과 같다(날짜·경험)
+  static Future<void> setAiReply(int jobId, bool on) async {
+    final r = await AuthenticatedHttpClient.patchJson(
+      Uri.parse('$baseUrl/api/job/$jobId/ai-reply'),
+      body: on ? {'enabled': true, 'checks': ['date', 'experience']} : {'enabled': false},
+    );
+    if (r.statusCode < 300) return;
+    Map m = const {};
+    try {
+      m = jsonDecode(r.body) as Map;
+    } catch (_) {}
+    final code = m['code']?.toString();
+    throw AriException(_friendly[code] ?? m['message']?.toString() ?? '설정을 바꾸지 못했어요.', code);
+  }
+
+  /// 지원자 카드 — 지원 순서 그대로(앱에서도 정렬하지 않는다)
+  static Future<List<Map<String, dynamic>>> applicantCards(int jobId) async =>
+      _list((await _call('GET', '/jobs/$jobId/applicants'))['cards']);
+  static Future<Map<String, dynamic>> hold(int jobId, int workerId, bool hold) =>
+      _call('POST', '/jobs/$jobId/applicants/$workerId/hold', {'hold': hold});
+  static Future<Map<String, dynamic>> closing(int jobId) => _call('GET', '/jobs/$jobId/closing');
+  /// 시트에서 체크한 사람에게만(include). 시트를 연 뒤 새로 온 지원자는 서버가 skipped NOT_IN_LIST 로 돌려준다
+  static Future<Map<String, dynamic>> sendClosing(int jobId, {required List<int> include, String? message}) =>
+      _call('POST', '/jobs/$jobId/closing', {'include': include, if (message != null) 'message': message});
+
+  // 알바생: 24시간 무응답 안내의 다른 공고 3개
+  static Future<List<Map<String, dynamic>>> alternatives(int jobId) async =>
+      _list((await _call('GET', '/alternatives?jobId=$jobId'))['jobs']);
 }
 
 /// 서버 오류 코드 → 쉬운 안내(나머지는 서버 message 그대로)
@@ -116,6 +148,12 @@ const _friendly = {
   'ACCEPTED_LOCKED': '대신 가기로 한 뒤에는 앱에서 못 가요로 바꿀 수 없어요. 사장님께 직접 알려 주세요.',
   // 묶음 2a: 공고로 채용된 근무는 수락·취소·대타가 채팅의 근무 약속이 원본
   'USE_WORK_CONFIRMATION': '공고로 잡힌 근무예요. 갈게요·못 가요·대타는 채팅의 근무 약속에서 해 주세요.',
+  // 묶음 2b
+  'ARI_OFF': '아직 시범 운영 중인 기능이에요.',
+  'NOT_HOLDABLE': '이미 마감 안내를 보냈거나 지원을 취소한 분이에요.',
+  'NOT_HIRED': '채용이 확정된 뒤에 보낼 수 있어요.',
+  'CLOSE_NOTICE_SENT': '이미 마감 안내를 보낸 지원자예요.',
+  'AI_REPLY_JOB_INCOMPLETE': '공고 정보(급여·근무지·시간·설명 50자)를 더 채워야 켤 수 있어요.',
 };
 
 class AriException implements Exception {
@@ -200,7 +238,7 @@ const ariStateLabel = {
   'finding': '대타 찾는 중',
   'closed': '닫힘',
 };
-const ariMethodLabel = {'qr': 'QR 확인', 'owner': '사장님 대신 적기', 'link': '링크', 'app': '앱(확인 없음)'};
+const ariMethodLabel = {'qr': 'QR 확인', 'owner': '사장님 대신 적기', 'link': '링크', 'app': '앱(확인 없음)', 'gps': '위치 확인'};
 
 /// 사장님 QR에 그리는 값. 알바생이 휴대폰 카메라로 찍으면 albailju://ari/punch 로 앱이 열린다(스캐너 패키지 없이).
 String ariQrData(String code) => 'albailju://ari/punch?qr=${Uri.encodeQueryComponent(code)}';
@@ -238,3 +276,67 @@ List<AriStep> ariWorkerSteps(Map a, List punches, {DateTime? nowUtc}) {
   steps.add(AriStep.review);
   return steps;
 }
+
+// ── 지원자 카드 사실 칸(묶음 2b) ──
+/// 카드에 늘 보이는 사실 칸 순서. 빈 칸은 '자료 부족'. 사장님 질문은 답이 있을 때만
+const ariFactKeys = ['available', 'experience', 'distance_km', 'attendance'];
+const _factLabel = {
+  'available': '가능 날짜',
+  'experience': '경험',
+  'owner_question': '사장님 질문',
+  'distance_km': '거리',
+  'attendance': '지난 출근',
+};
+
+/// (이름, 값, 확인 시점, 가림). 값이 null 이면 자료 부족. masked = 서버가 나이·성별·외모 표현을 '(가림)'으로 바꾼 칸
+typedef AriFact = ({String label, String? value, String asOf, bool masked});
+
+String _factValue(String key, Map f) {
+  if (key == 'distance_km') {
+    final v = (f['value'] as num?)?.toDouble();
+    return v == null ? '' : '${v < 10 ? v.toStringAsFixed(1) : v.round()}km';
+  }
+  if (key == 'attendance') {
+    final total = (f['total'] as num?)?.toInt() ?? 0;
+    return total == 0 ? '' : '$total번 중 ${(f['attended'] as num?)?.toInt() ?? 0}번 왔어요';
+  }
+  return '${f['value'] ?? ''}'.trim();
+}
+
+/// 확인 시점: 날짜만 오면 'M/d 근무 기준', 시각이면 KST 'M/d HH:mm 확인', 없으면 '확인 시점 모름'
+String ariAsOf(Object? raw) {
+  final s = '${raw ?? ''}'.trim();
+  if (s.isEmpty) return '확인 시점 모름';
+  if (s.length == 10) {
+    final d = DateTime.tryParse(s);
+    return d == null ? '확인 시점 모름' : '${d.month}/${d.day} 근무 기준';
+  }
+  final k = ariKst(s);
+  return k == null ? '확인 시점 모름' : '${k.month}/${k.day} ${_two(k.hour)}:${_two(k.minute)} 확인';
+}
+
+List<AriFact> ariFacts(Map facts) {
+  final keys = [...ariFactKeys];
+  if (facts['owner_question'] != null) keys.insert(2, 'owner_question');
+  final out = <AriFact>[];
+  for (final k in keys) {
+    final f = facts[k];
+    final v = f is Map ? _factValue(k, f) : '';
+    out.add((
+      label: _factLabel[k]!,
+      value: v.isEmpty ? null : v,
+      asOf: f is Map && v.isNotEmpty ? ariAsOf(f['as_of']) : '',
+      masked: f is Map && f['masked'] == true,
+    ));
+  }
+  return out;
+}
+
+const ariCardStatusLabel = {
+  'held': '대기로 둠',
+  'proposed': '제안 보냄',
+  'hired': '채용',
+  'completed': '근무 완료',
+  'closed': '마감 안내 보냄',
+};
+const ariAiStatusLabel = {'asking': '아리가 묻는 중', 'complete': '아리 확인 끝', 'handed_off': '사장님이 대화 중'};

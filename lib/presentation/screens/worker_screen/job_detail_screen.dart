@@ -934,33 +934,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
             return;
           }
 
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder:
-                  (context) => ChatRoomScreen(
-                    chatRoomId: roomId,
-                    jobInfo: {
-                      'title': widget.job.title,
-                      'pay': widget.job.pay,
-                      'posted_at':
-                          widget.job.postedAtUtc?.toUtc().toIso8601String() ??
-                          '',
-                      'publish_at':
-                          widget.job.publishAt?.toUtc().toIso8601String() ?? '',
-                      'created_at':
-                          widget.job.createdAt?.toUtc().toIso8601String() ?? '',
-                      'client_id': clientId,
-                      'worker_id': workerId,
-                      'client_company_name':
-                          clientProfile?['company_name'] ??
-                          widget.job.company ??
-                          '기업',
-                      'client_thumbnail_url': clientProfile?['logo_url'] ?? '',
-                    },
-                  ),
-            ),
-          );
+          _openChat(roomId, workerId, clientId);
         } else {
           // 지원은 됐다 — 안내 시트가 없으니 지원 사실을 같이 알린다
           _showSnack('${Msg.applyDone} ${Msg.chatCreateFailed}');
@@ -1062,6 +1036,9 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
           await _fetchApplicantCount();
           if (mounted) setState(() => hasApplied = true);
         }
+        // 묶음 2b: 서버가 전화 지원도 채팅방을 만들어 준다 — 통화 뒤 돌아오면 그 방(아리가 '전화로 지원했어요'를 남겨 둔다)
+        final roomId = int.tryParse('${data['roomId'] ?? ''}');
+        if (roomId != null && mounted) _openChat(roomId, workerId, widget.job.clientId);
         await _callAgencyPhone(phone);
         return;
       }
@@ -1070,6 +1047,29 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
     } catch (_) {
       _showSnack(Msg.network);
     }
+  }
+
+  void _openChat(int roomId, int workerId, Object? clientId) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder:
+            (context) => ChatRoomScreen(
+              chatRoomId: roomId,
+              jobInfo: {
+                'title': widget.job.title,
+                'pay': widget.job.pay,
+                'posted_at': widget.job.postedAtUtc?.toUtc().toIso8601String() ?? '',
+                'publish_at': widget.job.publishAt?.toUtc().toIso8601String() ?? '',
+                'created_at': widget.job.createdAt?.toUtc().toIso8601String() ?? '',
+                'client_id': clientId,
+                'worker_id': workerId,
+                'client_company_name': clientProfile?['company_name'] ?? widget.job.company ?? '기업',
+                'client_thumbnail_url': clientProfile?['logo_url'] ?? '',
+              },
+            ),
+      ),
+    );
   }
 
   Future<void> _callAgencyPhone(String phone) async {
