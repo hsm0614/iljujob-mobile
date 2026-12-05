@@ -844,6 +844,33 @@ class ChatRoomController extends ChangeNotifier {
     }
   }
 
+  /// 여러 날 제안 [모두 할게요](묶음 2b) — 날짜마다 차례로 수락. 중간 실패는 그 날짜만 다시 누르게 한다
+  Future<void> acceptAllWorkConfirmations(List<WorkConfirmation> open) async {
+    if (_disposed || workLoading || open.isEmpty) return;
+    workLoading = true;
+    _notify();
+    var failed = 0;
+    for (final c in open) {
+      try {
+        await WorkConfirmationService.updateStatus(c.id, 'accepted', actorType: userType);
+      } catch (_) {
+        failed++;
+      }
+    }
+    if (_disposed) return;
+    await fetchWorkConfirmations();
+    await fetchWorkState();
+    workLoading = false;
+    _notify();
+    final ok = open.length - failed;
+    if (failed == 0) {
+      if (onWorkConfirmationAccepted == null) onShowSnackbar?.call('${open.length}일 근무가 확정됐어요.');
+      onWorkConfirmationAccepted?.call(open.first);
+    } else {
+      onShowSnackbar?.call('$ok일은 확정됐고 $failed일은 처리하지 못했어요. 남은 날짜를 다시 눌러 주세요.');
+    }
+  }
+
   // ─────────────────────────────────────────────
   // 알바 완료
   // ─────────────────────────────────────────────

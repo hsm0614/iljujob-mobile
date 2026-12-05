@@ -14,6 +14,7 @@ import '../../../data/models/job.dart';
 import '../../../data/models/banner_ad.dart';
 import '../../../data/services/job_service.dart';
 import '../../../data/services/authenticated_http_client.dart';
+import '../../../data/services/ari_service.dart';
 import '../../../data/services/commerce_catalog_service.dart';
 import '../../../data/services/ai_api.dart';
 import 'package:iljujob/widget/recommended_workers_sheet.dart';
@@ -1429,7 +1430,13 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
   // 게시 후 AI 응대 켜고 끄기. 켤 때는 기본 질문(근무 날짜)만 — 세부 질문은 게시 시트에서 고른다.
   // 끄면 진행 중인 대화에서도 AI가 더 답하지 않는다(서버 loadAiJob).
   Future<void> _toggleAiReply(Job job) async {
-    final turnOn = !job.aiReplyOn;
+    var turnOn = !job.aiReplyOn;
+    // 아리 시범 가게는 정한 적 없는 공고도 켜진 것으로 본다(묶음 2b) — 내 공고 목록엔 아직 꺼짐으로 와서 지금 상태를 아리에게 묻는다
+    try {
+      final info = await AriService.aiReplyInfo(int.parse(job.id));
+      turnOn = info['source'] == 'off';
+    } catch (_) {}
+    if (!mounted) return;
     try {
       final resp = await AuthenticatedHttpClient.patchJson(
         Uri.parse('$baseUrl/api/job/${job.id}/ai-reply'),

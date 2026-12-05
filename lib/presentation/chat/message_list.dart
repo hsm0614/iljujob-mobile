@@ -43,6 +43,8 @@ class ChatMessageList extends StatelessWidget {
   final List<WorkConfirmation> workConfirmations;
   final void Function(WorkConfirmation confirm)? onAcceptWorkConfirmation;
   final void Function(WorkConfirmation confirm)? onRejectWorkConfirmation;
+  /// 여러 날 제안 [모두 할게요] — 열린 날짜를 차례로 수락
+  final void Function(List<WorkConfirmation> open)? onAcceptAllWorkConfirmations;
   final void Function(WorkConfirmation confirm)? onNoShowWorkConfirmation;
   final VoidCallback? onWorkConfirmationsChanged;
   final void Function(WorkConfirmation confirm, String status)?
@@ -65,6 +67,7 @@ class ChatMessageList extends StatelessWidget {
     this.workConfirmations = const [],
     this.onAcceptWorkConfirmation,
     this.onRejectWorkConfirmation,
+    this.onAcceptAllWorkConfirmations,
     this.onNoShowWorkConfirmation,
     this.onWorkConfirmationsChanged,
     this.onWorkerStatusWorkConfirmation,
@@ -115,8 +118,13 @@ class ChatMessageList extends StatelessWidget {
     // 맨 아래에 고정돼 있으니 스크롤을 내려도 최신 메시지가 화면 밖으로 밀렸다.
     // ("출근확정카드 위로 채팅이 올라가서 안 보인다" 제보의 원인)
     // proposedAt 기준으로 제자리에 끼워넣는다. 시각을 모르는 카드만 맨 뒤로.
+    // 여러 날 제안(같은 group_id)은 카드 하나로, 첫 날 자리에. 묶음 안에선 거절한 날도 보인다(모두 거절이면 숨김)
+    final groups = groupWorkConfirmations(workConfirmations)
+        .where((g) => g.any((c) => c.status != 'cancelled'))
+        .toList();
+    final groupOf = {for (final g in groups) if (g.length > 1) g.first.id: g};
     final confirms =
-        workConfirmations.where((c) => c.status != 'cancelled').toList()
+        [for (final g in groups) g.first]
           ..sort((a, b) {
             final x = a.proposedAt, y = b.proposedAt;
             if (x == null && y == null) return 0;
@@ -149,7 +157,7 @@ class ChatMessageList extends StatelessWidget {
         prevSender = null;
       }
       if (e.confirm != null) {
-        rows.add(_Row.confirm(e.confirm!));
+        rows.add(_Row.confirm(e.confirm!, groupOf[e.confirm!.id]));
         prevSender = null; // 카드가 끼면 말풍선 묶음이 끊긴다
         continue;
       }
@@ -164,7 +172,7 @@ class ChatMessageList extends StatelessWidget {
     }
 
     for (final c in undated) {
-      rows.add(_Row.confirm(c));
+      rows.add(_Row.confirm(c, groupOf[c.id]));
     }
     if (showHireNudge && onConfirmHire != null) rows.add(const _Row.nudge());
 
@@ -234,31 +242,47 @@ class ChatMessageList extends StatelessWidget {
           onRetry: onRetryMessage == null ? null : () => onRetryMessage!(msg),
         );
       case _RowKind.confirm:
-        final confirm = row.confirm!;
-        return WorkConfirmationCard(
-          confirm: confirm,
-          userType: userType,
-          onAccept:
-              userType == 'worker' && confirm.status == 'proposed'
-                  ? () => onAcceptWorkConfirmation?.call(confirm)
-                  : null,
-          onReject:
-              userType == 'worker' && confirm.status == 'proposed'
-                  ? () => onRejectWorkConfirmation?.call(confirm)
-                  : null,
-          onNoShow:
-              userType == 'client'
-                  ? () => onNoShowWorkConfirmation?.call(confirm)
-                  : null,
-          onWorkerStatus:
-              userType == 'worker' && onWorkerStatusWorkConfirmation != null
-                  ? (s) => onWorkerStatusWorkConfirmation!(confirm, s)
-                  : null,
-          onChanged: onWorkConfirmationsChanged,
-        );
+        final group = row.group;
+        if (group != null) {
+          return WorkConfirmationGroupCard(
+            items: group,
+            userType: userType,
+            onAccept: userType == 'worker' ? onAcceptWorkConfirmation : null,
+            onReject: userType == 'worker' ? onRejectWorkConfirmation : null,
+            onAcceptAll: userType == 'worker' ? onAcceptAllWorkConfirmations : null,
+            cardFor: (c, close) => _card(c, close),
+          );
+        }
+        return _card(row.confirm!);
       case _RowKind.nudge:
         return _HireNudgeBubble(onConfirmHire: onConfirmHire!);
     }
+  }
+
+  /// 근무 약속 카드 한 장. [close]가 있으면(여러 날 묶음의 시트) 무언가 누를 때 시트를 먼저 닫는다
+  Widget _card(WorkConfirmation confirm, [VoidCallback? close]) {
+    VoidCallback run(void Function() f) => () {
+      close?.call();
+      f();
+    };
+    final worker = userType == 'worker';
+    return WorkConfirmationCard(
+      confirm: confirm,
+      userType: userType,
+      onAccept: worker && confirm.status == 'proposed'
+          ? run(() => onAcceptWorkConfirmation?.call(confirm))
+          : null,
+      onReject: worker && confirm.status == 'proposed'
+          ? run(() => onRejectWorkConfirmation?.call(confirm))
+          : null,
+      onNoShow: userType == 'client'
+          ? run(() => onNoShowWorkConfirmation?.call(confirm))
+          : null,
+      onWorkerStatus: worker && onWorkerStatusWorkConfirmation != null
+          ? (s) => run(() => onWorkerStatusWorkConfirmation!(confirm, s))()
+          : null,
+      onChanged: run(() => onWorkConfirmationsChanged?.call()),
+    );
   }
 }
 
@@ -290,6 +314,7 @@ class _Row {
   final DateTime? when;
   final bool prevSame;
   final WorkConfirmation? confirm;
+  final List<WorkConfirmation>? group; // 여러 날 제안 묶음(2일 이상)
 
   const _Row._(
     this.kind, {
@@ -298,13 +323,15 @@ class _Row {
     this.when,
     this.prevSame = false,
     this.confirm,
+    this.group,
   });
 
   const _Row.divider(String label) : this._(_RowKind.divider, text: label);
   const _Row.bot(String message) : this._(_RowKind.bot, text: message);
   const _Row.message(Map<String, dynamic> m, DateTime w, bool prev)
     : this._(_RowKind.message, msg: m, when: w, prevSame: prev);
-  const _Row.confirm(WorkConfirmation c) : this._(_RowKind.confirm, confirm: c);
+  const _Row.confirm(WorkConfirmation c, [List<WorkConfirmation>? g])
+    : this._(_RowKind.confirm, confirm: c, group: g);
   const _Row.nudge() : this._(_RowKind.nudge);
 }
 

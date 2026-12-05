@@ -1357,6 +1357,7 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
                                           }
                                           await ctrl.respondToWorkConfirmation(confirm, 'accepted');
                                         },
+                                    onAcceptAllWorkConfirmations: ctrl.acceptAllWorkConfirmations,
                                     onRejectWorkConfirmation:
                                         (confirm) =>
                                             ctrl.respondToWorkConfirmation(
