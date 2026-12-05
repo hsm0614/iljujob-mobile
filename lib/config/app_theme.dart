@@ -455,7 +455,7 @@ class AppTheme {
           behavior: SnackBarBehavior.floating,
           insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
           elevation: 0,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md)),
         ),
         // BottomSheet
         // 스위치: 꺼짐도 테두리 없는 회색 트랙 + 흰 원 — 안드로이드 기본(진한 테두리·회색 원)이 켜짐과 따로 놀았다(11-15)

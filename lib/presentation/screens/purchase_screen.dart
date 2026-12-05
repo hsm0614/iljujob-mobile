@@ -872,7 +872,7 @@ class _OptionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(14);
+    final radius = BorderRadius.circular(AppRadius.md);
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
       child: AppPressScale(

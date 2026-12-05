@@ -176,9 +176,6 @@ class _HomeMainScreenState extends State<HomeMainScreen>
 
   bool _genderHintDismissed = false;
   static const _kGenderHintKey = 'gender_hint_dismissed';
-  // 코치 마크: '오늘 일할 수 있어요'를 처음 한 번만 짚어 준다 (2026-11)
-  static const _kTodayCoachKey = 'coach_today_card_seen';
-  bool _todayCoachSeen = true; // 읽기 전엔 안 띄운다
 
   // 카드별 닫기 상태. 다른 광고주의 카드까지 숨기지 않는다.
   List<AdBanner> _jobAds = [];
@@ -251,14 +248,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
     if (!mounted) return;
     setState(() {
       _genderHintDismissed = prefs.getBool(_kGenderHintKey) ?? false;
-      _todayCoachSeen = prefs.getBool(_kTodayCoachKey) ?? false;
     });
-  }
-
-  Future<void> _dismissTodayCoach() async {
-    setState(() => _todayCoachSeen = true);
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_kTodayCoachKey, true);
   }
 
   Future<void> _dismissGenderHint() async {
@@ -1454,22 +1444,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                   padding: EdgeInsets.fromLTRB(16, 0, 16, 0),
                   sliver: SliverToBoxAdapter(child: HomeNudges()),
                 ),
-                // '새로 생겼어요'(#576) — 문구 marketing/cmo/ai-manager-marketing-brief.md §6-5
-                // 가입 직후 첫 홈은 근처 공고부터 보이게 뺀다(#443)
-                if (!_isGuest && _firstHomeRead && !_firstHomeNearby)
-                  SliverToBoxAdapter(
-                    child: WhatsNewCard(
-                      prefsKey: 'whats_new_2026_12_worker',
-                      title: '근무를 끝까지 하면 활동 점수 +10',
-                      body: '사장님은 지원자 목록에서 내 등급을 봐요. 급구·대타 연락도 점수 높은 순으로 먼저 가요. 출근 확인에 답하면 +2, 근무를 끝까지 하면 +10. 확정 뒤 취소하면 −3, 노쇼는 −10이에요.',
-                      rows: [
-                        ('출근 전날 알림에서 [갈게요]만 누르세요', '출근 확인에 답하면 점수 +2',
-                            () => Navigator.pushNamed(context, '/worker-calendar')),
-                      ],
-                    ),
-                  ),
                 if (!_isGuest) SliverToBoxAdapter(child: _buildTodayCard()),
-                if (!_isGuest && !_todayCoachSeen) SliverToBoxAdapter(child: _buildTodayCoach()),
                 // ── 적용 중인 필터 ───────────────────────────────────
                 // 필터를 걸어둔 걸 잊으면 "공고가 없다"로 오해한다.
                 // 화면에 보이고, 여기서 바로 뗄 수 있어야 한다.
@@ -3003,6 +2978,18 @@ class _HomeMainScreenState extends State<HomeMainScreen>
           _buildPartnerRecruitCard(jobAd),
           const SizedBox(height: 8),
         ],
+        // '새로 생겼어요'(#576) — 문구 marketing/cmo/ai-manager-marketing-brief.md §6-5.
+        // 맨 위에 있으면 첫 화면에 공고가 한 개만 보였다(교차 검토 #9) → 3번째 공고 뒤로. 가입 직후 첫 홈은 뺀다(#443)
+        if (!_isGuest && _firstHomeRead && !_firstHomeNearby)
+          WhatsNewCard(
+            prefsKey: 'whats_new_2026_12_worker',
+            title: '근무를 끝까지 하면 활동 점수 +10',
+            body: '사장님은 지원자 목록에서 내 등급을 봐요. 급구·대타 연락도 점수 높은 순으로 먼저 가요. 출근 확인에 답하면 +2, 근무를 끝까지 하면 +10. 확정 뒤 취소하면 −3, 노쇼는 −10이에요.',
+            rows: [
+              ('출근 전날 알림에서 [갈게요]만 누르세요', '출근 확인에 답하면 점수 +2',
+                  () => Navigator.pushNamed(context, '/worker-calendar')),
+            ],
+          ),
         const PushOffBanner(
           message: '알림이 꺼져 있어요 · 켜면 근처 새 공고를 바로 받아요',
           source: 'worker_home_banner',
@@ -3099,7 +3086,6 @@ class _HomeMainScreenState extends State<HomeMainScreen>
         onTap: () {
           setState(() => isAvailableToday = !isAvailableToday);
           setAvailableToday(isAvailableToday);
-          if (!_todayCoachSeen) _dismissTodayCoach();
         },
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
@@ -3114,7 +3100,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                     AnimatedSwitcher(
                       duration: const Duration(milliseconds: 200),
                       child: Text(
-                        isAvailableToday ? '근처 사장님에게 내가 보이는 중이에요' : '켜 두면 사장님이 먼저 연락해요',
+                        isAvailableToday ? '근처 사장님에게 내가 보이는 중이에요 · 일 끝나면 꺼 두세요' : '켜면 사장님이 긴급 호출·지도에서 나를 먼저 찾아요',
                         key: ValueKey(isAvailableToday),
                         style: AppTextStyles.body2.copyWith(color: AppColors.textBody),
                       ),
@@ -3130,7 +3116,6 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                 onChanged: (v) {
                   setState(() => isAvailableToday = v);
                   setAvailableToday(v);
-                  if (!_todayCoachSeen) _dismissTodayCoach();
                 },
               ),
               ),
@@ -3138,40 +3123,6 @@ class _HomeMainScreenState extends State<HomeMainScreen>
           ),
         ),
       ),
-    ),
-  );
-
-  /// 처음 한 번 — 카드가 무슨 일을 하는지 말풍선으로
-  Widget _buildTodayCoach() => Container(
-    color: AppColors.bgCard,
-    padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(right: 40),
-          child: CustomPaint(size: const Size(14, 8), painter: _CoachTailPainter()),
-        ),
-        Container(
-          padding: const EdgeInsets.fromLTRB(14, 10, 4, 10),
-          decoration: BoxDecoration(color: AppColors.textPrimary, borderRadius: BorderRadius.circular(AppRadius.md)),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  '켜면 사장님이 긴급 호출·지도에서 나를 먼저 찾아요. 일 끝나면 꺼 두세요.',
-                  style: AppTextStyles.body2.copyWith(color: Colors.white),
-                ),
-              ),
-              TextButton(
-                onPressed: _dismissTodayCoach,
-                style: TextButton.styleFrom(foregroundColor: AppColors.primaryMid),
-                child: const Text('알겠어요'),
-              ),
-            ],
-          ),
-        ),
-      ],
     ),
   );
 
@@ -3329,22 +3280,6 @@ class _HomeMainScreenState extends State<HomeMainScreen>
 // ─────────────────────────────────────────────
 // AI 추천 가로 스크롤 스트립
 // ─────────────────────────────────────────────
-
-/// 코치 마크 말풍선 꼬리 (위를 가리키는 삼각형)
-class _CoachTailPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final path = Path()
-      ..moveTo(size.width / 2, 0)
-      ..lineTo(size.width, size.height)
-      ..lineTo(0, size.height)
-      ..close();
-    canvas.drawPath(path, Paint()..color = AppColors.textPrimary);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
 
 /// 첫 홈 반경: 5→10→30km 중 공고 3개 이상 나오는 가장 작은 값, 없으면 30.
 double pickFirstHomeRadiusKm(Iterable<double> jobKms) {

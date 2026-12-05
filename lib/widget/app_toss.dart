@@ -142,7 +142,7 @@ class TossStats extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     margin: const EdgeInsets.symmetric(horizontal: 20),
-    decoration: BoxDecoration(color: AppColors.bgSoft, borderRadius: BorderRadius.circular(14)),
+    decoration: BoxDecoration(color: AppColors.bgSoft, borderRadius: BorderRadius.circular(AppRadius.md)),
     clipBehavior: Clip.antiAlias,
     child: Row(children: [
       for (final s in stats)

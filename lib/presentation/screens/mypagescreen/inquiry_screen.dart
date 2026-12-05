@@ -245,7 +245,7 @@ class _InquiryScreenState extends State<InquiryScreen>
           unselectedLabelColor: AppColors.textTertiary,
           labelStyle: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700),
           unselectedLabelStyle: AppTextStyles.body1,
-          indicatorColor: AppColors.textPrimary,
+          indicatorColor: AppColors.primary, // 활성 탭은 파랑(DESIGN.md) — 화면마다 검정·파랑이 섞였다
           indicatorSize: TabBarIndicatorSize.tab,
           dividerColor: AppColors.border,
           tabs: const [Tab(text: '문의하기'), Tab(text: '내 문의 내역')],

@@ -260,7 +260,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
                           fillColor: AppColors.bgMuted,
                           contentPadding: const EdgeInsets.all(14),
                           border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(14),
+                            borderRadius: BorderRadius.circular(AppRadius.md),
                             borderSide: BorderSide.none,
                           ),
                         ),

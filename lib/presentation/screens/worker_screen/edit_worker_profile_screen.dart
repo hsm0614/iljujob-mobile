@@ -721,14 +721,14 @@ class _EditWorkerProfileScreenState extends State<EditWorkerProfileScreen> {
                   final selected = tempGender == label;
                   return Expanded(
                     child: InkWell(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(AppRadius.md),
                       onTap: () => setLocal(() => tempGender = label),
                       child: AnimatedContainer(
                         duration: const Duration(milliseconds: 160),
                         padding: const EdgeInsets.symmetric(vertical: 12),
                         decoration: BoxDecoration(
                           color: selected ? AppColors.primaryLight : kBg,
-                          borderRadius: BorderRadius.circular(14),
+                          borderRadius: BorderRadius.circular(AppRadius.md),
                           border: Border.all(
                             color: selected ? kBrandBlue : kBorder,
                             width: selected ? 1.6 : 1.2,
@@ -1054,7 +1054,7 @@ class _EditWorkerProfileScreenState extends State<EditWorkerProfileScreen> {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: kBg,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadius.md),
         border: Border.all(color: kBorder),
       ),
       child: child,
@@ -1105,7 +1105,7 @@ class _EditWorkerProfileScreenState extends State<EditWorkerProfileScreen> {
               borderSide: BorderSide.none,
             ),
             focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(AppRadius.md),
               borderSide: const BorderSide(color: kBrandBlue, width: 1.4),
             ),
           ),
@@ -1633,7 +1633,7 @@ class _EditWorkerProfileScreenState extends State<EditWorkerProfileScreen> {
     // 카드 탭 = 수정 (삭제 후 재작성하던 구조 개선)
     return InkWell(
       onTap: isDel ? null : () => _showAddExperienceModal(edit: e),
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(AppRadius.md),
       child: Container(
         margin: const EdgeInsets.only(bottom: 10),
         padding: const EdgeInsets.all(14),
@@ -1709,7 +1709,7 @@ class _EditWorkerProfileScreenState extends State<EditWorkerProfileScreen> {
     // 카드 탭 = 수정
     return InkWell(
       onTap: isDel ? null : () => _showAddLicenseSheet(edit: l),
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(AppRadius.md),
       child: Container(
         margin: const EdgeInsets.only(bottom: 10),
         padding: const EdgeInsets.all(14),

@@ -41,7 +41,7 @@ class _SignupChoiceScreenState extends State<SignupChoiceScreen> {
       backgroundColor: bg ?? kBrand,
       foregroundColor: fg ?? Colors.white,
       elevation: 0,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md)),
       minimumSize: const Size.fromHeight(52),
       textStyle: const TextStyle(fontSize: AppFontSize.buttonLg, fontWeight: FontWeight.w700),
     );

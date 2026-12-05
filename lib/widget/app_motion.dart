@@ -341,7 +341,7 @@ class _AppSuccessPageState extends State<_AppSuccessPage>
       backgroundColor: AppColors.bgCard,
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
           child: Column(
             children: [
               Align(

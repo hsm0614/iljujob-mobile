@@ -212,7 +212,7 @@ class _JobInsightSheetState extends State<JobInsightSheet> {
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               color: _bg,
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(AppRadius.md),
               border: Border.all(color: _border),
             ),
             child: Column(
@@ -290,7 +290,7 @@ class _JobInsightSheetState extends State<JobInsightSheet> {
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               color: _bg,
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(AppRadius.md),
               border: Border.all(color: _border),
             ),
             child: Column(
@@ -323,7 +323,7 @@ class _JobInsightSheetState extends State<JobInsightSheet> {
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             color: _bg,
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(AppRadius.md),
             border: Border.all(color: _border),
           ),
           child: Row(
@@ -386,7 +386,7 @@ class _JobInsightSheetState extends State<JobInsightSheet> {
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               color: AppColors.primaryLight,
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(AppRadius.md),
               border: Border.all(color: _blue.withOpacity(0.2)),
             ),
             child: Column(

@@ -125,7 +125,7 @@ class JobActionsSheet extends StatelessWidget {
           Container(
             margin: const EdgeInsets.fromLTRB(20, 16, 20, 0),
             padding: const EdgeInsets.symmetric(vertical: 12),
-            decoration: BoxDecoration(color: AppColors.bgSoft, borderRadius: BorderRadius.circular(14)),
+            decoration: BoxDecoration(color: AppColors.bgSoft, borderRadius: BorderRadius.circular(AppRadius.md)),
             child: Row(children: [
               stat('본 사람', '${job.viewCount}'),
               stat('지원자', '${job.applicantCount}'),

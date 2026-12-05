@@ -241,9 +241,9 @@ class _Preview extends StatelessWidget {
                 color: Colors.white,
                 borderRadius: BorderRadius.only(
                   topLeft: Radius.circular(4),
-                  topRight: Radius.circular(14),
-                  bottomLeft: Radius.circular(14),
-                  bottomRight: Radius.circular(14),
+                  topRight: Radius.circular(AppRadius.md),
+                  bottomLeft: Radius.circular(AppRadius.md),
+                  bottomRight: Radius.circular(AppRadius.md),
                 ),
               ),
               child: Text.rich(

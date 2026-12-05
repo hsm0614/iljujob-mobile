@@ -142,7 +142,8 @@ class JobListTile extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      title,
+                      // 급여는 바로 아래 줄에 있다 — 제목 앞 '시급 14,000원 ·'은 빼고, 낱말 중간에서 꺾지 않는다(교차 검토 #11)
+                      keepWords(stripPayPrefix(title)),
                       maxLines: 2, // 긴 제목의 핵심 직무가 '월37…' 뒤로 숨던 것
                       overflow: TextOverflow.ellipsis,
                       style: AppTextStyles.jobTitle,
@@ -334,4 +335,12 @@ class _Thumb extends StatelessWidget {
               ),
     );
   }
+}
+
+final _payPrefix = RegExp(r'^\s*[\[(]?(시급|일급|주급|월급)\s*[\d,.]+\s*만?\s*원?[\])]?\s*[·|/:,\-]?\s*');
+
+/// '시급 14,000원 · 떡산 분식 판매' → '떡산 분식 판매'. 남는 게 너무 짧으면 그대로
+String stripPayPrefix(String title) {
+  final rest = title.replaceFirst(_payPrefix, '');
+  return rest.trim().length >= 4 ? rest.trim() : title;
 }

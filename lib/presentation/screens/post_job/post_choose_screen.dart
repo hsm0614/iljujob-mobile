@@ -43,7 +43,7 @@ class _PostChooseScreenState extends State<PostChooseScreen> {
               Container(
                 width: 48,
                 height: 48,
-                decoration: BoxDecoration(color: AppColors.bgCard, borderRadius: BorderRadius.circular(14)),
+                decoration: BoxDecoration(color: AppColors.bgCard, borderRadius: BorderRadius.circular(AppRadius.md)),
                 child: Icon(icon, size: 26, color: selected ? AppColors.primary : AppColors.textSecondary),
               ),
               const SizedBox(width: 14),

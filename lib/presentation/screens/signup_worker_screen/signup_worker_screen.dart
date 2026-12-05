@@ -483,7 +483,7 @@ class _SignupWorkerScreenState extends State<SignupWorkerScreen> {
       backgroundColor: enabled ? kBrand : AppColors.bgMuted, // 비활성 = 회색(DESIGN.md)
       foregroundColor: enabled ? Colors.white : AppColors.textTertiary,
       elevation: 0,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md)),
       minimumSize: const Size.fromHeight(52),
     );
   }

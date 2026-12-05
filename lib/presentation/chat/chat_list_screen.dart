@@ -512,9 +512,10 @@ class _ChatListScreenState extends State<ChatListScreen>
             ),
           ),
           const SizedBox(width: 8),
-          const Expanded(
+          // '켜 / 주세요'로 꺾이고 옆 버튼과 '켜기'가 겹쳤다(교차 검토 #14)
+          Expanded(
             child: Text(
-              '답변과 출근확정을 놓치지 않게 알림을 켜주세요.',
+              keepWords('답변과 출근 확정을 바로 알려 드려요'),
               style: TextStyle(
                 fontSize: AppFontSize.body2,
                 color: AppColors.textPrimary,
@@ -537,7 +538,7 @@ class _ChatListScreenState extends State<ChatListScreen>
                 borderRadius: BorderRadius.circular(999),
               ),
               child: const Text(
-                '켜기',
+                '알림 켜기',
                 style: TextStyle(
                   color: Colors.white,
                   fontWeight: FontWeight.w800,
@@ -1008,7 +1009,7 @@ class _ChatListScreenState extends State<ChatListScreen>
                     pinned: true,
                     delegate: _TabHeaderDelegate(
                       TabBar(
-                        indicatorColor: AppColors.textPrimary,
+                        indicatorColor: AppColors.primary, // 활성 탭은 파랑(DESIGN.md) — 화면마다 검정·파랑이 섞였다
                         indicatorSize: TabBarIndicatorSize.tab,
                         dividerColor: AppColors.border,
                         labelColor: AppColors.textPrimary,

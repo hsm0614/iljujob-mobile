@@ -1322,7 +1322,7 @@ class _WorkerCalendarScreenState extends State<WorkerCalendarScreen> {
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
                     color: AppColors.warningLight,
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(AppRadius.md),
                     border: Border.all(color: AppColors.warningBorder),
                   ),
                   child: Row(
@@ -1410,7 +1410,7 @@ class _WorkerCalendarScreenState extends State<WorkerCalendarScreen> {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: AppColors.warningLight,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadius.md),
         border: Border.all(color: AppColors.warningBorder),
       ),
       child: Row(

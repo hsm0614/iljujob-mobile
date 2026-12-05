@@ -1176,9 +1176,9 @@ class _PostJobFormState extends State<PostJobForm>
         // 알바생에게 보일 모습 요약 — 누르면 전체 미리보기
         Material(
           color: AppColors.bgMuted,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(AppRadius.md),
           child: InkWell(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(AppRadius.md),
             onTap: _openFullPreview,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -2249,7 +2249,7 @@ class _PostJobFormState extends State<PostJobForm>
                     padding: const EdgeInsets.symmetric(horizontal: 6),
                     decoration: BoxDecoration(
                       color: openName == cat.name ? AppColors.primaryLight : AppColors.bgMuted,
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(AppRadius.md),
                       border: Border.all(
                         color: openName == cat.name ? AppColors.primary : Colors.transparent,
                         width: 1.5,
@@ -2290,7 +2290,7 @@ class _PostJobFormState extends State<PostJobForm>
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
                     color: AppColors.bgMuted,
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(AppRadius.md),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -2933,7 +2933,7 @@ class _PostJobFormState extends State<PostJobForm>
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             decoration: BoxDecoration(
               color: AppColors.bgMuted,
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(AppRadius.md),
             ),
             child: Column(
               children: [
@@ -3439,7 +3439,7 @@ class _PostJobFormState extends State<PostJobForm>
           padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
           decoration: BoxDecoration(
             border: Border.all(color: AppColors.border),
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(AppRadius.md),
           ),
           child: Row(
             children: [
@@ -4482,7 +4482,7 @@ class _PublishSheetState extends State<_PublishSheet> {
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                   decoration: BoxDecoration(
                     color: AppColors.bgMuted,
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(AppRadius.md),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -4751,7 +4751,7 @@ class _AiReplyCardState extends State<_AiReplyCard> {
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             color: AppColors.bgCard,
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(AppRadius.md),
             border: Border.all(color: on ? AppColors.primary : AppColors.border, width: on ? 1.5 : 1),
           ),
           child: Column(

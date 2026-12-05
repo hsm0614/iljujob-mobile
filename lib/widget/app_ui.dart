@@ -131,6 +131,7 @@ class AppPrimaryButton extends StatelessWidget {
 
 /// 화면 맨 아래 고정 버튼 띠 (저장·공고 등록·구매 공용). 흰 바탕 + 위로 옅은 그림자 — 본문 위에 떠 있다.
 /// 보통 `bottomNavigationBar: AppBottomBar(child: AppPrimaryButton(..., height: 52))`
+// 하단 주 버튼 좌우 20 — 본문 가장자리와 같게. 구매 16·공고 작성 20·완료 24로 달랐다(교차 검토 #16)
 class AppBottomBar extends StatelessWidget {
   final Widget child;
   const AppBottomBar({super.key, required this.child});
@@ -146,7 +147,7 @@ class AppBottomBar extends StatelessWidget {
         top: false,
         minimum: const EdgeInsets.only(bottom: 8),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 10),
           child: child,
         ),
       ),

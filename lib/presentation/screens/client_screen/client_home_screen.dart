@@ -1918,7 +1918,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
                   height: 48,
                   decoration: BoxDecoration(
                     color: primary ? Colors.white.withValues(alpha: 0.18) : AppColors.primaryLight,
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(AppRadius.md),
                   ),
                   child: Icon(icon, size: 26, color: primary ? Colors.white : AppColors.primary),
                 ),

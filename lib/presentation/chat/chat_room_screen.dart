@@ -3,6 +3,7 @@
 // 채팅방 화면 — build() 전담.
 // 모든 상태/로직은 ChatRoomController에 있음.
 
+import 'package:flutter/rendering.dart';
 import 'dart:io';
 import 'dart:ui';
 
@@ -69,6 +70,7 @@ class _ChatRoomView extends StatefulWidget {
 }
 
 class _ChatRoomViewState extends State<_ChatRoomView> {
+  double _inputOverlayH = 112; // 첫 그림 전 기본값, 그린 뒤 실제 높이로
   final _scrollController = ScrollController();
   final _messageController = TextEditingController();
   final _inputFocusNode = FocusNode();
@@ -973,7 +975,7 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
       decoration: BoxDecoration(
         color: AppColors.urgentCall,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadius.md),
         
       ),
       child: Column(
@@ -1375,7 +1377,8 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
                                               status,
                                             ),
                                     onRetryMessage: ctrl.retryMessage,
-                                    inputOverlayHeight: 112,
+                                    // 입력창 실제 높이(빠른 답장·여러 줄 포함) — 112 고정이면 마지막 메시지를 가렸다(교차 검토 #10)
+                                    inputOverlayHeight: _inputOverlayH,
                                   ),
                                 ),
                               ),
@@ -1387,7 +1390,7 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
                       Positioned(
                         left: 0,
                         right: 0,
-                        bottom: 124,
+                        bottom: _inputOverlayH + 12,
                         child: Center(
                           child: Material(
                             color: AppColors.primary,
@@ -1431,7 +1434,12 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
                       left: 0,
                       right: 0,
                       bottom: 0,
-                      child: ClipRect(
+                      child: _ReportHeight(
+                        onHeight: (h) {
+                          final v = h - MediaQuery.of(context).padding.bottom; // 목록이 안전 영역을 따로 더한다
+                          if (mounted && (v - _inputOverlayH).abs() > 1) setState(() => _inputOverlayH = v);
+                        },
+                        child: ClipRect(
                         child: BackdropFilter(
                           filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
                           child: Container(
@@ -1557,6 +1565,7 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
                           ),
                         ),
                       ),
+                      ),
                     ),
                   ],
                 ),
@@ -1566,5 +1575,30 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
         ),
       ),
     );
+  }
+}
+
+/// 자식의 높이가 바뀌면 알려 준다(채팅 입력창 → 목록 아래 여백)
+class _ReportHeight extends SingleChildRenderObjectWidget {
+  final ValueChanged<double> onHeight;
+  const _ReportHeight({required this.onHeight, required super.child});
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderReportHeight(onHeight);
+  @override
+  void updateRenderObject(BuildContext context, _RenderReportHeight renderObject) => renderObject.onHeight = onHeight;
+}
+
+class _RenderReportHeight extends RenderProxyBox {
+  _RenderReportHeight(this.onHeight);
+  ValueChanged<double> onHeight;
+  double? _last;
+  @override
+  void performLayout() {
+    super.performLayout();
+    final h = size.height;
+    if (h != _last) {
+      _last = h;
+      WidgetsBinding.instance.addPostFrameCallback((_) => onHeight(h));
+    }
   }
 }

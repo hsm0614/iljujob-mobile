@@ -522,7 +522,7 @@ class _WorkerCard extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadius.md),
         border: Border.all(color: AppColors.border),
       ),
       child: Column(
@@ -776,7 +776,7 @@ class _WorkersSkeleton extends StatelessWidget {
         height: 130,
         decoration: BoxDecoration(
           color: AppColors.bgMuted,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(AppRadius.md),
         ),
       ),
     );
