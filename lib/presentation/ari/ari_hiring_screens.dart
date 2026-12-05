@@ -423,6 +423,13 @@ class AriApplicantCard extends StatelessWidget {
 
 // ─── 3. 나머지 지원자 마감 안내 ──────────────────────────────────
 
+/// 마감 안내 시트 제목 — 모두 대기로 두면 '나머지 0명에게…'가 떴다(12-05 시험)
+String ariClosingTitle({required int active, int held = 0, bool retry = false}) {
+  if (retry) return '보내지 못한 $active명';
+  if (active == 0) return held > 0 ? '보낼 사람이 없어요 (대기 $held명)' : '보낼 사람이 없어요';
+  return '나머지 $active명에게 마감 안내 보낼까요?';
+}
+
 /// 채용 확정 뒤(수락 알림을 눌렀을 때) — 시범 가게이고 보낼 사람이 있을 때만 시트
 Future<void> maybeOfferAriClosing(BuildContext context, int jobId) async {
   Map<String, dynamic> c;
@@ -544,7 +551,7 @@ class _AriClosingSheetState extends State<AriClosingSheet> {
   Widget build(BuildContext context) {
     final active = _active.toList();
     return AppSheetFrame(
-      title: _retry != null ? '보내지 못한 ${active.length}명' : '나머지 ${active.length}명에게 마감 안내 보낼까요?',
+      title: ariClosingTitle(active: active.length, held: _held.length, retry: _retry != null),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -552,7 +559,12 @@ class _AriClosingSheetState extends State<AriClosingSheet> {
             Text(_retry!, style: AppTextStyles.body2.copyWith(color: AppColors.error)),
             const SizedBox(height: 8),
           ],
-          const Text('체크를 끄면 그분에겐 안 가요. 다음에 부를 분은 [대기로 두기]로 남겨 두세요.', style: AppTextStyles.body2),
+          Text(
+            active.isEmpty
+                ? '모두 대기로 두셨어요. 대기한 분께는 마감 안내가 가지 않아요.'
+                : '체크를 끄면 그분에겐 안 가요. 다음에 부를 분은 [대기로 두기]로 남겨 두세요.',
+            style: AppTextStyles.body2,
+          ),
           const SizedBox(height: 8),
           for (final p in active)
             Row(
@@ -586,13 +598,15 @@ class _AriClosingSheetState extends State<AriClosingSheet> {
         ],
       ),
       bottom: AppPrimaryButton(
-        label: _count == 0
+        label: active.isEmpty
+            ? '닫기'
+            : _count == 0
             ? '보낼 사람을 골라 주세요'
             : _retry != null
             ? '다시 보내기 ($_count명)'
             : '보내기 ($_count명)',
         loading: _busy,
-        onPressed: _count == 0 ? null : _send,
+        onPressed: active.isEmpty ? () => Navigator.pop(context) : _count == 0 ? null : _send,
       ),
     );
   }

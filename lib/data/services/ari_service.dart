@@ -68,6 +68,17 @@ class AriService {
     if (r.statusCode != 200) return null;
     return int.tryParse('${(jsonDecode(r.body) as Map)['chatRoomId'] ?? ''}');
   }
+  /// 채팅방 머리(상대 이름·가게 이름)용 jobInfo — 푸시로 여는 길과 같은 /api/chat/detail. 실패하면 빈 맵
+  static Future<Map<String, dynamic>> chatJobInfo(int roomId) async {
+    try {
+      final r = await AuthenticatedHttpClient.get(Uri.parse('$baseUrl/api/chat/detail/$roomId'));
+      if (r.statusCode != 200) return {};
+      final body = jsonDecode(utf8.decode(r.bodyBytes));
+      return body is Map ? Map<String, dynamic>.from((body['jobInfo'] ?? body) as Map) : {};
+    } catch (_) {
+      return {};
+    }
+  }
   static Future<List<Map<String, dynamic>>> me() async => _list((await _call('GET', '/me'))['assignments']);
 
   /// [reason]은 선택. 지금 서버는 저장하지 않고 받기만 한다

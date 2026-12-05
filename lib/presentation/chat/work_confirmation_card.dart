@@ -546,6 +546,21 @@ String workStatusHint(WorkConfirmation c, String userType, {bool arrived = false
   };
 }
 
+/// 제안 시트 급여 줄 — 여러 날이면 '하루 N원' + 둘째 줄 'n일 합계 M원'(12-05 시험: 하루치가 '총'으로 읽혔다)
+String proposalPayText({
+  required double workHours,
+  required int breakMinutes,
+  required int wage,
+  int days = 1,
+}) {
+  final fmt = NumberFormat('#,###');
+  final h = workHours == workHours.roundToDouble() ? workHours.toInt().toString() : workHours.toStringAsFixed(1);
+  final pay = (workHours * wage).round();
+  final head = '실근로 $h시간(휴게 $breakMinutes분)';
+  if (days <= 1) return '$head · 총 ${fmt.format(pay)}원';
+  return '$head · 하루 ${fmt.format(pay)}원\n$days일 합계 ${fmt.format(pay * days)}원';
+}
+
 /// 수락 완료 화면 안내 — 오늘 근무면 '전날' 알림 말을 뺀다
 String acceptedReminderText(String workDate, {DateTime? now}) =>
     isWorkDateToday(workDate, now: now)
@@ -1081,7 +1096,12 @@ class _ProposeWorkConfirmationSheetState
             if (hours != null && wage != null && wage > 0) ...[
               const SizedBox(height: 2),
               Text(
-                '${_multi ? '하루 ' : ''}실근로 ${_fmtHours(_workHours(hours))}시간(휴게 ${_breakFor(hours)}분) · 총 ${NumberFormat('#,###').format((_workHours(hours) * wage).round())}원',
+                proposalPayText(
+                  workHours: _workHours(hours),
+                  breakMinutes: _breakFor(hours),
+                  wage: wage,
+                  days: _allDates.length,
+                ),
                 style: AppTextStyles.body2.copyWith(
                   color: AppColors.textPrimary,
                   fontWeight: FontWeight.w600,
@@ -1230,16 +1250,21 @@ class _ProposeWorkConfirmationSheetState
             TextButton.icon(
               onPressed: () async {
                 final now = DateTime.now();
-                final lastDate = now.add(const Duration(days: 60));
-                final next = _allDates.last.add(const Duration(days: 1));
-                final d = await pickDateSheet(
+                final days = await pickDatesSheet(
                   context,
-                  initial: next.isAfter(lastDate) ? _allDates.last : next,
+                  initial: _allDates,
+                  max: maxProposalDays,
                   firstDate: DateTime(now.year, now.month, now.day),
-                  lastDate: lastDate,
+                  lastDate: now.add(const Duration(days: 60)),
                   title: '함께 제안할 날',
                 );
-                if (d != null && !_allDates.contains(d)) setState(() => _moreDates.add(d));
+                if (days == null || days.isEmpty) return;
+                setState(() {
+                  _date = days.first; // 정렬돼 온다 — 첫날이 근무 날짜 칸
+                  _moreDates
+                    ..clear()
+                    ..addAll(days.skip(1));
+                });
               },
               icon: const Icon(Icons.add_rounded, size: 18),
               label: Text(extra.isEmpty ? '다른 날도 함께 제안하기' : '날짜 더하기 (${_allDates.length}/$maxProposalDays)'),
