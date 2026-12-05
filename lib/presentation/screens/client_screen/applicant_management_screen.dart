@@ -373,35 +373,17 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
     return start >= groups.length ? const [] : groups.sublist(start, end);
   }
 
-  // 행에서 바로 출근 확정 제안 — 채팅방이 없으면 만들고 연다 (서버가 방 단위로 약속을 묶는다)
+  // 행에서 바로 [채용 제안] → 조건 확인 카드. 채팅방이 없으면 서버가 만든다(방 단위로 약속을 묶는다)
   Future<void> _proposeFromRow(ApplicantModel applicant, JobApplicantGroup group) async {
-    var roomId = applicant.chatRoomId;
-    try {
-      if (roomId == null) {
-        final res = await AuthenticatedHttpClient.postJson(
-          Uri.parse('$baseUrl/api/chat/start'),
-          body: {'workerId': applicant.workerId, 'jobId': group.jobId},
-        );
-        roomId = int.tryParse('${jsonDecode(res.body)['roomId'] ?? ''}');
-      }
-    } catch (_) {}
-    if (!mounted) return;
-    if (roomId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text(Msg.server)));
-      return;
-    }
-    final prefs = await SharedPreferences.getInstance();
-    if (!mounted) return;
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       builder:
           (_) => ProposeWorkConfirmationSheet(
-            chatRoomId: roomId!,
+            chatRoomId: applicant.chatRoomId, // 없으면 서버가 공고·알바생 방을 찾거나 만든다
             jobId: group.jobId,
             workerId: applicant.workerId,
-            clientId: prefs.getInt('userId') ?? 0,
             jobLocation: group.location,
             defaultWage: group.pay, // 시트가 시급으로 바꾼다(일급 ÷ 근무시간)
             payType: group.payType,
@@ -410,7 +392,7 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
             defaultEndTime: group.endTime,
             weekdays: group.weekdays,
             onPropose: (_) {
-              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('출근 확정 제안을 보냈어요')));
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('채용 제안을 보냈어요. 알바생이 수락하면 알려 드려요')));
               _fetch();
             },
           ),
@@ -1275,10 +1257,10 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
                             style: AppTextStyles.body2,
                             children: [
                               TextSpan(
-                                text: '근무 약속 보내기',
+                                text: '채용 제안',
                                 style: AppTextStyles.body2.copyWith(color: AppColors.primary, fontWeight: FontWeight.w600),
                               ),
-                              const TextSpan(text: ' · 전날·당일 출근 확인 알림이 가요'),
+                              const TextSpan(text: ' · 조건 확인 후 보내요. 수락하면 확정'),
                             ],
                           ),
                         ),

@@ -58,6 +58,16 @@ class AriService {
 
   // ── 공통 ──
   static Future<Map<String, dynamic>> detail(int id) => _call('GET', '/assignments/$id');
+
+  /// 공고 근무(confirmation_id)의 채팅방 — 서버가 chat_room_id를 주면 그것, 아니면 알바생 본인으로 공고 방을 찾는다
+  static Future<int?> workChatRoom(Map a, {int? workerId}) async {
+    final direct = int.tryParse('${a['chat_room_id'] ?? ''}');
+    final jobId = (a['slot'] as Map?)?['job_id'];
+    if (direct != null || jobId == null || workerId == null) return direct;
+    final r = await AuthenticatedHttpClient.get(Uri.parse('$baseUrl/api/chat/get-room?jobId=$jobId&workerId=$workerId'));
+    if (r.statusCode != 200) return null;
+    return int.tryParse('${(jsonDecode(r.body) as Map)['chatRoomId'] ?? ''}');
+  }
   static Future<List<Map<String, dynamic>>> me() async => _list((await _call('GET', '/me'))['assignments']);
 
   /// [reason]은 선택. 지금 서버는 저장하지 않고 받기만 한다
@@ -104,6 +114,8 @@ const _friendly = {
   'FUTURE_AT': '아직 오지 않은 시각은 적을 수 없어요. 지금보다 이른 시각으로 골라 주세요.',
   'STALE_CORRECTION': '그사이 새 기록이 들어와 이 고친 값은 쓸 수 없게 됐어요. 다시 고쳐 주세요.',
   'ACCEPTED_LOCKED': '대신 가기로 한 뒤에는 앱에서 못 가요로 바꿀 수 없어요. 사장님께 직접 알려 주세요.',
+  // 묶음 2a: 공고로 채용된 근무는 수락·취소·대타가 채팅의 근무 약속이 원본
+  'USE_WORK_CONFIRMATION': '공고로 잡힌 근무예요. 갈게요·못 가요·대타는 채팅의 근무 약속에서 해 주세요.',
 };
 
 class AriException implements Exception {

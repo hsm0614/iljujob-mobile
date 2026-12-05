@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:iljujob/config/constants.dart';
+import 'package:iljujob/utils/chat_stage.dart';
 import 'authenticated_http_client.dart';
 
 class WorkConfirmation {
@@ -21,6 +22,10 @@ class WorkConfirmation {
   final int? jobPay; // 공고 급여 — 알바생 조건 지킴이가 비교
   final String? jobPayType;
   final String? calendarUrl; // 알바생에게만 — .ics(서명된 링크)
+  /// 서버가 붙인다(묶음 2a): 근무가 끝난 제안 — 수락 불가, 확정처럼 보이면 안 된다
+  final bool expired;
+  /// 시범 가게(아리)면 이 약속의 근무 기록 번호 — 출퇴근·정정은 아리 근무 화면에서
+  final int? ariAssignmentId;
 
   /// 카드가 제안된 시각(UTC). 서버는 proposed_at 을 UTC_TIMESTAMP() 로 쓰고
   /// wc.* 로 그대로 내려준다. 이걸 안 읽으면 카드를 대화 흐름에 끼워넣을
@@ -46,7 +51,24 @@ class WorkConfirmation {
     this.jobPay,
     this.jobPayType,
     this.calendarUrl,
+    this.expired = false,
+    this.ariAssignmentId,
   });
+
+  /// 지난 제안: 서버 expired, 또는 근무일이 지난 제안(서버가 아직 안 붙인 옛 응답)
+  bool get isExpiredProposal => status == 'proposed' && (expired || isWorkDatePast(workDate));
+
+  /// 진행 단계 0~4: 제안 보냄 → 수락 대기 → 확정 → 출근 → 완료. 끝난 제안·취소·노쇼는 -1(단계 숨김)
+  int get progressStep {
+    if (isExpiredProposal) return -1;
+    return switch (status) {
+      'proposed' => 1,
+      'accepted' || 'scheduled' || 'day_before_confirmed' || 'day_of_confirmed' => 2,
+      'checked_in' => 3,
+      'completed' => 4,
+      _ => -1,
+    };
+  }
 
   factory WorkConfirmation.fromJson(Map<String, dynamic> j) => WorkConfirmation(
     id: j['id'] as int,
@@ -67,6 +89,8 @@ class WorkConfirmation {
     jobPay: int.tryParse('${j['job_pay'] ?? ''}'.replaceAll(RegExp(r'[^0-9]'), '')),
     jobPayType: j['job_pay_type']?.toString(),
     calendarUrl: j['calendar_url']?.toString(),
+    expired: j['expired'] == true || j['expired'] == 1,
+    ariAssignmentId: (j['ari_assignment_id'] as num?)?.toInt(),
   );
 
   static DateTime? _parseUtc(dynamic v) {
@@ -81,48 +105,51 @@ class WorkConfirmation {
 }
 
 class WorkConfirmationService {
+  /// 채용 제안(묶음 2a). 빈 칸은 서버가 공고에서 채운다. 같은 방에 진행 중 제안이 있으면(재시도 포함) 그 번호를 돌려준다
   static Future<int> propose({
-    required int chatRoomId,
+    int? chatRoomId,
     required int jobId,
     required int workerId,
-    required int clientId,
-    required String workDate,
-    required String startTime,
-    required String endTime,
-    required int hourlyWage,
+    String? workDate,
+    String? startTime,
+    String? endTime,
+    int? hourlyWage,
     String? location,
     bool contract = false,
     Map<String, dynamic>? contractTerms, // 사장님이 미리보기에서 고친 업무 내용·휴게시간
-    String? identityImpUid, // 계약서를 붙이면 사장님 서명 = 본인인증(다날)
+    String? identityImpUid, // 첫 계약만 필요 — 없으면 서버가 지난 본인인증으로 서명(없으면 NEED_IDENTITY)
   }) async {
     final resp = await AuthenticatedHttpClient.postJson(
       Uri.parse('$baseUrl/api/work-confirmation'),
       body: {
-        'chatRoomId': chatRoomId,
         'jobId': jobId,
         'workerId': workerId,
-        'clientId': clientId,
-        'workDate': workDate,
-        'startTime': startTime,
-        'endTime': endTime,
-        'hourlyWage': hourlyWage,
-        'location': location,
+        if (chatRoomId != null) 'chatRoomId': chatRoomId,
+        if (workDate != null) 'workDate': workDate,
+        if (startTime != null) 'startTime': startTime,
+        if (endTime != null) 'endTime': endTime,
+        if (hourlyWage != null && hourlyWage > 0) 'hourlyWage': hourlyWage,
+        if (location != null && location.isNotEmpty) 'location': location,
         if (contract) 'contract': true,
         if (contract) ...?contractTerms,
         if (contract && identityImpUid != null) 'identityImpUid': identityImpUid,
       },
     );
-    if (resp.statusCode == 201) {
-      return jsonDecode(resp.body)['confirmId'] as int;
+    final b = _body(resp.body);
+    if (resp.statusCode == 201) return (b['confirmId'] as num).toInt();
+    if (resp.statusCode == 409 && b['code'] == 'PROPOSAL_EXISTS' && b['confirmId'] != null) {
+      return (b['confirmId'] as num).toInt();
     }
-    String msg = '근무 확정 제안 실패';
-    String? code;
+    throw WorkConfirmationException.from(b, '채용 제안을 보내지 못했어요.');
+  }
+
+  static Map _body(String s) {
     try {
-      final b = jsonDecode(resp.body) as Map;
-      msg = b['message']?.toString() ?? msg;
-      code = b['code']?.toString();
-    } catch (_) {}
-    throw WorkConfirmationException(msg, code: code);
+      final v = jsonDecode(s);
+      return v is Map ? v : const {};
+    } catch (_) {
+      return const {};
+    }
   }
 
   static Future<void> updateStatus(
@@ -142,11 +169,7 @@ class WorkConfirmationService {
       },
     );
     if (resp.statusCode != 200) {
-      String? msg;
-      try {
-        msg = (jsonDecode(resp.body) as Map)['message']?.toString();
-      } catch (_) {}
-      throw WorkConfirmationException(msg ?? '상태 업데이트 실패');
+      throw WorkConfirmationException.from(_body(resp.body), '처리하지 못했어요. 잠시 후 다시 해 주세요.');
     }
   }
 
@@ -169,6 +192,27 @@ class WorkConfirmationException implements Exception {
   final String message;
   final String? code; // NEED_CONTRACT_PROFILE 등
   WorkConfirmationException(this.message, {this.code});
+
+  /// 서버 응답 → 쉬운 안내(코드가 없으면 서버 문장)
+  factory WorkConfirmationException.from(Map b, String fallback) {
+    final code = b['code']?.toString() ?? (b['message'] == 'ALREADY_CHECKED_IN' ? 'ALREADY_CHECKED_IN' : null);
+    return WorkConfirmationException(friendlyWorkError(code, b) ?? b['message']?.toString() ?? fallback, code: code);
+  }
   @override
   String toString() => message;
 }
+
+const _missingNames = {'workDate': '근무 날짜', 'startTime': '시작 시간', 'endTime': '종료 시간', 'hourlyWage': '급여'};
+
+/// 채용 제안·근무 약속 오류 코드 → 쉬운 말. 모르는 코드는 null(서버 문장을 쓴다)
+String? friendlyWorkError(String? code, [Map b = const {}]) => switch (code) {
+  'MISSING_FIELDS' =>
+    '${((b['missing'] as List?) ?? const []).map((k) => _missingNames[k] ?? k).join('·')}을(를) 채워 주세요. 공고에 없는 칸이에요.',
+  'PROPOSAL_EXISTS' => '이미 보낸 제안이 있어요. 채팅의 근무 약속에서 확인해 주세요.',
+  'PROPOSAL_EXPIRED' => '근무 시간이 지난 제안이라 수락할 수 없어요.',
+  'NEED_IDENTITY' => '처음 계약서를 보낼 때는 본인인증이 필요해요.',
+  'NEED_PUNCH' => '출근 기록이 없어요. 출퇴근 기록에서 [대신 적기]를 하거나, 오지 않았다면 노쇼로 처리해 주세요.',
+  'ALREADY_CHECKED_IN' => '출근 기록이 있어서 노쇼로 처리할 수 없어요. 기록이 틀렸으면 출퇴근 기록에서 고쳐 주세요.',
+  'USE_PROPOSAL' => '이 기능은 바뀌었어요. [채용 제안]으로 보내 주세요.',
+  _ => null,
+};

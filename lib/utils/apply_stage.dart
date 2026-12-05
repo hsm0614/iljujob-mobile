@@ -42,7 +42,7 @@ String? replySpeedLabel(int n, int within1h, int within24h) {
 
 /// 출근확정(work_confirmations.status) 이름 — 채팅 카드 칩과 내 활동이 공유
 String workStatusLabel(String s) => switch (s) {
-  'proposed' => '출근 확정 요청',
+  'proposed' => '채용 제안',
   'accepted' || 'scheduled' => '출근 예정',
   'day_before_confirmed' => '전날 확인 완료',
   'day_of_confirmed' => '당일 확인 완료',
@@ -65,7 +65,7 @@ ApplyStage applyStageOf({
 }) {
   switch (workStatus) {
     case 'proposed':
-      return const ApplyStage('출근 확정 요청', '채팅에서 수락하기', AppColors.badgeUrgent);
+      return const ApplyStage('채용 제안', '채팅에서 답하기', AppColors.badgeUrgent);
     case 'accepted' || 'scheduled' || 'day_before_confirmed' || 'day_of_confirmed':
       return ApplyStage(workStatusLabel(workStatus!), '채팅에서 일정 확인', AppColors.textPrimary);
     case 'checked_in' || 'completed':

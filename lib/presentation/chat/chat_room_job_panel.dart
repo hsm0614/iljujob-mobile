@@ -29,7 +29,6 @@ class ChatRoomJobPanel extends StatelessWidget {
   final String status;
 
   // 클라이언트 액션 콜백
-  final VoidCallback? onConfirmHire;
   /// 근무 끝난 알바생 평가 (true=또 부르고 싶어요). 이미 했으면 null
   final ValueChanged<bool>? onEvaluate;
   final VoidCallback? onMarkCompleted;
@@ -44,7 +43,6 @@ class ChatRoomJobPanel extends StatelessWidget {
   final bool checkinLoading;
   final bool hasReviewed;
   final bool workerWorkConfirmed;
-  final VoidCallback? onAddToCalendar;
   final VoidCallback? onOpenCalendar;
   final VoidCallback? onCancelWorkSession;
   final VoidCallback? onCheckin;
@@ -64,7 +62,6 @@ class ChatRoomJobPanel extends StatelessWidget {
     this.workConfirmationStatus,
     required this.status,
     // 클라이언트
-    this.onConfirmHire,
     this.onMarkCompleted,
     this.onProposeWorkConfirmation,
     this.onEvaluate,
@@ -77,7 +74,6 @@ class ChatRoomJobPanel extends StatelessWidget {
     this.checkinLoading = false,
     this.hasReviewed = false,
     this.workerWorkConfirmed = false,
-    this.onAddToCalendar,
     this.onOpenCalendar,
     this.onCancelWorkSession,
     this.onCheckin,
@@ -222,7 +218,6 @@ class ChatRoomJobPanel extends StatelessWidget {
                 hasPendingWorkConfirmation: hasPendingWorkConfirmation,
                 workConfirmationStatus: workConfirmationStatus,
                 status: status,
-                onConfirmHire: onConfirmHire,
                 onMarkCompleted: onMarkCompleted,
                 onProposeWorkConfirmation: onProposeWorkConfirmation,
                 onEvaluate: onEvaluate,
@@ -242,7 +237,6 @@ class ChatRoomJobPanel extends StatelessWidget {
                 workerWorkConfirmed: workerWorkConfirmed,
                 workDayPassed: _workDayPassed,
                 proposalWaiting: workConfirmationStatus == 'proposed',
-                onAddToCalendar: onAddToCalendar,
                 onOpenCalendar: onOpenCalendar,
                 onCancelWorkSession: onCancelWorkSession,
                 onCheckin: onCheckin,
@@ -265,7 +259,6 @@ class _ClientActions extends StatelessWidget {
   final bool hasPendingWorkConfirmation;
   final String? workConfirmationStatus;
   final String status;
-  final VoidCallback? onConfirmHire;
   final VoidCallback? onMarkCompleted;
   final VoidCallback? onProposeWorkConfirmation;
   final ValueChanged<bool>? onEvaluate;
@@ -276,7 +269,6 @@ class _ClientActions extends StatelessWidget {
     required this.hasPendingWorkConfirmation,
     this.workConfirmationStatus,
     required this.status,
-    this.onConfirmHire,
     this.onMarkCompleted,
     this.onProposeWorkConfirmation,
     this.onEvaluate,
@@ -342,9 +334,10 @@ class _ClientActions extends StatelessWidget {
     } else if (!isActive) {
       line = '지금은 출근 확정을 제안할 수 없어요';
     } else {
-      line = '조건이 맞으면 제안해 보세요'; // 옆 버튼이 '출근 확정 제안' — 길게 쓰면 '보/세요'로 꺾였다
-      label = onProposeWorkConfirmation != null ? '출근 확정 제안' : '채용 확정';
-      onTap = onProposeWorkConfirmation ?? onConfirmHire;
+      line = '조건이 맞으면 제안해 보세요'; // 길게 쓰면 '보/세요'로 꺾였다
+      // 옛 [채용 확정](수락 없이 즉시 확정)은 없앴다 — 채용은 제안 → 알바생 수락 하나(묶음 2a)
+      label = '채용 제안';
+      onTap = onProposeWorkConfirmation;
     }
 
     return Row(
@@ -392,7 +385,6 @@ class _WorkerActions extends StatelessWidget {
   final bool workDayPassed;
   /// 사장님 출근 제안이 와서 알바생 답을 기다린다
   final bool proposalWaiting;
-  final VoidCallback? onAddToCalendar;
   final VoidCallback? onOpenCalendar;
   final VoidCallback? onCancelWorkSession;
   final VoidCallback? onCheckin;
@@ -414,7 +406,6 @@ class _WorkerActions extends StatelessWidget {
     this.workDayPassed = false,
     this.proposalWaiting = false,
     this.checkinDistanceM,
-    this.onAddToCalendar,
     this.onOpenCalendar,
     this.onCancelWorkSession,
     this.onCheckin,
@@ -435,12 +426,6 @@ class _WorkerActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final canBook =
-        !_isCancelled &&
-        !_blocked &&
-        !_expired &&
-        !isCompleted &&
-        !workDayPassed;
     final canCheckin =
         !checkedIn &&
         status == 'active' &&
@@ -483,10 +468,7 @@ class _WorkerActions extends StatelessWidget {
     } else {
       line = '채팅으로 근무 조건을 맞춰 보세요';
     }
-    // 캘린더는 할 일이 따로 없을 때의 보조 행동
-    if (action == null && !isWeekdaysJob && !hasWorkSession && canBook && !_isCancelled) {
-      action = (label: '캘린더에 추가', onTap: onAddToCalendar, loading: workLoading, primary: false);
-    }
+    // 옛 [캘린더에 추가](/chat/confirm-work, work_sessions)는 없앴다(묶음 2a) — 캘린더는 근무 약속 카드의 [캘린더에 추가]
 
     final links = <(String, VoidCallback?)>[
       if (!isWeekdaysJob && hasWorkSession) ('캘린더 보기', onOpenCalendar),
