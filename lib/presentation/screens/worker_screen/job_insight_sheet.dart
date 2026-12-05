@@ -7,7 +7,6 @@ import 'package:iljujob/config/app_theme.dart';
 import 'package:iljujob/widget/app_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:iljujob/data/services/job_insight_service.dart';
-import 'package:iljujob/presentation/screens/subscription_plans_screen.dart';
 
 class JobInsightSheet extends StatefulWidget {
   final int jobId;
@@ -139,7 +138,7 @@ class _JobInsightSheetState extends State<JobInsightSheet> {
             child: ElevatedButton(
               onPressed: () {
                 Navigator.pop(context);
-                Navigator.push(context, MaterialPageRoute(builder: (_) => const SubscriptionPlansScreen(source: 'job_insight')));
+                Navigator.pushNamed(context, '/subscribe', arguments: 'job_insight');
               },
               child: const Text('구독 플랜 보기'),
             ),

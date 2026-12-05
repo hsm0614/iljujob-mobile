@@ -1,6 +1,7 @@
 import 'package:iljujob/widget/push_permission.dart';
 import 'package:iljujob/widget/referral_ask_sheet.dart';
 import 'package:iljujob/config/app_theme.dart';
+import 'package:iljujob/presentation/screens/plan_checkout.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -57,6 +58,8 @@ class _ClientMainScreenState extends State<ClientMainScreen>
     _cachedScreens = _buildScreens();
 
     _initialize();
+    // 끝나지 않은 App Store 거래·늦은 PortOne 결제를 어느 화면에 있든 검증·지급한다(수신기는 앱에 하나)
+    PlanCheckout.ensureListening();
     _startUnreadTimer();
     _listenFirebaseNotifications();
     WidgetsBinding.instance.addPostFrameCallback((_) => openPendingAiTrial());

@@ -12,7 +12,7 @@ import 'package:http/http.dart' as http;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:iljujob/presentation/screens/purchase_screen.dart';
+import 'package:iljujob/presentation/screens/plan_hub_screen.dart';
 import 'presentation/screens/worker_screen/home_screen.dart';
 import 'presentation/screens/client_screen/client_main_screen.dart';
 import 'presentation/screens/signup_client_screen/signup_client_choice_screen.dart';
@@ -69,7 +69,6 @@ import 'package:upgrader/upgrader.dart';
 import 'package:kakao_maps_flutter/kakao_maps_flutter.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
-import 'package:iljujob/presentation/screens/subscription_manage_screen.dart';
 import 'package:iljujob/presentation/screens/signup_worker_screen/signup_choice_screen.dart';
 import 'package:kakao_flutter_sdk_user/kakao_flutter_sdk_user.dart' as kakao;
 import 'package:iljujob/presentation/screens/client_screen/worker_map_screen.dart';
@@ -77,7 +76,6 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:iljujob/presentation/screens/worker_calendar_screen.dart';
 import 'package:iljujob/presentation/screens/signup_client_screen/client_welcome_screen.dart';
 import 'package:iljujob/config/app_theme.dart';
-import 'package:iljujob/presentation/screens/subscription_plans_screen.dart';
 import 'package:iljujob/presentation/screens/client_screen/nearby_workers_screen.dart';
 import 'package:iljujob/config/api_headers.dart';
 import 'package:iljujob/config/crashlytics_error_policy.dart';
@@ -1129,7 +1127,11 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         '/applicants': (context) => const ApplicantListScreen(),
         '/client_business_info': (context) => const ClientBusinessInfoScreen(),
         '/review': (context) => ReviewScreenRouter(),
-        '/purchase-pass': (context) => const PurchasePassScreen(),
+        // 이용권 구매·구독 플랜·구독 관리 → '내 이용권·구독' 한 화면(가격 V4, 12-05). 옛 주소는 그대로 받는다
+        '/purchase-pass': (context) => PlanHubScreen(
+          source: ModalRoute.of(context)?.settings.arguments as String? ?? 'purchase_pass',
+          initialPick: 'pass',
+        ),
         '/blocked-users': (context) => const BlockedUserListScreen(),
         '/worker_map': (context) => const WorkerMapScreen(),
         '/client_welcome': (context) => const ClientWelcomeScreen(),
@@ -1144,8 +1146,9 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
             companyPhone: args['companyPhone'],
           );
         },
-        '/subscribe': (context) => SubscriptionPlansScreen(
-          source: ModalRoute.of(context)?.settings.arguments as String?,
+        '/subscribe': (context) => PlanHubScreen(
+          source: ModalRoute.of(context)?.settings.arguments as String? ?? 'subscribe',
+          initialPick: 'many',
         ),
         '/nearby-workers': (context) {
           final args = ModalRoute.of(context)?.settings.arguments;
@@ -1159,7 +1162,9 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
             jobTitle: args['jobTitle']?.toString() ?? '',
           );
         },
-        '/subscription/manage': (_) => const SubscriptionManageScreen(),
+        '/subscription/manage': (context) => PlanHubScreen(
+          source: ModalRoute.of(context)?.settings.arguments as String? ?? 'subscription_manage',
+        ),
         '/vacancy-offers': (_) => const VacancyOffersScreen(),
         '/regulars': (context) {
           final id = ModalRoute.of(context)?.settings.arguments;

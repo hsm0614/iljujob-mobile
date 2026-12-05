@@ -1,0 +1,320 @@
+// 이용권·구독 한눈에 보기 — 게시 시트와 '내 이용권·구독' 화면이 같이 쓴다(가격 V4, 12-05).
+// 서버 GET /api/billing/summary 한 번으로 받는다. 서버가 아직 없으면(옛 서버) 예전 조회 셋으로 채우고,
+// 그때는 판매 상품을 바로 공개 1장만 둔다 — 옛 서버는 V4 구독 결제를 지급하지 못한다.
+import 'dart:convert';
+
+import 'package:intl/intl.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../config/constants.dart';
+import 'authenticated_http_client.dart';
+import 'job_service.dart';
+
+String wonLabel(int n) => '${NumberFormat('#,###').format(n)}원';
+
+class PlanProduct {
+  const PlanProduct({
+    required this.id,
+    required this.kind,
+    required this.name,
+    required this.amount,
+    this.plan,
+    this.iosProductId,
+    this.portoneProductId,
+  });
+
+  final String id;
+
+  /// 'pass' | 'subscription'
+  final String kind;
+  final String name;
+  final int amount;
+
+  /// 구독만: 'many' | 'fast'
+  final String? plan;
+  final String? iosProductId;
+  final String? portoneProductId;
+
+  bool get isSubscription => kind == 'subscription';
+
+  static PlanProduct? fromJson(Object? raw, String kind) {
+    if (raw is! Map) return null;
+    final id = raw['id']?.toString();
+    final amount = (raw['amount'] as num?)?.toInt();
+    if (id == null || amount == null) return null;
+    final plan = raw['plan']?.toString();
+    return PlanProduct(
+      id: id,
+      kind: kind,
+      name: raw['name']?.toString() ?? (kind == 'pass' ? '바로 공개' : planName(plan)),
+      amount: amount,
+      plan: plan,
+      iosProductId:
+          raw['iosProductId']?.toString() ??
+          (kind == 'pass' ? 'com.iljujob.pass1' : iosSubscriptionIdByPlan[plan]),
+      portoneProductId: raw['portoneProductId']?.toString() ?? id,
+    );
+  }
+}
+
+/// iOS는 기존 App Store 구독 상품을 다시 쓴다(계약 변경 2, 12-05 대표) — 서버 forSale 이 안 줄 때만 쓰는 값
+const iosSubscriptionIdByPlan = {
+  'many': 'kr.co.iljujob.sub.lite', // 많이 올리는 사장님 9,900원
+  'fast': 'kr.co.iljujob.sub.pro', // 급하게 구하는 사장님 39,900원
+};
+
+/// 바로 공개 1장 — 옛 서버에서도 결제·지급되는 유일한 판매 상품
+const instantPassProduct = PlanProduct(
+  id: 'instant_1',
+  kind: 'pass',
+  name: '바로 공개',
+  amount: 8900,
+  iosProductId: 'com.iljujob.pass1',
+  portoneProductId: 'instant_1',
+);
+
+String planName(String? plan) => switch (plan?.toLowerCase()) {
+  'many' => '많이 올리는 사장님',
+  'fast' => '급하게 구하는 사장님',
+  'lite' => '베이직',
+  'standard' => '스탠다드',
+  'pro' => '무제한',
+  _ => '구독',
+};
+
+class BillingSubscription {
+  const BillingSubscription({
+    required this.plan,
+    this.version,
+    required this.name,
+    this.periodEnd,
+    this.canceled = false,
+    this.provider,
+    this.unlimitedFree = false,
+    this.unlimitedInstant = false,
+  });
+
+  final String? plan;
+  final String? version;
+  final String name;
+  final DateTime? periodEnd;
+  final bool canceled;
+
+  /// 'app_store' | 'portone' | 'web' | 'admin' (옛 서버면 null)
+  final String? provider;
+  final bool unlimitedFree;
+  final bool unlimitedInstant;
+}
+
+class BillingSummary {
+  const BillingSummary({
+    this.instantPasses = 0,
+    this.instant7Passes = 0,
+    this.urgentPasses = 0,
+    this.subscription,
+    this.freeUsed,
+    this.freeLimit,
+    this.instantPaidThisMonth = 0,
+    this.forSale = const [instantPassProduct],
+    this.fromLegacy = false,
+  });
+
+  final int instantPasses;
+
+  /// 옛 바로 공개 7일권(판매 끝, 가진 것만 쓴다)
+  final int instant7Passes;
+
+  /// 옛 긴급 호출 이용권 — 판매는 끝났고 가진 것만 쓴다
+  final int urgentPasses;
+  final BillingSubscription? subscription;
+
+  /// null = 모름(막지 않고 서버에 맡긴다). limit -1 = 무제한
+  final int? freeUsed;
+  final int? freeLimit;
+
+  /// 이번 달(KST) 바로 공개 유료 결제 횟수 — '단건이면 44,500원' 비교 줄 판단
+  final int instantPaidThisMonth;
+  final List<PlanProduct> forSale;
+  final bool fromLegacy;
+
+  bool get freeUnlimited =>
+      freeLimit == -1 || (subscription?.unlimitedFree ?? false);
+  bool get freeExhausted =>
+      !freeUnlimited &&
+      freeLimit != null &&
+      freeUsed != null &&
+      freeUsed! >= freeLimit!;
+
+  PlanProduct get pass =>
+      forSale.where((p) => !p.isSubscription).firstOrNull ?? instantPassProduct;
+  /// 지금 이 구독을 살 수 있나 — 구독이 없거나, 안드로이드(PortOne 30일)에서 같은 구독을 30일 늘릴 때만
+  bool canBuySubscription(String plan, {required bool isIos}) =>
+      subscription == null || (!isIos && subscription!.plan == plan);
+
+  /// 안드로이드 같은 구독 다시 사기 = 지금 끝나는 날에서 30일 연장
+  bool isExtension(String plan, {required bool isIos}) =>
+      subscription != null && !isIos && subscription!.plan == plan;
+
+  PlanProduct? subscriptionFor(String plan) =>
+      forSale.where((p) => p.isSubscription && p.plan == plan).firstOrNull;
+
+  /// '단건이면 44,500원' — 이번 달 바로 공개를 4번 이상 결제한 사장님에게만(대표 12-05)
+  String? get fastCompareLine =>
+      instantPaidThisMonth >= 4 ? '단건이면 ${wonLabel(pass.amount * 5)}' : null;
+
+  static BillingSummary fromJson(Map<String, dynamic> j) {
+    final passes = j['passes'] is Map ? j['passes'] as Map : const {};
+    final sub = j['subscription'];
+    final free = j['free'] is Map ? j['free'] as Map : const {};
+    final sale = j['forSale'] is Map ? j['forSale'] as Map : const {};
+    List<PlanProduct> list(Object? raw, String kind) =>
+        raw is List
+            ? raw
+                .map((e) => PlanProduct.fromJson(e, kind))
+                .whereType<PlanProduct>()
+                .toList()
+            : const [];
+    final forSale = [
+      ...list(sale['passes'], 'pass'),
+      ...list(sale['subscriptions'], 'subscription'),
+    ];
+    int? toInt(Object? v) => v is num ? v.toInt() : int.tryParse('$v');
+    return BillingSummary(
+      instantPasses: toInt(passes['instant']) ?? 0,
+      instant7Passes: toInt(passes['instant7']) ?? 0,
+      urgentPasses: toInt(passes['urgent']) ?? 0,
+      subscription:
+          sub is Map
+              ? BillingSubscription(
+                plan: sub['plan']?.toString(),
+                version: sub['version']?.toString(),
+                name: sub['name']?.toString() ?? planName(sub['plan']?.toString()),
+                periodEnd: DateTime.tryParse('${sub['periodEnd']}'),
+                canceled: sub['canceled'] == true,
+                provider: sub['provider']?.toString(),
+                unlimitedFree: sub['unlimitedFree'] == true,
+                unlimitedInstant: sub['unlimitedInstant'] == true,
+              )
+              : null,
+      freeUsed: toInt(free['used']),
+      freeLimit: toInt(free['limit']),
+      instantPaidThisMonth: toInt(j['instantPaidThisMonth']) ?? 0,
+      forSale: forSale.isEmpty ? const [instantPassProduct] : forSale,
+    );
+  }
+}
+
+class BillingService {
+  const BillingService._();
+
+  static Future<BillingSummary> fetchSummary() async {
+    try {
+      final res = await AuthenticatedHttpClient.get(
+        Uri.parse('$baseUrl/api/billing/summary'),
+      ).timeout(const Duration(seconds: 8));
+      if (res.statusCode == 200) {
+        final d = jsonDecode(utf8.decode(res.bodyBytes));
+        if (d is Map<String, dynamic> && d['ok'] != false) {
+          return BillingSummary.fromJson(d);
+        }
+      }
+    } catch (_) {}
+    return _fetchLegacy();
+  }
+
+  // ponytail: 서버 /api/billing/summary 가 퍼진 뒤 지운다
+  static Future<BillingSummary> _fetchLegacy() async {
+    final prefs = await SharedPreferences.getInstance();
+    final clientId = prefs.getInt('userId') ?? 0;
+    Future<Map?> getJson(String path) async {
+      try {
+        final r = await AuthenticatedHttpClient.get(
+          Uri.parse('$baseUrl$path'),
+        ).timeout(const Duration(seconds: 6));
+        if (r.statusCode != 200) return null;
+        final d = jsonDecode(utf8.decode(r.bodyBytes));
+        return d is Map ? d : null;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    final results = await Future.wait([
+      getJson('/api/pass/remain?clientId=$clientId'),
+      getJson('/api/subscription/status'),
+    ]);
+    final quota = await JobService.fetchFreeQuota();
+    final remain = results[0] ?? const {};
+    final s = results[1];
+    final plan = s?['plan']?.toString().toLowerCase();
+    return BillingSummary(
+      instantPasses:
+          int.tryParse('${remain['instant'] ?? remain['remaining'] ?? 0}') ?? 0,
+      instant7Passes: int.tryParse('${remain['instant7'] ?? 0}') ?? 0,
+      urgentPasses: int.tryParse('${remain['urgent'] ?? 0}') ?? 0,
+      subscription:
+          s?['active'] == true
+              ? BillingSubscription(
+                plan: plan,
+                version: s?['entitlementVersion']?.toString(),
+                name: planName(plan),
+                periodEnd: DateTime.tryParse('${s?['expiresAt']}'),
+                canceled: s?['canceled'] == true,
+                unlimitedFree: plan == 'many',
+                unlimitedInstant: plan == 'pro' || plan == 'fast',
+              )
+              : null,
+      freeUsed: quota?.used,
+      freeLimit: quota?.limit,
+      fromLegacy: true,
+    );
+  }
+}
+
+// ── 게시 시트 상태(시안 1a·1b·2a·2b) ─────────────────────────────
+
+/// 근무가 이틀 안인지 — 바로 공개를 미리 고르는 기준
+bool workWithinTwoDays(DateTime? workStartKst, DateTime nowKst) =>
+    workStartKst != null &&
+    workStartKst.difference(nowKst) <= const Duration(hours: 48);
+
+/// '오늘'·'내일'·'모레' — 추천 뱃지 글자
+String workDayWord(DateTime workStartKst, DateTime nowKst) {
+  final days = DateTime.utc(workStartKst.year, workStartKst.month, workStartKst.day)
+      .difference(DateTime.utc(nowKst.year, nowKst.month, nowKst.day))
+      .inDays;
+  return days <= 0 ? '오늘' : days == 1 ? '내일' : '모레';
+}
+
+/// '40분'·'2시간'·'1시간 30분'·'2일'
+String durationWords(Duration d) {
+  if (d.inHours >= 24) return '${d.inDays}일';
+  final h = d.inHours, m = d.inMinutes % 60;
+  if (h == 0) return '$m분';
+  return m == 0 ? '$h시간' : '$h시간 $m분';
+}
+
+/// 1a 무료 남음 · 1b 이용권/구독으로 바로 공개 가능 · 2a 무료 다 씀 · 2b 무료 다 씀 + 근무 이틀 안
+String publishSheetState({
+  required bool freeExhausted,
+  required bool canInstantWithoutPay,
+  required bool workSoon,
+}) {
+  if (freeExhausted) return workSoon ? '2b' : '2a';
+  return canInstantWithoutPay ? '1b' : '1a';
+}
+
+/// 처음 골라 둘 선택지: free · instant · sub_many · sub_fast
+String publishDefaultChoice({
+  required String state,
+  required bool workSoon,
+  required bool hasSubscription,
+  required bool canInstantWithoutPay,
+}) {
+  // 이미 가진 이용권·구독으로 결제 없이 바로 공개할 수 있으면 그것부터
+  if (canInstantWithoutPay) return 'instant';
+  if (state == '1a') return workSoon ? 'instant' : 'free';
+  // 구독 중이면 두 번째 구독은 못 산다 — 바로 공개 한 번
+  if (hasSubscription) return 'instant';
+  return state == '2b' ? 'sub_fast' : 'sub_many';
+}

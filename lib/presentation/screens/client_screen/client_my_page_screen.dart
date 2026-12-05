@@ -16,8 +16,7 @@ import '../../../widget/app_ui.dart';
 import '../../../widget/app_motion.dart';
 import '../../../widget/app_color_icons.dart';
 import '../../../widget/app_toss.dart';
-import '../../../data/models/subscription_product_config.dart';
-import 'package:intl/intl.dart';
+import '../../../data/services/billing_service.dart';
 import '../worker_screen/labor_consult_screen.dart';
 import '../../agent/ai_manager_screen.dart';
 
@@ -123,11 +122,7 @@ class _ClientMyPageScreenState extends State<ClientMyPageScreen> {
   /// '스탠다드 · 12일 남음' / null(구독 안 함) — '구독 관리' 줄 오른쪽 값
   String? _subLine() {
     if (!(_sub?.active ?? false)) return null;
-    const names = {'lite': '베이직', 'standard': '스탠다드', 'pro': '무제한'};
-    final raw = (_sub!.plan ?? '').toLowerCase();
-    final name = names.entries
-        .firstWhere((e) => raw.contains(e.key), orElse: () => const MapEntry('', '구독'))
-        .value;
+    final name = planName(_sub!.plan);
     final d = _sub!.expiresAt;
     final left = d == null ? '' : ' · ${d.difference(DateTime.now()).inDays}일 남음';
     return '$name$left';
@@ -466,10 +461,12 @@ class _ClientMyPageScreenState extends State<ClientMyPageScreen> {
                   ),
                   const Divider(height: 1, thickness: 1, indent: 20, endIndent: 20, color: AppColors.bgPage),
                   const SizedBox(height: 4),
-                  TossRow(icon: AppColorIcon.instant, label: '즉시 게시 이용권', trailing: _passValue(_instant), onTap: _openPurchasePass),
+                  TossRow(icon: AppColorIcon.instant, label: '바로 공개 이용권', trailing: _passValue(_instant), onTap: _openPurchasePass),
                   if (_instant7 > 0)
-                    TossRow(icon: AppColorIcon.instant, label: '즉시 게시 7일권', trailing: _passValue(_instant7), onTap: _openPurchasePass),
-                  TossRow(icon: AppColorIcon.urgent, label: '긴급 호출 이용권', trailing: _passValue(_urgent), onTap: _openPurchasePass),
+                    TossRow(icon: AppColorIcon.instant, label: '바로 공개 7일권', trailing: _passValue(_instant7), onTap: _openPurchasePass),
+                  // 긴급 호출은 판매가 끝났다(12-05) — 가진 사람만 보인다
+                  if (_urgent != 0)
+                    TossRow(icon: AppColorIcon.urgent, label: '긴급 호출 이용권', trailing: _passValue(_urgent), onTap: _openPurchasePass),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(20, 4, 20, 18),
                     child: SizedBox(
@@ -569,9 +566,6 @@ class _ClientMyPageScreenState extends State<ClientMyPageScreen> {
   }
 }
 
-/// 앱에 있는 구독 상품 중 가장 싼 값 — '월 29,000원부터'
-String _lowestSubPrice() {
-  if (subscriptionProductConfigs.isEmpty) return '보기';
-  final min = subscriptionProductConfigs.map((p) => p.price).reduce((a, b) => a < b ? a : b);
-  return '월 ${NumberFormat('#,###').format(min)}원부터';
-}
+/// 가장 싼 구독 — 많이 올리는 사장님 월 9,900원(가격 V4, 12-05)
+// ponytail: 값이 바뀌면 손으로 — 마이페이지가 요약 조회를 하게 되면 그 forSale 값으로
+String _lowestSubPrice() => '월 9,900원부터';

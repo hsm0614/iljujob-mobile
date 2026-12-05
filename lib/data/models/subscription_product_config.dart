@@ -95,9 +95,17 @@ const _legacySubscriptionProductIds = {
   'pro',
 };
 
+// 가격 V4(12-05) PortOne 상품. iOS는 기존 kr.co.iljujob.sub.lite(많이)·sub.pro(급하게)를 다시 쓴다(위 목록에 있음).
+// 상품 정보(이름·값)는 서버 /api/billing/summary forSale 이 준다
+const v4SubscriptionProductIds = {
+  'sub-v4-many',
+  'sub-v4-fast',
+};
+
 bool isSubscriptionProductId(String productId) {
   final id = productId.trim();
   return _legacySubscriptionProductIds.contains(id) ||
+      v4SubscriptionProductIds.contains(id) ||
       subscriptionProductConfigs.any(
         (product) => product.iosId == id || product.androidId == id,
       );
@@ -109,6 +117,13 @@ List<String> subscriptionBenefitLabels(
 ) {
   final isLegacy =
       entitlementVersion == null || entitlementVersion == 'legacy_v1';
+  if (entitlementVersion == 'v4') {
+    return switch (plan) {
+      'many' => const ['무료 게시 횟수 제한 없음 · 12시간 뒤 공개 · 3일 노출'],
+      'fast' => const ['바로 공개 횟수 제한 없음 · 근무일까지 노출'],
+      _ => const [],
+    };
+  }
   if (entitlementVersion == 'v3') {
     final product = subscriptionProductConfigs.where(
       (item) => item.key == plan,

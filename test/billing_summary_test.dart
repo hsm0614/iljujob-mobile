@@ -1,0 +1,101 @@
+// 가격 V4(12-05): 요약 응답 해석 · 게시 시트 상태(1a·1b·2a·2b)와 처음 골라 둘 것 · 44,500 비교 줄 조건
+import 'package:flutter_test/flutter_test.dart';
+import 'package:iljujob/data/models/subscription_product_config.dart';
+import 'package:iljujob/data/services/billing_service.dart';
+import 'package:iljujob/presentation/screens/plan_checkout.dart';
+
+void main() {
+  final summaryJson = {
+    'ok': true,
+    'passes': {'instant': 2, 'urgent': 1, 'urgentSaleEnded': true},
+    'subscription': null,
+    'free': {'used': 3, 'limit': 3, 'nextPublishDelayHours': 12},
+    'instantPaidThisMonth': 4,
+    'forSale': {
+      'passes': [
+        {'id': 'instant_1', 'kind': 'instant', 'name': '바로 공개 이용권', 'amount': 8900, 'count': 1, 'iosProductId': 'com.iljujob.pass1', 'portoneProductId': 'instant_1'},
+      ],
+      'subscriptions': [
+        {'id': 'sub-v4-many', 'kind': 'subscription', 'name': '많이 올리는 사장님', 'amount': 9900, 'plan': 'many', 'version': 'v4'},
+        {'id': 'sub-v4-fast', 'kind': 'subscription', 'name': '급하게 구하는 사장님', 'amount': 39900, 'plan': 'fast', 'version': 'v4'},
+      ],
+    },
+  };
+
+  test('요약 응답 — 판매 상품·무료 소진·44,500 비교 줄', () {
+    final s = BillingSummary.fromJson(summaryJson);
+    expect(s.instantPasses, 2);
+    expect(s.urgentPasses, 1);
+    expect(s.freeExhausted, isTrue);
+    expect(s.pass.iosProductId, 'com.iljujob.pass1');
+    expect(s.subscriptionFor('many')!.iosProductId, 'kr.co.iljujob.sub.lite'); // 계약 변경 2: iOS 기존 상품
+    expect(s.subscriptionFor('fast')!.iosProductId, 'kr.co.iljujob.sub.pro');
+    expect(s.subscriptionFor('fast')!.amount, 39900);
+    expect(s.subscriptionFor('fast')!.portoneProductId, 'sub-v4-fast');
+    expect(s.fastCompareLine, '단건이면 44,500원');
+    expect(BillingSummary.fromJson({...summaryJson, 'instantPaidThisMonth': 3}).fastCompareLine, isNull);
+    // 무제한(-1)이면 다 쓴 게 아니다
+    expect(BillingSummary.fromJson({...summaryJson, 'free': {'used': 9, 'limit': -1}}).freeExhausted, isFalse);
+  });
+
+  test('판매 목록이 없으면(옛 서버) 바로 공개 1장만 판다 — V4 구독은 옛 서버가 지급 못 한다', () {
+    const s = BillingSummary(fromLegacy: true);
+    expect(s.forSale.map((p) => p.id), ['instant_1']);
+    expect(s.subscriptionFor('many'), isNull);
+  });
+
+  test('시트 상태와 처음 골라 둘 것', () {
+    String pick(String st, {bool soon = false, bool sub = false, bool pass = false}) =>
+        publishDefaultChoice(state: st, workSoon: soon, hasSubscription: sub, canInstantWithoutPay: pass);
+    expect(publishSheetState(freeExhausted: false, canInstantWithoutPay: false, workSoon: false), '1a');
+    expect(publishSheetState(freeExhausted: false, canInstantWithoutPay: true, workSoon: false), '1b');
+    expect(publishSheetState(freeExhausted: true, canInstantWithoutPay: false, workSoon: false), '2a');
+    expect(publishSheetState(freeExhausted: true, canInstantWithoutPay: false, workSoon: true), '2b');
+    expect(pick('1a'), 'free');
+    expect(pick('1a', soon: true), 'instant');
+    expect(pick('1b', pass: true), 'instant');
+    expect(pick('2a'), 'sub_many');
+    expect(pick('2b', soon: true), 'sub_fast');
+    expect(pick('2b', soon: true, pass: true), 'instant'); // 가진 이용권이 먼저
+    expect(pick('2a', sub: true), 'instant'); // 구독 중엔 두 번째 구독 못 산다
+  });
+
+  test('근무 이틀 안 · 늦는 시간 글자', () {
+    final now = DateTime.utc(2026, 12, 5, 21, 0);
+    expect(workWithinTwoDays(DateTime.utc(2026, 12, 6, 9, 0), now), isTrue);
+    expect(workWithinTwoDays(DateTime.utc(2026, 12, 9, 9, 0), now), isFalse);
+    expect(workWithinTwoDays(null, now), isFalse);
+    expect(workDayWord(DateTime.utc(2026, 12, 6, 9, 0), now), '내일');
+    expect(durationWords(const Duration(minutes: 40)), '40분');
+    expect(durationWords(const Duration(hours: 1, minutes: 30)), '1시간 30분');
+  });
+
+  test('V4 구독 상품도 거래 검증 대상이다', () {
+    expect(isSubscriptionProductId('kr.co.iljujob.sub.lite'), isTrue);
+    expect(isSubscriptionProductId('kr.co.iljujob.sub.pro'), isTrue);
+    expect(isSubscriptionProductId('sub-v4-fast'), isTrue);
+    expect(subscriptionBenefitLabels('fast', 'v4').first, contains('바로 공개 횟수 제한 없음'));
+  });
+
+  test('검증은 서버가 분명히 성공이라고 할 때만 성공 — PortOne 아직 결제 전(200 {status})은 실패', () {
+    expect(isExplicitVerifySuccess('/api/pass/verify', {'ok': true, 'remaining': 1}), isTrue);
+    expect(isExplicitVerifySuccess('/api/pass/verify', {'message': '결제되지 않은 상태입니다.', 'status': 'ready'}), isFalse);
+    expect(isExplicitVerifySuccess('/api/pass/verify-ios', {'message': 'x'}), isFalse);
+    expect(isExplicitVerifySuccess('/api/iap/verify', {'ok': true}), isTrue);
+    expect(isExplicitVerifySuccess('/api/subscription/activate', {'message': 'many 구독 활성화 완료', 'alreadyProcessed': false}), isTrue);
+    expect(isExplicitVerifySuccess('/api/subscription/activate', {'message': '서버 오류'}), isFalse);
+  });
+
+  test('구독 중: 안드로이드 같은 구독만 30일 연장 · 다른 구독·iOS는 막음 · conflict는 성공 아님', () {
+    const s = BillingSummary(subscription: BillingSubscription(plan: 'many', name: '많이 올리는 사장님'));
+    expect(s.canBuySubscription('many', isIos: false), isTrue);
+    expect(s.isExtension('many', isIos: false), isTrue);
+    expect(s.canBuySubscription('fast', isIos: false), isFalse);
+    expect(s.canBuySubscription('many', isIos: true), isFalse);
+    expect(const BillingSummary().canBuySubscription('fast', isIos: true), isTrue);
+    expect(
+      isExplicitVerifySuccess('/api/subscription/activate', {'conflict': 'different_plan_active', 'plan': 'fast', 'message': '이미 구독 중이라 지금 구독을 30일 늘렸어요'}),
+      isFalse,
+    );
+  });
+}

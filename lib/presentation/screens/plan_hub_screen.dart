@@ -1,0 +1,477 @@
+// 내 이용권·구독 (가격 V4 시안 3, 12-05) — 이용권 구매·구독 플랜·구독 관리 세 화면을 하나로.
+// /purchase-pass · /subscribe · /subscription/manage 세 주소가 모두 여기로 온다(source 유지).
+// 구독 상태·다음 결제일 → 가진 이용권(옛 긴급·7일권은 판매 종료, 쓰기만) → 상품 넷 → 기능 바로가기 → 관리.
+// iOS는 앱 안 결제만 — 웹 결제 안내를 넣지 않는다.
+import 'dart:io' show Platform;
+
+import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../config/app_theme.dart';
+import '../../config/constants.dart';
+import '../../data/models/subscription_product_config.dart';
+import '../../data/services/ai_api.dart';
+import '../../data/services/billing_service.dart';
+import '../../data/services/client_tracking_service.dart';
+import '../../data/services/iap_platform.dart';
+import '../../widget/app_color_icons.dart';
+import '../../widget/app_motion.dart';
+import '../../widget/app_toss.dart';
+import '../../widget/app_ui.dart';
+import '../widgets/albailju_common.dart';
+import 'plan_checkout.dart';
+
+class PlanHubScreen extends StatefulWidget {
+  const PlanHubScreen({
+    super.key,
+    this.source,
+    this.initialPick,
+    this.popOnSuccess = false,
+  });
+
+  /// 어디서 들어왔나 — plan_hub_view·payment_attempt_* 의 source
+  final String? source;
+
+  /// 처음 골라 둘 상품: 'pass' | 'many' | 'fast'
+  final String? initialPick;
+
+  /// 산 뒤 이 화면을 true로 닫는다(산 걸로 바로 이어 할 일이 있는 입구)
+  final bool popOnSuccess;
+
+  @override
+  State<PlanHubScreen> createState() => _PlanHubScreenState();
+}
+
+class _PlanHubScreenState extends State<PlanHubScreen> {
+  late final PlanCheckout _checkout = PlanCheckout(
+    source: widget.source ?? 'plan_hub',
+    onRecovered: () {
+      _refresh();
+      _toast('결제를 다시 확인해 지급했어요.');
+    },
+  );
+  BillingSummary? _summary;
+  SubscriptionStatus? _status; // V3 구독의 남은 혜택 숫자
+  bool _loading = true;
+  bool _paying = false;
+  bool _bought = false;
+  bool _viewTracked = false;
+  late String _pick = widget.initialPick ?? 'pass';
+
+  String get _source => widget.source ?? 'unknown';
+
+  @override
+  void initState() {
+    super.initState();
+    _checkout.start();
+    _refresh();
+  }
+
+  @override
+  void dispose() {
+    ClientTrackingService.instance.track(
+      'plan_hub_close',
+      properties: {'source': _source, 'reason': _bought ? 'purchased' : 'back'},
+    );
+    _checkout.dispose();
+    super.dispose();
+  }
+
+  Future<void> _refresh() async {
+    final results = await Future.wait<Object?>([
+      BillingService.fetchSummary(),
+      AiApi(baseUrl).fetchMySubscription().then<SubscriptionStatus?>((s) => s, onError: (_) => null),
+    ]);
+    final s = results[0] as BillingSummary;
+    if (!mounted) return;
+    setState(() {
+      _summary = s;
+      _status = results[1] as SubscriptionStatus?;
+      _loading = false;
+      // 구독 중이면 다른 구독은 못 산다(안드로이드 같은 구독 30일 연장만) — 고른 것을 바로 공개로
+      if (_pick != 'pass' && !s.canBuySubscription(_pick, isIos: Platform.isIOS)) _pick = 'pass';
+      if (_pick != 'pass' && s.subscriptionFor(_pick) == null) _pick = 'pass';
+    });
+    _checkout.loadStorePrices(s.forSale).then((_) {
+      if (mounted) setState(() {});
+    });
+    if (!_viewTracked) {
+      _viewTracked = true;
+      final props = {
+        'source': _source,
+        'passBalance': s.instantPasses,
+        'subStatus': s.subscription == null ? 'none' : '${s.subscription!.version ?? ''}:${s.subscription!.plan ?? ''}',
+      };
+      ClientTrackingService.instance.track('plan_hub_view', properties: props);
+      // 운영 대시보드 '구독 페이지 조회'가 이 이름을 본다
+      ClientTrackingService.instance.track('subscription_page_view', properties: {'source': _source});
+    }
+  }
+
+  PlanProduct? get _picked =>
+      _summary == null ? null : _pick == 'pass' ? _summary!.pass : _summary!.subscriptionFor(_pick);
+
+  Future<void> _buy() async {
+    final p = _picked;
+    if (p == null || _paying) return;
+    setState(() => _paying = true);
+    final r = await _checkout.buy(context, p);
+    if (!mounted) return;
+    setState(() => _paying = false);
+    if (r != CheckoutResult.success) {
+      // 서버가 다른 구독을 늘려 준 경우(conflict) 등 — 지금 상태를 다시 읽는다
+      if (r == CheckoutResult.fail) _refresh();
+      return;
+    }
+    _bought = true;
+    await _refresh();
+    if (!mounted) return;
+    if (widget.popOnSuccess) {
+      Navigator.pop(context, true);
+      return;
+    }
+    final s = _summary;
+    final go = await showAppSuccess(
+      context,
+      title: p.isSubscription ? '${p.name} 구독을 시작했어요' : '바로 공개 이용권을 받았어요',
+      message: p.isSubscription
+          ? subscriptionBenefitLabels(p.plan, 'v4').firstOrNull
+          : '공고를 올릴 때 바로 공개할 수 있어요',
+      facts: [if (!p.isSubscription && s != null) ('가진 바로 공개 이용권', '${s.instantPasses}장')],
+      primaryLabel: '공고 올리기',
+      secondaryLabel: '닫기',
+    );
+    if (go == 'primary' && mounted) Navigator.pushNamed(context, '/post_job');
+  }
+
+  Future<void> _restore() async {
+    if (!Platform.isIOS) {
+      await _refresh();
+      _toast('결제 상태를 서버에서 다시 확인했어요.');
+      return;
+    }
+    try {
+      await iap.restorePurchases(); // 돌아오는 구독 거래는 _checkout이 검증한다
+      _toast('복원을 요청했어요. 스토어 결과를 확인할게요.');
+    } catch (_) {
+      _toast('복원을 요청하지 못했어요.');
+    }
+  }
+
+  Future<void> _openStoreSubscriptions() async {
+    final url = Uri.parse('itms-apps://apps.apple.com/account/subscriptions');
+    if (await canLaunchUrl(url)) {
+      await launchUrl(url, mode: LaunchMode.externalApplication);
+    } else {
+      _toast('App Store를 열 수 없어요. 설정 > Apple ID > 구독에서 해지할 수 있어요.');
+    }
+  }
+
+  void _toast(String msg) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  static String _ymd(DateTime d) {
+    final l = d.toLocal();
+    return '${l.year}.${l.month.toString().padLeft(2, '0')}.${l.day.toString().padLeft(2, '0')}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = _summary;
+    return Scaffold(
+      backgroundColor: AppColors.bgPage,
+      appBar: AlbailjuAppBar(
+        title: '내 이용권·구독',
+        actions: [IconButton(tooltip: '새로고침', onPressed: _refresh, icon: const Icon(Icons.refresh_rounded))],
+      ),
+      body:
+          _loading || s == null
+              ? const AppSkeletonList(rows: 4)
+              : RefreshIndicator(
+                onRefresh: _refresh,
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(0, 4, 0, 24),
+                  children: [
+                    _subscriptionCard(s),
+                    _passesCard(s),
+                    _productsCard(s),
+                    TossCard(title: '함께 쓰는 기능', children: [
+                      TossRow(
+                        icon: AppColorIcon.aiManager,
+                        label: '아리 글쓰기',
+                        trailing: tossValue('공고 올릴 때'),
+                        onTap: () => Navigator.pushNamed(context, '/post_job'),
+                      ),
+                      TossRow(icon: AppColorIcon.wage, label: '임금 리포트', trailing: tossValue('공고 쓰기 급여 단계')),
+                      TossRow(
+                        icon: AppColorIcon.recommend,
+                        label: '인재 보기',
+                        onTap: () => Navigator.pushNamed(context, '/worker_map'),
+                      ),
+                    ]),
+                    _manageCard(s),
+                  ],
+                ),
+              ),
+      bottomNavigationBar: s == null ? null : _bottom(s),
+    );
+  }
+
+  Widget _subscriptionCard(BillingSummary s) {
+    final sub = s.subscription;
+    // iOS 자동 갱신만 '다음 결제일'. Android(PortOne 30일)·해지 예약·관리자 지급은 '끝나는 날'
+    final renews = sub != null && !sub.canceled && (sub.provider == 'app_store' || (sub.provider == null && Platform.isIOS));
+    final st = _status;
+    final v3 = sub?.version == 'v3' && st != null && st.active;
+    final cfg = subscriptionProductConfigs.where((p) => p.key == sub?.plan).firstOrNull;
+    TossStat remain(String k, int? left, int? total, String unit) => TossStat(
+      k,
+      Text.rich(TextSpan(children: [
+        TextSpan(text: '${left ?? 0}'),
+        TextSpan(
+          text: total == null || total <= 0 ? unit : ' / $total$unit',
+          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.textTertiary),
+        ),
+      ])),
+    );
+    final benefits = sub == null || v3 ? const <String>[] : subscriptionBenefitLabels(sub.plan, sub.version);
+    return TossCard(children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 8),
+        child: Row(children: [
+          AppColorIcon.crown,
+          const SizedBox(width: 14),
+          Expanded(
+            child: Text(
+              sub == null ? '구독하지 않았어요' : '${sub.name} 구독 중',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: AppColors.textPrimary, letterSpacing: -0.4),
+            ),
+          ),
+          if (sub?.canceled == true) ...[const SizedBox(width: 6), const TossBadge('해지 예약')],
+        ]),
+      ),
+      if (sub != null && sub.periodEnd != null)
+        TossRow(icon: AppColorIcon.calendar, label: renews ? '다음 결제일' : '끝나는 날', trailing: tossValue(_ymd(sub.periodEnd!))),
+      if (v3) ...[
+        const SizedBox(height: 4),
+        TossStats([
+          st.instantRemaining == -1 || (cfg?.unlimitedInstant ?? false)
+              ? TossStat.text('즉시 게시', '무제한')
+              : remain('즉시 게시', st.instantRemaining, cfg?.instantCredits, '회'),
+          remain('먼저 연락', st.directMonthlyRemaining, cfg?.directMonthly, '명'),
+          remain('지도 알림', st.pushMonthlyRemaining, cfg?.pushMonthly, '회'),
+        ]),
+        const SizedBox(height: 12),
+      ],
+      for (final b in benefits)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
+          child: Text(b, style: AppTextStyles.body2.copyWith(color: AppColors.textBody)),
+        ),
+      if (sub == null)
+        const Padding(
+          padding: EdgeInsets.fromLTRB(20, 0, 20, 14),
+          child: Text('한 달에 여러 번 올린다면 아래 구독이 편해요', style: TextStyle(fontSize: 15, color: AppColors.textBody, height: 1.4)),
+        )
+      else
+        const SizedBox(height: 8),
+    ]);
+  }
+
+  Widget _passesCard(BillingSummary s) {
+    String count(int n) => n < 0 ? '무제한' : '$n장';
+    Widget saleEnded(int n) => Row(mainAxisSize: MainAxisSize.min, children: [
+      const TossBadge('판매 종료'),
+      const SizedBox(width: 8),
+      tossValue(count(n)),
+    ]);
+    return TossCard(title: '가지고 있는 이용권', action: const TossHeaderLink('만료 없음'), children: [
+      TossRow(icon: AppColorIcon.instant, label: '바로 공개 이용권', trailing: tossValue(count(s.instantPasses))),
+      if (s.instant7Passes > 0)
+        TossRow(icon: AppColorIcon.instant7, label: '바로 공개 7일권', trailing: saleEnded(s.instant7Passes)),
+      if (s.urgentPasses != 0)
+        TossRow(icon: AppColorIcon.urgent, label: '긴급 호출', trailing: saleEnded(s.urgentPasses)),
+    ]);
+  }
+
+  Widget _productsCard(BillingSummary s) {
+    final subscribed = s.subscription != null;
+    bool can(String plan) => s.canBuySubscription(plan, isIos: Platform.isIOS);
+    final ext = _extendLine(s);
+    final many = s.subscriptionFor('many');
+    final fast = s.subscriptionFor('fast');
+    final free =
+        s.freeUnlimited
+            ? '구독 · 제한 없음'
+            : s.freeLimit == null || s.freeUsed == null
+            ? '월 3건'
+            : '이번 달 ${s.freeUsed}/${s.freeLimit}건';
+    return TossCard(title: '상품', children: [
+      _ProductRow(
+        title: '무료',
+        sub: '월 3건 · 12시간 뒤 공개 · 3일 노출',
+        price: free,
+        priceIsMoney: false,
+      ),
+      _ProductRow(
+        title: '바로 공개 1회',
+        sub: '지금 바로 공개 · 근무일까지 노출\n지원·연락이 0명이면 이용권을 돌려드려요',
+        price: _checkout.priceLabel(s.pass),
+        selected: _pick == 'pass',
+        onTap: () => setState(() => _pick = 'pass'),
+      ),
+      if (many != null)
+        _ProductRow(
+          title: many.name,
+          sub: ['무료 게시 횟수 제한 없음 · 12시간 뒤 공개', if (subscribed && can('many') && ext != null) ext].join('\n'),
+          price: '월 ${_checkout.priceLabel(many)}',
+          selected: _pick == 'many',
+          onTap: can('many') ? () => setState(() => _pick = 'many') : null,
+        ),
+      if (fast != null)
+        _ProductRow(
+          title: fast.name,
+          sub: [
+            ['바로 공개 횟수 제한 없음', if (s.fastCompareLine != null) s.fastCompareLine!].join(' · '),
+            if (subscribed && can('fast') && ext != null) ext,
+          ].join('\n'),
+          price: '월 ${_checkout.priceLabel(fast)}',
+          selected: _pick == 'fast',
+          onTap: can('fast') ? () => setState(() => _pick = 'fast') : null,
+        ),
+      if (subscribed && (many != null || fast != null))
+        const Padding(
+          padding: EdgeInsets.fromLTRB(20, 2, 20, 10),
+          child: Text('다른 구독은 지금 구독이 끝난 뒤 바꿀 수 있어요', style: AppTextStyles.body2),
+        ),
+    ]);
+  }
+
+  Widget _manageCard(BillingSummary s) {
+    final sub = s.subscription;
+    final storeSub = Platform.isIOS && (sub?.provider == 'app_store' || sub?.provider == null);
+    return TossCard(children: [
+      if (sub != null)
+        storeSub
+            ? TossRow(icon: AppColorIcon.appStore, label: '구독 해지', trailing: tossValue('App Store에서 해지'), onTap: _openStoreSubscriptions)
+            : TossRow(
+              icon: AppColorIcon.info,
+              label: '구독 해지',
+              trailing: tossValue(sub.provider == 'portone' || !Platform.isIOS ? '자동 결제 없음 · 끝나면 멈춰요' : '고객센터로 문의'),
+            ),
+      TossRow(icon: AppColorIcon.restore, label: Platform.isIOS ? '구매 복원' : '결제 상태 다시 확인', onTap: _restore),
+      TossRow(
+        icon: AppColorIcon.mail,
+        label: '결제 내역·문의',
+        onTap: () => launchUrl(Uri(
+          scheme: 'mailto',
+          path: 'support@albailju.co.kr',
+          queryParameters: {'subject': '[알바일주] 결제 내역 문의', 'body': '문의 내용을 입력해주세요.'},
+        )),
+      ),
+    ]);
+  }
+
+  /// 안드로이드 같은 구독 다시 사기 — '지금 구독 끝(12.28)에서 30일 늘어나요'
+  String? _extendLine(BillingSummary s) {
+    final end = s.subscription?.periodEnd;
+    return end == null ? '지금 구독 끝에서 30일 늘어나요' : '지금 구독 끝(${_ymd(end)})에서 30일 늘어나요';
+  }
+
+  Widget? _bottom(BillingSummary s) {
+    final p = _picked;
+    if (p == null) return null;
+    final price = _checkout.priceLabel(p);
+    final extend = p.isSubscription && s.isExtension(p.plan ?? '', isIos: Platform.isIOS);
+    final note =
+        extend
+            ? '$price · ${_extendLine(s)}'
+            : !p.isSubscription
+            ? '지원·연락이 0명이면 이용권을 그대로 돌려드려요'
+            : Platform.isIOS
+            ? '매월 $price 자동 결제 · 언제든 App Store에서 해지할 수 있어요'
+            : '$price · 30일 이용 · 자동으로 다시 결제되지 않아요';
+    return AppBottomBar(
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Text(note, style: AppTextStyles.body2, textAlign: TextAlign.center),
+        const SizedBox(height: 8),
+        AppPrimaryButton(
+          label: extend ? '$price 결제하고 30일 연장' : p.isSubscription ? '월 $price 구독하기' : '$price 결제하기',
+          loading: _paying,
+          onPressed: _buy,
+        ),
+      ]),
+    );
+  }
+}
+
+/// 상품 줄 — 고른 줄만 연파랑 + 파란 테두리(파랑은 누르는 것·고른 것만). 값은 돈 초록.
+class _ProductRow extends StatelessWidget {
+  const _ProductRow({
+    required this.title,
+    required this.sub,
+    required this.price,
+    this.selected = false,
+    this.onTap,
+    this.priceIsMoney = true,
+  });
+  final String title;
+  final String sub;
+  final String price;
+  final bool selected;
+  final VoidCallback? onTap;
+  final bool priceIsMoney;
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(AppRadius.md);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+      // 살 수 없는 상품(구독 중의 다른 구독)은 옅게
+      child: Opacity(
+        opacity: onTap == null && priceIsMoney ? 0.45 : 1,
+        child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        decoration: BoxDecoration(
+          color: selected ? AppColors.primaryLight : AppColors.bgSoft,
+          borderRadius: radius,
+          border: Border.all(color: selected ? AppColors.primary : Colors.transparent, width: 1.5),
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: radius,
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Row(children: [
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+                    const SizedBox(height: 2),
+                    Text(sub, style: AppTextStyles.body2),
+                  ]),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  price,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: priceIsMoney ? AppColors.badgeSameDay : AppColors.textBody,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      ),
+      ),
+    );
+  }
+}

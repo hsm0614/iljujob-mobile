@@ -31,8 +31,7 @@ import 'package:iljujob/widget/marketing_consent_sheet.dart';
 import 'package:iljujob/utils/pay_display.dart';
 import 'package:iljujob/presentation/widgets/albailju_common.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
-import 'package:iljujob/presentation/screens/purchase_screen.dart';
-import 'package:iljujob/presentation/screens/subscription_plans_screen.dart';
+import 'package:iljujob/presentation/screens/plan_hub_screen.dart';
 import 'package:iljujob/presentation/screens/client_screen/job_actions_sheet.dart';
 import '../../../data/services/client_tracking_service.dart';
 import 'package:iljujob/main.dart'; // sendFcmTokenUnified
@@ -511,7 +510,14 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     final total = (exp['total'] as num).toInt();
     final nearby = (exp['nearbyWorkers'] as num?)?.toInt() ?? 0;
     ClientTrackingService.instance.track('exposure_sheet_open', properties: {'job_id': job.id, 'rank': rank, 'total': total});
-    final canRaise = !job.isUrgent && !isJobPinned(job);
+    // 긴급 호출은 판매가 끝났다(가격 V4, 12-05) — 가진 이용권이 있을 때만 '맨 위로 올리기'를 권한다
+    var urgentOwned = 0;
+    try {
+      final b = await AuthenticatedHttpClient.get(Uri.parse('$baseUrl/api/pass/remain'));
+      if (b.statusCode == 200) urgentOwned = (jsonDecode(b.body)['urgent'] as num? ?? 0).toInt();
+    } catch (_) {}
+    if (!mounted) return;
+    final canRaise = !job.isUrgent && !isJobPinned(job) && urgentOwned != 0;
     final fmt = NumberFormat('#,###');
     Widget ladder(String n, String label, {bool me = false}) => Container(
           margin: const EdgeInsets.only(bottom: 6),
@@ -616,15 +622,11 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     ClientTrackingService.instance.track('exposure_raise_tap', properties: {'job_id': job.id});
     final uri = Uri.parse('$baseUrl/api/job/${job.id}/upgrade-urgent');
     try {
-      var res = await AuthenticatedHttpClient.postJson(uri, body: const {});
+      final res = await AuthenticatedHttpClient.postJson(uri, body: const {});
       if (res.statusCode == 402) {
-        if (!mounted) return;
-        final bought = await Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => const PurchasePassScreen(fromPostJob: true, initialTab: 1)),
-        );
-        if (bought is! Map || bought['success'] != true) return;
-        res = await AuthenticatedHttpClient.postJson(uri, body: const {});
+        // 긴급 호출 이용권은 판매가 끝났다(가격 V4, 12-05) — 가진 사람만 쓴다
+        _toast('맨 위 고정은 가지고 있는 긴급 호출 이용권으로만 할 수 있어요. 긴급 호출은 판매가 끝났어요.');
+        return;
       }
       if (res.statusCode == 200) {
         ClientTrackingService.instance.track('exposure_raise_done', properties: {'job_id': job.id});
@@ -1565,55 +1567,30 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
               title: '이용권이 없어요',
               closeButton: false,
               body: Text(
-                '즉시게시 이용권을 구매하거나 구독 플랜을 이용해보세요.',
+                '바로 공개 이용권을 사면 이 공고를 지금 공개해요.',
                 style: AppTextStyles.body1.copyWith(color: AppColors.textSecondary),
               ),
               bodyPadding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-              bottom: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  AppPrimaryButton(
-                    label: '이용권 구매하기',
-                    onPressed: () {
-                      Navigator.pop(ctx);
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder:
-                              (_) => const PurchasePassScreen(
-                                fromPostJob: false,
-                              ),
-                        ),
-                      );
-                    },
-                  ),
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    height: 52,
-                    child: OutlinedButton(
-                      onPressed: () async {
-                        Navigator.pop(ctx);
-                        final purchased = await Navigator.push<bool>(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const SubscriptionPlansScreen(source: 'home_publish_now'),
-                          ),
-                        );
-                        if (!mounted || purchased != true) return;
-                        try {
-                          await JobService.publishNow(jobId);
-                          _toast('선택한 공고가 즉시 게시되었습니다.');
-                          _loadMyJobs();
-                        } catch (_) {
-                          _toast(
-                            '구독은 시작됐지만 이 공고는 아직 예약 상태예요. 공고에서 즉시게시를 다시 눌러주세요.',
-                          );
-                        }
-                      },
-                      child: const Text('구독하고 이 공고 게시하기'),
+              bottom: AppPrimaryButton(
+                label: '이용권·구독 보기',
+                onPressed: () async {
+                  Navigator.pop(ctx);
+                  // 내 이용권·구독에서 사면 true로 돌아온다 → 이 공고를 바로 공개
+                  final purchased = await Navigator.push<bool>(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const PlanHubScreen(source: 'home_publish_now', initialPick: 'pass', popOnSuccess: true),
                     ),
-                  ),
-                ],
+                  );
+                  if (!mounted || purchased != true) return;
+                  try {
+                    await JobService.publishNow(jobId);
+                    _toast('선택한 공고가 바로 공개됐어요.');
+                    _loadMyJobs();
+                  } catch (_) {
+                    _toast('결제는 됐지만 이 공고는 아직 예약 상태예요. 공고에서 바로 공개를 다시 눌러 주세요.');
+                  }
+                },
               ),
             ),
       );
