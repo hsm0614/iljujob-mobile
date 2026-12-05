@@ -209,9 +209,15 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
     final roomId = await AriService.workChatRoom(a, workerId: me).catchError((_) => null);
     if (!mounted) return;
     if (roomId == null) return _say('채팅 목록에서 이 가게와의 근무 약속을 열어 주세요.');
+    // 이름 없이 열면 머리에 '상대방'만 보였다(12-05 시험) — 푸시로 여는 길처럼 방 정보를 받아 넘긴다
+    final info = await AriService.chatJobInfo(roomId);
+    if (!mounted) return;
     Navigator.of(context, rootNavigator: true).pushNamed(
       '/chat-room',
-      arguments: <String, dynamic>{'chatRoomId': roomId, 'jobInfo': {'id': (a['slot'] as Map?)?['job_id']}},
+      arguments: <String, dynamic>{
+        'chatRoomId': roomId,
+        'jobInfo': {'id': (a['slot'] as Map?)?['job_id'], ...info},
+      },
     );
   }
 

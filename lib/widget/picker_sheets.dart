@@ -110,6 +110,76 @@ Future<DateTime?> pickDateSheet(
   );
 }
 
+/// 여러 날 고르기 — 누를 때마다 넣고 빼기(최대 [max]일). 처음 고른 날은 [initial]. 닫으면 null.
+/// 단일 시트는 다른 날을 누르면 앞서 고른 날이 바뀌어, 여러 날 제안(묶음 2b)에서 7일을 8일로 갈아 끼웠다(12-05 시험).
+Future<List<DateTime>?> pickDatesSheet(
+  BuildContext context, {
+  required DateTime firstDate,
+  required DateTime lastDate,
+  List<DateTime> initial = const [],
+  int max = 14,
+  String title = '날짜 선택',
+}) {
+  DateTime day(DateTime d) => DateTime(d.year, d.month, d.day);
+  final picked = {for (final d in initial) day(d)};
+  DateTime focused = picked.isEmpty ? firstDate : (picked.toList()..sort()).last;
+  if (focused.isBefore(firstDate)) focused = firstDate;
+  if (focused.isAfter(lastDate)) focused = lastDate;
+
+  return showModalBottomSheet<List<DateTime>>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder:
+        (ctx) => StatefulBuilder(
+          builder:
+              (ctx, set) => Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AppSheetHeader(title),
+                  Text(
+                    '${picked.length}/$max일 · 날짜를 누르면 넣고 빼요',
+                    style: const TextStyle(fontSize: AppFontSize.body2, color: AppColors.textSecondary),
+                  ),
+                  TableCalendar(
+                    locale: 'ko_KR',
+                    weekendDays: const [DateTime.sunday],
+                    daysOfWeekStyle: const DaysOfWeekStyle(
+                      weekendStyle: TextStyle(color: AppColors.urgentCall),
+                    ),
+                    focusedDay: focused,
+                    firstDay: firstDate,
+                    lastDay: lastDate,
+                    selectedDayPredicate: (d) => picked.contains(day(d)),
+                    onDaySelected:
+                        (d, f) => set(() {
+                          focused = d;
+                          if (!picked.remove(day(d)) && picked.length < max) picked.add(day(d));
+                        }),
+                    onPageChanged: (f) => set(() => focused = f),
+                    calendarStyle: const CalendarStyle(
+                      todayDecoration: BoxDecoration(color: AppColors.primaryLight, shape: BoxShape.circle),
+                      todayTextStyle: TextStyle(color: _blue, fontWeight: FontWeight.w700),
+                      selectedDecoration: BoxDecoration(color: _blue, shape: BoxShape.circle),
+                      selectedTextStyle: TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+                      weekendTextStyle: TextStyle(color: AppColors.urgentCall),
+                    ),
+                    headerStyle: const HeaderStyle(
+                      formatButtonVisible: false,
+                      titleCentered: true,
+                      titleTextStyle: TextStyle(fontSize: AppFontSize.body1, fontWeight: FontWeight.w700, color: _text),
+                    ),
+                  ),
+                  _confirmButton(
+                    ctx,
+                    onPressed: picked.isEmpty ? null : () => Navigator.pop(ctx, picked.toList()..sort()),
+                  ),
+                ],
+              ),
+        ),
+  );
+}
+
 /// 단일 시각 선택 바텀시트. 취소하면 null.
 /// 근무 시간(시작~종료 범위)은 post_job_form의 전용 시트를 쓴다.
 Future<TimeOfDay?> pickTimeSheet(

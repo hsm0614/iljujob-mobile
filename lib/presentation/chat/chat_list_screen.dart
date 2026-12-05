@@ -575,7 +575,7 @@ class _ChatListScreenState extends State<ChatListScreen>
       isUrgent: isUrgent,
       applicationStatus: chat['application_status']?.toString(),
     );
-    final workDay = (chat['work_date'] ?? '').toString();
+    final workDay = chatWorkDayText(chat);
 
     String resolveProfileImageUrl(String? url) {
       if (url == null || url.trim().isEmpty) return '';
@@ -768,11 +768,8 @@ class _ChatListScreenState extends State<ChatListScreen>
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
-                            if (workDay.length >= 10)
-                              TextSpan(
-                                text:
-                                    '${int.parse(workDay.substring(5, 7))}/${int.parse(workDay.substring(8, 10))} 근무 · ',
-                              ),
+                            if (workDay.isNotEmpty)
+                              TextSpan(text: '$workDay 근무 · '),
                             TextSpan(text: '$otherParty'),
                           ],
                         ),
@@ -1454,4 +1451,23 @@ class CancelApplicationDialog extends StatelessWidget {
 int compareChatRooms(dynamic a, dynamic b) {
   DateTime at(dynamic r) => parseServerTime(r['sort_at'] ?? r['last_sent_at']) ?? DateTime(2000);
   return at(b).compareTo(at(a));
+}
+
+/// 목록 근무일 — 여러 날 묶음이면 다가오는 첫날 + '외 N일'(12-05 시험: 12/6~8 묶음에 마지막 날 12/8만 보였다).
+/// 서버 `work_dates`(그 방 최신 묶음 날짜들, 배열 또는 쉼표 문자열)가 없으면 `work_date` 하루만
+String chatWorkDayText(Map chat, {DateTime? now}) {
+  final raw = chat['work_dates'];
+  final dates = <String>{
+    for (final d in raw is List ? raw : '${raw ?? ''}'.split(','))
+      if ('$d'.trim().length >= 10) '$d'.trim().substring(0, 10),
+  }.toList()..sort();
+  final one = '${chat['work_date'] ?? ''}';
+  if (dates.isEmpty && one.length >= 10) dates.add(one.substring(0, 10));
+  if (dates.isEmpty) return '';
+  final t = now ?? DateTime.now();
+  final today = '${t.year}-${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')}';
+  final upcoming = dates.where((d) => d.compareTo(today) >= 0).toList();
+  final first = upcoming.isEmpty ? dates.last : upcoming.first;
+  final md = '${int.parse(first.substring(5, 7))}/${int.parse(first.substring(8, 10))}';
+  return upcoming.length > 1 ? '$md 외 ${upcoming.length - 1}일' : md;
 }
