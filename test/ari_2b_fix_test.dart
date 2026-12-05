@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:iljujob/presentation/ari/ari_hiring_screens.dart';
+import 'package:iljujob/data/services/work_confirmation_service.dart';
 import 'package:iljujob/presentation/chat/chat_list_screen.dart';
+import 'package:iljujob/presentation/chat/chat_room_controller.dart';
 import 'package:iljujob/presentation/chat/work_confirmation_card.dart';
 import 'package:iljujob/widget/picker_sheets.dart';
 
@@ -76,5 +78,21 @@ void main() {
     expect(chatWorkDayText(group, now: DateTime(2026, 12, 9)), '12/8'); // 모두 지나면 마지막 날
     expect(chatWorkDayText({'work_date': '2026-11-16'}, now: now), '11/16'); // 하루(서버가 날짜들을 안 줄 때)
     expect(chatWorkDayText({}, now: now), '');
+  });
+
+  test('여러 날 근무: 첫날 출근 기록이 둘째 날 카드를 도착 전에 출근함으로 만들지 않는다', () {
+    final now = DateTime(2026, 12, 7, 8); // 둘째 날 아침, 아직 도착 전
+    final day2 = WorkConfirmation.fromJson({
+      'id': 2, 'chat_room_id': 1, 'job_id': 1, 'worker_id': 1, 'client_id': 1, 'group_id': 7,
+      'work_date': '2026-12-07', 'start_time': '09:00', 'end_time': '15:00', 'hourly_wage': 10320,
+      'status': 'accepted',
+    });
+    const old = {'message': 'CHECKIN_STATUS', 'status': 'success'};
+    final yesterdayOnly = {...old, 'checked_in_today': false, 'checkin_date': '2026-12-06'};
+    final today = {...old, 'checked_in_today': true, 'checkin_date': '2026-12-07'};
+    expect(isArrived(day2, checkedIn: checkedInFromStatus(yesterdayOnly), now: now), isFalse);
+    expect(isArrived(day2, checkedIn: checkedInFromStatus(today), now: now), isTrue);
+    expect(checkedInFromStatus(old), isTrue); // 필드 없는 옛 응답은 예전대로
+    expect(checkedInFromStatus({'message': 'CHECKIN_STATUS', 'status': 'none'}), isFalse);
   });
 }
