@@ -1066,7 +1066,7 @@ class ChatRoomController extends ChangeNotifier {
       if (resp.statusCode != 200) return;
       final data = jsonDecode(resp.body);
       if (data is! Map) return;
-      if (data['message'] == 'CHECKIN_STATUS' && data['status'] == 'success') {
+      if (checkedInFromStatus(data)) {
         checkedIn = true;
         checkinDistanceM = data['distance_m'];
         checkinRadiusM = data['radius_m'];
@@ -1391,4 +1391,12 @@ class ChatRoomController extends ChangeNotifier {
       onShowSnackbar?.call(Msg.server);
     }
   }
+}
+
+/// 출근 확인 상태 응답 → 오늘 출근했나. 서버 `checked_in_today`(12절)를 먼저 본다 —
+/// 여러 날 근무에서 첫날 출근 기록 때문에 둘째 날 카드가 도착 전에 '출근함'이 됐다(12-05 시험).
+/// 필드가 없는 옛 서버 응답이면 예전처럼 출근 성공 기록이 있으면 출근함
+bool checkedInFromStatus(Map data) {
+  if (data['message'] != 'CHECKIN_STATUS' || data['status'] != 'success') return false;
+  return data.containsKey('checked_in_today') ? data['checked_in_today'] == true : true;
 }
