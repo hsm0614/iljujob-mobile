@@ -19,6 +19,7 @@ class WhatsNewCard extends StatefulWidget {
 
 class _WhatsNewCardState extends State<WhatsNewCard> {
   bool _show = false;
+  bool _open = false; // 처음엔 한 줄로 접어 둔다 — 홈 첫 화면에서 내 공고를 밀어냈다(12-05 디자인 점수)
 
   @override
   void initState() {
@@ -44,7 +45,7 @@ class _WhatsNewCardState extends State<WhatsNewCard> {
     if (!_show) return const SizedBox.shrink();
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-      padding: const EdgeInsets.fromLTRB(16, 12, 4, 4),
+      padding: const EdgeInsets.fromLTRB(16, 2, 4, 2),
       decoration: BoxDecoration(
         color: AppColors.bgCard,
         border: Border.all(color: AppColors.border),
@@ -55,7 +56,19 @@ class _WhatsNewCardState extends State<WhatsNewCard> {
         children: [
           Row(
             children: [
-              Expanded(child: Text(widget.title, style: AppTextStyles.h3)),
+              Expanded(
+                child: InkWell(
+                  onTap: () => setState(() => _open = !_open),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Row(children: [
+                      Flexible(child: Text(widget.title, style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w600))),
+                      if (!_open && widget.rows.length > 1) Text('  ${widget.rows.length}가지', style: AppTextStyles.body2),
+                      Icon(_open ? Icons.expand_less_rounded : Icons.expand_more_rounded, size: 20, color: AppColors.textTertiary),
+                    ]),
+                  ),
+                ),
+              ),
               IconButton(
                 tooltip: '닫기',
                 onPressed: _dismiss,
@@ -63,11 +76,12 @@ class _WhatsNewCardState extends State<WhatsNewCard> {
               ),
             ],
           ),
-          if (widget.body != null)
+          if (_open && widget.body != null)
             Padding(
               padding: const EdgeInsets.only(right: 12, bottom: 4),
               child: Text(widget.body!, style: AppTextStyles.body2),
             ),
+          if (_open)
           for (final (i, r) in widget.rows.indexed)
             InkWell(
               onTap: () {

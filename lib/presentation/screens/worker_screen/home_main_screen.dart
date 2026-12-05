@@ -2511,14 +2511,14 @@ class _HomeMainScreenState extends State<HomeMainScreen>
     final company = (job.company ?? '').trim();
     final String locationLine = [
       // 주소 전체는 거리를 밀어내 잘린다 — 시·구까지만 ('경기 안산시 단원구')
-      company.isNotEmpty
-          ? company
-          : [
-            baseLocation.split(RegExp(r'\s+')).take(3).join(' '),
-            if (extraCount > 0) '외 $extraCount곳',
-          ].join(' '),
+      // 회사 이름이 있으면 동네가 빠져 어디서 일하는지 몰랐다 → 회사 · 동네 · 거리(12-05 디자인 점수)
+      if (company.isNotEmpty) company,
+      [
+        company.isNotEmpty ? areaOf(baseLocation) : baseLocation.split(RegExp(r'\s+')).take(3).join(' '),
+        if (extraCount > 0) '외 $extraCount곳',
+      ].where((e) => e.isNotEmpty).join(' '),
       if (distanceText != null) '${distanceText}km',
-    ].join(' · ');
+    ].where((e) => e.isNotEmpty).join(' · ');
 
     final nowUtc = DateTime.now().toUtc();
     final bool isPinned =
@@ -2570,8 +2570,8 @@ class _HomeMainScreenState extends State<HomeMainScreen>
       if (formatWeekdays(job.weekdays, short: true) case final w?) w,
       if (job.startDate != null && job.endDate != null)
         _formatDate(job.startDate!) == _formatDate(job.endDate!)
-            ? _formatDate(job.startDate!) // 하루짜리는 '10.19' 한 번만
-            : '${_formatDate(job.startDate!)} ~ ${_formatDate(job.endDate!)}',
+            ? dayWord(job.startDate!, DateTime.now()) ?? _formatDate(job.startDate!) // 하루짜리는 '오늘'·'내일'·'10.19' 한 번만
+            : '${dayWord(job.startDate!, DateTime.now()) ?? _formatDate(job.startDate!)} ~ ${_formatDate(job.endDate!)}',
       // 시간 미입력 공고는 "~"만 노출되던 문제 — 값 있을 때만 표시
       if (job.workingHours.replaceAll('~', '').trim().isNotEmpty)
         job.workingHours,
@@ -3095,12 +3095,13 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('오늘 일할 수 있어요', style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700)),
+                    // 필터처럼 읽혔다 — 사장님에게 알리는 스위치라는 걸 제목에서(12-05 디자인 점수)
+                    Text(isAvailableToday ? '오늘 일할 수 있다고 알리는 중' : '오늘 일할 수 있다고 알리기', style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700)),
                     // 켜면 문구가 '보이는 중'으로 바뀐다 — 레이더 원과 함께 켜졌다는 걸 확인시킨다
                     AnimatedSwitcher(
                       duration: const Duration(milliseconds: 200),
                       child: Text(
-                        isAvailableToday ? '근처 사장님에게 내가 보이는 중이에요 · 일 끝나면 꺼 두세요' : '켜면 사장님이 긴급 호출·지도에서 나를 먼저 찾아요',
+                        isAvailableToday ? '근처 사장님에게 내가 보여요 · 일 끝나면 꺼 두세요' : '켜면 사장님이 긴급 호출·지도에서 나를 먼저 찾아요',
                         key: ValueKey(isAvailableToday),
                         style: AppTextStyles.body2.copyWith(color: AppColors.textBody),
                       ),
@@ -3308,4 +3309,23 @@ List<Job> pickSoonNearbyJobs(Iterable<Job> jobs, double lat, double lng, DateTim
   }
   picks.sort((a, b) => a.$2.compareTo(b.$2));
   return [for (final p in picks.take(n)) p.$1];
+}
+
+/// '경북 구미시 공단동' → '구미시', '울산광역시 남구 …' → '남구'. 동네 한 낱말
+String areaOf(String addr) {
+  final t = addr.split(RegExp(r'\s+')).where((e) => e.isNotEmpty).take(4).toList();
+  for (final w in t) {
+    if (RegExp(r'(구|군)$').hasMatch(w)) return w;
+  }
+  for (final w in t) {
+    if (w.endsWith('시') && !w.endsWith('광역시') && !w.endsWith('특별시') && !w.endsWith('자치시')) return w;
+  }
+  return '';
+}
+
+/// 근무일이 오늘·내일이면 그 말로(단기 알바는 '언제'가 먼저다). 날짜는 KST 벽시계라 연·월·일만 비교
+String? dayWord(DateTime d, DateTime now) {
+  final a = DateTime(d.year, d.month, d.day), b = DateTime(now.year, now.month, now.day);
+  final diff = a.difference(b).inDays;
+  return diff == 0 ? '오늘' : diff == 1 ? '내일' : null;
 }

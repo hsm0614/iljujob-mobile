@@ -202,9 +202,10 @@ class JobListTile extends StatelessWidget {
                 width: _thumb,
                 child: Column(
                   children: [
-                    _Thumb(imageUrl: hasImage ? imageUrl : null, size: _thumb, category: category),
+                    // 사진 없으면 업종 색 타일을 안 그린다 — 제목이 이미 무슨 일인지 말해 준다(12-05 디자인 점수)
+                    if (hasImage) _Thumb(imageUrl: imageUrl, size: _thumb, category: category),
                     if (onApply != null) ...[
-                      const SizedBox(height: 6),
+                      if (hasImage) const SizedBox(height: 6),
                       AppPressScale(
                         haptic: !isApplied,
                         child: SizedBox(

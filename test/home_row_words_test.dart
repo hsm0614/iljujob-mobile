@@ -1,0 +1,17 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:iljujob/presentation/screens/worker_screen/home_main_screen.dart';
+
+void main() {
+  test('동네 한 낱말', () {
+    expect(areaOf('경북 구미시 공단동 123'), '구미시');
+    expect(areaOf('울산광역시 남구 삼산동'), '남구');
+    expect(areaOf('경기 안산시 단원구 고잔동'), '단원구');
+    expect(areaOf('울산광역시'), '');
+  });
+  test('오늘·내일', () {
+    final now = DateTime(2026, 12, 5, 23, 50);
+    expect(dayWord(DateTime(2026, 12, 5), now), '오늘');
+    expect(dayWord(DateTime(2026, 12, 6), now), '내일');
+    expect(dayWord(DateTime(2026, 12, 7), now), isNull);
+  });
+}

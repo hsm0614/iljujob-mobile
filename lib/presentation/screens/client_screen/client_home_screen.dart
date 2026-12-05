@@ -1624,9 +1624,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     final isClosed = !_isLive(job);
     final reserved = isJobReserved(job);
     // 근무 마지막 날이 지나서야 공개되는 공고 — '공개 대기'로 두면 정상처럼 보인다
-    final publishTooLate =
-        reserved && job.publishAt != null && job.endDate != null &&
-        !job.publishAt!.isBefore(job.endDate!.add(const Duration(days: 1)));
+    final publishTooLate = _publishTooLate(job);
     final pinned = isJobPinned(job);
     final when = _jobWhen(job);
     // 순위가 4번째 밖이고 공개 6시간이 지나도 지원 0명일 때만 '맨 위로 올리기'(#393). 즉시 게시는 순서를 안 바꿔서 권하지 않는다
@@ -1663,7 +1661,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
         isClosed
             ? ('다시 올리기', () => _repost(job))
             : publishTooLate
-            ? ('수정하기', () => Navigator.pushNamed(context, '/edit_job', arguments: job.id))
+            ? ('일정 고치기', () => Navigator.pushNamed(context, '/edit_job', arguments: job.id))
             : reserved && !job.isPaid
             ? ('바로 공개', () => _upgradeToInstant(job))
             : job.applicantCount > 0
@@ -1876,6 +1874,45 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     if (mounted && q != null) setState(() => freeRemaining = q.remaining);
   }
 
+  // 근무 마지막 날이 지나서야 공개되는 공고 — 아무도 못 보고 근무일이 지나간다
+  bool _publishTooLate(Job job) =>
+      isJobReserved(job) && job.publishAt != null && job.endDate != null &&
+      !job.publishAt!.isBefore(job.endDate!.add(const Duration(days: 1)));
+
+  /// 고칠 공고가 있으면 홈 맨 위 한 장 — 아리·새 기능 안내 아래에 묻혀 있었다(12-05 디자인 점수 1번)
+  Widget _buildFixFirst() {
+    final bad = myJobs.where((j) => _isLive(j) && _publishTooLate(j)).toList();
+    if (bad.isEmpty) return const SizedBox.shrink();
+    final j = bad.first;
+    String md(DateTime d) => '${_toLocal(d).month}/${_toLocal(d).day}';
+    final work = j.startDate ?? j.endDate!;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      decoration: BoxDecoration(
+        color: AppColors.bgCard,
+        border: Border.all(color: AppColors.badgeUrgent),
+        borderRadius: BorderRadius.circular(AppRadius.md),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('공개 전에 근무가 끝나요', style: AppTextStyles.body2.copyWith(color: AppColors.badgeUrgent, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 4),
+          Text(j.title, style: AppTextStyles.h3, maxLines: 1, overflow: TextOverflow.ellipsis),
+          const SizedBox(height: 2),
+          Text('${md(work)} 근무인데 ${md(j.publishAt!)}에 공개돼요${bad.length > 1 ? ' · 이런 공고 ${bad.length}개' : ''}', style: AppTextStyles.body2),
+          const SizedBox(height: 12),
+          AppPrimaryButton(
+            label: '공개 일정 고치기',
+            height: 44,
+            onPressed: () => Navigator.pushNamed(context, '/edit_job', arguments: j.id),
+          ),
+        ],
+      ),
+    );
+  }
+
   bool _isLive(Job j) =>
       j.status != 'closed' && (j.expiresAt == null || _toUtc(j.expiresAt).isAfter(DateTime.now().toUtc()));
 
@@ -2067,6 +2104,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
         },
         child: CustomScrollView(
           slivers: [
+            SliverToBoxAdapter(child: _buildFixFirst()),
             SliverToBoxAdapter(child: AriFirstLine(key: ValueKey(_ariTick))), // 아리 첫 줄(#419)
             SliverToBoxAdapter(child: _buildWhatsNew()),
             SliverToBoxAdapter(child: _buildFilterHeader()),

@@ -23,7 +23,7 @@ class _FaqScreenState extends State<FaqScreen> {
     (
       '공통',
       '고객센터는 어떻게 연락하나요?',
-      '마이 > 고객센터 > 1:1 문의하기로 남기거나 hsm@outfind.co.kr로 메일 주세요.',
+      '마이 > 고객센터 > 1:1 문의하기로 남기거나 hsm@albailju.co.kr로 메일 주세요.',
     ),
     (
       '알바생',

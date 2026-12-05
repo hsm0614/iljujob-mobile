@@ -340,7 +340,7 @@ class _ClientBusinessInfoScreenState extends State<ClientBusinessInfoScreen> {
                 ),
                 const SizedBox(height: 6),
                 const Text(
-                  '사업자등록번호가 없으시면\nhsm@outfind.co.kr 로 문의해주세요.',
+                  '사업자등록번호가 없으시면\nhsm@albailju.co.kr 로 문의해주세요.',
                   style: TextStyle(fontSize: AppFontSize.body2, color: AppColors.textSecondary),
                 ),
                 const SizedBox(height: 12),

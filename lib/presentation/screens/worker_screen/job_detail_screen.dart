@@ -251,14 +251,6 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
     return '$n';
   }
 
-  String _interestLabel(int views, int bookmarks, int applicants) {
-    // 과장 없이 “분류”만
-    if (views >= 200 || bookmarks >= 20 || applicants >= 10) return '인기 공고';
-    if (views >= 50 || bookmarks >= 8 || applicants >= 3) return '관심 많아요';
-    if (views >= 10 || bookmarks >= 2 || applicants >= 1) return '관심 쌓이는 중';
-    return '새 공고';
-  }
-
   String _shortLocationText() {
     final city = widget.job.locationCity.trim();
     if (city.isNotEmpty) return city;
@@ -303,7 +295,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
       return widget.job.company!;
     }
 
-    return '회사 정보를 찾을 수 없습니다.';
+    return '회사 이름 미등록'; // 긴 문장이 잘려 '찾을 수 없…'으로 보였다(12-05)
   }
 
   // 세 요청을 차례로 기다리던 동안(시간 제한 없음) 화면 전체가 빈 틀이었다(#410).
@@ -1493,7 +1485,8 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                     ),
                   ],
                   const SizedBox(height: 8),
-                  _isOwner ? _buildOwnerStatsLine() : _buildStatsSection(),
+                  // 알바생에게 열람·저장 수는 지원 판단에 쓸모가 없었다(12-05 디자인 점수) — 사장님에게만
+                  if (_isOwner) _buildOwnerStatsLine(),
                   const SizedBox(height: 8),
                   _buildClientSection(),
                   // 면접 준비는 근무 조건을 다 읽은 뒤에 — 설명 바로 아래선 읽는 흐름을 끊었다
@@ -1851,24 +1844,6 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
     );
   }
 
-  // 아이콘·큰 숫자·라벨 두 칸(통계 템플릿)이 상세에서 혼자 튀었다 → 사장님 화면과 같은 한 줄(11-15)
-  Widget _buildStatsSection() {
-    return Container(
-      color: AppColors.bgCard,
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-      child: Row(
-        children: [
-          Text(_interestLabel(viewCount, bookmarkCount, applicantCount), style: AppTextStyles.body2),
-          const Spacer(),
-          Text(
-            '열람 ${_formatCount(viewCount)} · 저장 ${_formatCount(bookmarkCount)}',
-            style: AppTextStyles.body2.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.w600),
-          ),
-        ],
-      ),
-    );
-  }
-
   static String _breakText(int m) =>
       m % 60 == 0 ? '${m ~/ 60}시간' : m < 60 ? '$m분' : '${m ~/ 60}시간 ${m % 60}분';
 
@@ -2014,6 +1989,10 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
         ),
         const SizedBox(height: 10),
 
+        // 주소가 '울산광역시'처럼 시 단위뿐이면 핀·길찾기가 정확한 출근지처럼 보였다 → 버튼 대신 안내(12-05 디자인 점수)
+        if (address.split(RegExp(r'\s+')).where((e) => e.isNotEmpty).length <= 2)
+          const Text('대략적인 위치예요. 정확한 근무지는 사장님께 채팅으로 물어보세요.', style: AppTextStyles.body2)
+        else ...[
         // ✅ 액션 버튼들 (길찾기 / 주소복사)
         Row(
           children: [
@@ -2061,6 +2040,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
           '정확한 위치는 사장님과 대화하면서 한 번 더 확인해보는 게 좋아요',
           style: AppTextStyles.caption,
         ),
+        ],
       ],
     );
   }

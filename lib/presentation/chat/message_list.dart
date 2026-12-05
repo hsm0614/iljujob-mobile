@@ -5,6 +5,7 @@
 // - _BotMessageBubble : 일주봇 시스템 메시지
 // - _HireNudgeBubble  : 채용 확정 유도 버블
 
+import 'package:iljujob/widget/app_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../contract/contract_sheets.dart';
@@ -607,7 +608,7 @@ class _BotMessageBubble extends StatelessWidget {
     final contractId = m == null ? null : int.tryParse(m.group(1)!);
     final body = m == null ? message : message.replaceFirst(m.group(0)!, '').trim();
     // 머리글에 '일주봇'이 이미 있다 — 서버 문구 끝의 '— 일주봇 🤖' 서명은 한 번 더 말하는 셈이라 뗀다(지난 메시지 포함)
-    final text = body.replaceFirst(RegExp(r'\s*—\s*일주봇\s*🤖?\s*$'), '');
+    final text = body.replaceFirst(RegExp(r'\s*—\s*(AI\s*)?(일주봇|아리)\s*🤖?\s*$'), '');
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
       child: Center(
@@ -624,17 +625,14 @@ class _BotMessageBubble extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // 일주봇(로봇) → 아리(일주이 얼굴): 사장님 홈의 아리와 같은 도우미(12-05 대표)
               const Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    Icons.smart_toy_outlined,
-                    size: 15,
-                    color: AppColors.textSecondary,
-                  ),
+                  Iljui(size: 18),
                   SizedBox(width: 5),
                   Text(
-                    '일주봇',
+                    '아리',
                     style: TextStyle(
                       fontSize: AppFontSize.meta,
                       fontWeight: FontWeight.w700,
