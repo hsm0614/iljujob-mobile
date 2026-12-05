@@ -16,6 +16,7 @@ import '../../../data/models/job.dart';
 import '../../../data/services/authenticated_http_client.dart';
 import '../../../data/services/screen_analytics_service.dart';
 import 'job_detail_screen.dart';
+import 'home_main_screen.dart' show dayWord, areaOf;
 import '../../chat/chat_room_screen.dart';
 import 'package:iljujob/utils/pay_display.dart';
 import '../../../config/messages.dart';
@@ -621,6 +622,35 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
   static const _groups = {'todo': '할 일', 'waiting': '답장 대기', 'done': '지난 지원'};
 
   /// 숫자 칸: 할 일 · 답장 대기 · 지난 지원. 누르면 그 묶음만(고른 칸만 파랑), 다시 누르면 전체
+  /// 맨 위 '다음 근무' — 확정된 근무 중 가장 가까운 한 건 (디자인 점수 12-05 다음 단계 1)
+  Widget _nextShiftCard(Job job) {
+    final d = job.startDate?.toLocal();
+    final day = d == null
+        ? (formatWeekdays(job.weekdays) ?? '일정은 채팅에서')
+        : (dayWord(d, DateTime.now()) ?? DateFormat('M월 d일 (E)', 'ko').format(d));
+    final hours = job.workingHours.replaceAll('~', '').trim().isEmpty ? '' : job.workingHours;
+    final place = [(job.company ?? '').trim(), areaOf(job.location)].where((e) => e.isNotEmpty).join(' · ');
+    return TossCard(title: '다음 근무', children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(
+            [day, if (hours.isNotEmpty) hours].join(' · '),
+            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+          ),
+          const SizedBox(height: 4),
+          Text(job.title, maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
+          if (place.isNotEmpty)
+            Text(place, maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 14, color: AppColors.textBody)),
+          const SizedBox(height: 12),
+          AppPrimaryButton(label: '채팅에서 일정 확인', height: 48, onPressed: () => _openChatRoom(job)),
+        ]),
+      ),
+    ]);
+  }
+
   Widget _statusStats() {
     return TossCard(children: [
       const SizedBox(height: 10),
@@ -680,8 +710,9 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
     final reviewed = reviewStatusMap[reviewKey] == true;
     final isDeleted = job.status == 'deleted';
     final fmt = DateFormat('MM.dd');
-    final start = job.startDate != null ? fmt.format(job.startDate!) : '';
-    final end = job.endDate != null ? fmt.format(job.endDate!) : '';
+    // startDate 는 UTC(KST 자정) — toLocal 없이 쓰면 하루 앞 날짜가 찍힌다
+    final start = job.startDate != null ? fmt.format(job.startDate!.toLocal()) : '';
+    final end = job.endDate != null ? fmt.format(job.endDate!.toLocal()) : '';
     // 하루짜리는 '06.09 ~ 06.09' 대신 '06.09', 날짜 없는 장기는 요일
     final period =
         start.isEmpty
@@ -855,6 +886,10 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
     final list = _tabIndex == 0 ? filteredApplied : filteredBookmarked;
     final showStats = _tabIndex == 0 && appliedJobs.isNotEmpty;
     final listTitle = _tabIndex == 1 || filterStatus == '전체' ? null : _groups[filterStatus];
+    final nextShift = nearestShift(
+      _visibleApplied.where((j) => _stage(j).next == '채팅에서 일정 확인'),
+      DateTime.now(),
+    );
 
     return GestureDetector(
       onTap: () => FocusScope.of(context).unfocus(),
@@ -890,6 +925,7 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
                               : ListView(
                                 padding: const EdgeInsets.only(bottom: 24),
                                 children: [
+                                  if (_tabIndex == 0 && nextShift != null) _nextShiftCard(nextShift),
                                   if (showStats) _statusStats(),
                                   if (list.isEmpty)
                                     SizedBox(height: 360, child: _emptyView(forBookmark: false))
@@ -921,6 +957,18 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
       ),
     );
   }
+}
+
+/// 확정 근무 중 가장 가까운 한 건. 근무가 끝난 날짜는 빼고, 날짜 없는(장기·협의) 것은 맨 뒤
+Job? nearestShift(Iterable<Job> confirmed, DateTime now) {
+  final today = DateTime(now.year, now.month, now.day);
+  DateTime? day(DateTime? d) => d == null ? null : DateUtils.dateOnly(d.toLocal());
+  final list = confirmed.where((j) {
+    final last = day(j.endDate ?? j.startDate);
+    return last == null || !last.isBefore(today);
+  }).toList()
+    ..sort((a, b) => (day(a.startDate) ?? DateTime(9999)).compareTo(day(b.startDate) ?? DateTime(9999)));
+  return list.isEmpty ? null : list.first;
 }
 
 /// '회사 · 12.04 · 22:00~06:00 · 130,000원 일급' 한 줄 — 넘치면 회사 이름부터 말줄임 (대표 12-02)

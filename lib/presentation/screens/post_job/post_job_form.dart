@@ -110,6 +110,8 @@ class PostJobForm extends StatefulWidget {
 
 class _PostJobFormState extends State<PostJobForm>
     with TickerProviderStateMixin {
+  bool _altOpen = false; // 제목 단계 '사진·카톡으로 맡기기' 펼침
+  bool _catGridOpen = false; // 업종을 고른 뒤 [업종 바꾸기]로 격자 다시 펼침
   int _q = 0;
   bool _submitted = false;
   final String _attemptId = const Uuid().v4();
@@ -1961,8 +1963,21 @@ class _PostJobFormState extends State<PostJobForm>
               ),
           ],
         ),
+      // 사진·카톡 두 길을 한 줄로 접는다 — 제목 화면에 시작 길이 넷이라 다시 고르게 했다(12-05 디자인 점수)
+      const SizedBox(height: 28),
+      InkWell(
+        onTap: () => setState(() => _altOpen = !_altOpen),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Row(children: [
+            const Expanded(child: Text('직접 쓰기 어려우세요? 사진·카톡으로 맡기기', style: AppTextStyles.body1)),
+            Icon(_altOpen ? Icons.expand_less_rounded : Icons.expand_more_rounded, color: AppColors.textTertiary),
+          ]),
+        ),
+      ),
+      if (_altOpen) ...[
+      const SizedBox(height: 6),
       // 사진으로 채우기 — 가게에 붙인 전단·메모·카톡 캡처를 찍으면 AI가 칸을 채운다 (2026-11)
-      Container(height: 1, margin: const EdgeInsets.fromLTRB(0, 32, 0, 28), color: AppColors.border), // 들여 쓴 8px 회색 띠는 떠 보였다 → 선 하나
       Material(
         color: AppColors.bgCard,
         shape: RoundedRectangleBorder(
@@ -2030,6 +2045,7 @@ class _PostJobFormState extends State<PostJobForm>
           ),
         ),
       ),
+      ],
       // 지난 공고로 채우기 — '공고 올리기' 앞의 선택 시트를 없애고 여기로 (2026-10, 대표)
       if (_recentJobs.isNotEmpty) ...[
         Container(height: 1, margin: const EdgeInsets.fromLTRB(0, 32, 0, 28), color: AppColors.border), // 들여 쓴 8px 회색 띠는 떠 보였다 → 선 하나
@@ -2215,9 +2231,25 @@ class _PostJobFormState extends State<PostJobForm>
     final selectedMajor = majorOf(_category);
     // 고른 대분류(펼친 것 우선)의 세부 직종을 아래 회색 상자에
     final openName = _majorCat.isNotEmpty ? _majorCat : (selectedMajor ?? '');
+    // 업종을 고르면 격자를 한 줄로 접는다 — 지난 타일이 세부 직종 질문 위에 남아 있었다(12-05 디자인 점수)
+    final showGrid = openName.isEmpty || _catGridOpen;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (!showGrid)
+          Container(
+            padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
+            decoration: BoxDecoration(
+              color: AppColors.primaryLight,
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              border: Border.all(color: AppColors.primary, width: 1.5),
+            ),
+            child: Row(children: [
+              Expanded(child: Text(openName, style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w600, color: AppColors.primary))),
+              TextButton(onPressed: () => setState(() => _catGridOpen = true), child: const Text('업종 바꾸기')),
+            ]),
+          )
+        else
         GridView.count(
           crossAxisCount: 3,
           shrinkWrap: true,
@@ -2233,7 +2265,10 @@ class _PostJobFormState extends State<PostJobForm>
                 label: selectedMajor == cat.name && _category != cat.name ? '${cat.name}, $_category 선택됨' : cat.name,
                 child: GestureDetector(
                   onTap: () {
-                    setState(() => _majorCat = cat.name);
+                    setState(() {
+                      _majorCat = cat.name;
+                      _catGridOpen = false;
+                    });
                     // AnimatedSize(220ms)가 끝난 뒤에 스크롤해야 세부 직종이 잘리지 않는다
                     Future.delayed(const Duration(milliseconds: 300), () {
                       if (!mounted || !_contentScrollCtrl.hasClients) return;

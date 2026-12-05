@@ -871,8 +871,9 @@ class _WorkerCalendarScreenState extends State<WorkerCalendarScreen> {
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
           child: Row(
             children: [
+              // 안내문이 '기록하면 계산돼요'인데 진한 버튼은 '근처 공고 보기'였다 → 캘린더의 일(기록)을 주 버튼으로(12-05 디자인 점수)
               Expanded(
-                child: OutlinedButton(
+                child: FilledButton(
                   onPressed:
                       () => _openEditSheet(
                         forceDate: _selectedDay ?? _dateOnly(DateTime.now()),
@@ -883,7 +884,7 @@ class _WorkerCalendarScreenState extends State<WorkerCalendarScreen> {
               if (widget.onGoHome != null) ...[
                 const SizedBox(width: 8),
                 Expanded(
-                  child: FilledButton(
+                  child: OutlinedButton(
                     onPressed: widget.onGoHome,
                     child: const FittedBox(child: Text('근처 공고 보기', maxLines: 1)),
                   ),

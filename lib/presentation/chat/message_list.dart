@@ -172,6 +172,8 @@ class ChatMessageList extends StatelessWidget {
     // 않는다. 메시지가 적을 때 아래로 정렬되는 것도 공짜로 얻어서
     // 예전의 ConstrainedBox(minHeight) + MainAxisAlignment.end 조합이 필요없다.
     final ordered = rows.reversed.toList(growable: false);
+    // 아리 안내는 가장 최근 것만 펼친다 — 끝난 일 방에 지난 '내일 첫 출근 안내'가 가장 크게 남았다(12-05 디자인 점수)
+    final lastBot = ordered.indexWhere((r) => r.kind == _RowKind.bot);
     final bottomInset = MediaQuery.of(context).padding.bottom;
 
     // 줄마다 열쇠 — 새 메시지가 맨 아래(0번)에 끼어들어도 기존 줄의 상태(등장 애니메이션·출근 카드 진행)가 따라간다
@@ -191,7 +193,7 @@ class ChatMessageList extends StatelessWidget {
       itemCount: ordered.length,
       itemBuilder: (context, i) {
         final row = ordered[i];
-        final child = _buildRow(row);
+        final child = _buildRow(row, foldBot: row.kind == _RowKind.bot && i != lastBot);
         // 방금 오간 메시지만 아래에서 톡 올라온다 — 채팅방을 열 때 쌓인 과거 메시지는 그대로
         final fresh = row.kind == _RowKind.message &&
             DateTime.now().difference(row.when!).abs() < const Duration(seconds: 8);
@@ -212,12 +214,12 @@ class ChatMessageList extends StatelessWidget {
     _RowKind.nudge => 'n',
   };
 
-  Widget _buildRow(_Row row) {
+  Widget _buildRow(_Row row, {bool foldBot = false}) {
     switch (row.kind) {
       case _RowKind.divider:
         return _DateDivider(label: row.text!);
       case _RowKind.bot:
-        return _BotMessageBubble(message: row.text!);
+        return _BotMessageBubble(message: row.text!, fold: foldBot);
       case _RowKind.message:
         final msg = row.msg!;
         final sender = msg['sender']?.toString() ?? '';
@@ -589,9 +591,18 @@ class _MessageBubble extends StatelessWidget {
 // 봇(시스템) 메시지 버블
 // ─────────────────────────────────────────────
 
-class _BotMessageBubble extends StatelessWidget {
+class _BotMessageBubble extends StatefulWidget {
   final String message;
-  const _BotMessageBubble({required this.message});
+  final bool fold; // 지난 안내 — 두 줄만, 누르면 펼침
+  const _BotMessageBubble({required this.message, this.fold = false});
+
+  @override
+  State<_BotMessageBubble> createState() => _BotMessageBubbleState();
+}
+
+class _BotMessageBubbleState extends State<_BotMessageBubble> {
+  bool _open = false;
+  String get message => widget.message;
 
   // 서버가 링크 대신 '(계약서 #번호)'만 남긴다 — 누를 때 로그인 상태로 10분 링크를 받는다
   static final _contractRef = RegExp(r'\s*\(계약서 #(\d+)\)');
@@ -642,14 +653,27 @@ class _BotMessageBubble extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 6),
-              Text(
-                text,
-                style: const TextStyle(
-                  fontSize: AppFontSize.body2,
-                  color: AppColors.textSecondary,
-                  height: 1.5,
+              GestureDetector(
+                onTap: widget.fold ? () => setState(() => _open = !_open) : null,
+                child: Text(
+                  text,
+                  maxLines: widget.fold && !_open ? 2 : null,
+                  overflow: widget.fold && !_open ? TextOverflow.ellipsis : null,
+                  style: const TextStyle(
+                    fontSize: AppFontSize.body2,
+                    color: AppColors.textSecondary,
+                    height: 1.5,
+                  ),
                 ),
               ),
+              if (widget.fold && !_open && (text.length > 60 || '\n'.allMatches(text).length >= 2))
+                GestureDetector(
+                  onTap: () => setState(() => _open = true),
+                  child: const Padding(
+                    padding: EdgeInsets.only(top: 4),
+                    child: Text('더 보기', style: TextStyle(fontSize: AppFontSize.body2, color: AppColors.textPrimary, fontWeight: FontWeight.w600)),
+                  ),
+                ),
               // 서명 끝난 근로계약서 — 일주봇이 양쪽 채팅방에 올린 PDF(교부)
               if (contractId != null) ...[
                 const SizedBox(height: 10),

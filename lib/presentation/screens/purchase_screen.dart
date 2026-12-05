@@ -711,7 +711,7 @@ class _InstantTabState extends State<PurchaseInstantTab> {
               for (final o in widget.options.where((o) => _showBundles || o['count'] == 1))
                 _OptionRow(
                   title: '${o['days']}일 · ${o['count']}회',
-                  badges: _badges(o),
+                  note: _note(o),
                   price: widget.formatPrice(o['price'] as int),
                   selected: _selectedId == o['id'],
                   onTap: () => setState(() => _selectedId = o['id'] as String),
@@ -739,18 +739,17 @@ class _InstantTabState extends State<PurchaseInstantTab> {
     );
   }
 
-  /// 상품 줄 뱃지 — 인기(주황) · 할인 10% 이상이면 'N% 할인'(파랑), 작으면 '회당 N원'(회색)
-  List<TossBadge> _badges(Map<String, dynamic> o) {
+  /// 상품 줄 아래 한 줄 — '인기 · 회당 7,380원 · 17% 할인'. 뱃지 막대가 줄마다 쌓이고 회당가가 일부에만 있었다(12-05 디자인 점수)
+  String? _note(Map<String, dynamic> o) {
     final count = o['count'] as int;
     final tag = o['tag'] as String?;
     final d = _discount(o);
-    return [
-      if (tag != null) TossBadge(tag, tone: TossBadgeTone.orange),
-      if (count > 1)
-        d >= 10
-            ? TossBadge('$d% 할인', tone: TossBadgeTone.blue)
-            : TossBadge('회당 ${widget.formatPrice(((o['price'] as int) / count).floor())}'),
+    final parts = [
+      if (tag != null) tag,
+      if (count > 1) '회당 ${widget.formatPrice(((o['price'] as int) / count).floor())}',
+      if (count > 1 && d >= 10) '$d% 할인',
     ];
+    return parts.isEmpty ? null : parts.join(' · ');
   }
 
   // 1회권(3일) 값 기준 — iOS는 _applyStorePrices가 바꾼 스토어 가격이 options에 들어 있다
@@ -817,7 +816,7 @@ class _UrgentTab extends StatelessWidget {
                 padding: EdgeInsets.fromLTRB(24, 10, 24, 12),
                 child: Text('갑자기 사람이 빌 때', style: AppTextStyles.h3),
               ),
-              _OptionRow(title: '1회', badges: const [], price: price, selected: true, onTap: () {}),
+              _OptionRow(title: '1회', price: price, selected: true, onTap: () {}),
               const SizedBox(height: 4),
               TossCard(
                 title: '하는 일',
@@ -858,13 +857,13 @@ class _UrgentTab extends StatelessWidget {
 /// 상품 줄 (높이 60) — 고른 줄만 연파랑 바탕 + 파란 테두리. 좁은 폰에선 뱃지가 아래 줄로 내려간다
 class _OptionRow extends StatelessWidget {
   final String title;
-  final List<Widget> badges;
+  final String? note;
   final String price;
   final bool selected;
   final VoidCallback onTap;
   const _OptionRow({
     required this.title,
-    required this.badges,
+    this.note,
     required this.price,
     required this.selected,
     required this.onTap,
@@ -897,13 +896,14 @@ class _OptionRow extends StatelessWidget {
                 child: Row(
                   children: [
                     Expanded(
-                      child: Wrap(
-                        spacing: 6,
-                        runSpacing: 4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
-                          ...badges,
+                          if (note != null) ...[
+                            const SizedBox(height: 2),
+                            Text(note!, style: AppTextStyles.body2),
+                          ],
                         ],
                       ),
                     ),

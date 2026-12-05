@@ -14,4 +14,10 @@ void main() {
     expect(dayWord(DateTime(2026, 12, 6), now), '내일');
     expect(dayWord(DateTime(2026, 12, 7), now), isNull);
   });
+  test('공고 근무일(UTC로 들고 있는 KST 자정)도 하루 밀리지 않는다', () {
+    final now = DateTime(2026, 12, 5, 10);
+    // Job.fromJson 이 '2026-12-06' 을 이렇게 들고 있다
+    final tomorrowKst = DateTime(2026, 12, 6).toUtc();
+    expect(dayWord(tomorrowKst, now), '내일');
+  });
 }

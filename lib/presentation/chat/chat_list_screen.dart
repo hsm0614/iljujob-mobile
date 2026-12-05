@@ -735,8 +735,9 @@ class _ChatListScreenState extends State<ChatListScreen>
                             child: Row(
                               children: [
                           Flexible(
+                            // 첫 줄은 무슨 일 대화인지(공고명) — 상대 이름이 먼저면 방 넷이 다 '123'으로 시작했다(12-05 디자인 점수)
                             child: Text(
-                              '$otherParty',
+                              '$jobTitle',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: AppTextStyles.jobTitle,
@@ -775,7 +776,7 @@ class _ChatListScreenState extends State<ChatListScreen>
                                 text:
                                     '${int.parse(workDay.substring(5, 7))}/${int.parse(workDay.substring(8, 10))} 근무 · ',
                               ),
-                            TextSpan(text: '$jobTitle'),
+                            TextSpan(text: '$otherParty'),
                           ],
                         ),
                         maxLines: 1,

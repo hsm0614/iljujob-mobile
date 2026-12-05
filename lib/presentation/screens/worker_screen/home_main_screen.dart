@@ -3324,7 +3324,9 @@ String areaOf(String addr) {
 }
 
 /// 근무일이 오늘·내일이면 그 말로(단기 알바는 '언제'가 먼저다). 날짜는 KST 벽시계라 연·월·일만 비교
+/// Job.startDate 는 UTC(KST 자정)라 그대로 일을 읽으면 하루 앞당겨진다 — 꼭 toLocal 로 비교
 String? dayWord(DateTime d, DateTime now) {
+  d = d.toLocal();
   final a = DateTime(d.year, d.month, d.day), b = DateTime(now.year, now.month, now.day);
   final diff = a.difference(b).inDays;
   return diff == 0 ? '오늘' : diff == 1 ? '내일' : null;

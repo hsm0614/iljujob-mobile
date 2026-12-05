@@ -1341,14 +1341,21 @@ class _WorkerMapViewState extends State<WorkerMapView> {
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
                     child: Text.rich(
-                      TextSpan(children: [
+                      // 공개 전이면 '아직 알바생에게 안 보여요'를 먼저 — '근처 4명'부터 보이면 이미 보이는 줄 알았다(12-05 디자인 점수)
+                      _mapBlock[_selectedJob!.id] == 'JOB_NOT_PUBLIC'
+                          ? TextSpan(children: [
+                              const TextSpan(
+                                text: '공개 대기 · 아직 알바생에게 안 보여요',
+                                style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+                              ),
+                              TextSpan(text: ' · 근처 $_workerCount명'),
+                            ])
+                          : TextSpan(children: [
                         TextSpan(
                           text: '근처 알바생 $_workerCount명',
                           style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.textPrimary),
                         ),
-                        if (_mapBlock[_selectedJob!.id] == 'JOB_NOT_PUBLIC')
-                          const TextSpan(text: ' · 공고가 공개되면 누군지 보여요')
-                        else ...[
+                        ...[
                           const TextSpan(text: ' · 구독하면 누군지 보고 연락할 수 있어요 '),
                           const TextSpan(text: '>', style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.w700)),
                         ],

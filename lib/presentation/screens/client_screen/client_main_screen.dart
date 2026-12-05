@@ -434,7 +434,7 @@ class _ClientMainScreenState extends State<ClientMainScreen>
 
   List<Widget> _buildScreens() {
     return [
-      const ApplicantManagementScreen(), // ← 교체
+      ApplicantManagementScreen(onGoHome: () => _onItemTapped(2)),
       const WorkerMapScreen(),
       ClientHomeScreen(
         api: _api,

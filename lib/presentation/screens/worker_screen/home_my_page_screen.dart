@@ -478,10 +478,11 @@ class _WorkerMyPageScreenState extends State<WorkerMyPageScreen> {
                   // 프로필 완성 — '다음 하나만' 권한다 (자이가르닉)
                   if (_completeness case final c? when c.next != null) ...[
                     tossDivider,
+                    // '17%'만 있으면 무엇의 비율인지 몰랐다 → '프로필 17%'(12-05 디자인 점수)
                     TossRow(
-                      icon: AppColorIcon.photo,
+                      icon: c.next!.contains('사진') ? AppColorIcon.photo : AppColorIcon.person,
                       label: '${c.next} 넣기',
-                      trailing: tossValue('${c.percent}%', color: AppColors.primary),
+                      trailing: tossValue('프로필 ${c.percent}%', color: AppColors.primary),
                       onTap: _goEditProfile,
                     ),
                   ],
@@ -496,21 +497,22 @@ class _WorkerMyPageScreenState extends State<WorkerMyPageScreen> {
                           ? const Text('-', style: _bigMoney)
                           : AppCountUp(value: _settledAmount, style: _bigMoney),
                     ),
+                    // 돈 숫자 칸에 신뢰도 점수가 섞여 '150점'과 'S 최고 신뢰'의 관계가 안 보였다 → 돈은 돈끼리,
+                    // 신뢰도는 점수·등급·다음 등급을 한 줄로(12-05 디자인 점수)
                     TossStats([
                       TossStat.text('일할 예정', _loadingSettle ? '-' : '${money.format(_pendingAmount)}원'),
-                      TossStat.text('신뢰도', _loadingScore ? '-' : '$_totalScore점', onTap: _loadingScore ? null : _showScoreSheet),
                       // 서버가 안 주면(옛 응답) 이 칸은 뺀다
                       if (_completedCount case final n?) TossStat.text('일한 횟수', '$n회'),
                     ]),
                     const SizedBox(height: 4),
                     TossRow(
                       icon: AppColorIcon.trust,
-                      label: next == null ? '최고 등급' : '$next등급까지',
+                      label: _loadingScore ? '신뢰도' : '신뢰도 $_totalScore점',
                       trailing: _loadingScore
                           ? null
                           : Row(mainAxisSize: MainAxisSize.min, children: [
                               Flexible(child: TossBadge(gradeBadge, tone: TossBadgeTone.blue)),
-                              if (next != null) ...[const SizedBox(width: 6), tossValue('${to - _totalScore}점')],
+                              if (next != null) ...[const SizedBox(width: 6), tossValue('$next까지 ${to - _totalScore}점')],
                             ]),
                       onTap: _loadingScore ? null : _showScoreSheet,
                     ),

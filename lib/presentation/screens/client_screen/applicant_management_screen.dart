@@ -242,7 +242,8 @@ const int _applicantsPreview = 3;
 // ─── 화면 ────────────────────────────────────────────────────────
 
 class ApplicantManagementScreen extends StatefulWidget {
-  const ApplicantManagementScreen({super.key});
+  final VoidCallback? onGoHome; // 빈 화면 [내 공고 보기] → 홈 탭
+  const ApplicantManagementScreen({super.key, this.onGoHome});
 
   @override
   State<ApplicantManagementScreen> createState() =>
@@ -911,7 +912,11 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
         else
           ...body,
         const SizedBox(height: 20),
-        Text('공고별 지원·조회 숫자는 홈에서 봐요', textAlign: TextAlign.center, style: AppTextStyles.body2),
+        // '홈에서 봐요'라고만 하고 갈 길이 없었다 → 바로가기(12-05 디자인 점수)
+        if (widget.onGoHome != null)
+          Center(child: TextButton(onPressed: widget.onGoHome, child: const Text('공고별 지원·조회 숫자 보기 ›')))
+        else
+          Text('공고별 지원·조회 숫자는 홈에서 봐요', textAlign: TextAlign.center, style: AppTextStyles.body2),
       ],
     );
   }
