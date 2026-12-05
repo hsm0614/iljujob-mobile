@@ -461,7 +461,6 @@ class AriClosingSheet extends StatefulWidget {
 class _AriClosingSheetState extends State<AriClosingSheet> {
   late final List<Map> _people = ((widget.data['recipients'] as List?) ?? const []).whereType<Map>().toList();
   late final Set<int> _checked = {for (final p in _people) (p['worker_id'] as num).toInt()};
-  late final List<int> _original = [for (final p in _people) _id(p)];
   int _sent = 0;
   String? _retry; // 일부를 못 보냈을 때 안내 — 남은 사람만 [다시 보내기]
   final Set<int> _held = {};
@@ -506,12 +505,16 @@ class _AriClosingSheetState extends State<AriClosingSheet> {
       final target = {for (final p in _active) if (_checked.contains(_id(p))) _id(p)};
       final r = await AriService.sendClosing(
         widget.jobId,
-        exclude: [for (final id in _original) if (!target.contains(id)) id],
+        include: target.toList(),
         message: _text.text.trim() == draft.trim() ? null : _text.text.trim(),
       );
       _sent += ((r['sent'] as List?) ?? const []).length;
-      // excluded(사장님이 뺌) 말고 건너뛴 사람 = 그사이 취소·채용·제안·대기·이미 보냄
-      final changed = ((r['skipped'] as List?) ?? const []).whereType<Map>().where((s) => s['reason'] != 'excluded').length;
+      final skipped = ((r['skipped'] as List?) ?? const []).whereType<Map>();
+      // 시트를 연 뒤 새로 온 지원자 — 명단에 없어서 안 보냈다
+      final fresh = skipped.where((s) => s['reason'] == 'NOT_IN_LIST').length;
+      // 그 밖에 건너뛴 사람 = 그사이 취소·채용·제안·대기·이미 보냄
+      final changed = skipped.where((s) => s['reason'] != 'excluded' && s['reason'] != 'NOT_IN_LIST').length;
+      final freshNote = fresh > 0 ? '\n시트를 연 뒤 새 지원자 $fresh명이 있어요 — 다시 열어 확인해 주세요.' : '';
       final failed = {
         for (final f in ((r['failed'] as List?) ?? const []).whereType<Map>()) (f['worker_id'] as num).toInt(),
       };
@@ -522,13 +525,13 @@ class _AriClosingSheetState extends State<AriClosingSheet> {
           _checked
             ..clear()
             ..addAll(failed);
-          _retry = '$_sent명에게 보냈어요. ${failed.length}명은 보내지 못했어요. 다시 보내 주세요.';
+          _retry = '$_sent명에게 보냈어요. ${failed.length}명은 보내지 못했어요. 다시 보내 주세요.$freshNote';
         });
         return;
       }
       Navigator.pop(
         context,
-        changed > 0 ? '$_sent명에게 보냈어요. $changed명은 그사이 상태가 바뀌어 뺐어요.' : '$_sent명에게 마감 안내를 보냈어요.',
+        '${changed > 0 ? '$_sent명에게 보냈어요. $changed명은 그사이 상태가 바뀌어 뺐어요.' : '$_sent명에게 마감 안내를 보냈어요.'}$freshNote',
       );
     } catch (e) {
       if (mounted) setState(() => _error = _err(e));

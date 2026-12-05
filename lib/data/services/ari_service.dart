@@ -131,8 +131,9 @@ class AriService {
   static Future<Map<String, dynamic>> hold(int jobId, int workerId, bool hold) =>
       _call('POST', '/jobs/$jobId/applicants/$workerId/hold', {'hold': hold});
   static Future<Map<String, dynamic>> closing(int jobId) => _call('GET', '/jobs/$jobId/closing');
-  static Future<Map<String, dynamic>> sendClosing(int jobId, {List<int> exclude = const [], String? message}) =>
-      _call('POST', '/jobs/$jobId/closing', {'exclude': exclude, if (message != null) 'message': message});
+  /// 시트에서 체크한 사람에게만(include). 시트를 연 뒤 새로 온 지원자는 서버가 skipped NOT_IN_LIST 로 돌려준다
+  static Future<Map<String, dynamic>> sendClosing(int jobId, {required List<int> include, String? message}) =>
+      _call('POST', '/jobs/$jobId/closing', {'include': include, if (message != null) 'message': message});
 
   // 알바생: 24시간 무응답 안내의 다른 공고 3개
   static Future<List<Map<String, dynamic>>> alternatives(int jobId) async =>
