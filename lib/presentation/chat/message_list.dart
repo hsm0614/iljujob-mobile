@@ -50,6 +50,8 @@ class ChatMessageList extends StatelessWidget {
   final void Function(WorkConfirmation confirm, String status)?
   onWorkerStatusWorkConfirmation;
   final double inputOverlayHeight;
+  /// 알바생이 오늘 출근 확인(GPS)을 했다 — 근무 약속 카드가 '출근함'으로
+  final bool checkedIn;
 
   /// 전송 실패 메시지 탭 → 재전송
   final void Function(Map<String, dynamic> msg)? onRetryMessage;
@@ -72,6 +74,7 @@ class ChatMessageList extends StatelessWidget {
     this.onWorkConfirmationsChanged,
     this.onWorkerStatusWorkConfirmation,
     this.inputOverlayHeight = 112,
+    this.checkedIn = false,
     this.onRetryMessage,
   });
 
@@ -118,10 +121,10 @@ class ChatMessageList extends StatelessWidget {
     // 맨 아래에 고정돼 있으니 스크롤을 내려도 최신 메시지가 화면 밖으로 밀렸다.
     // ("출근확정카드 위로 채팅이 올라가서 안 보인다" 제보의 원인)
     // proposedAt 기준으로 제자리에 끼워넣는다. 시각을 모르는 카드만 맨 뒤로.
-    // 여러 날 제안(같은 group_id)은 카드 하나로, 첫 날 자리에. 묶음 안에선 거절한 날도 보인다(모두 거절이면 숨김)
-    final groups = groupWorkConfirmations(workConfirmations)
-        .where((g) => g.any((c) => c.status != 'cancelled'))
-        .toList();
+    // 여러 날 제안(같은 group_id)은 카드 하나로, 첫 날 자리에. 묶음 안에선 거절한 날도 보인다(모두 거절이면 숨김).
+    // 사장님에겐 알바생이 거절한 제안도 '거절됨'(회색)으로 남는다 — 사라지면 무슨 일이 있었는지 모른다
+    bool shown(WorkConfirmation c) => c.status != 'cancelled' || (userType == 'client' && c.isDeclinedProposal);
+    final groups = groupWorkConfirmations(workConfirmations).where((g) => g.any(shown)).toList();
     final groupOf = {for (final g in groups) if (g.length > 1) g.first.id: g};
     final confirms =
         [for (final g in groups) g.first]
@@ -250,6 +253,7 @@ class ChatMessageList extends StatelessWidget {
             onAccept: userType == 'worker' ? onAcceptWorkConfirmation : null,
             onReject: userType == 'worker' ? onRejectWorkConfirmation : null,
             onAcceptAll: userType == 'worker' ? onAcceptAllWorkConfirmations : null,
+            checkedIn: checkedIn,
             cardFor: (c, close) => _card(c, close),
           );
         }
@@ -269,6 +273,7 @@ class ChatMessageList extends StatelessWidget {
     return WorkConfirmationCard(
       confirm: confirm,
       userType: userType,
+      checkedIn: checkedIn,
       onAccept: worker && confirm.status == 'proposed'
           ? run(() => onAcceptWorkConfirmation?.call(confirm))
           : null,

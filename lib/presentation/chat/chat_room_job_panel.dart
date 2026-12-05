@@ -116,6 +116,12 @@ class ChatRoomJobPanel extends StatelessWidget {
   }
 
   bool get _workDayPassed => isWorkDatePast(_lastWorkDay);
+  /// 마지막 근무가 끝났나(오늘이면 끝 시각까지 본다) — [후기 남기기]는 이때부터
+  bool get _workEnded => workShiftEnded(
+    _lastWorkDay,
+    startTime: _pick(['start_time', 'startTime'])?.toString(),
+    endTime: _pick(['end_time', 'endTime'])?.toString(),
+  );
 
   /// '6/9' 또는 '6/9 지난 근무'
   String? get _workDayLabel {
@@ -236,6 +242,7 @@ class ChatRoomJobPanel extends StatelessWidget {
                 isConfirmed: isConfirmed,
                 workerWorkConfirmed: workerWorkConfirmed,
                 workDayPassed: _workDayPassed,
+                workEnded: _workEnded,
                 proposalWaiting: workConfirmationStatus == 'proposed',
                 onOpenCalendar: onOpenCalendar,
                 onCancelWorkSession: onCancelWorkSession,
@@ -383,6 +390,8 @@ class _WorkerActions extends StatelessWidget {
   final bool workerWorkConfirmed;
   /// 근무일이 지났으면 '캘린더 추가'·'지원 취소' 대신 후기만 — 6/9 공고에 큰 파란 '캘린더에 추가하기'가 떠 있었다
   final bool workDayPassed;
+  /// 근무가 끝났다(오늘 근무면 끝 시각 뒤) — 출근 확인만으로는 후기를 띄우지 않는다
+  final bool workEnded;
   /// 사장님 출근 제안이 와서 알바생 답을 기다린다
   final bool proposalWaiting;
   final VoidCallback? onOpenCalendar;
@@ -404,6 +413,7 @@ class _WorkerActions extends StatelessWidget {
     required this.isConfirmed,
     required this.workerWorkConfirmed,
     this.workDayPassed = false,
+    this.workEnded = false,
     this.proposalWaiting = false,
     this.checkinDistanceM,
     this.onOpenCalendar,
@@ -437,7 +447,7 @@ class _WorkerActions extends StatelessWidget {
         _hireConfirmed;
     // 진행 중엔 '지원 취소', 끝난 뒤엔 '후기' — 둘이 같이 보이면 서로 모순이었다.
     // 후기 자격(사장님 답장·근무일 지남)은 서버가 한 번 더 막는다 (reviewController)
-    final ended = isCompleted || checkedIn || status != 'active' || workDayPassed;
+    final ended = isCompleted || status != 'active' || workDayPassed || workEnded;
 
     // 연파랑·초록·빨간 테두리·알약·회색 글자가 가로 스크롤 한 줄에 섞여 있던 것 →
     // 사장님 쪽과 같은 뼈대: 지금 상태 한 줄 + 할 일 버튼 하나, 드문 행동은 아래 작은 글자.
@@ -458,12 +468,16 @@ class _WorkerActions extends StatelessWidget {
           ? null
           : (label: '후기 남기기', onTap: onGoReview, loading: false, primary: true);
       if (hasReviewed) line = '$line · 후기를 남겼어요';
+    } else if (checkedIn) {
+      // 출근 확인 뒤 근무 중 — 후기는 근무가 끝난 뒤에
+      line = checkinDistanceM != null ? '출근 확인됐어요 (${checkinDistanceM}m)' : '출근 확인됐어요';
+      icon = Icons.check_circle_rounded;
     } else if (_hireConfirmed) {
       line = '출근 확정됐어요 · 근무일에 알림이 가요';
       icon = Icons.event_available_rounded;
     } else if (proposalWaiting) {
       // 제안이 와 있는데 '조건을 맞춰 보세요'로 남아 답할 게 있다는 게 안 보였다(11-15)
-      line = '출근 제안이 왔어요 · 아래 카드에서 답해 주세요';
+      line = '채용 제안이 왔어요 · 아래 카드에서 답해 주세요';
       icon = Icons.mark_email_unread_outlined;
     } else {
       line = '채팅으로 근무 조건을 맞춰 보세요';

@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'package:intl/intl.dart';
 
 import 'chat_room_screen.dart';
+import 'chat_room_helpers.dart' show parseServerTime;
 import '../../config/constants.dart';
 import 'package:iljujob/data/services/authenticated_http_client.dart';
 import 'dart:async';
@@ -260,11 +261,7 @@ class _ChatListScreenState extends State<ChatListScreen>
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         setState(() {
-          chatRooms = List.from(data)..sort((a, b) {
-            final aTime = _parseServerTime(a['last_sent_at']) ?? DateTime(2000);
-            final bTime = _parseServerTime(b['last_sent_at']) ?? DateTime(2000);
-            return bTime.compareTo(aTime);
-          });
+          chatRooms = List.from(data)..sort(compareChatRooms);
         });
       } else {
         debugPrint('채팅방 목록 불러오기 실패 (${response.statusCode})');
@@ -1450,4 +1447,11 @@ class CancelApplicationDialog extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 목록 순서(최근 먼저): 서버 sort_at(마지막 메시지와 근무 약속 마지막 변경 중 늦은 시각, #419), 없으면 last_sent_at.
+/// 제안만 오간 방도 위로 온다. 화면에 보이는 시각은 last_sent_at 그대로
+int compareChatRooms(dynamic a, dynamic b) {
+  DateTime at(dynamic r) => parseServerTime(r['sort_at'] ?? r['last_sent_at']) ?? DateTime(2000);
+  return at(b).compareTo(at(a));
 }

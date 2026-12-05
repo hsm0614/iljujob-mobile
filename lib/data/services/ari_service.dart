@@ -151,6 +151,7 @@ const _friendly = {
   'ARI_OFF': '아직 시범 운영 중인 기능이에요.',
   'NOT_HOLDABLE': '이미 마감 안내를 보냈거나 지원을 취소한 분이에요.',
   'NOT_HIRED': '채용이 확정된 뒤에 보낼 수 있어요.',
+  'CLOSE_NOTICE_SENT': '이미 마감 안내를 보낸 지원자예요.',
   'AI_REPLY_JOB_INCOMPLETE': '공고 정보(급여·근무지·시간·설명 50자)를 더 채워야 켤 수 있어요.',
 };
 
@@ -236,7 +237,7 @@ const ariStateLabel = {
   'finding': '대타 찾는 중',
   'closed': '닫힘',
 };
-const ariMethodLabel = {'qr': 'QR 확인', 'owner': '사장님 대신 적기', 'link': '링크', 'app': '앱(확인 없음)'};
+const ariMethodLabel = {'qr': 'QR 확인', 'owner': '사장님 대신 적기', 'link': '링크', 'app': '앱(확인 없음)', 'gps': '위치 확인'};
 
 /// 사장님 QR에 그리는 값. 알바생이 휴대폰 카메라로 찍으면 albailju://ari/punch 로 앱이 열린다(스캐너 패키지 없이).
 String ariQrData(String code) => 'albailju://ari/punch?qr=${Uri.encodeQueryComponent(code)}';
@@ -286,8 +287,8 @@ const _factLabel = {
   'attendance': '지난 출근',
 };
 
-/// (이름, 값, 확인 시점). 값이 null 이면 자료 부족
-typedef AriFact = ({String label, String? value, String asOf});
+/// (이름, 값, 확인 시점, 가림). 값이 null 이면 자료 부족. masked = 서버가 나이·성별·외모 표현을 '(가림)'으로 바꾼 칸
+typedef AriFact = ({String label, String? value, String asOf, bool masked});
 
 String _factValue(String key, Map f) {
   if (key == 'distance_km') {
@@ -320,7 +321,12 @@ List<AriFact> ariFacts(Map facts) {
   for (final k in keys) {
     final f = facts[k];
     final v = f is Map ? _factValue(k, f) : '';
-    out.add((label: _factLabel[k]!, value: v.isEmpty ? null : v, asOf: f is Map && v.isNotEmpty ? ariAsOf(f['as_of']) : ''));
+    out.add((
+      label: _factLabel[k]!,
+      value: v.isEmpty ? null : v,
+      asOf: f is Map && v.isNotEmpty ? ariAsOf(f['as_of']) : '',
+      masked: f is Map && f['masked'] == true,
+    ));
   }
   return out;
 }

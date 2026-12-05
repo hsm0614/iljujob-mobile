@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../config/app_theme.dart';
 
 /// 채팅 한 방의 '지금 단계' (2026-10). 목록·대화방이 같은 문구를 쓰게 한 곳에 둔다.
-/// 흐름: 긴급호출 응답 → 출근 제안 대기 → 제안 수락 → 출근 예정 → 근무 완료.
+/// 흐름: 긴급호출 응답 → 채용 제안 대기 → 제안 수락 → 출근 예정 → 근무 완료.
 /// [needsAction]이면 주황(내가 할 일), 확정·완료는 초록, 나머지는 회색.
 class ChatStage {
   final String label;
@@ -20,6 +20,22 @@ bool isWorkDatePast(String? workDate, {DateTime? now}) {
   final d = (workDate ?? '').length >= 10 ? workDate!.substring(0, 10) : '';
   if (d.isEmpty) return false;
   return d.compareTo(_ymd(now ?? DateTime.now())) < 0;
+}
+
+/// 근무가 끝났나: 근무일이 지났거나, 오늘인데 끝 시각('HH:mm')이 지났다. 밤샘(끝 ≤ 시작)은 오늘 안 끝난다
+bool workShiftEnded(String? workDate, {String? startTime, String? endTime, DateTime? now}) {
+  final n = now ?? DateTime.now();
+  if (isWorkDatePast(workDate, now: n)) return true;
+  if (!isWorkDateToday(workDate, now: n)) return false;
+  int? mins(String? t) {
+    final p = (t ?? '').split(':');
+    final h = p.isNotEmpty ? int.tryParse(p[0]) : null, m = p.length > 1 ? int.tryParse(p[1]) : null;
+    return h == null || m == null ? null : h * 60 + m;
+  }
+  final end = mins(endTime), start = mins(startTime);
+  if (end == null) return false;
+  if (start != null && end <= start) return false;
+  return n.hour * 60 + n.minute >= end;
 }
 
 /// 근무일이 오늘(기기 날짜)이면 true
@@ -45,10 +61,10 @@ ChatStage? chatStageOf({
 
   switch (workStatus) {
     case 'proposed':
-      if (past) return const ChatStage('지난 출근 제안', plain);
+      if (past) return const ChatStage('지난 채용 제안', plain);
       return isWorker
-          ? const ChatStage('출근 제안 확인 필요', action, needsAction: true)
-          : const ChatStage('출근 제안 보냄', plain);
+          ? const ChatStage('채용 제안 확인 필요', action, needsAction: true)
+          : const ChatStage('채용 제안 보냄', plain);
     case 'accepted':
     case 'scheduled':
     case 'day_before_confirmed':
@@ -77,10 +93,10 @@ ChatStage? chatStageOf({
             : const ChatStage('긴급호출 보냄', plain);
       case 'accepted':
       case 'time_adjusted':
-        // 긴급호출 수락 ≠ 출근 확정 — 다음은 사장님의 출근 제안
+        // 긴급호출 수락 ≠ 출근 확정 — 다음은 사장님의 채용 제안
         return isWorker
-            ? const ChatStage('출근 제안 기다리는 중', plain)
-            : const ChatStage('출근 제안 보내기', action, needsAction: true);
+            ? const ChatStage('채용 제안 기다리는 중', plain)
+            : const ChatStage('채용 제안 보내기', action, needsAction: true);
       case 'rejected':
         return const ChatStage('긴급호출 거절', plain);
     }

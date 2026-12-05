@@ -381,6 +381,8 @@ class AriApplicantCard extends StatelessWidget {
                         ),
                         if (f.asOf.isNotEmpty)
                           TextSpan(text: '  ${f.asOf}', style: AppTextStyles.caption),
+                        if (f.masked)
+                          const TextSpan(text: '  개인 정보라 가렸어요', style: AppTextStyles.caption),
                       ]),
                       style: AppTextStyles.body2,
                     ),
@@ -459,6 +461,9 @@ class AriClosingSheet extends StatefulWidget {
 class _AriClosingSheetState extends State<AriClosingSheet> {
   late final List<Map> _people = ((widget.data['recipients'] as List?) ?? const []).whereType<Map>().toList();
   late final Set<int> _checked = {for (final p in _people) (p['worker_id'] as num).toInt()};
+  late final List<int> _original = [for (final p in _people) _id(p)];
+  int _sent = 0;
+  String? _retry; // 일부를 못 보냈을 때 안내 — 남은 사람만 [다시 보내기]
   final Set<int> _held = {};
   late final _text = TextEditingController(text: '${widget.data['draft'] ?? ''}');
   bool _busy = false;
@@ -484,7 +489,7 @@ class _AriClosingSheetState extends State<AriClosingSheet> {
   }
 
   Future<void> _send() async {
-    final ok = await showAppSheet(
+    final ok = _retry != null || await showAppSheet(
       context,
       title: '$_count명에게 마감 안내를 보낼까요?',
       message: '앱 채팅과 알림으로만 가요. 지원 상태는 바뀌지 않아요.',
@@ -498,19 +503,33 @@ class _AriClosingSheetState extends State<AriClosingSheet> {
     });
     try {
       final draft = '${widget.data['draft'] ?? ''}';
+      final target = {for (final p in _active) if (_checked.contains(_id(p))) _id(p)};
       final r = await AriService.sendClosing(
         widget.jobId,
-        exclude: [for (final p in _active) if (!_checked.contains(_id(p))) _id(p)],
+        exclude: [for (final id in _original) if (!target.contains(id)) id],
         message: _text.text.trim() == draft.trim() ? null : _text.text.trim(),
       );
-      final sent = ((r['sent'] as List?) ?? const []).length;
-      final changed = ((r['skipped'] as List?) ?? const []).whereType<Map>().where((s) => s['reason'] == 'changed').length;
-      if (mounted) {
-        Navigator.pop(
-          context,
-          changed > 0 ? '$sent명에게 보냈어요. $changed명은 그사이 상태가 바뀌어 뺐어요.' : '$sent명에게 마감 안내를 보냈어요.',
-        );
+      _sent += ((r['sent'] as List?) ?? const []).length;
+      // excluded(사장님이 뺌) 말고 건너뛴 사람 = 그사이 취소·채용·제안·대기·이미 보냄
+      final changed = ((r['skipped'] as List?) ?? const []).whereType<Map>().where((s) => s['reason'] != 'excluded').length;
+      final failed = {
+        for (final f in ((r['failed'] as List?) ?? const []).whereType<Map>()) (f['worker_id'] as num).toInt(),
+      };
+      if (!mounted) return;
+      if (failed.isNotEmpty) {
+        setState(() {
+          _people.removeWhere((p) => !failed.contains(_id(p)));
+          _checked
+            ..clear()
+            ..addAll(failed);
+          _retry = '$_sent명에게 보냈어요. ${failed.length}명은 보내지 못했어요. 다시 보내 주세요.';
+        });
+        return;
       }
+      Navigator.pop(
+        context,
+        changed > 0 ? '$_sent명에게 보냈어요. $changed명은 그사이 상태가 바뀌어 뺐어요.' : '$_sent명에게 마감 안내를 보냈어요.',
+      );
     } catch (e) {
       if (mounted) setState(() => _error = _err(e));
     } finally {
@@ -522,10 +541,14 @@ class _AriClosingSheetState extends State<AriClosingSheet> {
   Widget build(BuildContext context) {
     final active = _active.toList();
     return AppSheetFrame(
-      title: '나머지 ${active.length}명에게 마감 안내 보낼까요?',
+      title: _retry != null ? '보내지 못한 ${active.length}명' : '나머지 ${active.length}명에게 마감 안내 보낼까요?',
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (_retry != null) ...[
+            Text(_retry!, style: AppTextStyles.body2.copyWith(color: AppColors.error)),
+            const SizedBox(height: 8),
+          ],
           const Text('체크를 끄면 그분에겐 안 가요. 다음에 부를 분은 [대기로 두기]로 남겨 두세요.', style: AppTextStyles.body2),
           const SizedBox(height: 8),
           for (final p in active)
@@ -560,7 +583,11 @@ class _AriClosingSheetState extends State<AriClosingSheet> {
         ],
       ),
       bottom: AppPrimaryButton(
-        label: _count == 0 ? '보낼 사람을 골라 주세요' : '보내기 ($_count명)',
+        label: _count == 0
+            ? '보낼 사람을 골라 주세요'
+            : _retry != null
+            ? '다시 보내기 ($_count명)'
+            : '보내기 ($_count명)',
         loading: _busy,
         onPressed: _count == 0 ? null : _send,
       ),

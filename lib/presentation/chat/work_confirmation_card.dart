@@ -27,6 +27,8 @@ class WorkConfirmationCard extends StatelessWidget {
   final void Function(String status)? onWorkerStatus;
   /// 계약서를 보냈거나 서명한 뒤 카드 다시 불러오기
   final VoidCallback? onChanged;
+  /// 알바생이 오늘 출근 확인(GPS)을 했다 — 약속 상태가 아직 확정이어도 '출근함'으로 보인다
+  final bool checkedIn;
 
   const WorkConfirmationCard({
     super.key,
@@ -37,6 +39,7 @@ class WorkConfirmationCard extends StatelessWidget {
     this.onNoShow,
     this.onWorkerStatus,
     this.onChanged,
+    this.checkedIn = false,
   });
 
   // 수락된 약속(채팅 채용 확정으로 자동 생성된 것 포함)에 계약서가 없을 때 — #576
@@ -86,12 +89,18 @@ class WorkConfirmationCard extends StatelessWidget {
       'day_before_confirmed',
       'day_of_confirmed',
     ].contains(confirm.status);
-    final statusLabel =
-        expiredProposal ? '지난 제안' : _statusLabel(confirm.status);
+    final arrived = isArrived(confirm, checkedIn: checkedIn);
+    final declined = confirm.isDeclinedProposal;
+    final statusLabel = arrived ? '출근함' : workConfirmationLabel(confirm);
     final statusColor =
-        expiredProposal ? AppColors.textTertiary : _statusColor(confirm.status);
+        expiredProposal || declined
+            ? AppColors.textTertiary
+            : arrived
+            ? AppColors.badgeSameDay
+            : _statusColor(confirm.status);
+    // 출근한 뒤엔 [못 가요]·[출발해요]가 없다
     final workerNext =
-        userType == 'worker' && onWorkerStatus != null ? _workerNext() : null;
+        userType == 'worker' && onWorkerStatus != null && !arrived ? _workerNext() : null;
     // 시범 가게(아리): 출발·도착 대신 아리 출퇴근 기록으로 — 근무 약속에는 '갈게요'(전날 확인)·'못 가요'만 남긴다
     final ariPunch = ariId != null && (workerNext?.$2 == 'day_of_confirmed' || workerNext?.$2 == 'checked_in');
     void openAri() => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => AriAssignmentScreen(id: ariId!)));
@@ -169,7 +178,14 @@ class WorkConfirmationCard extends StatelessWidget {
             ],
             if (!isPast) ...[
               const SizedBox(height: 16),
-              _StatusHint(confirm: confirm, userType: userType),
+              _StatusHint(confirm: confirm, userType: userType, arrived: arrived),
+            ],
+            if (declined) ...[
+              const SizedBox(height: 12),
+              Text(
+                userType == 'client' ? '알바생이 이 제안을 어렵다고 했어요.' : '이 제안을 거절했어요. 감점은 없어요.',
+                style: AppTextStyles.body2.copyWith(color: AppColors.textTertiary),
+              ),
             ],
             if (expiredProposal) ...[
               const SizedBox(height: 12),
@@ -356,9 +372,6 @@ class WorkConfirmationCard extends StatelessWidget {
     }
   }
 
-  // 내 활동과 같은 이름 (utils/apply_stage.dart)
-  String _statusLabel(String s) => workStatusLabel(s);
-
   Color _statusColor(String s) => switch (s) {
     'proposed' => AppColors.pending,
     'accepted' ||
@@ -395,27 +408,17 @@ class _Row extends StatelessWidget {
 class _StatusHint extends StatelessWidget {
   final WorkConfirmation confirm;
   final String userType;
-  const _StatusHint({required this.confirm, required this.userType});
+  final bool arrived;
+  const _StatusHint({required this.confirm, required this.userType, this.arrived = false});
 
-  static const _steps = ['제안 보냄', '수락 대기', '확정', '출근', '완료'];
+  // 알바생에겐 첫 단계가 '제안 받음'
+  List<String> get _steps => [userType == 'worker' ? '제안 받음' : '제안 보냄', '수락 대기', '확정', '출근', '완료'];
 
-  String get status => confirm.status;
-  int get _current => confirm.progressStep.clamp(0, _steps.length - 1);
+  int get _current => (arrived ? 3 : confirm.progressStep).clamp(0, _steps.length - 1);
 
   @override
   Widget build(BuildContext context) {
-    final text = switch (status) {
-      'proposed' when userType == 'client' => '알바생이 [할게요]를 누르면 근무가 확정돼요.',
-      'proposed' => '[할게요]를 누르면 근무가 확정돼요.',
-      'accepted' || 'scheduled' when userType == 'client' =>
-        '알바생이 아직 출근 확인 전이에요. 전날 18시에 알바생에게 물어봐요.',
-      'accepted' || 'scheduled' => '근무가 확정됐어요. 전날 18시에 출근 확인을 물어봐요.',
-      'day_before_confirmed' => '내일 출근 확인 완료. 당일 시작 3시간 전에 한 번 더 물어봐요.',
-      'day_of_confirmed' => '출발 확인 완료.',
-      'checked_in' => '출근 확인 완료. 근무 완료 처리만 남았어요.',
-      'completed' => '근무가 끝났어요.',
-      _ => '출근 확정이 진행 중이에요.',
-    };
+    final text = workStatusHint(confirm, userType, arrived: arrived);
     final cur = _current;
 
     // 단계가 바뀌면 선이 다음 점까지 차오르고, 지난 점엔 체크가 톡 튀어나온다 (2026-11-15).
@@ -506,6 +509,57 @@ class _StatusHint extends StatelessWidget {
     );
   }
 }
+
+/// 출근했나: 약속이 checked_in 이거나, 오늘 근무인데 알바생이 출근 확인(GPS)을 했다
+bool isArrived(WorkConfirmation c, {bool checkedIn = false, DateTime? now}) =>
+    c.status == 'checked_in' ||
+    (checkedIn &&
+        isWorkDateToday(c.workDate, now: now) &&
+        const ['accepted', 'scheduled', 'day_before_confirmed', 'day_of_confirmed'].contains(c.status));
+
+/// 카드 꼬리표 — 지난 제안·거절됨을 먼저, 나머지는 내 활동과 같은 이름(utils/apply_stage.dart)
+String workConfirmationLabel(WorkConfirmation c) =>
+    c.isExpiredProposal
+        ? '지난 제안'
+        : c.isDeclinedProposal
+        ? '거절됨'
+        : workStatusLabel(c.status);
+
+/// 단계 아래 안내 한 줄. 오늘 근무면 '전날 18시에 물어봐요' 같은 지난 일 말을 하지 않는다
+String workStatusHint(WorkConfirmation c, String userType, {bool arrived = false, DateTime? now}) {
+  final client = userType == 'client';
+  final today = isWorkDateToday(c.workDate, now: now);
+  if (arrived) return client ? '알바생이 출근했어요. 근무 완료 처리만 남았어요.' : '출근 확인 완료. 근무 완료 처리만 남았어요.';
+  return switch (c.status) {
+    'proposed' when client => '알바생이 [할게요]를 누르면 근무가 확정돼요.',
+    'proposed' => '[할게요]를 누르면 근무가 확정돼요.',
+    'accepted' || 'scheduled' when today =>
+      client ? '오늘 근무예요. 알바생이 도착해 출근을 남기면 여기서 보여요.' : '오늘 근무예요. 도착하면 출근을 남겨 주세요.',
+    'accepted' || 'scheduled' when client => '알바생이 아직 출근 확인 전이에요. 전날 18시에 알바생에게 물어봐요.',
+    'accepted' || 'scheduled' => '근무가 확정됐어요. 전날 18시에 출근 확인을 물어봐요.',
+    'day_before_confirmed' when today => '출근하겠다고 답했어요. 오늘 근무예요.',
+    'day_before_confirmed' => '내일 출근 확인 완료. 당일 시작 3시간 전에 한 번 더 물어봐요.',
+    'day_of_confirmed' => '출발 확인 완료.',
+    'checked_in' => '출근 확인 완료. 근무 완료 처리만 남았어요.',
+    'completed' => '근무가 끝났어요.',
+    _ => '출근 확정이 진행 중이에요.',
+  };
+}
+
+/// 수락 완료 화면 안내 — 오늘 근무면 '전날' 알림 말을 뺀다
+String acceptedReminderText(String workDate, {DateTime? now}) =>
+    isWorkDateToday(workDate, now: now)
+        ? '오늘 근무예요. 도착하면 출근을 남겨 주세요.'
+        : '근무 전날과 3시간 전에 알림으로 다시 알려드려요.';
+
+/// 알바생 [어려워요] 한 번 확인
+Future<bool> confirmDeclineProposal(BuildContext context) => showAppSheet(
+  context,
+  title: '이 제안을 거절할까요?',
+  message: '감점은 없어요. 사장님에게 어렵다고 알려요.',
+  confirmLabel: '거절하기',
+  cancelLabel: '돌아가기',
+);
 
 /// 사장님: 수락된 근무 약속에 근로계약서 보내기 — 카드 버튼·'계약서도 바로' 푸시(hire_contract)가 연다 (#576)
 Future<void> showSendContractSheet(BuildContext context, WorkConfirmation c, {VoidCallback? onDone}) =>
@@ -1524,6 +1578,7 @@ class WorkConfirmationGroupCard extends StatelessWidget {
   final void Function(WorkConfirmation c)? onAccept;
   final void Function(WorkConfirmation c)? onReject;
   final void Function(List<WorkConfirmation> open)? onAcceptAll;
+  final bool checkedIn;
   /// 그날 하나의 전체 카드 — 시트 안에 그린다. 눌러서 무언가 하면 시트를 닫는다
   final Widget Function(WorkConfirmation c, VoidCallback closeSheet) cardFor;
 
@@ -1535,6 +1590,7 @@ class WorkConfirmationGroupCard extends StatelessWidget {
     this.onAccept,
     this.onReject,
     this.onAcceptAll,
+    this.checkedIn = false,
   });
 
   static bool _open(WorkConfirmation c) => c.status == 'proposed' && !c.isExpiredProposal;
@@ -1606,7 +1662,7 @@ class WorkConfirmationGroupCard extends StatelessWidget {
                         children: [
                           Text(DateFormat('M월 d일(E)', 'ko_KR').format(DateTime.parse(c.workDate.split('T').first)),
                               style: AppTextStyles.body2.copyWith(fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
-                          Text(c.isExpiredProposal ? '지난 제안' : workStatusLabel(c.status), style: AppTextStyles.caption),
+                          Text(isArrived(c, checkedIn: checkedIn) ? '출근함' : workConfirmationLabel(c), style: AppTextStyles.caption),
                         ],
                       ),
                     ),

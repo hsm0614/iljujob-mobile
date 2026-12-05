@@ -28,6 +28,8 @@ class WorkConfirmation {
   final int? ariAssignmentId;
   /// 여러 날 제안(묶음 2b)이면 같은 묶음의 첫 약속 번호. 하루짜리는 null
   final int? groupId;
+  /// 수락 시각(서버 accepted_at). 없으면 한 번도 수락된 적 없는 제안
+  final DateTime? acceptedAt;
 
   /// 카드가 제안된 시각(UTC). 서버는 proposed_at 을 UTC_TIMESTAMP() 로 쓰고
   /// wc.* 로 그대로 내려준다. 이걸 안 읽으면 카드를 대화 흐름에 끼워넣을
@@ -56,7 +58,11 @@ class WorkConfirmation {
     this.expired = false,
     this.ariAssignmentId,
     this.groupId,
+    this.acceptedAt,
   });
+
+  /// 알바생이 [어려워요]로 거절한 제안 — 수락된 적 없이 취소됐다(확정 뒤 취소와 구분)
+  bool get isDeclinedProposal => status == 'cancelled' && acceptedAt == null;
 
   /// 지난 제안: 서버 expired, 또는 근무일이 지난 제안(서버가 아직 안 붙인 옛 응답)
   bool get isExpiredProposal => status == 'proposed' && (expired || isWorkDatePast(workDate));
@@ -95,6 +101,7 @@ class WorkConfirmation {
     expired: j['expired'] == true || j['expired'] == 1,
     ariAssignmentId: (j['ari_assignment_id'] as num?)?.toInt(),
     groupId: (j['group_id'] as num?)?.toInt(),
+    acceptedAt: _parseUtc(j['accepted_at']),
   );
 
   static DateTime? _parseUtc(dynamic v) {
@@ -219,6 +226,7 @@ String? friendlyWorkError(String? code, [Map b = const {}]) => switch (code) {
   'PROPOSAL_EXISTS' when b['workDate'] != null => '${b['workDate']}에 이미 보낸 제안이 있어요. 그 날짜를 빼고 보내 주세요.',
   'PROPOSAL_EXISTS' => '이미 보낸 제안이 있어요. 채팅의 근무 약속에서 확인해 주세요.',
   'PROPOSAL_EXPIRED' => '근무 시간이 지난 제안이라 수락할 수 없어요.',
+  'CLOSE_NOTICE_SENT' => '이미 마감 안내를 보낸 지원자예요.',
   'NEED_IDENTITY' => '처음 계약서를 보낼 때는 본인인증이 필요해요.',
   'NEED_PUNCH' => '출근 기록이 없어요. 출퇴근 기록에서 [대신 적기]를 하거나, 오지 않았다면 노쇼로 처리해 주세요.',
   'ALREADY_CHECKED_IN' => '출근 기록이 있어서 노쇼로 처리할 수 없어요. 기록이 틀렸으면 출퇴근 기록에서 고쳐 주세요.',
