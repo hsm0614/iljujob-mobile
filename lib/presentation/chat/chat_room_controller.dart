@@ -1057,7 +1057,8 @@ class ChatRoomController extends ChangeNotifier {
       if (resp.statusCode != 200) return;
       final data = jsonDecode(resp.body);
       if (data is! Map) return;
-      final block = data['can_checkin'] == false ? '${data['reason'] ?? ''}' : null;
+      // 서버는 옛 앱 호환으로 reason=NO_WORK_TODAY를 두고 자세한 이유를 detail(TOO_EARLY·ENDED)에 싣는다(12-06)
+      final block = data['can_checkin'] == false ? '${data['detail'] ?? data['reason'] ?? ''}' : null;
       if (block != checkinBlock) {
         checkinBlock = block;
         _notify();
@@ -1195,7 +1196,7 @@ class ChatRoomController extends ChangeNotifier {
         if (decoded is Map<String, dynamic>) data = decoded;
       } catch (_) {}
 
-      final msg = (data['message'] ?? 'UNKNOWN').toString();
+      final msg = (data['detail'] ?? data['message'] ?? 'UNKNOWN').toString();
       if (resp.statusCode == 200 && msg == 'CHECKIN_OK') {
         checkedIn = true;
         checkinDistanceM = data['distance_m'];
