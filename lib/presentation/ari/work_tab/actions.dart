@@ -88,7 +88,13 @@ extension _WorkActions on _WorkTabState {
               mainAxisSize: MainAxisSize.min,
               children: [
                 _heading("${s['name']} · ${s['start']}–${s['end']}"),
-                for (final a in ['시간 바꾸기', '대타 찾기', '빼기'])
+                for (final a in [
+                  '시간 바꾸기',
+                  '대타 찾기',
+                  // 근무표(매주 반복)로 생긴 칸이고 아직 출퇴근 기록이 없을 때만 — 그날만 쉬기(12-07 아리 창 버튼 이전)
+                  if (s['schedule_id'] != null && s['has_record'] != true && s['in_at'] == null) '이날 쉬는 날로',
+                  '빼기',
+                ])
                   ListTile(title: Text(a), onTap: () => Navigator.pop(ctx, a)),
               ],
             ),
@@ -101,6 +107,19 @@ extension _WorkActions on _WorkTabState {
     }
     if (action == '대타 찾기') {
       await fill(s, week, sites);
+      return;
+    }
+    if (action == '이날 쉬는 날로') {
+      if (await showAppSheet(
+        context,
+        title: '이날 쉬는 날로',
+        message: "${s['name'] ?? '직원'}님의 ${s['date']} 근무만 빼요. 다음 주부터는 그대로예요.",
+        cancelLabel: '취소',
+        confirmLabel: '이날 쉬어요',
+      )) {
+        final id = s['schedule_id'];
+        await AriService.scheduleOff(id is num ? id.toInt() : int.parse('$id'), '${s['date']}');
+      }
       return;
     }
     if (await showAppSheet(
