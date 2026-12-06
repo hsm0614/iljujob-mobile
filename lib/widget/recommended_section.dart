@@ -179,7 +179,7 @@ class _RecommendedSectionState extends State<RecommendedSection> {
               ),
               const SizedBox(height: 6),
               const Text(
-                '프로필(성별/희망직종)과 위치를 채우면 추천 정확도가 확 올라가요.',
+                '희망 직종과 위치를 입력하면 추천 정확도가 확 올라가요.',
                 style: TextStyle(fontSize: AppFontSize.body2, color: AppColors.textSecondary, height: 1.2),
               ),
               const SizedBox(height: 12),

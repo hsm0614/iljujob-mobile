@@ -223,50 +223,29 @@ class _ClientProfileScreenState extends State<ClientProfileScreen> {
       if (e.toString().trim().isNotEmpty) e.toString().trim(),
   ];
 
-  /// 후기 요약 { count, topTags[], recent[] } — 칸 이름·모양이 조금 달라도 깨지지 않게 읽는다
+  /// 서버가 보낸 후기 태그와 최근 후기 두 개를 표시한다.
   ({int count, List<(String, String?)> tags, List<(String, String)> recent})
   get _reviews {
     final r = profile!['reviewSummary'];
     if (r is! Map) return (count: 0, tags: const [], recent: const []);
-    String pick(Map m, List<String> keys) {
-      for (final k in keys) {
-        final v = m[k];
-        if (v != null && v.toString().trim().isNotEmpty)
-          return v.toString().trim();
-      }
-      return '';
-    }
-
     final tags = <(String, String?)>[];
     for (final t in (r['topTags'] is List ? r['topTags'] as List : const [])) {
-      if (t is Map) {
-        final name = pick(t, ['tag', 'label', 'name']);
-        if (name.isNotEmpty)
-          tags.add((
-            name,
-            pick(t, ['count', 'n']).isEmpty ? null : pick(t, ['count', 'n']),
-          ));
-      } else if (t.toString().trim().isNotEmpty) {
-        tags.add((t.toString().trim(), null));
-      }
+      if (t is! Map) continue;
+      final tag = t['tag']?.toString().trim() ?? '';
+      if (tag.isNotEmpty) tags.add((tag, t['count']?.toString()));
     }
     final recent = <(String, String)>[];
     for (final e in (r['recent'] is List ? r['recent'] as List : const [])) {
       if (e is! Map) continue;
-      final text = pick(e, ['comment', 'text']);
+      final text = e['text']?.toString().trim() ?? '';
       if (text.isEmpty) continue;
-      final job = pick(e, ['jobTitle', 'job_title', 'title']);
-      final when =
-          DateTime.tryParse(
-            pick(e, ['createdAt', 'created_at', 'date']),
-          )?.toLocal();
-      recent.add((
-        text,
-        [
-          if (job.isNotEmpty) job,
-          if (when != null) '${when.month}월',
-        ].join(' · '),
-      ));
+      final month = DateTime.tryParse(e['date']?.toString() ?? '')?.month;
+      final meta = [
+        e['workerName']?.toString().trim(),
+        e['jobTitle']?.toString().trim(),
+        if (month != null) '${month}월',
+      ].whereType<String>().where((part) => part.isNotEmpty).join(' · ');
+      recent.add((text, meta));
     }
     return (
       count: int.tryParse('${r['count'] ?? ''}') ?? 0,

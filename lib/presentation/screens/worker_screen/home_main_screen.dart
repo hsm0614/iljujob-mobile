@@ -56,7 +56,6 @@ class _HomeMainScreenState extends State<HomeMainScreen>
     vsync: this,
     duration: const Duration(milliseconds: 1300),
   )..repeat(); // 왼쪽 → 오른쪽으로 한 방향 흐름
-  String? _workerGender;
 
   List<Job> allJobs = [];
   List<Job> filteredJobs = [];
@@ -174,8 +173,6 @@ class _HomeMainScreenState extends State<HomeMainScreen>
   bool _searchExpanded = false;
   final FocusNode _searchFocus = FocusNode();
 
-  bool _genderHintDismissed = false;
-  static const _kGenderHintKey = 'gender_hint_dismissed';
 
   // 카드별 닫기 상태. 다른 광고주의 카드까지 숨기지 않는다.
   List<AdBanner> _jobAds = [];
@@ -200,10 +197,8 @@ class _HomeMainScreenState extends State<HomeMainScreen>
     super.initState();
     ScreenAnalyticsService.instance.logScreenView('worker_home');
     // 알림 권한은 첫 공고 상세 뒤에 묻는다(widget/push_permission.dart).
-    _loadGenderHintDismissed();
     _loadPartnerAdActive();
     _loadAvailableTodayStatus();
-    _loadWorkerProfileBrief();
     // _initGps(공고 로드 뒤)보다 먼저 — 첫 홈엔 '새로 생겼어요'를 빼고 근처 공고부터(#443)
     SharedPreferences.getInstance().then((p) {
       if (!mounted) return;
@@ -241,21 +236,6 @@ class _HomeMainScreenState extends State<HomeMainScreen>
     _searchController.dispose();
     _searchFocus.dispose();
     super.dispose();
-  }
-
-  Future<void> _loadGenderHintDismissed() async {
-    final prefs = await SharedPreferences.getInstance();
-    if (!mounted) return;
-    setState(() {
-      _genderHintDismissed = prefs.getBool(_kGenderHintKey) ?? false;
-    });
-  }
-
-  Future<void> _dismissGenderHint() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_kGenderHintKey, true);
-    if (!mounted) return;
-    setState(() => _genderHintDismissed = true);
   }
 
   /// 어드민 토글·노출기간을 서버에서 확인한다.
@@ -310,28 +290,6 @@ class _HomeMainScreenState extends State<HomeMainScreen>
       _applyFilters();
     } finally {
       _isApplying = false;
-    }
-  }
-
-  Future<void> _loadWorkerProfileBrief() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final workerId = prefs.getInt('userId');
-      if (workerId == null) return;
-      final res = await http.get(
-        Uri.parse('$baseUrl/api/worker/profile?id=$workerId'),
-      );
-      if (res.statusCode == 200) {
-        final data = jsonDecode(res.body);
-        final gender = data['gender'];
-        if (!mounted) return;
-        setState(() {
-          _workerGender =
-              (gender is String && gender.trim().isNotEmpty) ? gender : null;
-        });
-      }
-    } catch (e) {
-      debugPrint('_loadWorkerProfileBrief 오류: $e');
     }
   }
 
@@ -1437,7 +1395,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                   ),
                 ),
                 // 공고 위에는 '사장님이 먼저 연락했어요' 같은 내 일 안내만 둔다.
-                // 알림 꺼짐·성별 안내·배너·파트너 광고는 목록 3번째 공고 뒤 한 칸으로 (첫 공고를 위로)
+                // 알림 꺼짐·배너·파트너 광고는 목록 3번째 공고 뒤 한 칸으로 (첫 공고를 위로)
                 // 아리(#419): 사장님이 넣은 근무 — 갈게요·출근·퇴근. 없으면 안 보인다
                 if (!_isGuest) const SliverToBoxAdapter(child: AriWorkerLine()),
                 const SliverPadding(
@@ -1699,44 +1657,6 @@ class _HomeMainScreenState extends State<HomeMainScreen>
             ],
           ),
         ),
-      ),
-    );
-  }
-
-  /// 성별 안내 — 알림 꺼짐 띠와 같은 회색 띠 (주황은 '시간 급함' 신호라 쓰지 않는다)
-  Widget _buildGenderHintCard() {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(20, 10, 12, 10),
-      color: AppColors.bgMuted,
-      child: Row(
-        children: [
-          const Icon(
-            Icons.info_outline,
-            size: 18,
-            color: AppColors.textSecondary,
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              '프로필에서 성별을 설정하면 더 잘 맞는 공고를 추천해 드려요',
-              style: AppTextStyles.caption.copyWith(
-                color: AppColors.textPrimary,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-          GestureDetector(
-            onTap: _dismissGenderHint,
-            child: const Padding(
-              padding: EdgeInsets.only(left: 8),
-              child: Icon(
-                Icons.close,
-                size: 16,
-                color: AppColors.textSecondary,
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -2966,7 +2886,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
     );
   }
 
-  /// 목록 3번째 공고 뒤 한 칸: 알림 꺼짐 · 성별 안내 · 배너 · 파트너 광고
+  /// 목록 3번째 공고 뒤 한 칸: 알림 꺼짐 · 배너 · 파트너 광고
   Widget _buildFeedSlot() {
     final jobAd = _jobAd;
     return Column(
@@ -2994,8 +2914,6 @@ class _HomeMainScreenState extends State<HomeMainScreen>
           message: '알림이 꺼져 있어요 · 켜면 근처 새 공고를 바로 받아요',
           source: 'worker_home_banner',
         ),
-        if (!isLoading && _workerGender == null && !_genderHintDismissed)
-          _buildGenderHintCard(),
         const SizedBox(height: 12),
       ],
     );

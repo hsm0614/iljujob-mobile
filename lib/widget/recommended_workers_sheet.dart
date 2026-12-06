@@ -452,23 +452,16 @@ class _WorkerCard extends StatelessWidget {
     final gradeColor = _gradeColor(grade);
     final matchColor = _matchColor(matchPct);
 
-    // 추가 정보 (카테고리, 나이, 성별)
+    // 추가 정보 (카테고리, 나이)
     final category = (profile?['mainCategory'] as String?)?.trim();
     final birthYearRaw = profile?['birthYear'];
     final birthYear = birthYearRaw == null ? null : _toDouble(birthYearRaw).toInt();
-    final genderRaw = (profile?['gender'] as String?)?.trim() ?? '';
-    final gender = genderRaw == 'M' || genderRaw == '남'
-        ? '남'
-        : genderRaw == 'F' || genderRaw == '여'
-            ? '여'
-            : null;
     final age =
         birthYear != null ? '${DateTime.now().year - birthYear}세' : null;
 
     final subParts = [
       if (category != null && category.isNotEmpty) category,
       if (age != null) age,
-      if (gender != null) gender,
     ];
 
     // 아바타

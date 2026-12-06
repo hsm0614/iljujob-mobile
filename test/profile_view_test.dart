@@ -118,11 +118,13 @@ void main() {
         'reviewSummary': {
           'count': 3,
           'topTags': [{'tag': '친절했어요', 'count': 3}],
-          'recent': [{'comment': '설명이 자세했어요', 'jobTitle': '홀서빙', 'createdAt': '2026-11-20T00:00:00Z'}],
+          'recent': [{'text': '설명이 자세했어요', 'date': '2026-11-20', 'jobTitle': '홀서빙', 'workerName': '윤○○'}],
         },
       });
       expect(find.text('알바일주에서 처음 사람을 구해요'), findsOneWidget);
       expect(find.text('알바생 후기 3'), findsOneWidget);
+      expect(find.text('친절했어요 3'), findsOneWidget);
+      expect(find.text('윤○○ · 홀서빙 · 11월'), findsOneWidget);
       expect(find.text('설명이 자세했어요'), findsOneWidget);
     });
   });

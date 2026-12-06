@@ -32,7 +32,6 @@ class ApplicantModel {
   final String workerPhoneMasked;
   final String? profileImageUrl;
   final int? birthYear;
-  final String? gender;
   final int? activityScore;
 
   /// 구직자가 지원을 취소한 건. 목록에서 지우지 않고 회색으로 남긴다 —
@@ -64,7 +63,6 @@ class ApplicantModel {
     required this.workerPhoneMasked,
     this.profileImageUrl,
     this.birthYear,
-    this.gender,
     this.activityScore,
     this.isCanceled = false,
     this.canceledAt,
@@ -91,7 +89,6 @@ class ApplicantModel {
       profileImageUrl: j['profile_image_url'],
       birthYear:
           j['birth_year'] != null ? int.tryParse('${j['birth_year']}') : null,
-      gender: j['gender'],
       activityScore:
           j['activity_score'] != null
               ? int.tryParse('${j['activity_score']}') ?? 0
@@ -141,13 +138,6 @@ class ApplicantModel {
 
   bool get isNew => !isConfirmed && !isCanceled;
   int get age => birthYear != null ? DateTime.now().year - birthYear! : 0;
-  String get genderLabel =>
-      gender == 'male'
-          ? '남'
-          : gender == 'female'
-          ? '여'
-          : '';
-
   String get statusLabel {
     if (isCanceled) return '지원 취소';
     if (isCompleted) return '근무 완료';
@@ -1178,7 +1168,6 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
     final when = applicant.canceledAt;
     final subtitle = [
       if (applicant.age > 0) '${applicant.age}세',
-      if (applicant.genderLabel.isNotEmpty) applicant.genderLabel,
       when != null ? '${_timeAgo(when)} 취소' : '지원 취소',
     ].join(' · ');
 
@@ -1221,7 +1210,6 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
     final phoneLoading = _phoneLoading.contains(applicant.applicationId);
     final meta = [
       if (applicant.age > 0) '${applicant.age}세',
-      if (applicant.genderLabel.isNotEmpty) applicant.genderLabel,
       '${_timeAgo(applicant.appliedAt)} 지원',
       if (applicant.applyChannel == 'phone') '전화로 지원',
     ].join(' · ');
