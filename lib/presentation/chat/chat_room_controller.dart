@@ -394,6 +394,9 @@ class ChatRoomController extends ChangeNotifier {
 
     socket = IO.io(baseUrl, <String, dynamic>{
       'transports': ['websocket'],
+      // 화면마다 새 연결(지금 로그인 토큰으로). 없으면 앱 안에서 첫 소켓 하나를 같이 써서
+      // 계정을 바꿔도 처음 토큰으로 보내 알바생 글이 사장님 글로 저장됐다(12-06).
+      'forceNew': true,
       'autoConnect': false,
       'reconnection': true,
       'reconnectionAttempts': 999999,
