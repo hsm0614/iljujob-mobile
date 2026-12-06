@@ -710,7 +710,7 @@ class _ProposeWorkConfirmationSheetState
   /// 고른 날 전부(날짜순, 중복 없음)
   List<DateTime> get _allDates => {if (_date != null) _date!, ..._moreDates}.toList()..sort();
   bool get _multi => _allDates.length > 1;
-  // 제안 시트엔 계약서 칸이 없다(12-06 대표 '이 사람 쓸게요는 날짜·시간·급여·보내기만') — 확정 뒤 카드 [계약서 보내기]에서만
+  // 제안 시트엔 계약서 칸이 없다(12-06 대표 '채용 제안하기는 날짜·시간·급여·보내기만') — 확정 뒤 카드 [계약서 보내기]에서만
   bool get _contractOn => _attach;
   TimeOfDay? _startTime;
   TimeOfDay? _endTime;
@@ -1028,12 +1028,11 @@ class _ProposeWorkConfirmationSheetState
     // 공용 시트 틀(제목 · 회색 한 줄 · 본문 스크롤 · 아래 [보내기] 고정, 12-06 대표 '바텀시트 실망')
     return AppSheetFrame(
       title: _attach ? '근로계약서 보내기' : '이 조건으로 보낼까요?',
-      subtitle:
-          _attach
-              ? '알바생이 휴대폰으로 서명해요.'
-              : _isWeekdaysJob
-              ? '${widget.weekdays!.replaceAll(',', '·')} 공고예요 · 첫 출근 날짜를 골라 주세요'
-              : '공고 조건 그대로예요. 다르면 고쳐 주세요.',
+      subtitle: _attach
+          ? '알바생이 휴대폰으로 서명해요.'
+          : _isWeekdaysJob
+          ? '${widget.weekdays!.replaceAll(',', '·')} 공고예요 · 첫 출근 날짜를 골라 주세요'
+          : '알바생이 [할게요]를 누르면 채용이 확정돼요.',
       bottom: AppPrimaryButton(
         loading: _loading,
         onPressed: _canSubmit ? _submit : null,

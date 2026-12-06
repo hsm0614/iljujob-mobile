@@ -299,7 +299,7 @@ String? friendlyWorkError(String? code, [Map b = const {}]) => switch (code) {
   'NEED_IDENTITY' => '처음 계약서를 보낼 때는 본인인증이 필요해요.',
   'NEED_PUNCH' => '출근 기록이 없어요. 출퇴근 기록에서 [대신 적기]를 하거나, 오지 않았다면 노쇼로 처리해 주세요.',
   'ALREADY_CHECKED_IN' => '출근 기록이 있어서 노쇼로 처리할 수 없어요. 기록이 틀렸으면 출퇴근 기록에서 고쳐 주세요.',
-  'USE_PROPOSAL' => '이 기능은 바뀌었어요. [이 사람 쓸게요]로 보내 주세요.',
+  'USE_PROPOSAL' => '이 기능은 바뀌었어요. [채용 제안하기]로 보내 주세요.',
   'BAD_WORK_DATES' => '${b['message'] ?? '날짜를 다시 골라 주세요.'}',
   'CONTRACT_MULTI_DAY' => '여러 날 제안에는 계약서를 같이 보낼 수 없어요. 수락 뒤 날짜별로 보내 주세요.',
   _ => null,

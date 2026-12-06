@@ -57,7 +57,7 @@ void main() {
       'reason': reason,
     };
 
-    testWidgets('빈 사실·이유·확인 시각은 안 보임(12-06), 순위 표시 없음, [이 사람 쓸게요]만(대기로 두기 없음)', (t) async {
+    testWidgets('빈 사실·이유·확인 시각은 안 보임(12-06), 순위 표시 없음, [채용 제안하기]만(대기로 두기 없음)', (t) async {
       var hired = false;
       await t.pumpWidget(host(AriApplicantCard(
         card: card(),
@@ -72,7 +72,7 @@ void main() {
       expect(find.textContaining('15:20 확인'), findsNothing); // 사실 옆 확인 시각 없음
       expect(find.textContaining('아리 확인 끝'), findsOneWidget);
       expect(find.textContaining('위'), findsNothing); // '1위' 같은 순위 없음
-      await t.tap(find.text('이 사람 쓸게요'));
+      await t.tap(find.text('채용 제안하기'));
       expect(hired, isTrue);
       expect(find.text('대기로 두기'), findsNothing);
       expect(t.takeException(), isNull); // 320pt 넘침 없음
@@ -85,7 +85,7 @@ void main() {
       await t.pumpWidget(host(AriApplicantCard(card: {...card(status: 'hired'), 'ai_status': 'handed_off'}, onHire: () {})));
       expect(find.text('확정'), findsOneWidget); // 상태 꼬리표만
       expect(find.textContaining('사장님이 대화 중'), findsNothing);
-      expect(find.widgetWithText(ElevatedButton, '이 사람 쓸게요'), findsNothing);
+      expect(find.widgetWithText(ElevatedButton, '채용 제안하기'), findsNothing);
     });
   });
 

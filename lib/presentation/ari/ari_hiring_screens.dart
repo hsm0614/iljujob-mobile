@@ -134,7 +134,7 @@ class _AriAiIntroSheetState extends State<AriAiIntroSheet> {
 
 // ─── 2. 지원자 카드 ──────────────────────────────────────────────
 
-/// 공고 하나의 지원자 카드(지원 순서 그대로). [이 사람 쓸게요] → 근무 제안 시트, 확정 뒤 마감 안내
+/// 공고 하나의 지원자 카드(지원 순서 그대로). [채용 제안하기] → 근무 제안 시트, 확정 뒤 마감 안내
 class AriApplicantsScreen extends StatefulWidget {
   final JobApplicantGroup group;
   const AriApplicantsScreen({super.key, required this.group});
@@ -282,7 +282,7 @@ class _AriApplicantsScreenState extends State<AriApplicantsScreen> {
   }
 }
 
-/// 지원자 한 명: 이름·상태 · 확인된 사실 칸만(빈 칸·확인 시각은 안 보임, 12-06 대표) · 추천 이유 있을 때만 · [채팅] · [이 사람 쓸게요]
+/// 지원자 한 명: 이름·상태 · 확인된 사실 칸만(빈 칸·확인 시각은 안 보임, 12-06 대표) · 추천 이유 있을 때만 · [채팅] · [채용 제안하기]
 class AriApplicantCard extends StatelessWidget {
   final Map<String, dynamic> card;
   final VoidCallback? onHire;
@@ -367,7 +367,7 @@ class AriApplicantCard extends StatelessWidget {
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(minimumSize: const Size(0, 44)),
                 onPressed: onHire,
-                child: const Text('이 사람 쓸게요'),
+                child: const Text('채용 제안하기'),
               ),
             ),
         ],
