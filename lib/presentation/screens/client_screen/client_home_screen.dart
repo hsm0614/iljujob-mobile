@@ -37,7 +37,6 @@ import '../../../data/services/client_tracking_service.dart';
 import 'package:iljujob/main.dart'; // sendFcmTokenUnified
 import 'package:iljujob/data/services/screen_analytics_service.dart';
 import 'package:iljujob/presentation/screens/post_job/promotion_request_screen.dart';
-import 'package:iljujob/presentation/screens/post_job/post_choose_screen.dart';
 import 'package:iljujob/presentation/ari/ari_owner_screens.dart';
 
 DateTime _nowLocal() => DateTime.now();
@@ -1835,9 +1834,10 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
 
   // ======= AppBar CTA =======
   Future<void> _goToPostJobFlow() async {
-    FirebaseAnalytics.instance.logEvent(name: 'client_post_job_tap');
+    ScreenAnalyticsService.instance.logEvent('client_post_job_tap');
     final prefs = await SharedPreferences.getInstance();
     final clientId = prefs.getInt('userId');
+    if (!mounted) return;
     if (clientId == null) {
       _toast('로그인 정보가 확인되지 않습니다.');
       return;
@@ -1845,7 +1845,8 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
 
     // 사업자 인증 체크 제거 — 바로 공고 등록으로.
     // 앞에 '지난 공고 / 새 공고' 선택 시트를 두었다가 뺐다(대표 10/29) — 지난 공고는 작성 1단계에서 바로 채운다
-    Navigator.pushNamed(context, '/post_job');
+    await Navigator.pushNamed(context, '/post_job');
+    if (mounted) await _loadMyJobs(page: currentPage);
   }
 
 
@@ -1965,44 +1966,11 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     );
   }
 
-  Widget _howItWorks() {
-    Widget step(int n, String text) => Padding(
-      padding: const EdgeInsets.only(top: 14),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 24,
-            height: 24,
-            alignment: Alignment.center,
-            decoration: const BoxDecoration(color: AppColors.primaryLight, shape: BoxShape.circle),
-            child: Text('$n', style: AppTextStyles.body2.copyWith(color: AppColors.primaryDark, fontWeight: FontWeight.w700)),
-          ),
-          const SizedBox(width: 12),
-          Expanded(child: Text(text, style: AppTextStyles.body1)),
-        ],
-      ),
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text('이렇게 진행돼요', style: AppTextStyles.h3),
-        step(1, '공고를 올리면 근처 알바생에게 알림이 가요'),
-        step(2, '지원이 오면 채팅으로 바로 이야기해요'),
-        step(3, '마음에 드는 분과 출근 날짜를 정하면 끝이에요'),
-      ],
-    );
-  }
-
   /// 시범 가게는 하단 두 번째 칸이 '출퇴근'이라 공고 지도를 홈 위로 옮긴다(12-06 대표 안 A)
   Widget _mapButton() => ValueListenableBuilder<bool>(
         valueListenable: AriService.attendanceTab,
         builder: (context, att, _) => att
-            ? IconButton(
-                tooltip: '공고 지도',
-                icon: const Icon(Icons.location_on_outlined),
-                onPressed: () => Navigator.pushNamed(context, '/worker_map'),
-              )
+            ? OwnerJobMapButton(onPressed: () => Navigator.pushNamed(context, '/worker_map'))
             : const SizedBox.shrink(),
       );
 
@@ -2027,13 +1995,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
             style: AppTextStyles.h1.copyWith(fontWeight: FontWeight.w700, height: 1.4),
           ),
           const SizedBox(height: 8),
-          Text.rich(
-            const TextSpan(children: [
-              TextSpan(text: '올리면 근처 알바생에게 '),
-              TextSpan(text: '바로 알려요', style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.w600)),
-            ]),
-            style: AppTextStyles.body1.copyWith(color: AppColors.textSecondary),
-          ),
+          const Text('공고를 올리고, 지원자와 근무 조건을 정하세요', style: AppTextStyles.body2),
           const SizedBox(height: 24),
           _choiceCard(
             primary: true,
@@ -2052,8 +2014,6 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
           ),
           const SizedBox(height: 16),
           const AdBannerWidget(placement: 'app_home_owner', margin: EdgeInsets.zero),
-          Container(height: 8, margin: const EdgeInsets.symmetric(vertical: 24), color: AppColors.bgMuted),
-          _howItWorks(),
         ],
       ),
     ),
@@ -2073,9 +2033,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
         actions: [
           _mapButton(),
           FilledButton.icon(
-            // 시안 3번: 공고 올리기·채용 홍보 중 고르고 들어간다 (기본은 공고 올리기)
-            onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const PostChooseScreen()))
-                .then((_) => _loadMyJobs(page: currentPage)),
+            onPressed: _goToPostJobFlow,
             icon: const Icon(Icons.add_rounded, size: 18),
             label: const Text('공고 올리기'),
             style: FilledButton.styleFrom(
@@ -2110,6 +2068,10 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
               ),
             ), // 아리 한 줄(#419·12-06 home-line)
             SliverToBoxAdapter(child: _buildWhatsNew()),
+            SliverToBoxAdapter(child: Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(onPressed: _openPromotion, child: const Text('채용 홍보 신청')),
+            )),
             SliverToBoxAdapter(child: _buildFilterHeader()),
             SliverToBoxAdapter(child: _buildSearchBar()),
             if (isLoading)
@@ -2150,3 +2112,25 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
 
 }
 
+
+class OwnerJobMapButton extends StatelessWidget {
+  final VoidCallback onPressed;
+  const OwnerJobMapButton({super.key, required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: '공고 지도',
+    excludeFromSemantics: true,
+    child: Semantics(
+      label: '공고 지도',
+      button: true,
+      onTap: onPressed,
+      excludeSemantics: true,
+      child: TextButton.icon(
+        onPressed: onPressed,
+        icon: const Icon(Icons.location_on_outlined, size: 18),
+        label: const Text('지도'),
+      ),
+    ),
+  );
+}

@@ -13,6 +13,9 @@ class JobListTile extends StatelessWidget {
   final String title;
   final String? schedule;
   final String location;
+  final String company;
+  final String? distance;
+  final bool sameDayPay;
 
   /// 목록 마지막 줄이면 false — 마지막 항목 뒤엔 구분선을 긋지 않는다
   final bool divider;
@@ -47,6 +50,9 @@ class JobListTile extends StatelessWidget {
     required this.negotiablePay,
     required this.title,
     required this.location,
+    this.company = '',
+    this.distance,
+    this.sameDayPay = false,
     required this.onTap,
     this.onBookmark,
     this.onApply,
@@ -66,7 +72,8 @@ class JobListTile extends StatelessWidget {
     final hasImage = imageUrl != null && imageUrl!.isNotEmpty;
     final head = [
       if (isPinned) '상단 고정',
-      location,
+      if (location.isNotEmpty) location,
+      if (distance != null) distance!,
       if (isApplied) '지원 완료',
     ].join(' · ');
 
@@ -80,172 +87,179 @@ class JobListTile extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.fromLTRB(20, 14, 16, 14),
           decoration: BoxDecoration(
-            border:
-                divider
-                    ? const Border(bottom: BorderSide(color: AppColors.border))
-                    : null,
+            border: divider ? const Border(bottom: BorderSide(color: AppColors.border)) : null,
           ),
-          child: Row(
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // 첫 줄 끝에 하트 — 사진 위에 얹으면 기본 이미지와 겹쳐 보였다
-                    Row(
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(
-                          child: Text(
-                            head,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTextStyles.jobMeta,
-                          ),
-                        ),
-                        if (onBookmark != null)
-                          GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: onBookmark,
-                            child: SizedBox(
-                              width: 40,
-                              height: 28,
-                              child: Align(
-                                alignment: Alignment.centerRight,
-                                // 누르면 하트가 톡 튀어나온다 (해제는 그냥 바뀐다)
-                                child: AnimatedSwitcher(
-                                  duration: const Duration(milliseconds: 320),
-                                  transitionBuilder: (child, a) => ScaleTransition(
-                                    scale: child.key == const ValueKey(true)
-                                        ? CurvedAnimation(parent: a, curve: Curves.elasticOut)
-                                        : a,
-                                    child: child,
+                        // 첫 줄 끝에 하트 — 사진 위에 얹으면 기본 이미지와 겹쳐 보였다
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  if (company.isNotEmpty)
+                                    Text(
+                                      company,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppTextStyles.jobMeta,
+                                    ),
+                                  if (head.isNotEmpty) Text(head, style: AppTextStyles.jobMeta),
+                                ],
+                              ),
+                            ),
+                            if (onBookmark != null)
+                              GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: onBookmark,
+                                child: SizedBox(
+                                  width: 40,
+                                  height: 28,
+                                  child: Align(
+                                    alignment: Alignment.centerRight,
+                                    // 누르면 하트가 톡 튀어나온다 (해제는 그냥 바뀐다)
+                                    child: AnimatedSwitcher(
+                                      duration: const Duration(milliseconds: 320),
+                                      transitionBuilder: (child, a) => ScaleTransition(
+                                        scale: child.key == const ValueKey(true)
+                                            ? CurvedAnimation(parent: a, curve: Curves.elasticOut)
+                                            : a,
+                                        child: child,
+                                      ),
+                                      child: Icon(
+                                        key: ValueKey(isBookmarked),
+                                        isBookmarked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                                        size: 20,
+                                        color: isBookmarked ? AppColors.badgeNew : AppColors.textTertiary,
+                                        semanticLabel: isBookmarked ? '관심 공고 해제' : '관심 공고 추가',
+                                      ),
+                                    ),
                                   ),
-                                  child: Icon(
-                                  key: ValueKey(isBookmarked),
-                                  isBookmarked
-                                      ? Icons.favorite_rounded
-                                      : Icons.favorite_border_rounded,
-                                  size: 20,
-                                  color:
-                                      isBookmarked
-                                          ? AppColors.badgeNew
-                                          : AppColors.textTertiary,
-                                  semanticLabel:
-                                      isBookmarked ? '관심 공고 해제' : '관심 공고 추가',
                                 ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          // 급여는 바로 아래 줄에 있다 — 제목 앞 '시급 14,000원 ·'은 빼고, 낱말 중간에서 꺾지 않는다(교차 검토 #11)
+                          keepWords(stripPayPrefix(title)),
+                          maxLines: 2, // 긴 제목의 핵심 직무가 '월37…' 뒤로 숨던 것
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyles.jobTitle,
+                        ),
+                      ],
+                    ),
+                  ),
+                  // 오른쪽 칸 폭은 모든 공고가 같다 — 사진(없으면 낮은 띠) + 지원하기
+                  if (hasImage || onApply != null) ...[
+                    const SizedBox(width: 12),
+                    SizedBox(
+                      width: _thumb,
+                      child: Column(
+                        children: [
+                          // 사진 없으면 업종 색 타일을 안 그린다 — 제목이 이미 무슨 일인지 말해 준다(12-05 디자인 점수)
+                          if (hasImage) _Thumb(imageUrl: imageUrl, size: _thumb, category: category),
+                          if (onApply != null) ...[
+                            if (hasImage) const SizedBox(height: 6),
+                            AppPressScale(
+                              haptic: !isApplied,
+                              child: SizedBox(
+                                width: _thumb,
+                                height: 36,
+                                child: FilledButton(
+                                  // 한 화면에 여러 개라 꽉 찬 파랑 대신 연한 파랑 (주 행동 하나 원칙).
+                                  // 알바생 홈 시안 A(2026-11): 작게·모서리 8·진한 파랑 글자 — 공고 내용보다 튀지 않게
+                                  style: FilledButton.styleFrom(
+                                    padding: EdgeInsets.zero,
+                                    minimumSize: Size.zero,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(AppRadius.sm),
+                                    ),
+                                    backgroundColor: AppColors.primaryLight,
+                                    foregroundColor: AppColors.primaryDark,
+                                    disabledBackgroundColor: AppColors.bgMuted,
+                                    disabledForegroundColor: AppColors.textSecondary,
+                                    textStyle: Theme.of(context).textTheme.labelLarge
+                                        ?.merge(AppTextStyles.body2)
+                                        .copyWith(fontWeight: FontWeight.w600, letterSpacing: -0.2),
+                                  ),
+                                  onPressed: isApplied ? null : onApply,
+                                  child: AnimatedSwitcher(
+                                    duration: const Duration(milliseconds: 220),
+                                    child: isApplied
+                                        ? const Row(
+                                            key: ValueKey('applied'),
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(Icons.check_rounded, size: 14),
+                                              SizedBox(width: 2),
+                                              Text('지원 완료'),
+                                            ],
+                                          )
+                                        : const Text('지원하기', key: ValueKey('apply')),
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              if (schedule != null) ...[
+                const SizedBox(height: 4),
+                Text(schedule!, style: AppTextStyles.jobMeta),
+              ],
+              const SizedBox(height: 4),
+              Wrap(
+                spacing: 6,
+                runSpacing: 2,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: pay,
+                          style:
+                              // '협의'는 정보가 없는데 급여 자리를 크게 차지했다 → 작은 회색 한 줄
+                              negotiablePay
+                              ? AppTextStyles.body2.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.textSecondary,
+                                )
+                              : AppTextStyles.jobPayHero,
+                        ),
+                        if (payType.isNotEmpty && !negotiablePay)
+                          TextSpan(text: ' $payType', style: AppTextStyles.jobPayUnit),
                       ],
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      // 급여는 바로 아래 줄에 있다 — 제목 앞 '시급 14,000원 ·'은 빼고, 낱말 중간에서 꺾지 않는다(교차 검토 #11)
-                      keepWords(stripPayPrefix(title)),
-                      maxLines: 2, // 긴 제목의 핵심 직무가 '월37…' 뒤로 숨던 것
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTextStyles.jobTitle,
-                    ),
-                    if (schedule != null) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        schedule!,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.jobMeta,
-                      ),
-                    ],
-                    const SizedBox(height: 4),
-                    Text.rich(
-                      TextSpan(
-                        children: [
-                          TextSpan(
-                            text: pay,
-                            style:
-                                // '협의'는 정보가 없는데 급여 자리를 크게 차지했다 → 작은 회색 한 줄
-                                negotiablePay
-                                    ? AppTextStyles.body2.copyWith(
-                                      fontWeight: FontWeight.w600,
-                                      color: AppColors.textSecondary,
-                                    )
-                                    : AppTextStyles.jobPayHero,
-                          ),
-                          if (payType.isNotEmpty && !negotiablePay)
-                            TextSpan(
-                              text: ' $payType',
-                              style: AppTextStyles.jobPayUnit,
-                            ),
-                        ],
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    if (badges.isNotEmpty || tags.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 4,
-                        children: [
-                          ...badges,
-                          for (final t in tags) JobSignalBadge(label: t),
-                        ],
-                      ),
-                    ],
-                  ],
-                ),
+                  ),
+                  if (sameDayPay) const Text('당일지급', style: AppTextStyles.jobPayUnit),
+                ],
               ),
-              // 오른쪽 칸 폭은 모든 공고가 같다 — 사진(없으면 낮은 띠) + 지원하기
-              const SizedBox(width: 12),
-              SizedBox(
-                width: _thumb,
-                child: Column(
+              if (badges.isNotEmpty || tags.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
                   children: [
-                    // 사진 없으면 업종 색 타일을 안 그린다 — 제목이 이미 무슨 일인지 말해 준다(12-05 디자인 점수)
-                    if (hasImage) _Thumb(imageUrl: imageUrl, size: _thumb, category: category),
-                    if (onApply != null) ...[
-                      if (hasImage) const SizedBox(height: 6),
-                      AppPressScale(
-                        haptic: !isApplied,
-                        child: SizedBox(
-                        width: _thumb,
-                        height: 36,
-                        child: FilledButton(
-                          // 한 화면에 여러 개라 꽉 찬 파랑 대신 연한 파랑 (주 행동 하나 원칙).
-                          // 알바생 홈 시안 A(2026-11): 작게·모서리 8·진한 파랑 글자 — 공고 내용보다 튀지 않게
-                          style: FilledButton.styleFrom(
-                            padding: EdgeInsets.zero,
-                            minimumSize: Size.zero,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
-                            backgroundColor: AppColors.primaryLight,
-                            foregroundColor: AppColors.primaryDark,
-                            disabledBackgroundColor: AppColors.bgMuted,
-                            disabledForegroundColor: AppColors.textSecondary,
-                            textStyle: AppTextStyles.body2.copyWith(fontWeight: FontWeight.w600, letterSpacing: -0.2),
-                          ),
-                          onPressed: isApplied ? null : onApply,
-                          child: AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 220),
-                            child: isApplied
-                              ? const Row(
-                                  key: ValueKey('applied'),
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(Icons.check_rounded, size: 14),
-                                    SizedBox(width: 2),
-                                    Text('지원 완료'),
-                                  ],
-                                )
-                              : const Text('지원하기', key: ValueKey('apply')),
-                          ),
-                        ),
-                      ),
-                      ),
-                    ],
+                    ...badges,
+                    for (final t in tags) JobSignalBadge(label: t),
                   ],
                 ),
-              ),
+              ],
             ],
           ),
         ),

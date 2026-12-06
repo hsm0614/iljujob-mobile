@@ -425,23 +425,35 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder:
-          (_) => ProposeWorkConfirmationSheet(
-            chatRoomId: applicant.chatRoomId, // 없으면 서버가 공고·알바생 방을 찾거나 만든다
-            jobId: group.jobId,
-            workerId: applicant.workerId,
-            jobLocation: group.location,
-            defaultWage: group.pay, // 시트가 시급으로 바꾼다(일급 ÷ 근무시간)
-            payType: group.payType,
-            defaultDate: group.startDate,
-            defaultStartTime: group.startTime,
-            defaultEndTime: group.endTime,
-            weekdays: group.weekdays,
-            onPropose: (_) {
-              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('보냈어요. 알바생이 [할게요]를 누르면 알려 드려요')));
-              _fetch();
-            },
+      builder: (_) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(20, 8, 20, 4),
+            child: Text('근무 제안을 보내요. 알바생이 수락하면 확정돼요.', style: AppTextStyles.body2),
           ),
+          Flexible(
+            child: ProposeWorkConfirmationSheet(
+              chatRoomId: applicant.chatRoomId, // 없으면 서버가 공고·알바생 방을 찾거나 만든다
+              jobId: group.jobId,
+              workerId: applicant.workerId,
+              jobLocation: group.location,
+              defaultWage: group.pay, // 시트가 시급으로 바꾼다(일급 ÷ 근무시간)
+              payType: group.payType,
+              defaultDate: group.startDate,
+              defaultStartTime: group.startTime,
+              defaultEndTime: group.endTime,
+              weekdays: group.weekdays,
+              onPropose: (_) {
+                ScaffoldMessenger.of(
+                  context,
+                ).showSnackBar(const SnackBar(content: Text('근무 제안을 보냈어요. 알바생이 수락하면 확정돼요.')));
+                _fetch();
+              },
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -1235,16 +1247,6 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
       'no_show' => const JobSignalBadge(label: '노쇼'),
       _ => null,
     };
-    // 대화 한 줄 — 안 읽음 / 답장 기다림 / 내가 보냄 / 아직 대화 안 함
-    final msg = (applicant.lastMessage ?? '').replaceAll('\n', ' ').trim();
-    final (convoLead, convoLeadColor) =
-        applicant.unreadCount > 0
-            ? ('새 메시지 ${applicant.unreadCount}', AppColors.badgeUrgent)
-            : applicant.lastSenderType == 'worker'
-            ? ('답장 기다려요', AppColors.textPrimary)
-            : msg.isNotEmpty
-            ? ('보냄', AppColors.textSecondary)
-            : ('아직 대화하지 않았어요', AppColors.textTertiary);
     final canPropose = group.jobStatus == 'active' && applicant.stage == 'pending';
     // AI 응대 요약 한 줄 — 나이 확인 문구는 서버 요약 앞에 이미 붙어 온다. 뱃지 색은 늘리지 않는다(Two-Signal)
     final aiSummary = (applicant.aiSummary ?? '').trim();
@@ -1291,118 +1293,80 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
                           style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700, color: AppColors.textPrimary),
                         ),
                       ),
-                      const SizedBox(width: 6),
-                      AppGradeBadge(score: applicant.safeActivityScore),
                       if (status != null) ...[const SizedBox(width: 4), status],
                     ],
                   ),
                   const SizedBox(height: 2),
                   Text(meta, style: AppTextStyles.body2),
-                  if (aiLine != null) ...[
-                    const SizedBox(height: 6),
-                    Text.rich(
-                      TextSpan(
-                        style: AppTextStyles.body2,
-                        children: [
-                          TextSpan(text: aiLine.$1, style: const TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.w600)),
-                          if (aiLine.$2.isNotEmpty) TextSpan(text: ' · ${aiLine.$2}'),
-                        ],
-                      ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                  const SizedBox(height: 6),
-                  Text.rich(
-                    TextSpan(
-                      style: AppTextStyles.body2,
-                      children: [
-                        TextSpan(text: convoLead, style: TextStyle(color: convoLeadColor, fontWeight: FontWeight.w600)),
-                        if (msg.isNotEmpty) TextSpan(text: ' · $msg'),
-                      ],
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  if (!selecting && canPropose)
-                    // #259: 링크만 있으면 왜 보내야 하는지 몰라 27명 중 3명만 보냈다 — 켜지는 장치를 한 줄로 붙인다.
-                    // 환급(유료 공고만)은 이 목록이 유료 여부를 모르니 채팅방 안내에서만 말한다
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () {
+                  if (!selecting) ...[
+                    ApplicantActions(
+                      onPropose: canPropose ? () {
                         ClientTrackingService.instance.track('work_promise_nudge_tap', properties: {'surface': 'applicant_row'});
                         _proposeFromRow(applicant, group);
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: Text.rich(
-                          TextSpan(
-                            style: AppTextStyles.body2,
-                            children: [
-                              TextSpan(
-                                text: '이 사람 쓸게요',
-                                style: AppTextStyles.body2.copyWith(color: AppColors.primary, fontWeight: FontWeight.w600),
-                              ),
-                              const TextSpan(text: ' · 조건을 확인하고 보내요'),
-                            ],
-                          ),
-                        ),
-                      ),
+                      } : null,
+                      chatLabel: applicant.unreadCount > 0 ? '답장 ${applicant.unreadCount}' : '채팅',
+                      onChat: () => _goToChat(applicant, group),
                     ),
-                  if (!selecting && (applicant.workerPhoneMasked.isNotEmpty || visiblePhone != null))
-                    // 번호는 글자 한 줄 + 오른쪽 글자 링크. 회색 상자에 테두리까지 있던 것을 걷어냈다
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap:
-                          phoneLoading
-                              ? null
-                              : visiblePhone != null
-                              ? () => _copyApplicantPhone(visiblePhone)
-                              : () => _showApplicantPhone(applicant),
-                      child: Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: Text.rich(
-                          TextSpan(
-                            style: AppTextStyles.body2,
-                            children: [
-                              TextSpan(text: visiblePhone ?? applicant.workerPhoneMasked),
-                              const TextSpan(text: '  '),
-                              TextSpan(
-                                text: phoneLoading ? '확인 중' : visiblePhone != null ? '복사' : '번호 보기',
-                                style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.w600),
-                              ),
-                            ],
+                    ExpansionTile(
+                      key: PageStorageKey(applicant.applicationId),
+                      title: const Text('지원자 정보', style: AppTextStyles.body2),
+                      tilePadding: EdgeInsets.zero, dense: true,
+                      expandedAlignment: Alignment.centerLeft,
+                      expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        AppGradeBadge(score: applicant.safeActivityScore),
+                        if (aiLine != null) ...[
+                          const SizedBox(height: 6),
+                          Text.rich(
+                            TextSpan(
+                              style: AppTextStyles.body2,
+                              children: [
+                                TextSpan(text: aiLine.$1, style: const TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.w600)),
+                                if (aiLine.$2.isNotEmpty) TextSpan(text: ' · ${aiLine.$2}'),
+                              ],
+                            ),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
                           ),
-                        ),
-                      ),
+                        ],
+                        if (applicant.workerPhoneMasked.isNotEmpty || visiblePhone != null)
+                          // 번호는 글자 한 줄 + 오른쪽 글자 링크. 회색 상자에 테두리까지 있던 것을 걷어냈다
+                          GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap:
+                                phoneLoading
+                                    ? null
+                                    : visiblePhone != null
+                                    ? () => _copyApplicantPhone(visiblePhone)
+                                    : () => _showApplicantPhone(applicant),
+                            child: Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Text.rich(
+                                TextSpan(
+                                  style: AppTextStyles.body2,
+                                  children: [
+                                    TextSpan(text: visiblePhone ?? applicant.workerPhoneMasked),
+                                    const TextSpan(text: '  '),
+                                    TextSpan(
+                                      text: phoneLoading ? '확인 중' : visiblePhone != null ? '복사' : '번호 보기',
+                                      style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.w600),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
+                  ],
                 ],
               ),
             ),
-            if (!selecting) ...[
-              const SizedBox(width: 8),
-              // 채용 전 = 할 일이라 파랑, 확정 뒤엔 보조(회색). 라벨은 하는 일 하나 — '완료 확인'·'확정 확인'도 결국 채팅방이었다
-              Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child:
-                    // 파랑은 지금 할 일(답장할 차례·채용 전)에만
-                    applicant.needsReply || applicant.stage == 'pending'
-                        ? ElevatedButton(style: _rowBtn, onPressed: () => _goToChat(applicant, group), child: Text(applicant.needsReply ? '답장' : '채팅'))
-                        : OutlinedButton(style: _rowBtn, onPressed: () => _goToChat(applicant, group), child: const Text('채팅')),
-              ),
-            ],
           ],
         ),
       ),
     );
   }
-
-  // 행 안 작은 버튼 — 색·모양은 테마, 크기만 줄인다
-  static final ButtonStyle _rowBtn = ButtonStyle(
-    minimumSize: const WidgetStatePropertyAll(Size(64, 38)),
-    padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 14)),
-    textStyle: WidgetStatePropertyAll(AppTextStyles.body2.copyWith(fontWeight: FontWeight.w600)),
-  );
 
   // ─── 페이지네이션 ────────────────────────────────────────────────
 
@@ -1542,4 +1506,21 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
       onAction: _fetch,
     );
   }
+}
+
+class ApplicantActions extends StatelessWidget {
+  final VoidCallback? onPropose;
+  final VoidCallback onChat;
+  final String chatLabel;
+  const ApplicantActions({super.key, this.onPropose, required this.onChat, required this.chatLabel});
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: 8,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    children: [
+      if (onPropose != null) FilledButton(onPressed: onPropose, child: const Text('이 사람 쓸게요')),
+      TextButton(onPressed: onChat, child: Text(chatLabel)),
+    ],
+  );
 }

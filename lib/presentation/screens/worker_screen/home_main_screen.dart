@@ -121,6 +121,8 @@ class _HomeMainScreenState extends State<HomeMainScreen>
   final ScrollController _scrollController = ScrollController();
   bool _loadingMore = false;
   bool isAvailableToday = false;
+  bool _savingAvailability = false;
+  bool _availabilityEdited = false;
   bool _isGuest = true;
   int _jobsReqSeq = 0;
   bool _isLoadingJobs = false;
@@ -570,6 +572,12 @@ class _HomeMainScreenState extends State<HomeMainScreen>
 
   /// 화면은 먼저 바꾸고, 저장이 실패하면 되돌리고 알린다 (예전엔 실패해도 켜진 것처럼 보였다)
   Future<void> setAvailableToday(bool available) async {
+    if (_savingAvailability) return;
+    setState(() {
+      _savingAvailability = true;
+      _availabilityEdited = true;
+      isAvailableToday = available;
+    });
     final prefs = await SharedPreferences.getInstance();
     final userId = prefs.getInt('userId');
     var ok = false;
@@ -583,18 +591,11 @@ class _HomeMainScreenState extends State<HomeMainScreen>
       } catch (_) {}
     }
     if (!mounted) return;
-    if (ok) {
-      // 필터가 아니라 내 상태라는 걸 켤 때 한 번 알려준다
-      if (available) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('오늘 가능을 켰어요. 급하게 사람을 찾는 사장님께 표시돼요.'),
-          ),
-        );
-      }
-      return;
-    }
-    setState(() => isAvailableToday = !available);
+    setState(() {
+      _savingAvailability = false;
+      if (!ok) isAvailableToday = !available;
+    });
+    if (ok) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
@@ -616,7 +617,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
       );
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
-        if (!mounted) return;
+        if (!mounted || _availabilityEdited) return;
         setState(() {
           isAvailableToday = data['availableToday'] ?? false;
         });
@@ -2509,16 +2510,10 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                 : distanceKm.toStringAsFixed(0));
     // 레퍼런스(급구)처럼 '누가 뽑는지'를 먼저. 회사명 없으면 주소
     final company = (job.company ?? '').trim();
-    final String locationLine = [
-      // 주소 전체는 거리를 밀어내 잘린다 — 시·구까지만 ('경기 안산시 단원구')
-      // 회사 이름이 있으면 동네가 빠져 어디서 일하는지 몰랐다 → 회사 · 동네 · 거리(12-05 디자인 점수)
-      if (company.isNotEmpty) company,
-      [
-        company.isNotEmpty ? areaOf(baseLocation) : baseLocation.split(RegExp(r'\s+')).take(3).join(' '),
-        if (extraCount > 0) '외 $extraCount곳',
-      ].where((e) => e.isNotEmpty).join(' '),
-      if (distanceText != null) '${distanceText}km',
-    ].where((e) => e.isNotEmpty).join(' · ');
+    final locationLine = [
+      company.isNotEmpty ? areaOf(baseLocation) : baseLocation.split(RegExp(r'\s+')).take(3).join(' '),
+      if (extraCount > 0) '외 $extraCount곳',
+    ].where((e) => e.isNotEmpty).join(' ');
 
     final nowUtc = DateTime.now().toUtc();
     final bool isPinned =
@@ -2545,26 +2540,16 @@ class _HomeMainScreenState extends State<HomeMainScreen>
           icon: Icons.bolt_rounded,
         ),
       );
-    }
-    if (isUrgent) {
+    } else if (isUrgent) {
       opBadges.add(const JobSignalBadge(label: '마감임박', signal: JobSignal.time));
     }
     // 급여 형태(일급/주급/월급)는 가격 옆 칩으로만 표시 — 상단 뱃지 중복 제거
-    if (job.isSameDayPay == true) {
-      opBadges.add(
-        const JobSignalBadge(label: '당일지급', signal: JobSignal.money),
-      );
-    }
     if (job.isCertifiedCompany == true) {
       opBadges.add(
         const JobSignalBadge(label: '인증업체', signal: JobSignal.trust),
       );
     }
     // '장기'는 뺐다: 활성 공고 17개 중 12개(71%)에 붙어 구분이 안 된다 (Everyone-Has-It, 2026-10-19)
-
-    final displayBadges = opBadges.take(2).toList();
-    // 칩 줄(거리·당일지급·긴급·안심기업·매칭이유)은 제거했다 —
-    // 전부 상단 위치줄·뱃지·AI 요약에 이미 있는 내용이라 카드만 길어졌다.
 
     final schedule = [
       if (formatWeekdays(job.weekdays, short: true) case final w?) w,
@@ -2587,8 +2572,11 @@ class _HomeMainScreenState extends State<HomeMainScreen>
       negotiablePay: isNegotiablePay,
       title: job.title,
       schedule: schedule.isEmpty ? null : schedule,
+      company: company,
       location: locationLine,
-      badges: displayBadges,
+      distance: distanceText == null ? null : '${distanceText}km',
+      sameDayPay: job.isSameDayPay,
+      badges: opBadges,
       category: job.category,
       // 레퍼런스의 회색 태그(설거지·주방보조…). 업종 이름만 — 지금 데이터로 정확한 것
       tags: [if (_leafCategory(job.category) case final c when c.isNotEmpty) c],
@@ -3077,57 +3065,9 @@ class _HomeMainScreenState extends State<HomeMainScreen>
   );
 
   /// '오늘 일할 수 있어요' — 켜 두면 사장님 긴급 호출·공고 지도 후보에 먼저 뜬다 (알바생 홈 시안, 2026-11)
-  Widget _buildTodayCard() => Container(
-    color: AppColors.bgCard,
-    padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-    child: Material(
-      color: AppColors.primaryLight,
-      borderRadius: BorderRadius.circular(AppRadius.md + 2),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(AppRadius.md + 2),
-        onTap: () {
-          setState(() => isAvailableToday = !isAvailableToday);
-          setAvailableToday(isAvailableToday);
-        },
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // 필터처럼 읽혔다 — 사장님에게 알리는 스위치라는 걸 제목에서(12-05 디자인 점수)
-                    Text(isAvailableToday ? '오늘 일할 수 있다고 알리는 중' : '오늘 일할 수 있다고 알리기', style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700)),
-                    // 켜면 문구가 '보이는 중'으로 바뀐다 — 레이더 원과 함께 켜졌다는 걸 확인시킨다
-                    AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 200),
-                      child: Text(
-                        // keepWords: '두세\n요'처럼 한 글자만 다음 줄로 넘어가던 것(재채점 12-06). 긴급 호출은 판매 종료(V4)
-                        keepWords(isAvailableToday ? '근처 사장님에게 내가 보여요 · 일 끝나면 꺼 두세요' : '켜면 근처 사장님이 지도에서 나를 먼저 찾아요'),
-                        key: ValueKey(isAvailableToday),
-                        style: AppTextStyles.body2.copyWith(color: AppColors.textBody),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              AppRadarPulse(
-                on: isAvailableToday,
-                child: Switch.adaptive(
-                value: isAvailableToday,
-                activeTrackColor: AppColors.primary,
-                onChanged: (v) {
-                  setState(() => isAvailableToday = v);
-                  setAvailableToday(v);
-                },
-              ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    ),
+  Widget _buildTodayCard() => TodayAvailabilitySwitch(
+    value: isAvailableToday,
+    onChanged: _savingAvailability ? null : setAvailableToday,
   );
 
   bool get _showSoon => _firstHomeNearby && _soonJobs.isNotEmpty;
@@ -3333,4 +3273,18 @@ String? dayWord(DateTime d, DateTime now) {
   final a = DateTime(d.year, d.month, d.day), b = DateTime(now.year, now.month, now.day);
   final diff = a.difference(b).inDays;
   return diff == 0 ? '오늘' : diff == 1 ? '내일' : null;
+}
+
+class TodayAvailabilitySwitch extends StatelessWidget {
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+  const TodayAvailabilitySwitch({super.key, required this.value, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) => SwitchListTile.adaptive(
+    title: const Text('오늘 근무 가능', style: AppTextStyles.h3),
+    subtitle: const Text('켜면 근처 사장님이 지도에서 볼 수 있어요.', style: AppTextStyles.body2),
+    value: value,
+    onChanged: onChanged,
+  );
 }

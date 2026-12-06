@@ -56,6 +56,7 @@ class ChatMessageList extends StatelessWidget {
 
   /// 근무가 끝난 방 — 마지막 아리 안내('내일 첫 출근 안내')도 접는다. 지난 지시가 가장 크게 남아 있었다(재채점 12-06)
   final bool foldAllBots;
+  final bool hideWorkCard;
 
   const ChatMessageList({
     super.key,
@@ -78,6 +79,7 @@ class ChatMessageList extends StatelessWidget {
     this.checkedIn = false,
     this.onRetryMessage,
     this.foldAllBots = false,
+    this.hideWorkCard = false,
   });
 
   // ── 날짜 키 계산
@@ -185,7 +187,7 @@ class ChatMessageList extends StatelessWidget {
       },
     );
     // 사장님은 고정 카드 없이 공고 줄을 눌러 시트를 연다(12-06 대표 "난잡해") — 띠 하나 줄이기
-    final pinned = userType == 'worker' ? pinnedWorkGroup(_groups) : null;
+    final pinned = !hideWorkCard && userType == 'worker' ? pinnedWorkGroup(_groups) : null;
     if (pinned == null) return list;
     final open = pinned.where((c) => c.status == 'proposed' && !c.isExpiredProposal).toList();
     return Column(

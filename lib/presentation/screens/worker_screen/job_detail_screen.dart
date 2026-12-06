@@ -33,7 +33,6 @@ import 'package:iljujob/widget/job_list_tile.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 import 'ai_interview_prep_sheet.dart';
 import 'recent_jobs_screen.dart';
-import 'my_applied_jobs_screen.dart';
 import 'package:iljujob/utils/pay_display.dart';
 import '../../../config/messages.dart';
 
@@ -681,37 +680,6 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
     ).showSnackBar(SnackBar(content: Text(message)));
   }
 
-  /// 지원 완료 안내. 상태 이름·다음 할 일은 내 활동과 같은 기준(apply_stage.dart).
-  /// 반환: 'chat'(채팅으로) · 'activity'(내 활동으로) · null(닫기)
-  /// 지원 완료 — 바텀시트 대신 완료 화면 (2026-10). 무엇에 지원했는지 한 번 더 보여준다
-  Future<String?> _showApplyDoneSheet() async {
-    if (!mounted) return null;
-    final job = widget.job;
-    final hours = job.workingHours.replaceAll('~', '').trim();
-    final r = await showAppSuccess(
-      context,
-      title: '지원했어요',
-      message: '사장님이 답하면 알림으로 알려드려요.',
-      facts: [
-        ('공고', job.title),
-        (
-          '급여',
-          isNegotiablePayType(job.payType)
-              ? '급여 협의'
-              : '${job.payType} ${formatJobPay(job.pay, job.payType)}',
-        ),
-        if (hours.isNotEmpty) ('시간', job.workingHours),
-      ],
-      primaryLabel: '채팅 열기',
-      secondaryLabel: '내 활동에서 상태 확인',
-    );
-    return switch (r) {
-      'primary' => 'chat',
-      'secondary' => 'activity',
-      _ => null,
-    };
-  }
-
   /// 상세 하단 버튼을 누른 것과 같은 판단. 지원할 수 없는 상태면 아무것도 하지 않고 상세에 머문다
   Future<void> _autoApplyFromList() async {
     if (!mounted) return;
@@ -732,19 +700,17 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
       if (job.workingHours.replaceAll('~', '').trim().isNotEmpty)
         job.workingHours,
     ].join(' · ');
-    final completeness = await _myProfileCompleteness();
-    if (!mounted) return;
-    final ok = await _showApplyConfirm(
+    final ok = await showJobApplyConfirm(
+      context,
       pay: job.isSameDayPay ? '$pay · 당일 지급' : pay,
       when: when,
       place: _distanceOrLocationText(),
-      completeness: completeness,
     );
     if (ok != true || !mounted) return;
     await _applyToJob();
   }
 
-  /// 지원 직전에 내 프로필 완성도 — 사장님이 보는 항목이라 지금 채울 이유가 가장 크다. 늦으면 건너뛴다
+  /// 지원 후 내 프로필 완성도 — 사장님이 보는 항목이라 지금 채울 이유가 가장 크다. 늦으면 건너뛴다
   Future<({int percent, String? next})?> _myProfileCompleteness() async {
     try {
       final res = await AuthenticatedHttpClient.get(Uri.parse('$baseUrl/api/worker/profile'))
@@ -756,78 +722,6 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
     } catch (_) {
       return null;
     }
-  }
-
-  /// 지원 확인 (공고 상세 시안 2번) — 조건 표 + 프로필 완성도 한 줄 + 감점 안내
-  Future<bool?> _showApplyConfirm({
-    required String pay,
-    required String when,
-    required String place,
-    required ({int percent, String? next})? completeness,
-  }) {
-    Widget row(String label, String value, {bool last = false, bool money = false}) => Container(
-      constraints: const BoxConstraints(minHeight: 46),
-      decoration: BoxDecoration(border: last ? null : const Border(bottom: BorderSide(color: AppColors.border))),
-      child: Row(
-        children: [
-          SizedBox(width: 48, child: Text(label, style: AppTextStyles.body2)),
-          Expanded(
-            child: Text(
-              value,
-              textAlign: TextAlign.right,
-              // 급여 숫자가 가장 무겁다(DESIGN)
-              style: money
-                  ? AppTextStyles.h3.copyWith(fontWeight: FontWeight.w800, fontFeatures: const [FontFeature.tabularFigures()])
-                  : AppTextStyles.body1.copyWith(fontWeight: FontWeight.w600),
-            ),
-          ),
-        ],
-      ),
-    );
-    return showAppSheet(
-      context,
-      title: '이 조건으로 지원할까요?',
-      message: '지원하면 사장님과 채팅방이 열려요',
-      cancelLabel: '취소',
-      confirmLabel: '지원하기',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            decoration: BoxDecoration(color: AppColors.bgSoft, borderRadius: BorderRadius.circular(AppRadius.md)),
-            child: Column(children: [
-              row('일정', when),
-              row('급여', pay, money: true),
-              row('장소', place, last: true),
-            ]),
-          ),
-          if (completeness != null && completeness.next != null) ...[
-            const SizedBox(height: 6),
-            InkWell(
-              onTap: () => Navigator.pushNamed(context, '/edit_profile_worker'),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        '프로필 ${completeness.percent}% · ${completeness.next}${objectParticle(completeness.next!)} 넣으면 사장님이 먼저 봐요',
-                        style: AppTextStyles.body2.copyWith(fontSize: AppFontSize.button, color: AppColors.textBody),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text('채우기 ›', style: AppTextStyles.body2.copyWith(fontSize: AppFontSize.button, color: AppColors.primary, fontWeight: FontWeight.w600)),
-                  ],
-                ),
-              ),
-            ),
-          ] else
-            const SizedBox(height: 14),
-          Text('출근 확정 뒤 취소하면 신뢰 점수가 3점 깎여요.', style: AppTextStyles.body2),
-        ],
-      ),
-    );
   }
 
   Future<void> _applyToJob() async {
@@ -909,7 +803,9 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
           );
         }
 
+        final profileRequest = _myProfileCompleteness();
         await _fetchApplicantCount();
+        if (!mounted) return;
         setState(() => hasApplied = true);
 
         // 지원 직후 알림 권한 점검 — 꺼져 있으면 사장님 답장을 놓친다.
@@ -923,17 +819,14 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
 
         final roomId = await startChatRoom(workerId, jobId, clientId);
         if (roomId != null) {
-          // 지원 완료 안내 → 채팅 / 내 활동 / 닫기(화면 유지)
-          final choice = await _showApplyDoneSheet();
+          final profile = await profileRequest;
+          if (!mounted) return;
+          final choice = await showJobApplyDone(context, incomplete: profile?.next != null);
           if (!mounted || choice == null) return;
-          if (choice == 'activity') {
-            Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const MyAppliedJobsScreen()),
-            );
+          if (choice == 'secondary') {
+            Navigator.pushNamed(context, '/edit_profile_worker');
             return;
           }
-
           _openChat(roomId, workerId, clientId);
         } else {
           // 지원은 됐다 — 안내 시트가 없으니 지원 사실을 같이 알린다
@@ -2362,3 +2255,64 @@ class _MapWithSafeMarkerState extends State<MapWithSafeMarker> {
     );
   }
 }
+
+Future<bool?> showJobApplyConfirm(
+  BuildContext context, {
+  required String pay,
+  required String when,
+  required String place,
+}) {
+  Widget row(String label, String value, {bool last = false, bool money = false}) => Container(
+    constraints: const BoxConstraints(minHeight: 46),
+    decoration: BoxDecoration(
+      border: last ? null : const Border(bottom: BorderSide(color: AppColors.border)),
+    ),
+    child: Row(
+      children: [
+        SizedBox(width: 48, child: Text(label, style: AppTextStyles.body2)),
+        Expanded(
+          child: Text(
+            value,
+            textAlign: TextAlign.right,
+            // 급여 숫자가 가장 무겁다(DESIGN)
+            style: money
+                ? AppTextStyles.h3.copyWith(
+                    fontWeight: FontWeight.w800,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  )
+                : AppTextStyles.body1.copyWith(fontWeight: FontWeight.w600),
+          ),
+        ),
+      ],
+    ),
+  );
+  return showAppSheet(
+    context,
+    title: '이 조건으로 지원할까요?',
+    confirmLabel: '지원 보내기',
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          decoration: BoxDecoration(
+            color: AppColors.bgSoft,
+            borderRadius: BorderRadius.circular(AppRadius.md),
+          ),
+          child: Column(
+            children: [row('일정', when), row('급여', pay, money: true), row('장소', place, last: true)],
+          ),
+        ),
+        const SizedBox(height: 8),
+        const Text('출근 확정 후 취소하면 신뢰 점수 −3점', style: AppTextStyles.body2),
+      ],
+    ),
+  );
+}
+
+Future<String?> showJobApplyDone(BuildContext context, {required bool incomplete}) => showAppSuccess(
+  context,
+  title: '지원했어요',
+  primaryLabel: '사장님에게 메시지 보내기',
+  secondaryLabel: incomplete ? '내 프로필 채우기' : null,
+);

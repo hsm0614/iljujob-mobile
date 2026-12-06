@@ -35,7 +35,7 @@ import 'chat_room_helpers.dart';
 import 'work_confirmation_card.dart';
 import '../ari/ari_assignment_screen.dart';
 import '../../data/services/work_confirmation_service.dart';
-import '../../utils/chat_stage.dart' show inShiftWindow, isPoliteKo, isWorkDatePast;
+import '../../utils/chat_stage.dart' show inShiftWindow, isPoliteKo, isWorkDateToday, isWorkDatePast;
 import '../screens/worker_calendar_screen.dart';
 
 class ChatRoomScreen extends StatelessWidget {
@@ -53,7 +53,7 @@ class ChatRoomScreen extends StatelessWidget {
     return ChangeNotifierProvider(
       create:
           (_) => ChatRoomController(chatRoomId: chatRoomId, jobInfo: jobInfo),
-      child: _ChatRoomView(jobInfo: jobInfo),
+      child: ChatRoomView(jobInfo: jobInfo),
     );
   }
 }
@@ -62,15 +62,15 @@ class ChatRoomScreen extends StatelessWidget {
 // 실제 화면
 // ─────────────────────────────────────────────
 
-class _ChatRoomView extends StatefulWidget {
+class ChatRoomView extends StatefulWidget {
   final Map<String, dynamic> jobInfo;
-  const _ChatRoomView({required this.jobInfo});
+  const ChatRoomView({super.key, required this.jobInfo});
 
   @override
-  State<_ChatRoomView> createState() => _ChatRoomViewState();
+  State<ChatRoomView> createState() => _ChatRoomViewState();
 }
 
-class _ChatRoomViewState extends State<_ChatRoomView> {
+class _ChatRoomViewState extends State<ChatRoomView> {
   double _inputOverlayH = 112; // 첫 그림 전 기본값, 그린 뒤 실제 높이로
   final _scrollController = ScrollController();
   final _messageController = TextEditingController();
@@ -1021,6 +1021,48 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
   // build
   // ─────────────────────────────────────────────
 
+  Widget _typingSummary(ChatRoomController ctrl) {
+    final job = ctrl.jobSource;
+    final shifts =
+        ctrl.workConfirmations
+            .where(
+              (c) =>
+                  _liveWork.contains(c.status) && (c.status == 'checked_in' || !isWorkDatePast(c.workDate)),
+            )
+            .toList()
+          ..sort((a, b) => '${a.workDate} ${a.startTime}'.compareTo('${b.workDate} ${b.startTime}'));
+    final shift = shifts.where((c) => c.status == 'checked_in').firstOrNull ?? shifts.firstOrNull;
+    final name =
+        [
+          shift?.companyName,
+          job['client_company_name'],
+          job['company'],
+          job['title'],
+          job['job_title'],
+        ].whereType<String>().where((v) => v.trim().isNotEmpty).firstOrNull ??
+        '공고';
+    final date = DateTime.tryParse(shift?.workDate ?? '');
+    final day = isWorkDateToday(shift?.workDate)
+        ? '오늘'
+        : date == null
+        ? ''
+        : '${date.month}월 ${date.day}일';
+    final time = RegExp(r'^(\d{1,2}):(\d{2})').firstMatch(shift?.startTime ?? '');
+    final hour = time == null ? '' : "${int.parse(time[1]!)}시${time[2] == '00' ? '' : ' ${time[2]}분'}";
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      child: Row(
+        children: [
+          Flexible(
+            child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTextStyles.body2),
+          ),
+          if (shift != null)
+            Text(' · ${[day, hour, '근무'].where((s) => s.isNotEmpty).join(' ')}', style: AppTextStyles.body2),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final ctrl = context.watch<ChatRoomController>();
@@ -1055,7 +1097,9 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
     final jobTitle = (src['title'] ?? src['job_title'] ?? '').toString().trim();
 
     // 목록 위젯을 먼저 만든다 — 사장님 공고 줄을 누르면 이 목록의 근무 시트를 연다
+    final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
     final messageList = ChatMessageList(
+                                    hideWorkCard: typing,
                                     messages: ctrl.messages,
                                     // 근무 끝난 방은 마지막 아리 안내도 접기(패널 '근무가 끝났어요'와 같은 기준, main c4f2492)
                                     foldAllBots: ctrl.isCompleted ||
@@ -1217,6 +1261,9 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
           // ── 바디
           body: Column(
             children: [
+              if (typing)
+                _typingSummary(ctrl)
+              else ...[
               // 공고 요약 패널
               if (!ctrl.isLoadingJobInfo) ...[
                 // 접기 줄 없이 공고 카드 한 장 (2026-10 2차) — 카드가 작아 접을 이유가 없어졌다
@@ -1315,6 +1362,8 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
 
               // 긴급호출 수락/거절 배너 (알바생 전용)
               _buildUrgentCallBanner(ctrl),
+
+              ],
 
               // 메시지 영역
               Expanded(
