@@ -1344,7 +1344,6 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     final v = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
-      showDragHandle: true,
       builder: (ctx) => JobActionsSheet(
         job: job,
         reserved: reserved,

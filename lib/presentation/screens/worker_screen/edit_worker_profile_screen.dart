@@ -622,6 +622,7 @@ class _EditWorkerProfileScreenState extends State<EditWorkerProfileScreen> {
                       ],
                     ),
                     bottom: AppPrimaryButton(
+                      height: 48,
                       label: isEdit ? '수정 완료' : '저장하기',
                             onPressed:
                                 canSave
@@ -914,7 +915,7 @@ class _EditWorkerProfileScreenState extends State<EditWorkerProfileScreen> {
                 ),
               ],
           ),
-          bottom: AppPrimaryButton(label: '요약해서 채우기', onPressed: () => Navigator.pop(ctx, ctrl.text.trim())),
+          bottom: AppPrimaryButton(height: 48, label: '요약해서 채우기', onPressed: () => Navigator.pop(ctx, ctrl.text.trim())),
         ),
       ),
     );
@@ -1940,23 +1941,13 @@ Future<DateTime?> showKoWheelDatePickerSheet(
   int month = initial.month;
   int day = initial.day;
 
-  final yearList = List<int>.generate(
-    max.year - min.year + 1,
-    (i) => min.year + i,
-  );
+  final yearList = List<int>.generate(max.year - min.year + 1, (i) => min.year + i);
   final monthList = List<int>.generate(12, (i) => i + 1);
-  List<int> dayList = List<int>.generate(
-    daysInMonth(year, month),
-    (i) => i + 1,
-  );
+  List<int> dayList = List<int>.generate(daysInMonth(year, month), (i) => i + 1);
 
-  final yearCtrl = FixedExtentScrollController(
-    initialItem: yearList.indexOf(year),
-  );
+  final yearCtrl = FixedExtentScrollController(initialItem: yearList.indexOf(year));
   final monthCtrl = FixedExtentScrollController(initialItem: month - 1);
-  final dayCtrl = FixedExtentScrollController(
-    initialItem: (day - 1).clamp(0, dayList.length - 1),
-  );
+  final dayCtrl = FixedExtentScrollController(initialItem: (day - 1).clamp(0, dayList.length - 1));
 
   String pretty(DateTime d) => '${d.year}년 ${d.month}월 ${d.day}일';
 
@@ -1992,181 +1983,161 @@ Future<DateTime?> showKoWheelDatePickerSheet(
             magnification: 1.08,
             selectionOverlay: const SizedBox.shrink(),
             onSelectedItemChanged: onSelected,
-            children:
-                items
-                    .map(
-                      (v) => Center(
-                        child: Text(
-                          label(v),
-                          // 쿠퍼티노 휠은 시스템 글꼴을 깔아서 앱 글꼴을 직접 넘긴다
-                          style: TextStyle(
-                            fontFamily: Theme.of(context).textTheme.bodyMedium?.fontFamily,
-                            fontSize: AppFontSize.titleLg,
-                            fontWeight: FontWeight.w700,
-                            color: kText,
-                          ),
-                        ),
+            children: items
+                .map(
+                  (v) => Center(
+                    child: Text(
+                      label(v),
+                      // 쿠퍼티노 휠은 시스템 글꼴을 깔아서 앱 글꼴을 직접 넘긴다
+                      style: TextStyle(
+                        fontFamily: Theme.of(context).textTheme.bodyMedium?.fontFamily,
+                        fontSize: AppFontSize.titleLg,
+                        fontWeight: FontWeight.w700,
+                        color: kText,
                       ),
-                    )
-                    .toList(),
+                    ),
+                  ),
+                )
+                .toList(),
           ),
         );
       }
 
       return StatefulBuilder(
-            builder: (ctx, setLocal) {
-              void syncTemp() {
-                final last = daysInMonth(year, month);
-                if (day > last) day = last;
-                final idx = (day - 1).clamp(0, dayList.length - 1);
-                if (dayCtrl.hasClients) dayCtrl.jumpToItem(idx);
-                temp = clamp(DateTime(year, month, day));
-              }
+        builder: (ctx, setLocal) {
+          void syncTemp() {
+            final last = daysInMonth(year, month);
+            if (day > last) day = last;
+            final idx = (day - 1).clamp(0, dayList.length - 1);
+            if (dayCtrl.hasClients) dayCtrl.jumpToItem(idx);
+            temp = clamp(DateTime(year, month, day));
+          }
 
-              return AppSheetFrame(
-                title: title,
-                bodyPadding: const EdgeInsets.fromLTRB(20, 6, 20, 8),
-                body: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // 선택된 날짜 미리보기
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.bgMuted,
-                      borderRadius: BorderRadius.circular(AppRadius.md),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          CupertinoIcons.calendar,
-                          color: AppColors.textSecondary,
-                          size: 18,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          pretty(temp),
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: AppFontSize.body1,
-                            color: kText,
-                          ),
-                        ),
-                      ],
-                    ),
+          return AppSheetFrame(
+            title: title,
+            bodyPadding: const EdgeInsets.fromLTRB(20, 6, 20, 8),
+            body: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // 선택된 날짜 미리보기
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: AppColors.bgMuted,
+                    borderRadius: BorderRadius.circular(AppRadius.md),
                   ),
-                  const SizedBox(height: 10),
-                  Container(
-                    height: 240,
-                    decoration: BoxDecoration(
-                      color: kBg,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: kBorder),
-                    ),
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                children: [
-                                  labelBox('년'),
-                                  Expanded(
-                                    child: wheel<int>(
-                                      items: yearList,
-                                      controller: yearCtrl,
-                                      label: (v) => '$v',
-                                      onSelected:
-                                          (idx) => setLocal(() {
-                                            year = yearList[idx];
-                                            dayList = List<int>.generate(
-                                              daysInMonth(year, month),
-                                              (i) => i + 1,
-                                            );
-                                            syncTemp();
-                                          }),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Expanded(
-                              child: Column(
-                                children: [
-                                  labelBox('월'),
-                                  Expanded(
-                                    child: wheel<int>(
-                                      items: monthList,
-                                      controller: monthCtrl,
-                                      label: (v) => '$v',
-                                      onSelected:
-                                          (idx) => setLocal(() {
-                                            month = monthList[idx];
-                                            dayList = List<int>.generate(
-                                              daysInMonth(year, month),
-                                              (i) => i + 1,
-                                            );
-                                            syncTemp();
-                                          }),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Expanded(
-                              child: Column(
-                                children: [
-                                  labelBox('일'),
-                                  Expanded(
-                                    child: wheel<int>(
-                                      items: dayList,
-                                      controller: dayCtrl,
-                                      label: (v) => '$v',
-                                      onSelected:
-                                          (idx) => setLocal(() {
-                                            day = dayList[idx];
-                                            syncTemp();
-                                          }),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
+                  child: Row(
+                    children: [
+                      const Icon(CupertinoIcons.calendar, color: AppColors.textSecondary, size: 18),
+                      const SizedBox(width: 8),
+                      Text(
+                        pretty(temp),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: AppFontSize.body1,
+                          color: kText,
                         ),
-                        // 선택 하이라이트 오버레이
-                        IgnorePointer(
-                          child: Container(
-                            height: 44,
-                            margin: const EdgeInsets.symmetric(horizontal: 10),
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: brand.withValues(alpha: 0.25),
-                                width: 1.3,
-                              ),
-                              color: Colors.white.withValues(alpha: 0.35),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                ],
                 ),
-                bottom: AppSheetFrame.actions(
-                    cancelLabel: '취소',
-                    onCancel: () => Navigator.pop(ctx),
-                    confirmLabel: '완료',
-                    onConfirm: () => Navigator.pop(ctx, temp),
+                const SizedBox(height: 10),
+                Container(
+                  height: 240,
+                  decoration: BoxDecoration(
+                    color: kBg,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: kBorder),
                   ),
-              );
-            },
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              children: [
+                                labelBox('년'),
+                                Expanded(
+                                  child: wheel<int>(
+                                    items: yearList,
+                                    controller: yearCtrl,
+                                    label: (v) => '$v',
+                                    onSelected: (idx) => setLocal(() {
+                                      year = yearList[idx];
+                                      dayList = List<int>.generate(daysInMonth(year, month), (i) => i + 1);
+                                      syncTemp();
+                                    }),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Expanded(
+                            child: Column(
+                              children: [
+                                labelBox('월'),
+                                Expanded(
+                                  child: wheel<int>(
+                                    items: monthList,
+                                    controller: monthCtrl,
+                                    label: (v) => '$v',
+                                    onSelected: (idx) => setLocal(() {
+                                      month = monthList[idx];
+                                      dayList = List<int>.generate(daysInMonth(year, month), (i) => i + 1);
+                                      syncTemp();
+                                    }),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Expanded(
+                            child: Column(
+                              children: [
+                                labelBox('일'),
+                                Expanded(
+                                  child: wheel<int>(
+                                    items: dayList,
+                                    controller: dayCtrl,
+                                    label: (v) => '$v',
+                                    onSelected: (idx) => setLocal(() {
+                                      day = dayList[idx];
+                                      syncTemp();
+                                    }),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      // 선택 하이라이트 오버레이
+                      IgnorePointer(
+                        child: Container(
+                          height: 44,
+                          margin: const EdgeInsets.symmetric(horizontal: 10),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: brand.withValues(alpha: 0.25), width: 1.3),
+                            color: Colors.white.withValues(alpha: 0.35),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            bottom: AppSheetFrame.actions(
+              cancelLabel: '취소',
+              onCancel: () => Navigator.pop(ctx),
+              confirmLabel: '완료',
+              onConfirm: () => Navigator.pop(ctx, temp),
+            ),
+          );
+        },
       );
     },
   );

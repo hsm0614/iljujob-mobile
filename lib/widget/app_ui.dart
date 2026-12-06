@@ -470,8 +470,11 @@ class AppSheetHeader extends StatelessWidget {
   final bool stacked;
   final EdgeInsetsGeometry padding;
 
-  const AppSheetHeader(this.title, {
-    super.key, this.subtitle, this.stacked = false,
+  const AppSheetHeader(
+    this.title, {
+    super.key,
+    this.subtitle,
+    this.stacked = false,
     this.padding = const EdgeInsets.fromLTRB(20, 6, 20, 4),
   });
 
@@ -480,14 +483,18 @@ class AppSheetHeader extends StatelessWidget {
     padding: padding,
     child: Wrap(
       direction: Axis.horizontal,
-      spacing: 8, runSpacing: 2,
+      spacing: 8,
+      runSpacing: 2,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         Text(title, style: AppTextStyles.h2.copyWith(fontSize: 16, fontWeight: FontWeight.w700)),
         if (subtitle != null)
           SizedBox(
             width: stacked ? double.infinity : null,
-            child: Text(keepWords(subtitle!), style: AppTextStyles.body2.copyWith(fontSize: 13, color: AppColors.textSecondary)),
+            child: Text(
+              keepWords(subtitle!),
+              style: AppTextStyles.body2.copyWith(fontSize: 13, color: AppColors.textSecondary),
+            ),
           ),
       ],
     ),
@@ -496,12 +503,14 @@ class AppSheetHeader extends StatelessWidget {
 
 class AppSheetFrame extends StatelessWidget {
   final String? title;
+
   /// 제목 아래 회색 한 줄(무엇이 되는지). 문단을 넣지 않는다
   final String? subtitle;
   final Widget body;
   final Widget? bottom;
   final EdgeInsetsGeometry bodyPadding;
-  /// 머리 없이 제목만 본문에 두는 시트(확인처럼 버튼으로 닫는 입력 시트)
+
+  /// 기존 호출부의 확인 시트(false)는 설명을 제목 아래에 둔다.
   final bool closeButton;
 
   const AppSheetFrame({
@@ -510,9 +519,13 @@ class AppSheetFrame extends StatelessWidget {
     this.subtitle,
     required this.body,
     this.bottom,
-    this.bodyPadding = const EdgeInsets.fromLTRB(20, 4, 20, 30),
+    EdgeInsetsGeometry? bodyPadding,
     this.closeButton = true,
-  });
+  }) : bodyPadding =
+           bodyPadding ??
+           (bottom == null
+               ? const EdgeInsets.fromLTRB(20, 4, 20, 30)
+               : const EdgeInsets.fromLTRB(20, 6, 20, 8));
 
   /// 시트 아래 버튼 줄. 둘이면 [회색 보조 1 : 파란 주 2], 되돌릴 수 없는 일([destructive])은 [1 : 1] 빨강.
   static Widget actions({
@@ -543,13 +556,13 @@ class AppSheetFrame extends StatelessWidget {
           flex: cancelLabel == null || destructive ? 1 : 2,
           child: destructive
               ? SizedBox(
-                height: 48,
-                child: FilledButton(
-                  style: FilledButton.styleFrom(backgroundColor: AppColors.error),
-                  onPressed: loading ? null : onConfirm,
-                  child: oneLine(confirmLabel),
-                ),
-              )
+                  height: 48,
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(backgroundColor: AppColors.error),
+                    onPressed: loading ? null : onConfirm,
+                    child: oneLine(confirmLabel),
+                  ),
+                )
               : AppPrimaryButton(height: 48, label: confirmLabel, onPressed: onConfirm, loading: loading),
         ),
       ],
@@ -559,6 +572,7 @@ class AppSheetFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final mq = MediaQuery.of(context);
+    final bodyBottom = bodyPadding.resolve(Directionality.of(context)).bottom;
     return Padding(
       padding: EdgeInsets.only(bottom: mq.viewInsets.bottom),
       child: ConstrainedBox(
@@ -577,20 +591,33 @@ class AppSheetFrame extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const SizedBox(height: 20, child: Align(
-                  alignment: Alignment.topCenter,
-                  child: Padding(padding: EdgeInsets.only(top: 4), child: SizedBox(
-                    width: 36, height: 4,
-                    child: DecoratedBox(decoration: BoxDecoration(color: AppColors.textDisabled,
-                      borderRadius: BorderRadius.all(Radius.circular(2)))),
-                  )),
-                )),
+                const SizedBox(
+                  height: 20,
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    child: Padding(
+                      padding: EdgeInsets.only(top: 4),
+                      child: SizedBox(
+                        width: 36,
+                        height: 4,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: AppColors.textDisabled,
+                            borderRadius: BorderRadius.all(Radius.circular(2)),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
                 if (title != null || subtitle != null)
                   AppSheetHeader(title ?? '', subtitle: subtitle, stacked: !closeButton),
-                Flexible(child: SingleChildScrollView(padding: bodyPadding, child: body)),
+                Flexible(
+                  child: SingleChildScrollView(padding: bodyPadding, child: body),
+                ),
                 if (bottom != null) Padding(padding: const EdgeInsets.fromLTRB(20, 6, 20, 0), child: bottom),
-                if (bottom == null && mq.padding.bottom > 30)
-                  SizedBox(height: mq.padding.bottom - 30),
+                if (bottom == null && mq.padding.bottom > bodyBottom)
+                  SizedBox(height: mq.padding.bottom - bodyBottom),
               ],
             ),
           ),
@@ -628,7 +655,11 @@ class AppSheetTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = addition ? AppColors.primary : destructive ? AppColors.error : AppColors.textPrimary;
+    final color = addition
+        ? AppColors.primary
+        : destructive
+        ? AppColors.error
+        : AppColors.textPrimary;
     return Semantics(
       button: true,
       selected: selected,
@@ -641,7 +672,16 @@ class AppSheetTile extends StatelessWidget {
             child: Row(
               children: [
                 if (leading != null || icon != null || addition) ...[
-                  SizedBox(width: 28, child: leading ?? Icon(addition ? Icons.add : icon, size: 20, color: addition || destructive ? color : AppColors.textSecondary)),
+                  SizedBox(
+                    width: 28,
+                    child:
+                        leading ??
+                        Icon(
+                          addition ? Icons.add : icon,
+                          size: 20,
+                          color: addition || destructive ? color : AppColors.textSecondary,
+                        ),
+                  ),
                   const SizedBox(width: 12),
                 ],
                 Expanded(
@@ -657,7 +697,8 @@ class AppSheetTile extends StatelessWidget {
                           fontWeight: selected || addition ? FontWeight.w700 : FontWeight.w400,
                         ),
                       ),
-                      if (subtitle != null) Text(subtitle!, style: AppTextStyles.body2.copyWith(fontSize: 13)),
+                      if (subtitle != null)
+                        Text(subtitle!, style: AppTextStyles.body2.copyWith(fontSize: 13)),
                     ],
                   ),
                 ),
@@ -689,21 +730,20 @@ Future<bool> showAppSheet(
   final ok = await showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
-    builder:
-        (ctx) => AppSheetFrame(
-          title: title,
-          subtitle: message, // 확인 시트 설명은 제목 아래 한 줄
-          closeButton: false,
-          body: child ?? const SizedBox.shrink(),
-          bodyPadding: const EdgeInsets.fromLTRB(20, 6, 20, 8),
-          bottom: AppSheetFrame.actions(
-            cancelLabel: cancelLabel,
-            onCancel: () => Navigator.pop(ctx, false),
-            confirmLabel: confirmLabel,
-            onConfirm: () => Navigator.pop(ctx, true),
-            destructive: destructive,
-          ),
-        ),
+    builder: (ctx) => AppSheetFrame(
+      title: title,
+      subtitle: message, // 확인 시트 설명은 제목 아래 한 줄
+      closeButton: false,
+      body: child ?? const SizedBox.shrink(),
+      bodyPadding: const EdgeInsets.fromLTRB(20, 6, 20, 8),
+      bottom: AppSheetFrame.actions(
+        cancelLabel: cancelLabel,
+        onCancel: () => Navigator.pop(ctx, false),
+        confirmLabel: confirmLabel,
+        onConfirm: () => Navigator.pop(ctx, true),
+        destructive: destructive,
+      ),
+    ),
   );
   return ok == true;
 }
