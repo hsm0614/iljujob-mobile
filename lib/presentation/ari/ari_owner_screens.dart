@@ -286,15 +286,27 @@ class _AriWorkerLineState extends State<AriWorkerLine> {
               ? '사장님이 기록을 고쳤어요. 눌러서 확인해 주세요.'
               : ariStateLabel[r['state']], // 출퇴근은 채팅 위 [출근 확인] → [퇴근했어요](12-06 대표)
       onTap: () async {
-        await Navigator.push(
-          context,
-          MaterialPageRoute<void>(builder: (_) => AriAssignmentScreen(id: (a['id'] as num).toInt())),
-        );
+        // 공고 근무는 출퇴근이 채팅 한 길 — 홈에서 바로 그 채팅으로(기록 화면을 거치면 한 번 더 눌렀다, 12-06 대표 결정).
+        // 답하기·고친 기록 확인은 기록 화면에서 한다
+        if (!ariHomeOpensChat(a) || !await openAriWorkChat(context, a)) {
+          if (!context.mounted) return;
+          await Navigator.push(
+            context,
+            MaterialPageRoute<void>(builder: (_) => AriAssignmentScreen(id: (a['id'] as num).toInt())),
+          );
+        }
         _load();
       },
     );
   }
 }
+
+/// 홈 내 근무 줄을 누르면 채팅으로 갈지 — 공고 근무이고, 답하기(대기)·못 감·고친 기록 확인이 아닐 때
+bool ariHomeOpensChat(Map a) =>
+    a['confirmation_id'] != null &&
+    a['answer'] != 'pending' &&
+    a['answer'] != 'no' &&
+    (a['record'] as Map?)?['next'] != 'worker';
 
 /// 사장님 '오늘' — 확인할 일 + 날짜별 근무(오늘·어제는 찍힌 길까지)
 class AriTodayScreen extends StatefulWidget {

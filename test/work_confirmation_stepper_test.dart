@@ -74,6 +74,7 @@ void main() {
     expect(find.text('어려워요'), findsOneWidget);
     expect(find.text('할게요'), findsOneWidget);
     expect(find.textContaining('감점은 없어요'), findsOneWidget);
+    expect(find.textContaining('수락 뒤 취소하면 −3점'), findsOneWidget); // 감점 안내는 [할게요] 아래(12-06 대표)
     expect(t.takeException(), isNull);
   });
 

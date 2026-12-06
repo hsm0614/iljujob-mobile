@@ -52,6 +52,7 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
   );
   BillingSummary? _summary;
   SubscriptionStatus? _status; // V3 구독의 남은 혜택 숫자
+  ({String name, String value})? _lastPaid; // 최근 결제 한 줄, 없으면 줄 숨김
   bool _loading = true;
   bool _paying = false;
   bool _bought = false;
@@ -78,6 +79,9 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
   }
 
   Future<void> _refresh() async {
+    BillingService.fetchLastPayment().then((p) {
+      if (mounted) setState(() => _lastPaid = p);
+    });
     final results = await Future.wait<Object?>([
       BillingService.fetchSummary(),
       AiApi(baseUrl).fetchMySubscription().then<SubscriptionStatus?>((s) => s, onError: (_) => null),
@@ -363,6 +367,8 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
               label: '구독 해지',
               trailing: tossValue(sub.provider == 'portone' || !Platform.isIOS ? '자동 결제 없음 · 끝나면 멈춰요' : '고객센터로 문의'),
             ),
+      if (_lastPaid != null)
+        TossRow(icon: AppColorIcon.info, label: '최근 결제 · ${_lastPaid!.name}', trailing: tossValue(_lastPaid!.value)),
       TossRow(icon: AppColorIcon.restore, label: Platform.isIOS ? '구매 복원' : '결제 상태 다시 확인', onTap: _restore),
       TossRow(
         icon: AppColorIcon.mail,

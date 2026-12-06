@@ -261,7 +261,8 @@ class WorkConfirmationCard extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 8),
-              const Text('수락 전에 [어려워요]를 눌러도 감점은 없어요.', style: AppTextStyles.caption),
+              // 감점 안내는 지원할 때가 아니라 수락하는 이 자리에서(12-06 대표 결정)
+              const Text('[어려워요]를 눌러도 감점은 없어요 · 수락 뒤 취소하면 −3점', style: AppTextStyles.caption),
             ],
             if (!isPast && !offer) ...[
               const SizedBox(height: 16),

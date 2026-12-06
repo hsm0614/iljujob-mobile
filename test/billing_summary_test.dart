@@ -120,4 +120,11 @@ void main() {
       isFalse,
     );
   });
+
+  test('최근 결제 한 줄: 이름 · 날짜 · 금액, 값이 비면 null', () {
+    final l = BillingService.lastPaymentLine({'at': '2026-12-06T03:00:00.000Z', 'name': '바로 공개 1개', 'amount': 8900});
+    expect(l!.name, '바로 공개 1개');
+    expect(l.value, '12/6 · 8,900원');
+    expect(BillingService.lastPaymentLine({'name': 'x'}), isNull);
+  });
 }

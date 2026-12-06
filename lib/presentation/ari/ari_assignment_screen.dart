@@ -162,20 +162,7 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
   Future<void> _openWorkChat() async {
     final a = _a;
     if (a == null) return;
-    final me = _owner ? null : (await SharedPreferences.getInstance()).getInt('userId');
-    final roomId = await AriService.workChatRoom(a, workerId: me).catchError((_) => null);
-    if (!mounted) return;
-    if (roomId == null) return _say('채팅 목록에서 이 가게 채팅을 열어 주세요.');
-    // 이름 없이 열면 머리에 '상대방'만 보였다(12-05 시험) — 푸시로 여는 길처럼 방 정보를 받아 넘긴다
-    final info = await AriService.chatJobInfo(roomId);
-    if (!mounted) return;
-    Navigator.of(context, rootNavigator: true).pushNamed(
-      '/chat-room',
-      arguments: <String, dynamic>{
-        'chatRoomId': roomId,
-        'jobInfo': {'id': (a['slot'] as Map?)?['job_id'], ...info},
-      },
-    );
+    if (!await openAriWorkChat(context, a, owner: _owner) && mounted) _say('채팅 목록에서 이 가게 채팅을 열어 주세요.');
   }
 
   /// '갈게요' 뒤 못 가게 됐을 때 — 한 번 더 묻고, 이유는 선택
@@ -889,4 +876,22 @@ Future<int?> _askMinutes(BuildContext context, String title) {
               ),
         ),
   );
+}
+
+/// 공고 근무(근무 카드에 붙음)의 채팅방을 연다 — 출근·퇴근은 채팅 한 길(12-06 대표). 방을 못 찾으면 false
+Future<bool> openAriWorkChat(BuildContext context, Map a, {bool owner = false}) async {
+  final me = owner ? null : (await SharedPreferences.getInstance()).getInt('userId');
+  final roomId = await AriService.workChatRoom(a, workerId: me).catchError((_) => null);
+  if (roomId == null || !context.mounted) return false;
+  // 이름 없이 열면 머리에 '상대방'만 보였다(12-05 시험) — 푸시로 여는 길처럼 방 정보를 받아 넘긴다
+  final info = await AriService.chatJobInfo(roomId);
+  if (!context.mounted) return false;
+  await Navigator.of(context, rootNavigator: true).pushNamed(
+    '/chat-room',
+    arguments: <String, dynamic>{
+      'chatRoomId': roomId,
+      'jobInfo': {'id': (a['slot'] as Map?)?['job_id'], ...info},
+    },
+  );
+  return true;
 }

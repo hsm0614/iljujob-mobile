@@ -720,4 +720,13 @@ void main() {
       await shot(t, '10_owner_pinned_confirmed');
     });
   });
+
+  test('홈 내 근무: 공고 근무는 바로 채팅, 답하기·못 감·고친 기록·직원 근무표는 기록 화면(12-06 대표)', () {
+    Map a(Object? conf, String answer, [String? next]) => {'confirmation_id': conf, 'answer': answer, 'record': {'next': next}};
+    expect(ariHomeOpensChat(a(7, 'yes')), isTrue);
+    expect(ariHomeOpensChat(a(7, 'pending')), isFalse);
+    expect(ariHomeOpensChat(a(7, 'no')), isFalse);
+    expect(ariHomeOpensChat(a(7, 'yes', 'worker')), isFalse);
+    expect(ariHomeOpensChat(a(null, 'yes')), isFalse);
+  });
 }

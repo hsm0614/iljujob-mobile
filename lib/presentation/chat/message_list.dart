@@ -474,22 +474,31 @@ class PinnedWorkCard extends StatelessWidget {
                         Expanded(flex: 2, child: ElevatedButton(style: small, onPressed: onAccept, child: oneLine('동의하고 할게요'))),
                       ],
                     ),
+                    const SizedBox(height: 6),
+                    Text(keepWords(_cancelNote), style: AppTextStyles.caption),
                   ],
                 ),
               )
             else if (answer)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-                child: Row(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(child: totalText),
-                    if (onAcceptAll != null)
-                      ElevatedButton(style: small, onPressed: onAcceptAll, child: oneLine('모두 할게요 (${open.length}일)'))
-                    else ...[
-                      OutlinedButton(style: small, onPressed: onReject, child: oneLine('어려워요')),
-                      const SizedBox(width: 6),
-                      ElevatedButton(style: small, onPressed: onAccept, child: oneLine('할게요')),
-                    ],
+                    Row(
+                      children: [
+                        Expanded(child: totalText),
+                        if (onAcceptAll != null)
+                          ElevatedButton(style: small, onPressed: onAcceptAll, child: oneLine('모두 할게요 (${open.length}일)'))
+                        else ...[
+                          OutlinedButton(style: small, onPressed: onReject, child: oneLine('어려워요')),
+                          const SizedBox(width: 6),
+                          ElevatedButton(style: small, onPressed: onAccept, child: oneLine('할게요')),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(keepWords(_cancelNote), style: AppTextStyles.caption),
                   ],
                 ),
               ),
@@ -999,3 +1008,6 @@ class _AriFoldState extends State<_AriFold> {
     return Column(mainAxisSize: MainAxisSize.min, children: [head, ...widget.build()]);
   }
 }
+
+/// [할게요] 아래 한 줄 — 감점 안내는 지원할 때가 아니라 수락하는 자리에서(12-06 대표 결정)
+const _cancelNote = '[어려워요]를 눌러도 감점은 없어요 · 수락 뒤 취소하면 −3점';

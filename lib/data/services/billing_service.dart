@@ -207,6 +207,30 @@ class BillingSummary {
 class BillingService {
   const BillingService._();
 
+  /// 결제 화면 '최근 결제' 한 줄(12-06 대표 결정). 내역은 지급까지 끝난 결제만 담긴다. 없거나 실패하면 null(줄을 안 보임)
+  static Future<({String name, String value})?> fetchLastPayment() async {
+    try {
+      final res = await AuthenticatedHttpClient.get(Uri.parse('$baseUrl/api/pass/history'))
+          .timeout(const Duration(seconds: 8));
+      if (res.statusCode != 200) return null;
+      final items = (jsonDecode(res.body) as Map)['items'] as List?;
+      return items == null || items.isEmpty ? null : lastPaymentLine(items.first as Map);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// {at, name, amount} → ('바로 공개 1개', '12/6 · 8,900원')
+  static ({String name, String value})? lastPaymentLine(Map item) {
+    final at = DateTime.tryParse('${item['at']}')?.toLocal();
+    final amount = (item['amount'] as num?)?.toInt();
+    if (at == null || amount == null) return null;
+    return (
+      name: '${item['name'] ?? '결제'}',
+      value: '${at.month}/${at.day} · ${NumberFormat('#,###').format(amount)}원',
+    );
+  }
+
   static Future<BillingSummary> fetchSummary() async {
     try {
       final res = await AuthenticatedHttpClient.get(

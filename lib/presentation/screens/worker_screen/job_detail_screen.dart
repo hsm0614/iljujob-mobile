@@ -2303,8 +2303,6 @@ Future<bool?> showJobApplyConfirm(
             children: [row('일정', when), row('급여', pay, money: true), row('장소', place, last: true)],
           ),
         ),
-        const SizedBox(height: 8),
-        const Text('출근 확정 후 취소하면 신뢰 점수 −3점', style: AppTextStyles.body2),
       ],
     ),
   );
