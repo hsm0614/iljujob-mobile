@@ -38,8 +38,29 @@ String _status(Map r) => switch (r['status']) {
   'ok' => '정상',
   'missing_out' => '퇴근 기록 없음',
   'pending_fix' => '확인 중',
+  'not_in' || 'absent' => '결근',
+  'on_time' => '정상',
+  'working' => '근무 중',
   _ => '예정',
 };
+
+Widget _statusPill(BoardJson row) {
+  final status = '${row['status']}';
+  final color = statusColor(status);
+  final outlined = status == 'missing_out';
+  return Container(
+    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+    decoration: BoxDecoration(
+      color: outlined ? AppColors.bgCard : color.withValues(alpha: .12),
+      border: outlined ? Border.all(color: color) : null,
+      borderRadius: BorderRadius.circular(AppRadius.xs),
+    ),
+    child: Text(
+      _status(row),
+      style: AppTextStyles.captionBold.copyWith(color: color, fontSize: 10),
+    ),
+  );
+}
 
 class WorkTab extends StatefulWidget {
   final AriBoardService service;
@@ -85,7 +106,7 @@ class _WorkTabState extends State<WorkTab> {
         filter,
       );
     }
-    if (tab == 3) requests['staff'] = api.request('GET', '/staff');
+    if (tab == 0 || tab == 3) requests['staff'] = api.request('GET', '/staff');
     if (tab == 4) requests['pay'] = api.pay(dateAt(0), dateAt(6), payBySite);
     final values = await Future.wait(requests.values);
     return Map.fromIterables(requests.keys, values);
@@ -215,6 +236,56 @@ class _WorkTabState extends State<WorkTab> {
             final data = snap.requireData, week = data['week'] as BoardJson;
             final sites = boardRows(data['sites']['sites'] ?? week['sites']);
             final shifts = boardRows(data['attendance']?['shifts']);
+            if (tab == 0 && weekSlots(week).isEmpty) {
+              final hasStaff = boardRows(data['staff']?['staff']).isNotEmpty;
+              return ListView(
+                padding: const EdgeInsets.all(12),
+                children: [
+                  _card([
+                    _heading('근무 관리를 시작해 볼까요?'),
+                    Text('${hasStaff ? '✓' : '①'} 직원 1명 넣기'),
+                    if (!hasStaff)
+                      AppPrimaryButton(
+                        label: '직원 추가',
+                        onPressed:
+                            () => run(() async {
+                              await showAriAddStaffSheet(context);
+                            }),
+                      ),
+                    const SizedBox(height: 12),
+                    const Text('② 근무 1개 넣기'),
+                    OutlinedButton(
+                      onPressed:
+                          !hasStaff
+                              ? null
+                              : () => run(
+                                () => editSlot({
+                                  'date': ariYmd(day),
+                                  'staff_id':
+                                      boardRows(
+                                        data['staff']?['staff'],
+                                      ).first['id'],
+                                  'name':
+                                      boardRows(
+                                        data['staff']?['staff'],
+                                      ).first['name'],
+                                }, sites),
+                              ),
+                      child: const Text('근무 추가'),
+                    ),
+                    const Text('③ 출근 링크 보내기'),
+                    OutlinedButton(
+                      onPressed: () => setState(() => tab = 3),
+                      child: const Text('출근 링크 보기'),
+                    ),
+                  ]),
+                  TextButton(
+                    onPressed: () => Navigator.pushNamed(context, '/post_job'),
+                    child: const Text('공고로 사람 구하기'),
+                  ),
+                ],
+              );
+            }
             final sections = switch (tab) {
               0 => todaySections(data['today'], week, sites, shifts),
               1 => weekSections(week, sites, shifts),
@@ -285,6 +356,29 @@ class _WorkTabState extends State<WorkTab> {
     final todaysShifts = shifts.where((s) => s['work_ymd'] == ariYmd(day));
     final amounts = todaysShifts.map(confirmedBase).whereType<int>();
     final missing = todaysShifts.length - amounts.length;
+    final allPeople = [for (final g in groups) ...boardRows(g['people'])];
+    double hour(Object? value) {
+      final parts = '$value'.split(':');
+      if (parts.length < 2) return 0;
+      return (int.tryParse(parts[0]) ?? 0) + (int.tryParse(parts[1]) ?? 0) / 60;
+    }
+
+    final axis = today['axis'] is Map ? today['axis'] as Map : const {};
+    final starts = allPeople.map((p) => hour(p['start'])).toList();
+    final ends =
+        allPeople.map((p) {
+          final start = hour(p['start']), end = hour(p['end']);
+          return end <= start ? end + 24 : end;
+        }).toList();
+    final axisFrom =
+        axis['from'] == null
+            ? (starts.isEmpty ? 6.0 : starts.reduce((a, b) => a < b ? a : b))
+            : hour(axis['from']);
+    final axisTo =
+        axis['to'] == null
+            ? (ends.isEmpty ? 24.0 : ends.reduce((a, b) => a > b ? a : b))
+            : hour(axis['to']);
+    final tickStart = axisFrom.floor(), tickEnd = axisTo.ceil();
     return [
       if (top != null)
         _card([
@@ -356,36 +450,8 @@ class _WorkTabState extends State<WorkTab> {
           ],
         ),
       ]),
-      for (final site in groups.where((s) => boardRows(s['people']).isNotEmpty))
+      if (allPeople.isNotEmpty)
         _card([
-          if (sites.length > 1)
-            Row(
-              children: [
-                Container(
-                  width: 10,
-                  height: 10,
-                  color: workColors[(site['color_idx'] ?? 0) % 4],
-                ),
-                const SizedBox(width: 6),
-                Expanded(child: Text(site['name'], style: AppTextStyles.h3)),
-              ],
-            )
-          else
-            _heading('오늘 ${ariDay(ariYmd(day))}'),
-          if (sites.length == 1)
-            Text(
-              [
-                if (amounts.isNotEmpty)
-                  '기본급 참고 ${_won(amounts.fold<int>(0, (a, b) => a + b))}',
-                if (missing > 0) '계산 안 된 $missing건',
-              ].join(' · '),
-              style: AppTextStyles.body2,
-            ),
-          if (sites.length > 1)
-            Text(
-              '${boardRows(site['people']).where((p) => p['in_at'] != null).length}/${boardRows(site['people']).length} 출근',
-              style: AppTextStyles.body2,
-            ),
           if (now != null)
             Align(
               alignment: Alignment.centerRight,
@@ -401,15 +467,50 @@ class _WorkTabState extends State<WorkTab> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    for (final h in [6, 9, 12, 15, 18, 21, 24])
-                      Text('$h', style: AppTextStyles.caption),
+                    for (
+                      var h = tickStart;
+                      h <= tickEnd;
+                      h += tickEnd - tickStart > 12 ? 3 : 1
+                    )
+                      Text(
+                        '$h',
+                        style: AppTextStyles.caption.copyWith(fontSize: 10),
+                      ),
                   ],
                 ),
               ),
             ],
           ),
+        ]),
+      for (final site in groups.where((s) => boardRows(s['people']).isNotEmpty))
+        _card([
+          if (sites.length > 1)
+            Row(
+              children: [
+                Container(
+                  width: 10,
+                  height: 10,
+                  color: workColors[(site['color_idx'] ?? 0) % 4],
+                ),
+                const SizedBox(width: 6),
+                Expanded(child: Text(site['name'], style: AppTextStyles.h3)),
+                Text(
+                  '${boardRows(site['people']).where((p) => p['in_at'] != null).length}/${boardRows(site['people']).length}명',
+                  style: AppTextStyles.body2,
+                ),
+              ],
+            ),
+          if (sites.length == 1)
+            Text(
+              [
+                if (amounts.isNotEmpty)
+                  '기본급 참고 ${_won(amounts.fold<int>(0, (a, b) => a + b))}',
+                if (missing > 0) '계산 안 된 $missing건',
+              ].join(' · '),
+              style: AppTextStyles.body2,
+            ),
           for (final p in boardRows(site['people']))
-            _Timeline(person: p, now: now),
+            _Timeline(person: p, now: now, from: axisFrom, to: axisTo),
         ]),
       for (final slot in boardRows(
         week['open'],
@@ -463,10 +564,56 @@ class _WorkTabState extends State<WorkTab> {
                     ? '${r['start']} 시작'
                     : '${ariHm(r['in_at'])} 출근',
                 if (r['out_at'] != null) '${ariHm(r['out_at'])} 퇴근',
-                _status(r),
               ].join(' · '),
             ),
-            trailing: r['status'] == 'missing_out' ? const Text('시간 넣기') : null,
+            trailing: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _statusPill(r),
+                if (['no', 'absent', 'not_in'].contains(r['status']))
+                  SizedBox(
+                    height: 28,
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      onPressed:
+                          () => run(() async {
+                            final slot =
+                                weekSlots(data['week'])
+                                    .where(
+                                      (s) =>
+                                          s['assignment_id'] ==
+                                          r['assignment_id'],
+                                    )
+                                    .firstOrNull;
+                            if (slot != null) {
+                              await fill(slot, data['week'], sites);
+                            }
+                          }),
+                      child: const Text('대타 찾기'),
+                    ),
+                  ),
+                if (r['status'] == 'missing_out')
+                  SizedBox(
+                    height: 28,
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      onPressed:
+                          () => run(
+                            () => detail(r['assignment_id'], missing: true),
+                          ),
+                      child: const Text('퇴근 시간 확인'),
+                    ),
+                  ),
+              ],
+            ),
             onTap:
                 () => run(
                   () => detail(
@@ -556,7 +703,7 @@ class _WorkTabState extends State<WorkTab> {
                 trailing:
                     slots.isEmpty
                         ? null
-                        : TextButton(
+                        : OutlinedButton(
                           child: const Text('출근 링크'),
                           onPressed:
                               () => run(() async {
@@ -580,22 +727,36 @@ class _WorkTabState extends State<WorkTab> {
             },
           ),
       ]),
-      TextButton(
-        onPressed:
-            () => Navigator.push(
-              context,
-              MaterialPageRoute<void>(builder: (_) => const AriQrScreen()),
-            ),
-        child: const Text('출퇴근 QR'),
-      ),
-      TextButton(
+      AppPrimaryButton(
+        label: sites.length > 1 ? '사람 추가' : '직원 추가',
         onPressed:
             () => run(() async {
               await showAriAddStaffSheet(context);
             }),
-        child: Text(sites.length > 1 ? '사람 추가' : '직원 추가'),
       ),
-      TextButton(onPressed: () => run(addSite), child: const Text('다른 현장 추가')),
+      Row(
+        children: [
+          Expanded(
+            child: OutlinedButton(
+              onPressed:
+                  () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => const AriQrScreen(),
+                    ),
+                  ),
+              child: const Text('출퇴근 QR'),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: OutlinedButton(
+              onPressed: () => run(addSite),
+              child: const Text('다른 현장 추가'),
+            ),
+          ),
+        ],
+      ),
     ];
   }
 
@@ -636,7 +797,10 @@ class _WorkTabState extends State<WorkTab> {
               : '시간만',
           style: AppTextStyles.h2,
         ),
-        Text('계산 안 된 ${shifts.where((s) => confirmedBase(s) == null).length}건'),
+        if (shifts.any((s) => confirmedBase(s) == null))
+          Text(
+            '계산 안 된 ${shifts.where((s) => confirmedBase(s) == null).length}건',
+          ),
       ]),
       if (sites.length > 1)
         toggle(bySite, (v) {
@@ -674,7 +838,11 @@ class _WorkTabState extends State<WorkTab> {
                           : rows.first['worker_name'] ?? '직원'),
                 ),
                 subtitle: Text(
-                  '${ariMinutes(time)} · 계산 안 된 ${rows.length - amounts.length}건',
+                  [
+                    ariMinutes(time),
+                    if (rows.length > amounts.length)
+                      '계산 안 된 ${rows.length - amounts.length}건',
+                  ].join(' · '),
                 ),
                 trailing: Text(
                   amounts.isEmpty
@@ -693,7 +861,13 @@ class _WorkTabState extends State<WorkTab> {
 class _Timeline extends StatelessWidget {
   final BoardJson person;
   final DateTime? now;
-  const _Timeline({required this.person, required this.now});
+  final double from, to;
+  const _Timeline({
+    required this.person,
+    required this.now,
+    required this.from,
+    required this.to,
+  });
   double hour(String time) {
     final parts = time.split(':');
     return int.parse(parts.first) + int.parse(parts[1]) / 60;
@@ -701,7 +875,8 @@ class _Timeline extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final start = hour(person['start']), end = hour(person['end']);
+    final start = hour(person['start']), rawEnd = hour(person['end']);
+    final end = rawEnd <= start ? rawEnd + 24 : rawEnd;
     final status = person['status'] as String;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
@@ -724,7 +899,8 @@ class _Timeline extends StatelessWidget {
                 LayoutBuilder(
                   builder: (_, box) {
                     double pos(double h) =>
-                        ((h - 6) / 18).clamp(0, 1) * box.maxWidth;
+                        ((h - from) / (to - from).clamp(1, 48)).clamp(0, 1) *
+                        box.maxWidth;
                     return SizedBox(
                       height: 18,
                       child: Stack(
@@ -734,7 +910,7 @@ class _Timeline extends StatelessWidget {
                           ),
                           Positioned(
                             left: pos(start),
-                            width: pos(end <= start ? 24 : end) - pos(start),
+                            width: pos(end) - pos(start),
                             top: 3,
                             bottom: 3,
                             child: CustomPaint(
@@ -765,7 +941,9 @@ class _Timeline extends StatelessWidget {
                               ),
                             ),
                           ),
-                          if (now != null && now!.hour >= 6)
+                          if (now != null &&
+                              now!.hour + now!.minute / 60 >= from &&
+                              now!.hour + now!.minute / 60 <= to)
                             Positioned(
                               left: pos(now!.hour + now!.minute / 60),
                               width: 2,

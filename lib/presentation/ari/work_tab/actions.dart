@@ -92,7 +92,10 @@ extension _WorkActions on _WorkTabState {
                   '시간 바꾸기',
                   '대타 찾기',
                   // 근무표(매주 반복)로 생긴 칸이고 아직 출퇴근 기록이 없을 때만 — 그날만 쉬기(12-07 아리 창 버튼 이전)
-                  if (s['schedule_id'] != null && s['has_record'] != true && s['in_at'] == null) '이날 쉬는 날로',
+                  if (s['schedule_id'] != null &&
+                      s['has_record'] != true &&
+                      s['in_at'] == null)
+                    '이날 쉬는 날로',
                   '빼기',
                 ])
                   ListTile(title: Text(a), onTap: () => Navigator.pop(ctx, a)),
@@ -118,7 +121,10 @@ extension _WorkActions on _WorkTabState {
         confirmLabel: '이날 쉬어요',
       )) {
         final id = s['schedule_id'];
-        await AriService.scheduleOff(id is num ? id.toInt() : int.parse('$id'), '${s['date']}');
+        await AriService.scheduleOff(
+          id is num ? id.toInt() : int.parse('$id'),
+          '${s['date']}',
+        );
       }
       return;
     }
@@ -138,6 +144,8 @@ extension _WorkActions on _WorkTabState {
         end = s['end'] as String? ?? '18:00';
     var site = s['site_id'] ?? sites.firstOrNull?['id'];
     final editing = s['slot_id'] != null;
+    var repeat = false;
+    final selectedDays = <int>{DateTime.parse('${s['date']}').weekday};
     final save = await showAppSheet(
       context,
       title: editing ? '시간 바꾸기' : '근무 추가',
@@ -186,6 +194,38 @@ extension _WorkActions on _WorkTabState {
                     },
                     child: Text(isStart ? '시작 $start' : '끝 $end'),
                   ),
+                if (!editing)
+                  SwitchListTile(
+                    title: const Text('매주 반복'),
+                    value: repeat,
+                    onChanged:
+                        s['staff_id'] == null
+                            ? null
+                            : (v) => set(() => repeat = v),
+                  ),
+                if (repeat)
+                  Wrap(
+                    spacing: 4,
+                    children: [
+                      for (var i = 1; i <= 7; i++)
+                        ChoiceChip(
+                          label: Text('월화수목금토일'[i - 1]),
+                          selected: selectedDays.contains(i),
+                          onSelected:
+                              (v) => set(() {
+                                if (v) {
+                                  selectedDays.add(i);
+                                } else if (selectedDays.length > 1 ||
+                                    i !=
+                                        DateTime.parse(
+                                          '${s['date']}',
+                                        ).weekday) {
+                                  selectedDays.remove(i);
+                                }
+                              }),
+                        ),
+                    ],
+                  ),
               ],
             ),
       ),
@@ -204,10 +244,36 @@ extension _WorkActions on _WorkTabState {
         'work_date': s['date'],
         if (s['staff_id'] != null) 'staff_id': s['staff_id'],
         if (s['wage'] != null) 'hourly_wage': s['wage'],
+        if (repeat) 'repeat_weekdays': selectedDays.toList()..sort(),
         'place':
             sites.where((l) => l['id'] == site).firstOrNull?['address'] ??
             sites.where((l) => l['id'] == site).firstOrNull?['name'],
       }, sites.length > 1 ? site : null);
+    }
+  }
+
+  Future<void> copyLastWeek(BoardJson week) async {
+    final source = await api.week(
+      ariYmd(monday.subtract(const Duration(days: 7))),
+    );
+    final count =
+        weekSlots(source).where((s) => s['schedule_id'] == null).length;
+    if (!mounted) return;
+    final ok = await showAppSheet(
+      context,
+      title: '지난주 그대로 복사',
+      message: '지난주 근무 $count개를 이번 주로 복사할까요? 근무표가 만든 반복 근무는 이미 있어요.',
+      confirmLabel: '복사하기',
+      cancelLabel: '취소',
+    );
+    if (!ok) return;
+    final result = await api.request('POST', '/week/copy', {
+      'monday': dateAt(0),
+    });
+    if (mounted) {
+      notice(
+        '${result['copied'] ?? 0}개 복사했어요 · ${result['skipped'] ?? 0}개는 이미 있어 건너뛰었어요',
+      );
     }
   }
 
