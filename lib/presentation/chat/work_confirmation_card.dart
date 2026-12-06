@@ -50,7 +50,9 @@ class WorkConfirmationCard extends StatelessWidget {
   // 출근(checked_in)한 뒤에도 끝날 때까지 서명·보내기(§7-5: 출근하면 서명 버튼이 사라졌다). 출근 중이면 밤샘 자정 넘어도
   bool get _contractOpen =>
       (confirm.status == 'checked_in' || !isWorkDatePast(confirm.workDate)) &&
-      ['accepted', 'scheduled', 'day_before_confirmed', 'day_of_confirmed', 'checked_in'].contains(confirm.status);
+      [
+        'accepted', 'scheduled', 'day_before_confirmed', 'day_of_confirmed', 'checked_in',
+      ].contains(confirm.status);
 
   Future<void> _sign(BuildContext context) async {
     final impUid = await verifyIdentityForSigning(context);
@@ -61,7 +63,9 @@ class WorkConfirmationCard extends StatelessWidget {
       m.showSnackBar(const SnackBar(content: Text('근로계약서에 서명했어요.')));
       onChanged?.call();
     } catch (e) {
-      m.showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
+      m.showSnackBar(
+        SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+      );
     }
   }
 
@@ -69,7 +73,9 @@ class WorkConfirmationCard extends StatelessWidget {
   (String, String)? _workerNext() {
     final s = confirm.status;
     final today = isWorkDateToday(confirm.workDate);
-    if (confirm.progressStep == 2 && inShiftWindow(confirm.workDate, startTime: confirm.startTime, endTime: confirm.endTime)) {
+    if (confirm.progressStep == 2 && inShiftWindow(
+          confirm.workDate, startTime: confirm.startTime, endTime: confirm.endTime,
+        )) {
       return ('출근 확인', 'checked_in');
     }
     if (today && ['accepted', 'scheduled', 'day_before_confirmed'].contains(s)) {
@@ -115,16 +121,26 @@ class WorkConfirmationCard extends StatelessWidget {
       final reason = reject ? await showRejectCheckin(context) : null;
       if (!context.mounted || (reject && reason == null)) return;
       try {
-        await WorkConfirmationService.decideCheckin(confirm.id, request!.id, rejectReason: reason);
+        await WorkConfirmationService.decideCheckin(
+          confirm.id, request!.id, rejectReason: reason,
+        );
         ariAttendanceChanges.value++;
       } catch (e) {
         if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e is WorkConfirmationException ? e.message : '연결을 확인해 주세요.')));
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                e is WorkConfirmationException ? e.message : '연결을 확인해 주세요.',
+              ),
+            ),
+          );
         }
       }
       if (context.mounted) onChanged?.call();
     }
-    final statusLabel = workPlainLabel(confirm, worker: worker, arrived: arrived);
+    final statusLabel = workPlainLabel(
+      confirm, worker: worker, arrived: arrived,
+    );
     // 알바생 제안: 총 금액과 [할게요]를 날짜·시간 바로 아래(12-06 대표)
     final offer = isProposed && worker;
     final total = offer ? workTotalPayText(confirm) : null;
@@ -139,7 +155,12 @@ class WorkConfirmationCard extends StatelessWidget {
         userType == 'worker' && onWorkerStatus != null && !arrived && !waiting && !rejected ? _workerNext() : null;
     // 시범 가게(아리): 출발·도착은 채팅 위 [출근 확인] → [퇴근했어요] 한 길 — 카드에는 '갈게요'(전날 확인)·'못 가요'만 남긴다
     final ariPunch = ariId != null && workerNext?.$2 == 'day_of_confirmed';
-    void openAri() => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => AriAssignmentScreen(id: ariId!, fromChat: true)));
+    void openAri() => Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => AriAssignmentScreen(id: ariId!, fromChat: true),
+      ),
+    );
     final showAriLink = ariId != null && !ariPunch && !isProposed && !expiredProposal && confirm.status != 'cancelled';
 
     return Container(
@@ -157,7 +178,11 @@ class WorkConfirmationCard extends StatelessWidget {
             // 헤더
             Row(
               children: [
-                Text(offer ? '근무 제안' : '근무', style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+                Text(
+                  offer ? '근무 제안' : '근무', style: AppTextStyles.body1.copyWith(
+                    fontWeight: FontWeight.w700, color: AppColors.textPrimary,
+                  ),
+                ),
                 const Spacer(),
                 Container(
                   padding: const EdgeInsets.symmetric(
@@ -215,7 +240,9 @@ class WorkConfirmationCard extends StatelessWidget {
             if (total != null && confirm.hourlyWage < 20000)
               Padding(
                 padding: const EdgeInsets.only(left: 44, top: 2),
-                child: Text('시급 ${NumberFormat('#,###').format(confirm.hourlyWage)}원', style: AppTextStyles.caption),
+                child: Text(
+                  '시급 ${NumberFormat('#,###').format(confirm.hourlyWage)}원', style: AppTextStyles.caption,
+                ),
               ),
 
             if (requestLine != null) ...[
@@ -223,13 +250,27 @@ class WorkConfirmationCard extends StatelessWidget {
               Text(requestLine),
               if (!worker && waiting) ...[
                 const SizedBox(height: 8),
-                Row(children: [
-                  Expanded(child: OutlinedButton(style: appSmallButton.merge(ariSecondaryStyle), onPressed: () => decide(reject: true), child: oneLine('거절'))),
+                Row(
+                  children: [
+                  Expanded(
+                      child: OutlinedButton(
+                        style: appSmallButton.merge(ariSecondaryStyle), onPressed: () => decide(reject: true), child: oneLine('거절'),
+                      ),
+                    ),
                   const SizedBox(width: 8),
-                  Expanded(flex: 2, child: ElevatedButton(style: appSmallButton, onPressed: decide, child: oneLine('출근 맞아요'))),
-                ]),
-              ] else if (worker && rejected && inShiftWindow(confirm.workDate, startTime: confirm.startTime, endTime: confirm.endTime))
-                OutlinedButton(style: appSmallButton.merge(ariSecondaryStyle), onPressed: onRetryCheckin, child: oneLine('다시 요청')),
+                  Expanded(
+                      flex: 2, child: ElevatedButton(
+                        style: appSmallButton, onPressed: decide, child: oneLine('출근 맞아요'),
+                      ),
+                    ),
+                  ],
+                ),
+              ] else if (worker && rejected && inShiftWindow(
+                    confirm.workDate, startTime: confirm.startTime, endTime: confirm.endTime,
+                  ))
+                OutlinedButton(
+                  style: appSmallButton.merge(ariSecondaryStyle), onPressed: onRetryCheckin, child: oneLine('다시 요청'),
+                ),
             ],
 
             // 알바생 제안 답하기 — 카드 위쪽에
@@ -237,7 +278,9 @@ class WorkConfirmationCard extends StatelessWidget {
               // 클릭 동의 고지 — 버튼 바로 위에 있어야 [할게요]가 서명 의사표시가 된다. 계약서가 붙었을 때만
               if (confirm.contractStatus == 'client_signed') ...[
                 const SizedBox(height: 12),
-                _ContractNotice(onView: () => openLaborContract(context, confirm.id)),
+                _ContractNotice(
+                  onView: () => openLaborContract(context, confirm.id),
+                ),
               ],
               const SizedBox(height: 16),
               Row(
@@ -255,36 +298,50 @@ class WorkConfirmationCard extends StatelessWidget {
                     child: ElevatedButton(
                       style: appSmallButton,
                       onPressed: onAccept,
-                      child: oneLine(confirm.contractStatus == 'client_signed' ? '동의하고 할게요' : '할게요'),
+                      child: oneLine(
+                        confirm.contractStatus == 'client_signed' ? '동의하고 할게요' : '할게요',
+                      ),
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 8),
               // 감점 안내는 지원할 때가 아니라 수락하는 이 자리에서(12-06 대표 결정)
-              const Text('[어려워요]를 눌러도 감점은 없어요 · 수락 뒤 취소하면 −3점', style: AppTextStyles.caption),
+              const Text(
+                '[어려워요]를 눌러도 감점은 없어요 · 수락 뒤 취소하면 −3점', style: AppTextStyles.caption,
+              ),
             ],
             if (!isPast && !offer) ...[
               const SizedBox(height: 16),
-              _StatusHint(confirm: confirm, userType: userType, arrived: arrived, showText: requestLine == null),
+              _StatusHint(
+                confirm: confirm, userType: userType, arrived: arrived, showText: requestLine == null,
+              ),
             ],
             if (declined) ...[
               const SizedBox(height: 12),
               Text(
                 userType == 'client' ? '알바생이 이 제안을 어렵다고 했어요.' : '이 제안을 거절했어요. 감점은 없어요.',
-                style: AppTextStyles.body2.copyWith(color: AppColors.textTertiary),
+                style: AppTextStyles.body2.copyWith(
+                  color: AppColors.textTertiary,
+                ),
               ),
             ],
             if (expiredProposal) ...[
               const SizedBox(height: 12),
-              Text('근무 시간이 지나 이 제안은 끝났어요.', style: AppTextStyles.body2.copyWith(color: AppColors.textTertiary)),
+              Text(
+                '근무 시간이 지나 이 제안은 끝났어요.', style: AppTextStyles.body2.copyWith(
+                  color: AppColors.textTertiary,
+                ),
+              ),
             ],
             // 시범 가게: 출퇴근·쉰 시간·정정은 아리 근무 기록에서(사장님 [대신 적기] 포함)
             if (showAriLink) ...[
               const SizedBox(height: 12),
               SizedBox(
                 width: double.infinity,
-                child: OutlinedButton(style: appSmallButton.merge(ariSecondaryStyle), onPressed: openAri, child: oneLine('출퇴근 기록 보기')),
+                child: OutlinedButton(
+                  style: appSmallButton.merge(ariSecondaryStyle), onPressed: openAri, child: oneLine('출퇴근 기록 보기'),
+                ),
               ),
             ],
 
@@ -295,7 +352,9 @@ class WorkConfirmationCard extends StatelessWidget {
               TextButton.icon(
                 onPressed: () => openLaborContract(context, confirm.id),
                 icon: const Icon(Icons.description_outlined, size: 16),
-                label: oneLine(confirm.contractStatus == 'signed' ? '근로계약서 보기 · 서명 완료' : '근로계약서 보기 · 알바생 서명 전'),
+                label: oneLine(
+                  confirm.contractStatus == 'signed' ? '근로계약서 보기 · 서명 완료' : '근로계약서 보기 · 알바생 서명 전',
+                ),
               ),
             ],
 
@@ -306,7 +365,9 @@ class WorkConfirmationCard extends StatelessWidget {
                 width: double.infinity,
                 child: ElevatedButton.icon(
                   style: appSmallButton,
-                  onPressed: () => showSendContractSheet(context, confirm, onDone: onChanged),
+                  onPressed: () => showSendContractSheet(
+                    context, confirm, onDone: onChanged,
+                  ),
                   icon: const Icon(Icons.description_outlined, size: 18),
                   label: oneLine('계약서 보내기'),
                 ),
@@ -322,20 +383,28 @@ class WorkConfirmationCard extends StatelessWidget {
               const SizedBox(height: 8),
               SizedBox(
                 width: double.infinity,
-                child: ElevatedButton(style: appSmallButton, onPressed: () => _sign(context), child: oneLine('본인인증하고 서명하기')),
+                child: ElevatedButton(
+                  style: appSmallButton, onPressed: () => _sign(context), child: oneLine('본인인증하고 서명하기'),
+                ),
               ),
             ],
 
             // 사장님: 알바생이 취소했거나 아직 출근 확인 전이면 대체 후보 찾기 (결원 복구)
             if (userType == 'client' && !isWorkDatePast(confirm.workDate) &&
-                ['cancelled', 'accepted', 'scheduled'].contains(confirm.status)) ...[
+                [
+                  'cancelled', 'accepted', 'scheduled',
+                ].contains(confirm.status)) ...[
               const SizedBox(height: 12),
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton(
                   style: appSmallButton.merge(ariSecondaryStyle),
-                  onPressed: () => Navigator.pushNamed(context, '/vacancy-recovery', arguments: confirm.id),
-                  child: oneLine(confirm.status == 'cancelled' ? '대체 후보 찾기' : '답이 없나요? 대체 후보 보기'),
+                  onPressed: () => Navigator.pushNamed(
+                    context, '/vacancy-recovery', arguments: confirm.id,
+                  ),
+                  child: oneLine(
+                    confirm.status == 'cancelled' ? '대체 후보 찾기' : '답이 없나요? 대체 후보 보기',
+                  ),
                 ),
               ),
             ],
@@ -373,7 +442,9 @@ class WorkConfirmationCard extends StatelessWidget {
               Align(
                 alignment: Alignment.centerLeft,
                 child: TextButton.icon(
-                  onPressed: () => launchUrl(Uri.parse(confirm.calendarUrl!), mode: LaunchMode.externalApplication),
+                  onPressed: () => launchUrl(
+                    Uri.parse(confirm.calendarUrl!), mode: LaunchMode.externalApplication,
+                  ),
                   icon: const Icon(Icons.event_outlined, size: 18),
                   label: oneLine('캘린더에 추가'),
                 ),
@@ -390,7 +461,9 @@ class WorkConfirmationCard extends StatelessWidget {
                   onPressed: onNoShow,
                   icon: const Icon(Icons.person_off_rounded, size: 15),
                   label: oneLine('노쇼 신고'),
-                  style: OutlinedButton.styleFrom(foregroundColor: AppColors.error).merge(appSmallButton),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.error,
+                  ).merge(appSmallButton),
                 ),
               ),
               const SizedBox(height: 6),
@@ -442,7 +515,11 @@ class _Row extends StatelessWidget {
     children: [
       SizedBox(width: 44, child: Text(label, style: AppTextStyles.body2)),
       Expanded(
-        child: Text(value, style: AppTextStyles.body2.copyWith(fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
+        child: Text(
+          value, style: AppTextStyles.body2.copyWith(
+            fontWeight: FontWeight.w600, color: AppColors.textPrimary,
+          ),
+        ),
       ),
     ],
   );
@@ -456,7 +533,9 @@ class _StatusHint extends StatelessWidget {
   final String userType;
   final bool arrived;
   final bool showText;
-  const _StatusHint({required this.showText, required this.confirm, required this.userType, this.arrived = false});
+  const _StatusHint({
+    required this.showText, required this.confirm, required this.userType, this.arrived = false,
+  });
 
   // 알바생에겐 첫 단계가 '제안 받음'
   List<String> get _steps => userType == 'worker'
@@ -505,7 +584,8 @@ class _StatusHint extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 for (var i = 0; i < _steps.length; i++)
-                  Flexible(child: Text(
+                  Flexible(
+                    child: Text(
                     _steps[i],
                     textAlign: TextAlign.center,
                     style: AppTextStyles.caption.copyWith(
@@ -517,14 +597,17 @@ class _StatusHint extends StatelessWidget {
                               : AppColors.textTertiary,
                       fontWeight: i == now ? FontWeight.w700 : FontWeight.w500,
                     ),
-                  )),
+                  ),
+                  ),
               ],
             ),
             const SizedBox(height: 10),
             // 안내 문구도 바뀔 때 부드럽게
             if (showText) AnimatedSwitcher(
               duration: const Duration(milliseconds: 250),
-              child: Text(text, key: ValueKey(text), style: AppTextStyles.body2),
+              child: Text(
+                  text, key: ValueKey(text), style: AppTextStyles.body2,
+                ),
             ),
           ],
         );
@@ -565,11 +648,16 @@ bool isArrived(WorkConfirmation c, {bool checkedIn = false, DateTime? now}) =>
     c.status == 'checked_in' ||
     (checkedIn &&
         isWorkDateToday(c.workDate, now: now) &&
-        const ['accepted', 'scheduled', 'day_before_confirmed', 'day_of_confirmed'].contains(c.status));
+        const [
+          'accepted', 'scheduled', 'day_before_confirmed', 'day_of_confirmed',
+        ].contains(c.status));
 
 /// 근무 카드 꼬리표 — 바로 알아듣는 말(12-06 대표). 이름은 내 활동과 같은 workStatusLabel 한 곳,
 /// 지난 제안·거절됨·출근함(GPS)만 카드가 더 안다. 제안은 사장님에게 '답 기다리는 중'
-String workPlainLabel(WorkConfirmation c, {required bool worker, bool arrived = false}) {
+String workPlainLabel(
+  WorkConfirmation c, {
+  required bool worker, bool arrived = false,
+}) {
   if (c.isExpiredProposal) return '지난 제안';
   if (c.isDeclinedProposal) return '거절됨';
   if (arrived) return '출근함';
@@ -585,7 +673,10 @@ String? workTotalPayText(WorkConfirmation c) {
 }
 
 /// 단계 아래 안내 한 줄. 오늘 근무면 '전날 18시에 물어봐요' 같은 지난 일 말을 하지 않는다
-String workStatusHint(WorkConfirmation c, String userType, {bool arrived = false, DateTime? now}) {
+String workStatusHint(
+  WorkConfirmation c, String userType, {
+  bool arrived = false, DateTime? now,
+}) {
   final client = userType == 'client';
   final today = isWorkDateToday(c.workDate, now: now);
   if (arrived) return client ? '알바생이 출근했어요. 근무가 끝나면 확인해 주세요.' : '출근했어요.';
@@ -638,7 +729,10 @@ Future<bool> confirmDeclineProposal(BuildContext context) => showAppSheet(
 );
 
 /// 사장님: 확정된 근무에 근로계약서 보내기 — 카드 버튼·'계약서도 바로' 푸시(hire_contract)가 연다 (#576)
-Future<void> showSendContractSheet(BuildContext context, WorkConfirmation c, {VoidCallback? onDone}) =>
+Future<void> showSendContractSheet(
+  BuildContext context, WorkConfirmation c, {
+  VoidCallback? onDone,
+}) =>
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -655,7 +749,9 @@ Future<void> showSendContractSheet(BuildContext context, WorkConfirmation c, {Vo
         defaultEndTime: c.endTime,
         attachConfirmId: c.id,
         onPropose: (_) {
-          ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text('근로계약서를 보냈어요. 알바생이 서명하면 알려 드려요.')));
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(content: Text('근로계약서를 보냈어요. 알바생이 서명하면 알려 드려요.')),
+      );
           onDone?.call();
         },
       ),
@@ -674,6 +770,8 @@ class ProposeWorkConfirmationSheet extends StatefulWidget {
   final String? defaultStartTime; // "09:00"
   final String? defaultEndTime; // "18:00"
   final String? weekdays; // 장기 공고 여부 ("월화수" 등, 있으면 장기)
+  final String? jobType;
+
   /// 있으면 새 제안 대신 이 (수락된) 약속에 계약서만 붙인다 — 날짜·시간·급여 칸은 숨긴다(#576)
   final int? attachConfirmId;
   final Function(Map<String, dynamic>) onPropose;
@@ -690,6 +788,7 @@ class ProposeWorkConfirmationSheet extends StatefulWidget {
     this.defaultStartTime,
     this.defaultEndTime,
     this.weekdays,
+    this.jobType,
     this.attachConfirmId,
     required this.onPropose,
   });
@@ -715,6 +814,8 @@ class _ProposeWorkConfirmationSheetState
   TimeOfDay? _startTime;
   TimeOfDay? _endTime;
   final _wageCtrl = TextEditingController();
+  final Set<int> _scheduleDays = {};
+  String _schedulePayType = '시급';
   String? _wageNote; // 일급 → 시급 환산 안내
   bool _loading = false;
   String? _error;
@@ -774,10 +875,28 @@ class _ProposeWorkConfirmationSheetState
     }
     // 요일 공고면 공고 요일 중 가장 가까운 날로 — 월~금 공고에 '11월 15일(일)'이 채워져 있었다(11-15)
     final wd = widget.weekdays ?? '';
-    if (_date != null && wd.trim().isNotEmpty) {
-      for (var i = 0; i < 7 && !wd.contains(_weekdays[_date!.weekday - 1]); i++) {
+    if (_date != null && wd.trim().isNotEmpty && !_isLong) {
+      for (
+        var i = 0; i < 7 && !wd.contains(_weekdays[_date!.weekday - 1]); i++
+      ) {
         _date = _date!.add(const Duration(days: 1));
       }
+    }
+
+    if (_isLong) {
+      for (var i = 1; i <= 7; i++) {
+        if (wd.contains('$i') || wd.contains(_weekdays[i - 1]))
+          _scheduleDays.add(i);
+      }
+      if (_scheduleDays.isEmpty && _date != null)
+        _scheduleDays.add(_date!.weekday);
+      if (const ['시급', '일급', '주급', '월급', '협의'].contains(widget.payType)) {
+        _schedulePayType = widget.payType!;
+      }
+      if (_schedulePayType != '협의' && (widget.defaultWage ?? 0) > 0) {
+        _wageCtrl.text = NumberFormat('#,###').format(widget.defaultWage);
+      }
+      return;
     }
 
     // 급여: 시급은 그대로, 일급은 공고 근무시간으로 나눠 시급으로(10원 단위 올림)
@@ -810,10 +929,14 @@ class _ProposeWorkConfirmationSheetState
         } catch (_) {}
       }
       if (d == null) {
-        final x = await ImagePicker().pickImage(source: ImageSource.camera, imageQuality: 85, maxWidth: 2000);
+        final x = await ImagePicker().pickImage(
+          source: ImageSource.camera, imageQuality: 85, maxWidth: 2000,
+        );
         if (x == null) return;
         final bytes = await x.readAsBytes();
-        d = await ContractService.scanCertificate(imageBase64: base64Encode(bytes), mime: 'image/jpeg');
+        d = await ContractService.scanCertificate(
+          imageBase64: base64Encode(bytes), mime: 'image/jpeg',
+        );
       }
       if (!mounted) return;
       setState(() {
@@ -860,6 +983,11 @@ class _ProposeWorkConfirmationSheetState
 
   bool get _attach => widget.attachConfirmId != null;
 
+  bool get _isLong => !_attach && (widget.jobType == 'long' ||
+      (widget.jobType == null && (widget.weekdays?.trim().isNotEmpty ?? false)));
+  bool get _firstDayMatches =>
+      _date != null && _scheduleDays.contains(_date!.weekday);
+
   bool get _isWeekdaysJob =>
       widget.weekdays != null && widget.weekdays!.trim().isNotEmpty;
 
@@ -876,7 +1004,11 @@ class _ProposeWorkConfirmationSheetState
       : _date != null &&
       _startTime != null &&
       _endTime != null &&
-      _wageCtrl.text.trim().isNotEmpty;
+      (_isLong
+                ? _scheduleDays.isNotEmpty &&
+                      _firstDayMatches &&
+                      (_schedulePayType == '협의' || (_wage ?? 0) > 0)
+                : _wageCtrl.text.trim().isNotEmpty);
 
   // 밤샘 근무(종료 < 시작)는 다음 날 종료로 계산
   double? get _estimatedHours {
@@ -956,7 +1088,9 @@ class _ProposeWorkConfirmationSheetState
 
   Future<void> _send(String? impUid) async {
     if (_attach) {
-      await ContractService.attach(widget.attachConfirmId!, terms: _contractTerms, identityImpUid: impUid);
+      await ContractService.attach(
+        widget.attachConfirmId!, terms: _contractTerms, identityImpUid: impUid,
+      );
       return;
     }
     await WorkConfirmationService.propose(
@@ -967,7 +1101,14 @@ class _ProposeWorkConfirmationSheetState
       workDates: _multi ? [for (final d in _allDates) DateFormat('yyyy-MM-dd').format(d)] : null,
       startTime: _hm(_startTime!),
       endTime: _hm(_endTime!),
-      hourlyWage: _wage,
+      hourlyWage: !_isLong || _schedulePayType == '시급' ? _wage : null,
+      schedule: _isLong
+          ? {
+              'weekdays': (_scheduleDays.toList()..sort()),
+              'pay_type': _schedulePayType,
+              if (_schedulePayType != '협의') 'pay': _wage,
+            }
+          : null,
       location: _location,
     );
   }
@@ -1010,7 +1151,8 @@ class _ProposeWorkConfirmationSheetState
   Widget build(BuildContext context) {
     final hours = _estimatedHours;
     final wage = _wage;
-    final lowWage = wage != null && wage > 0 && wage < _minWage;
+    final lowWage = wage != null && wage > 0 && wage < _minWage &&
+        (!_isLong || _schedulePayType == '시급');
 
     String fmt(TimeOfDay t) =>
         '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
@@ -1030,6 +1172,8 @@ class _ProposeWorkConfirmationSheetState
       title: _attach ? '근로계약서 보내기' : '이 조건으로 보낼까요?',
       subtitle: _attach
           ? '알바생이 휴대폰으로 서명해요.'
+          : _isLong
+          ? '첫 근무일과 매주 일하는 요일을 확인해 주세요.'
           : _isWeekdaysJob
           ? '${widget.weekdays!.replaceAll(',', '·')} 공고예요 · 첫 출근 날짜를 골라 주세요'
           : '알바생이 [할게요]를 누르면 채용이 확정돼요.',
@@ -1067,10 +1211,41 @@ class _ProposeWorkConfirmationSheetState
                   lastDate: now.add(const Duration(days: 60)),
                   title: '근무 날짜',
                 );
-                if (d != null) setState(() => _date = d);
+                if (d != null) setState(() { _date = d;
+                    if (_isLong && _scheduleDays.isEmpty)
+                      _scheduleDays.add(d.weekday);
+                  });
               },
             ),
-            _moreDatesRow(),
+            if (!_isLong) _moreDatesRow(),
+            if (_isLong) ...[
+              const SizedBox(height: 16),
+              const _FieldLabel('일하는 요일'),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (var i = 1; i <= 7; i++)
+                    FilterChip(
+                      label: Text(_weekdays[i - 1]),
+                      selected: _scheduleDays.contains(i),
+                      onSelected: (selected) => setState(() {
+                        if (selected) {
+                          _scheduleDays.add(i);
+                        } else {
+                          _scheduleDays.remove(i);
+                        }
+                      }),
+                    ),
+                ],
+              ),
+              if (_date != null && !_firstDayMatches)
+                Text(
+                  '첫 근무일의 요일을 선택해 주세요.',
+                  style: AppTextStyles.caption.copyWith(color: AppColors.error),
+                ),
+            ],
             const SizedBox(height: 16),
 
             Row(
@@ -1110,13 +1285,43 @@ class _ProposeWorkConfirmationSheetState
             ),
             const SizedBox(height: 16),
 
-            _FieldLabel('시급'),
+            if (_isLong) ...[
+              const _FieldLabel('급여 형태'),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final type in const ['시급', '일급', '주급', '월급', '협의'])
+                    ChoiceChip(
+                      label: Text(type),
+                      selected: _schedulePayType == type,
+                      onSelected: (_) =>
+                          setState(() => _schedulePayType = type),
+                    ),
+                ],
+              ),
+              if (_schedulePayType != '시급') ...[
+                const SizedBox(height: 6),
+                const Text(
+                  '시급이 아닌 급여는 출퇴근 시간만 기록해요(인건비 계산은 시급제만). 매주 이 요일에 근무가 자동으로 잡혀요. 쉬는 날은 그날만 빼면 돼요.',
+                  style: AppTextStyles.caption,
+                ),
+              ],
+              const SizedBox(height: 16),
+            ],
+            if (!_isLong || _schedulePayType != '협의') ...[
+              _FieldLabel(_isLong ? '금액' : '시급'),
             const SizedBox(height: 6),
             TextField(
               controller: _wageCtrl,
               keyboardType: TextInputType.number,
-              inputFormatters: const [CommaNumberInputFormatter()], // 금액은 쉼표 — '13750'으로 보였다(11-15)
-              decoration: _inputDeco('시급을 입력하세요', suffix: '원'),
+              inputFormatters: const [
+                  CommaNumberInputFormatter(),
+                ], // 금액은 쉼표 — '13750'으로 보였다(11-15)
+              decoration: _inputDeco(
+                  _isLong ? '금액을 입력하세요' : '시급을 입력하세요', suffix: '원',
+                ),
               onChanged: (_) => setState(() => _wageNote = null),
             ),
             const SizedBox(height: 6),
@@ -1127,7 +1332,7 @@ class _ProposeWorkConfirmationSheetState
               )
             else if (_wageNote != null)
               Text(_wageNote!, style: AppTextStyles.caption),
-            if (hours != null && wage != null && wage > 0) ...[
+            if (!_isLong && hours != null && wage != null && wage > 0) ...[
               const SizedBox(height: 2),
               Text(
                 proposalPayText(
@@ -1143,8 +1348,9 @@ class _ProposeWorkConfirmationSheetState
               ),
             ],
             ],
+          ],
 
-            // 계약서 보내기(확정 뒤 카드에서 열 때만)
+          // 계약서 보내기(확정 뒤 카드에서 열 때만)
             if (_contractOn) ...[
               const SizedBox(height: 10),
               if (!_profileLoaded)
@@ -1153,7 +1359,8 @@ class _ProposeWorkConfirmationSheetState
                   child: Center(
                     child: SizedBox(
                         width: 18, height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2)),
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
                   ),
                 )
               else if (!_profileEditing)
@@ -1166,26 +1373,36 @@ class _ProposeWorkConfirmationSheetState
               TextField(
                 controller: _dutyCtrl,
                 maxLength: 100,
-                decoration: _inputDeco('비우면 공고 분야·제목으로 들어가요').copyWith(counterText: ''),
+                decoration: _inputDeco(
+                '비우면 공고 분야·제목으로 들어가요',
+              ).copyWith(counterText: ''),
               ),
               const SizedBox(height: 12),
-              _FieldLabel(_minBreak == null ? '휴게시간' : '휴게시간 (법정 최소 $_minBreak분)'),
+              _FieldLabel(
+              _minBreak == null ? '휴게시간' : '휴게시간 (법정 최소 $_minBreak분)',
+            ),
               const SizedBox(height: 6),
               _Choices(
                 options: const ['자동', '30분', '60분', '90분'],
                 value: _breakMinutes == null ? '자동' : '$_breakMinutes분',
-                onChanged: (o) => setState(() => _breakMinutes = o == '자동' ? null : int.parse(o.replaceAll('분', ''))),
+                onChanged: (o) => setState(
+                () => _breakMinutes = o == '자동' ? null : int.parse(o.replaceAll('분', '')),
+              ),
               ),
               const SizedBox(height: 4),
-              const Text('자동은 공고의 휴게시간, 없으면 법정 최소(4시간 근무 30분·8시간 근무 60분)예요.',
-                  style: AppTextStyles.caption),
+              const Text(
+              '자동은 공고의 휴게시간, 없으면 법정 최소(4시간 근무 30분·8시간 근무 60분)예요.',
+                  style: AppTextStyles.caption,
+            ),
               const SizedBox(height: 12),
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton.icon(
                   onPressed: _canSubmit && !_previewing && !_loading ? _preview : null,
                   icon: _previewing
-                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                      ? const SizedBox(
+                        width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2),
+                      )
                       : const Icon(Icons.visibility_outlined, size: 18),
                   label: const Text('계약서 미리보기'),
                 ),
@@ -1195,7 +1412,9 @@ class _ProposeWorkConfirmationSheetState
             // 오류는 버튼 바로 위 빨간 글자 한 줄(상자 없이)
             if (_error != null) ...[
               const SizedBox(height: 12),
-              Text(_error!, style: AppTextStyles.body2.copyWith(color: AppColors.error)),
+              Text(
+              _error!, style: AppTextStyles.body2.copyWith(color: AppColors.error),
+            ),
             ],
           ],
         ),
@@ -1246,7 +1465,9 @@ class _ProposeWorkConfirmationSheetState
                     ..addAll(days.skip(1));
                 });
               },
-              child: Text(extra.isEmpty ? '다른 날도 함께 보내기' : '날짜 더하기 (${_allDates.length}/$maxProposalDays)'),
+              child: Text(
+                extra.isEmpty ? '다른 날도 함께 보내기' : '날짜 더하기 (${_allDates.length}/$maxProposalDays)',
+              ),
             ),
         ],
       ),
@@ -1266,14 +1487,19 @@ class _ProposeWorkConfirmationSheetState
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('${_bizName.text} · 대표 ${_rep.text} · ${_biz.text}',
-                      style: AppTextStyles.body2
-                          .copyWith(color: AppColors.textPrimary)),
+                  Text(
+                '${_bizName.text} · 대표 ${_rep.text} · ${_biz.text}',
+                      style: AppTextStyles.body2.copyWith(
+                  color: AppColors.textPrimary,
+                ),
+              ),
                   const SizedBox(height: 2),
-                  Text('$_payDay 지급 · $_payMethod · ${_addr.text}',
+                  Text(
+                '$_payDay 지급 · $_payMethod · ${_addr.text}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: AppTextStyles.caption),
+                      style: AppTextStyles.caption,
+              ),
                 ],
               ),
             ),
@@ -1288,8 +1514,10 @@ class _ProposeWorkConfirmationSheetState
   Widget _profileForm() => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('계약서에 들어갈 사업장 정보예요. 한 번 저장하면 다음부터 자동으로 채워져요.',
-              style: AppTextStyles.caption),
+          const Text(
+        '계약서에 들어갈 사업장 정보예요. 한 번 저장하면 다음부터 자동으로 채워져요.',
+              style: AppTextStyles.caption,
+      ),
           const SizedBox(height: 8),
           // 사업자등록증을 AI가 읽어 채운다 — 사업자번호는 검증번호까지 맞을 때만. 다르면 아래에서 직접 고친다
           SizedBox(
@@ -1297,7 +1525,9 @@ class _ProposeWorkConfirmationSheetState
             child: OutlinedButton.icon(
               onPressed: _scanning ? null : _scanCertificate,
               icon: _scanning
-                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                  ? const SizedBox(
+                  width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2),
+                )
                   : const Icon(Icons.document_scanner_outlined, size: 18),
               label: Text(_hasCertificate ? '등록한 사업자등록증으로 채우기' : '사업자등록증 찍어서 채우기'),
             ),
@@ -1345,7 +1575,9 @@ class _ProposeWorkConfirmationSheetState
           ),
           if (_payMode == '매주') ...[
             const SizedBox(height: 8),
-            _Choices(options: _weekdays, value: _payWeekday, onChanged: (v) => setState(() => _payWeekday = v)),
+            _Choices(
+          options: _weekdays, value: _payWeekday, onChanged: (v) => setState(() => _payWeekday = v),
+        ),
           ],
           if (_payMode == '매월') ...[
             const SizedBox(height: 8),
@@ -1353,7 +1585,9 @@ class _ProposeWorkConfirmationSheetState
               children: [
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12),
-                  decoration: BoxDecoration(color: AppColors.bgMuted, borderRadius: BorderRadius.circular(AppRadius.md)),
+                  decoration: BoxDecoration(
+                color: AppColors.bgMuted, borderRadius: BorderRadius.circular(AppRadius.md),
+              ),
                   child: DropdownButtonHideUnderline(
                     child: DropdownButton<String>(
                       value: _payMonthDay,
@@ -1411,7 +1645,9 @@ class _Choices extends StatelessWidget {
   final List<String> options;
   final String value;
   final ValueChanged<String> onChanged;
-  const _Choices({required this.options, required this.value, required this.onChanged});
+  const _Choices({
+    required this.options, required this.value, required this.onChanged,
+  });
 
   @override
   Widget build(BuildContext context) => Row(
@@ -1468,7 +1704,9 @@ class _ContractNotice extends StatelessWidget {
         ),
         child: Row(
           children: [
-            const Icon(Icons.description_outlined, size: 18, color: AppColors.textSecondary),
+            const Icon(
+          Icons.description_outlined, size: 18, color: AppColors.textSecondary,
+        ),
             const SizedBox(width: 8),
             Expanded(child: Text(text, style: AppTextStyles.caption)),
             TextButton(onPressed: onView, child: const Text('계약서 보기')),
@@ -1565,7 +1803,9 @@ class WorkConfirmationGroupCard extends StatelessWidget {
     isScrollControlled: true,
     useSafeArea: true,
     builder: (ctx) => AppSheetFrame(
-      title: DateFormat('M월 d일(E)', 'ko_KR').format(DateTime.parse(c.workDate.split('T').first)),
+      title: DateFormat(
+            'M월 d일(E)', 'ko_KR',
+          ).format(DateTime.parse(c.workDate.split('T').first)),
       bodyPadding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
       // 위에 계약서 시트가 떠 있을 때도 이 시트만 닫는다(그 시트는 스스로 닫힌다)
       body: cardFor(c, () {
@@ -1581,8 +1821,12 @@ class WorkConfirmationGroupCard extends StatelessWidget {
     final first = items.first;
     final open = items.where(_open).toList();
     final worker = userType == 'worker';
-    final small = ElevatedButton.styleFrom(minimumSize: const Size(0, 36), padding: const EdgeInsets.symmetric(horizontal: 12));
-    final smallOutline = OutlinedButton.styleFrom(minimumSize: const Size(0, 36), padding: const EdgeInsets.symmetric(horizontal: 10));
+    final small = ElevatedButton.styleFrom(
+      minimumSize: const Size(0, 36), padding: const EdgeInsets.symmetric(horizontal: 12),
+    );
+    final smallOutline = OutlinedButton.styleFrom(
+      minimumSize: const Size(0, 36), padding: const EdgeInsets.symmetric(horizontal: 10),
+    );
 
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
@@ -1595,8 +1839,12 @@ class WorkConfirmationGroupCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('${worker && open.isNotEmpty ? '근무 제안' : '근무'} · ${items.length}일',
-              style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+          Text(
+            '${worker && open.isNotEmpty ? '근무 제안' : '근무'} · ${items.length}일',
+              style: AppTextStyles.body1.copyWith(
+              fontWeight: FontWeight.w700, color: AppColors.textPrimary,
+            ),
+          ),
           const SizedBox(height: 12),
           _Row(
             icon: Icons.access_time_rounded,
@@ -1611,7 +1859,9 @@ class WorkConfirmationGroupCard extends StatelessWidget {
           ),
           if ((first.location ?? '').isNotEmpty) ...[
             const SizedBox(height: 8),
-            _Row(icon: Icons.location_on_rounded, label: '위치', value: first.location!),
+            _Row(
+              icon: Icons.location_on_rounded, label: '위치', value: first.location!,
+            ),
           ],
           const SizedBox(height: 12),
           const Divider(height: 1, color: AppColors.bgMuted),
@@ -1626,21 +1876,35 @@ class WorkConfirmationGroupCard extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(DateFormat('M월 d일(E)', 'ko_KR').format(DateTime.parse(c.workDate.split('T').first)),
-                              style: AppTextStyles.body2.copyWith(fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
                           Text(
-                            workPlainLabel(c, worker: worker, arrived: isArrived(c, checkedIn: checkedIn)),
+                            DateFormat('M월 d일(E)', 'ko_KR').format(
+                              DateTime.parse(c.workDate.split('T').first),
+                            ),
+                              style: AppTextStyles.body2.copyWith(
+                              fontWeight: FontWeight.w600, color: AppColors.textPrimary,
+                            ),
+                          ),
+                          Text(
+                            workPlainLabel(
+                              c, worker: worker, arrived: isArrived(c, checkedIn: checkedIn),
+                            ),
                             style: AppTextStyles.caption,
                           ),
                         ],
                       ),
                     ),
                     if (worker && _open(c)) ...[
-                      OutlinedButton(style: smallOutline, onPressed: onReject == null ? null : () => onReject!(c), child: oneLine('어려워요')),
+                      OutlinedButton(
+                        style: smallOutline, onPressed: onReject == null ? null : () => onReject!(c), child: oneLine('어려워요'),
+                      ),
                       const SizedBox(width: 6),
-                      ElevatedButton(style: small, onPressed: onAccept == null ? null : () => onAccept!(c), child: oneLine('할게요')),
+                      ElevatedButton(
+                        style: small, onPressed: onAccept == null ? null : () => onAccept!(c), child: oneLine('할게요'),
+                      ),
                     ] else
-                      const Icon(Icons.chevron_right_rounded, color: AppColors.textTertiary),
+                      const Icon(
+                        Icons.chevron_right_rounded, color: AppColors.textTertiary,
+                      ),
                   ],
                 ),
               ),
@@ -1650,14 +1914,20 @@ class WorkConfirmationGroupCard extends StatelessWidget {
               const SizedBox(height: 12),
               SizedBox(
                 width: double.infinity,
-                child: ElevatedButton(style: appSmallButton, onPressed: () => onAcceptAll!(open), child: oneLine('모두 할게요 (${open.length}일)')),
+                child: ElevatedButton(
+                  style: appSmallButton, onPressed: () => onAcceptAll!(open), child: oneLine('모두 할게요 (${open.length}일)'),
+                ),
               ),
             ],
             const SizedBox(height: 8),
-            const Text('날짜마다 답할 수 있어요. 수락 전에 [어려워요]를 눌러도 감점은 없어요.', style: AppTextStyles.caption),
+            const Text(
+              '날짜마다 답할 수 있어요. 수락 전에 [어려워요]를 눌러도 감점은 없어요.', style: AppTextStyles.caption,
+            ),
           ] else if (!worker && open.isNotEmpty) ...[
             const SizedBox(height: 4),
-            const Text('알바생이 날짜마다 답해요. 날짜를 누르면 자세히 볼 수 있어요.', style: AppTextStyles.caption),
+            const Text(
+              '알바생이 날짜마다 답해요. 날짜를 누르면 자세히 볼 수 있어요.', style: AppTextStyles.caption,
+            ),
           ],
         ],
       ),

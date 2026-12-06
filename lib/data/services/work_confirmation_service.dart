@@ -126,7 +126,9 @@ class WorkConfirmation {
     companyName: j['company_name']?.toString(),
     proposedAt: _parseUtc(j['proposed_at']),
     contractStatus: j['contract_status']?.toString(),
-    jobPay: int.tryParse('${j['job_pay'] ?? ''}'.replaceAll(RegExp(r'[^0-9]'), '')),
+    jobPay: int.tryParse(
+      '${j['job_pay'] ?? ''}'.replaceAll(RegExp(r'[^0-9]'), ''),
+    ),
     jobPayType: j['job_pay_type']?.toString(),
     calendarUrl: j['calendar_url']?.toString(),
     expired: j['expired'] == true || j['expired'] == 1,
@@ -148,7 +150,9 @@ class WorkConfirmation {
 }
 
 class WorkConfirmationService {
-  static Future<void> requestCheckin(WorkConfirmation work, String reason) async {
+  static Future<void> requestCheckin(
+    WorkConfirmation work, String reason,
+  ) async {
     // 응답 유실·방 재진입에도 같은 본문으로 재전송한다. 거절 뒤에는 새 키다.
     final prefs = await SharedPreferences.getInstance();
     final slot = 'checkin_request.${work.workerId}.${work.id}';
@@ -168,23 +172,28 @@ class WorkConfirmationService {
     }
   }
 
-  static Future<void> decideCheckin(int id, int requestId, {String? rejectReason}) async {
+  static Future<void> decideCheckin(
+    int id, int requestId, {
+    String? rejectReason,
+  }) async {
     final resp = await AuthenticatedHttpClient.postJson(
-      Uri.parse('$baseUrl/api/work-confirmation/$id/checkin-requests/$requestId/decision'),
-      body: {'decision': rejectReason == null ? 'approve' : 'reject', if (rejectReason != null) 'reason': rejectReason},
+      Uri.parse(
+        '$baseUrl/api/work-confirmation/$id/checkin-requests/$requestId/decision',
+      ),
+      body: {
+        'decision': rejectReason == null ? 'approve' : 'reject', if (rejectReason != null) 'reason': rejectReason,
+      },
     );
     if (resp.statusCode != 200) throw _requestError(resp.body);
   }
 
-  static WorkConfirmationException _requestError(String body) => WorkConfirmationException(
-    switch (_body(body)['code']) {
+  static WorkConfirmationException _requestError(String body) => WorkConfirmationException(switch (_body(body)['code']) {
       'NO_WORK_TODAY' => '지금은 출근을 요청할 시간이 아니에요.',
       'SHIFT_CLOSED' => '이 근무는 이미 끝났어요.',
       'ALREADY_CHECKED_IN' => '이미 출근을 확인했어요.',
       'REQUEST_CLOSED' => '이미 처리한 요청이에요.',
       _ => '처리 결과를 확인하지 못했어요. 다시 눌러 주세요.',
-    },
-  );
+    });
   /// 채용 제안(묶음 2a). 빈 칸은 서버가 공고에서 채운다. 같은 방에 진행 중 제안이 있으면(재시도 포함) 그 번호를 돌려준다
   static Future<int> propose({
     int? chatRoomId,
@@ -199,25 +208,35 @@ class WorkConfirmationService {
     bool contract = false,
     Map<String, dynamic>? contractTerms, // 사장님이 미리보기에서 고친 업무 내용·휴게시간
     String? identityImpUid, // 첫 계약만 필요 — 없으면 서버가 지난 본인인증으로 서명(없으면 NEED_IDENTITY)
+    Map<String, dynamic>? schedule,
   }) async {
     final multi = workDates != null && workDates.length > 1;
     final withContract = contract && !multi;
-    final resp = await AuthenticatedHttpClient.postJson(
-      Uri.parse('$baseUrl/api/work-confirmation'),
-      body: {
-        'jobId': jobId,
-        'workerId': workerId,
-        if (chatRoomId != null) 'chatRoomId': chatRoomId,
-        if (multi) 'workDates': workDates else if (workDate != null) 'workDate': workDate,
-        if (startTime != null) 'startTime': startTime,
-        if (endTime != null) 'endTime': endTime,
-        if (hourlyWage != null && hourlyWage > 0) 'hourlyWage': hourlyWage,
-        if (location != null && location.isNotEmpty) 'location': location,
-        if (withContract) 'contract': true,
-        if (withContract) ...?contractTerms,
-        if (withContract && identityImpUid != null) 'identityImpUid': identityImpUid,
-      },
+    final body = <String, dynamic>{
+      'jobId': jobId,
+      'workerId': workerId,
+      if (chatRoomId != null) 'chatRoomId': chatRoomId,
+      if (multi) 'workDates': workDates else if (workDate != null) 'workDate': workDate,
+      if (startTime != null) 'startTime': startTime,
+      if (endTime != null) 'endTime': endTime,
+      if (hourlyWage != null && hourlyWage > 0) 'hourlyWage': hourlyWage,
+      if (location != null && location.isNotEmpty) 'location': location,
+      if (withContract) 'contract': true,
+      if (withContract) ...?contractTerms,
+      if (withContract && identityImpUid != null) 'identityImpUid': identityImpUid,
+      if (schedule != null) 'schedule': schedule,
+    };
+    var resp = await AuthenticatedHttpClient.postJson(
+      Uri.parse(
+        '$baseUrl/api/${schedule == null ? 'work-confirmation' : 'work-confirmations'}',
+      ),
+      body: body,
     );
+    if (schedule != null && resp.statusCode == 404) {
+      resp = await AuthenticatedHttpClient.postJson(
+        Uri.parse('$baseUrl/api/work-confirmation'), body: body,
+      );
+    }
     final b = _body(resp.body);
     if (resp.statusCode == 201) return (b['confirmId'] as num).toInt();
     // 재시도로 받은 409는 성공. 여러 날은 날짜 단위라 409면 아무것도 안 만들어졌다 → 그 날짜를 알려 준다
@@ -253,21 +272,83 @@ class WorkConfirmationService {
       },
     );
     if (resp.statusCode != 200) {
-      throw WorkConfirmationException.from(_body(resp.body), '처리하지 못했어요. 잠시 후 다시 해 주세요.');
+      throw WorkConfirmationException.from(
+        _body(resp.body), '처리하지 못했어요. 잠시 후 다시 해 주세요.',
+      );
     }
   }
 
-  static Future<List<WorkConfirmation>> getByRoom(int chatRoomId) async {
-    final resp = await AuthenticatedHttpClient.get(
-      Uri.parse('$baseUrl/api/work-confirmation/room/$chatRoomId'),
+  static Future<RoomWork> getByRoom(int chatRoomId) async {
+    var resp = await AuthenticatedHttpClient.get(
+      Uri.parse('$baseUrl/api/work-confirmations/room/$chatRoomId'),
     );
+    if (resp.statusCode == 404) {
+      resp = await AuthenticatedHttpClient.get(
+        Uri.parse('$baseUrl/api/work-confirmation/room/$chatRoomId'),
+      );
+    }
     if (resp.statusCode == 200) {
-      final list = jsonDecode(resp.body) as List;
-      return list
-          .map((e) => WorkConfirmation.fromJson(e as Map<String, dynamic>))
-          .toList();
+      final decoded = jsonDecode(resp.body);
+      final map = decoded is Map ? decoded : null;
+      final list = decoded is List
+          ? decoded
+          : (map?['confirmations'] ??
+                map?['work_confirmations'] ??
+                map?['items'] ??
+                map?['works'] ??
+                const []);
+      final scheduleJson = map?['schedule'] ??
+          (list is List
+              ? list.whereType<Map>().map((e) => e['schedule']).whereType<Map>().firstOrNull
+              : null);
+      return RoomWork(
+        (list as List)
+            .whereType<Map>()
+          .map((e) => WorkConfirmation.fromJson(e.cast<String, dynamic>()))
+            .toList(),
+        scheduleJson is Map
+            ? WorkSchedule.fromJson(scheduleJson.cast<String, dynamic>())
+            : null,
+      );
     }
     throw WorkConfirmationException('근무 정보를 불러오지 못했어요. 다시 열어 주세요.');
+  }
+}
+
+class RoomWork {
+  final List<WorkConfirmation> confirmations;
+  final WorkSchedule? schedule;
+  const RoomWork(this.confirmations, this.schedule);
+}
+
+class WorkSchedule {
+  final int id;
+  final List<int> weekdays;
+  final String startTime, endTime;
+  final String? nextDate, endsOn;
+  const WorkSchedule({
+    required this.id,
+    required this.weekdays,
+    required this.startTime,
+    required this.endTime,
+    this.nextDate,
+    this.endsOn,
+  });
+
+  factory WorkSchedule.fromJson(Map<String, dynamic> j) {
+    final raw = j['weekdays'];
+    final days = raw is List ? raw : (raw?.toString() ?? '').split(',');
+    return WorkSchedule(
+      id: (j['id'] as num).toInt(),
+      weekdays: days
+          .map((e) => int.tryParse('$e') ?? 0)
+          .where((e) => e >= 1 && e <= 7)
+          .toList(),
+      startTime: j['start_time']?.toString() ?? '',
+      endTime: j['end_time']?.toString() ?? '',
+      nextDate: j['next_date']?.toString(),
+      endsOn: j['ends_on']?.toString(),
+    );
   }
 }
 
@@ -280,13 +361,17 @@ class WorkConfirmationException implements Exception {
   /// 서버 응답 → 쉬운 안내(코드가 없으면 서버 문장)
   factory WorkConfirmationException.from(Map b, String fallback) {
     final code = b['code']?.toString() ?? (b['message'] == 'ALREADY_CHECKED_IN' ? 'ALREADY_CHECKED_IN' : null);
-    return WorkConfirmationException(friendlyWorkError(code, b) ?? b['message']?.toString() ?? fallback, code: code);
+    return WorkConfirmationException(
+      friendlyWorkError(code, b) ?? b['message']?.toString() ?? fallback, code: code,
+    );
   }
   @override
   String toString() => message;
 }
 
-const _missingNames = {'workDate': '근무 날짜', 'startTime': '시작 시간', 'endTime': '종료 시간', 'hourlyWage': '급여'};
+const _missingNames = {
+  'workDate': '근무 날짜', 'startTime': '시작 시간', 'endTime': '종료 시간', 'hourlyWage': '급여',
+};
 
 /// 채용 제안·근무 약속 오류 코드 → 쉬운 말. 모르는 코드는 null(서버 문장을 쓴다)
 String? friendlyWorkError(String? code, [Map b = const {}]) => switch (code) {
@@ -309,7 +394,9 @@ String? friendlyWorkError(String? code, [Map b = const {}]) => switch (code) {
 const maxProposalDays = 14;
 
 /// 같은 group_id(여러 날 제안)를 한 묶음으로. 하루짜리는 한 개짜리 묶음. 묶음 안은 날짜순, 묶음 순서는 처음 나온 순서
-List<List<WorkConfirmation>> groupWorkConfirmations(List<WorkConfirmation> items) {
+List<List<WorkConfirmation>> groupWorkConfirmations(
+  List<WorkConfirmation> items,
+) {
   final out = <List<WorkConfirmation>>[];
   final byGroup = <int, List<WorkConfirmation>>{};
   for (final c in items) {

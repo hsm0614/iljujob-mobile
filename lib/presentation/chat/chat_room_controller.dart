@@ -71,6 +71,7 @@ class ChatRoomController extends ChangeNotifier {
   bool isCompleted = false;
   bool hasReviewed = false;
   List<WorkConfirmation> workConfirmations = [];
+  WorkSchedule? workSchedule;
 
   Map<String, dynamic>? jobInfoDetail;
   bool isLoadingJobInfo = true;
@@ -161,8 +162,9 @@ class ChatRoomController extends ChangeNotifier {
   /// 근무 약속을 알바생이 수락했다(이후 단계 포함). 단골 부르기·먼저 제안으로 열린 방은 지원 기록이 없어
   /// applications.is_confirmed만 보면 수락 뒤에도 '조건을 맞춰 보세요'·'지원 취소'가 남았다(11-15)
   bool get hasAcceptedWork => workConfirmations.any(
-    (c) => const {'accepted', 'scheduled', 'day_before_confirmed', 'day_of_confirmed', 'checked_in', 'completed'}
-        .contains(c.status),
+    (c) => const {
+      'accepted', 'scheduled', 'day_before_confirmed', 'day_of_confirmed', 'checked_in', 'completed',
+    }.contains(c.status),
   );
 
   bool get hasPendingWorkConfirmation {
@@ -624,7 +626,8 @@ class ChatRoomController extends ChangeNotifier {
       if (decoded is! Map) return;
 
       final s =
-          (decoded['roomStatus'] ?? decoded['status'] ?? 'active').toString();
+          (decoded['roomStatus'] ?? decoded['status'] ?? 'active')
+          .toString();
       final ini =
           (decoded['initiatorType'] ?? decoded['initiator_type'] ?? 'client')
               .toString();
@@ -765,9 +768,11 @@ class ChatRoomController extends ChangeNotifier {
 
   Future<List<WorkConfirmation>> loadRoomWork() async {
     final read = ++_workRead;
-    final items = await WorkConfirmationService.getByRoom(chatRoomId);
+    final roomWork = await WorkConfirmationService.getByRoom(chatRoomId);
+    final items = roomWork.confirmations;
     if (!_disposed && read == _workRead) {
       workConfirmations = items;
+      workSchedule = roomWork.schedule;
       if (items.any((c) => c.status == 'completed')) isConfirmed = true;
       _notify();
     }
@@ -824,7 +829,9 @@ class ChatRoomController extends ChangeNotifier {
       }
     } catch (e) {
       debugPrint('처리에 실패했어요: $e');
-      if (!_disposed) onShowSnackbar?.call(e is WorkConfirmationException ? e.message : Msg.server);
+      if (!_disposed) onShowSnackbar?.call(
+          e is WorkConfirmationException ? e.message : Msg.server,
+        );
       // 재시도로 받은 409(이미 반영됨)·만료 — 지금 상태를 다시 불러와 보여 준다
       if (!_disposed) unawaited(fetchWorkConfirmations());
     } finally {
@@ -844,7 +851,9 @@ class ChatRoomController extends ChangeNotifier {
     final accepted = <WorkConfirmation>[];
     for (final c in open) {
       try {
-        await WorkConfirmationService.updateStatus(c.id, 'accepted', actorType: userType);
+        await WorkConfirmationService.updateStatus(
+          c.id, 'accepted', actorType: userType,
+        );
         accepted.add(c);
       } catch (_) {
         failed++;
@@ -891,9 +900,14 @@ class ChatRoomController extends ChangeNotifier {
         onShowSnackbar?.call('알바를 완료 처리했어요.');
       } else {
         // 시범 가게(아리): 출근 기록이 없으면 NEED_PUNCH → 출퇴근 기록 화면에서 [대신 적기]
-        final e = WorkConfirmationException.from(_jsonMap(resp.body), '알바 완료 처리를 못 했어요.');
+        final e = WorkConfirmationException.from(
+          _jsonMap(resp.body), '알바 완료 처리를 못 했어요.',
+        );
         onShowSnackbar?.call(e.message);
-        final ariId = workConfirmations.where((c) => c.ariAssignmentId != null).firstOrNull?.ariAssignmentId;
+        final ariId = workConfirmations
+            .where((c) => c.ariAssignmentId != null)
+            .firstOrNull
+            ?.ariAssignmentId;
         if (e.code == 'NEED_PUNCH' && ariId != null) onOpenAriAssignment?.call(ariId);
       }
     } catch (e) {
@@ -1073,8 +1087,12 @@ class ChatRoomController extends ChangeNotifier {
       await loadRoomWork();
     } catch (e) {
       await fetchWorkConfirmations();
-      if (!_disposed && !workConfirmations.any((c) => c.id == work.id && c.checkinRequest?.state == 'pending')) {
-        onShowSnackbar?.call(e is WorkConfirmationException ? e.message : Msg.network);
+      if (!_disposed && !workConfirmations.any(
+            (c) => c.id == work.id && c.checkinRequest?.state == 'pending',
+          )) {
+        onShowSnackbar?.call(
+          e is WorkConfirmationException ? e.message : Msg.network,
+        );
       }
     } finally {
       checkinLoading = false;
@@ -1082,7 +1100,9 @@ class ChatRoomController extends ChangeNotifier {
     }
   }
 
-  Future<({String reason, bool settings})?> checkinNow(WorkConfirmation? work) async {
+  Future<({String reason, bool settings})?> checkinNow(
+    WorkConfirmation? work,
+  ) async {
     if (_disposed) return null;
     if (checkinLoading) return null;
 
@@ -1112,13 +1132,17 @@ class ChatRoomController extends ChangeNotifier {
           permission = await Geolocator.requestPermission();
         }
         if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) {
-          return (reason: '위치 거부', settings: permission == LocationPermission.deniedForever);
+          return (
+            reason: '위치 거부', settings: permission == LocationPermission.deniedForever,
+          );
         }
         if (!await Geolocator.isLocationServiceEnabled()) {
           return (reason: '측정 실패', settings: false);
         }
         position = await Geolocator.getCurrentPosition(
-          locationSettings: const LocationSettings(accuracy: LocationAccuracy.best, timeLimit: Duration(seconds: 10)),
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.best, timeLimit: Duration(seconds: 10),
+          ),
         );
       } on PermissionDeniedException {
         return (reason: '위치 거부', settings: false);
