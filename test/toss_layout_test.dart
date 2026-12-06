@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:iljujob/presentation/screens/worker_screen/my_applied_jobs_screen.dart';
 import 'package:iljujob/widget/app_color_icons.dart';
 import 'package:iljujob/widget/app_toss.dart';
+import 'package:iljujob/widget/job_list_tile.dart';
 
 Future<void> _pump(WidgetTester tester, Widget child) async {
   tester.view.physicalSize = const Size(320, 640);
@@ -37,6 +38,21 @@ void main() {
         find.byWidgetPredicate((w) => w is RichText && w.text.toPlainText().contains(s)));
     expect(para('주식회사').didExceedMaxLines || para('주식회사').size.width < 200, isTrue);
     expect(para('9만원').didExceedMaxLines, isFalse);
+  });
+
+  testWidgets('320폭 공고 카드에서 긴 회사명만 줄이고 거리·퇴근 시각·급여는 읽힌다', (t) async {
+    await _pump(t, JobListTile(
+      company: '아주아주긴회사이름을가진식당 평택점', location: '평택시', distance: '1.2km',
+      pay: '120,000원', payType: '일급', negotiablePay: false, sameDayPay: true,
+      title: '홀서빙', schedule: '오늘 · 09:00 ~ 18:00', onApply: () {}, onTap: () {},
+    ));
+    RenderParagraph paragraph(String text) => t.renderObject<RenderParagraph>(
+      find.byWidgetPredicate((w) => w is RichText && w.text.toPlainText().contains(text)));
+    expect(paragraph('아주아주').didExceedMaxLines, isTrue);
+    for (final text in ['1.2km', '18:00', '120,000원', '당일지급']) {
+      expect(paragraph(text).didExceedMaxLines, isFalse);
+    }
+    expect(t.takeException(), isNull);
   });
 
   testWidgets('320pt: 숫자 칸 3개 · 뱃지 줄 넘침 없음', (tester) async {

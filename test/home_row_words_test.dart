@@ -1,7 +1,20 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iljujob/presentation/screens/worker_screen/home_main_screen.dart';
 
 void main() {
+  testWidgets('오늘 근무 가능 스위치를 켜도 안내 한 줄은 그대로다', (t) async {
+    var available = false;
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: StatefulBuilder(
+      builder: (_, change) => TodayAvailabilitySwitch(value: available,
+        onChanged: (next) => change(() => available = next)),
+    ))));
+    await t.tap(find.text('오늘 근무 가능'));
+    await t.pumpAndSettle();
+    expect(available, isTrue);
+    expect(find.text('켜면 근처 사장님이 지도에서 볼 수 있어요.'), findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
+  });
   test('동네 한 낱말', () {
     expect(areaOf('경북 구미시 공단동 123'), '구미시');
     expect(areaOf('울산광역시 남구 삼산동'), '남구');

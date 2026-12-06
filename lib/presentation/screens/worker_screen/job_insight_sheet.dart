@@ -347,79 +347,15 @@ class _JobInsightSheetState extends State<JobInsightSheet> {
 
         // ── 피크 시간 ──
         if (peakHour >= 0 && views > 0) ...[
-          _sectionTitle('⏰ 활동 패턴'),
-          const SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: _blue.withOpacity(0.05),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: _blue.withOpacity(0.15)),
-            ),
-            child: Row(
-              children: [
-                const Text('⏰', style: TextStyle(fontSize: AppFontSize.buttonLg)),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    '$peakHour시에 알바생들이 가장 많이 공고를 봐요',
-                    style: const TextStyle(
-                      fontSize: AppFontSize.body2,
-                      color: _text,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+          _sectionTitle('공고를 많이 본 시간'),
+          const SizedBox(height: 8),
+          Text('$peakHour시에 공고를 가장 많이 봤어요.', style: AppTextStyles.body1),
           const SizedBox(height: 16),
         ],
 
         // ── 요약 문구 ──
         if (d.messages.isNotEmpty) ...[
-          _sectionTitle('한눈에 보기'),
-          const SizedBox(height: 10),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: AppColors.primaryLight,
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              border: Border.all(color: _blue.withOpacity(0.2)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children:
-                  d.messages
-                      .map(
-                        (m) => Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: Row(
-                            children: [
-                              Text(
-                                m.icon,
-                                style: const TextStyle(fontSize: AppFontSize.button),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  m.text,
-                                  style: const TextStyle(
-                                    fontSize: AppFontSize.body2,
-                                    color: _text,
-                                    height: 1.5,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      )
-                      .toList(),
-            ),
-          ),
-          const SizedBox(height: 8),
+          JobInsightSummary(messages: d.messages),
           if (similarCount > 0)
             Text(
               '* 비슷한 공고 $similarCount개 기준',
@@ -571,6 +507,24 @@ class _JobInsightSheetState extends State<JobInsightSheet> {
       ),
       const SizedBox(height: 4),
       Text(label, style: const TextStyle(fontSize: AppFontSize.caption, color: _label)),
+    ],
+  );
+}
+
+class JobInsightSummary extends StatelessWidget {
+  final List<InsightMessage> messages;
+  const JobInsightSummary({super.key, required this.messages});
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const Text('공고 반응과 개선할 점', style: AppTextStyles.h3),
+      for (final message in messages)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Text(message.text, style: AppTextStyles.body1),
+        ),
     ],
   );
 }
