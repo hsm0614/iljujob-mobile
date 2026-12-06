@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:iljujob/presentation/ari/ari_assignment_screen.dart';
+import 'package:iljujob/presentation/widgets/albailju_common.dart';
 import 'package:iljujob/presentation/ari/ari_owner_screens.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -31,6 +32,7 @@ void main() {
     await http.runWithClient(() async {
       await t.pumpWidget(const MaterialApp(home: AriAssignmentScreen(id: 1)));
       await t.pumpAndSettle();
+      expect(find.byType(AlbailjuAppBar), findsOneWidget);
       expect(find.text('퇴근 시간이 비었어요'), findsOneWidget);
       await t.tap(find.text('퇴근 시간 적기'));
       await t.pumpAndSettle();

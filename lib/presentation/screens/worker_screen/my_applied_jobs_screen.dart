@@ -21,6 +21,7 @@ import '../../chat/chat_room_screen.dart';
 import 'package:iljujob/utils/pay_display.dart';
 import '../../../config/messages.dart';
 import '../../widgets/albailju_common.dart';
+import '../../ari/ari_assignment_screen.dart';
 
 const kBrandBlue = AppColors.primary;
 
@@ -36,6 +37,7 @@ class MyAppliedJobsScreen extends StatefulWidget {
 class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
   final Map<String, ApplyStage> _stageByJob = {};
   final Map<String, String> _replySpeedByJob = {};
+  final Map<String, int> _assignmentByJob = {};
   final Set<String> _reviewableJobs = {};
   ApplyStage _stage(Job j) =>
       _stageByJob['${j.id}'] ?? applyStageOf(jobStatus: j.status);
@@ -186,6 +188,22 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
                 ),
               ),
             ),
+          );
+        _assignmentByJob
+          ..clear()
+          ..addEntries(
+            raw
+                .whereType<Map>()
+                .where(
+                  (r) => (r['ari_assignment_id'] ?? r['assignment_id']) is num,
+                )
+                .map(
+                  (r) => MapEntry(
+                    '${r['id']}',
+                    ((r['ari_assignment_id'] ?? r['assignment_id']) as num)
+                        .toInt(),
+                  ),
+                ),
           );
         // 후기는 사장님이 답했고 근무일이 지난 공고만 (서버 reviewController와 같은 기준)
         _reviewableJobs
@@ -627,28 +645,80 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
     final d = job.startDate?.toLocal();
     final day = d == null
         ? (formatWeekdays(job.weekdays) ?? '일정은 채팅에서')
-        : (dayWord(d, DateTime.now()) ?? DateFormat('M월 d일 (E)', 'ko').format(d));
-    final hours = job.workingHours.replaceAll('~', '').trim().isEmpty ? '' : job.workingHours;
-    final place = [(job.company ?? '').trim(), areaOf(job.location)].where((e) => e.isNotEmpty).join(' · ');
-    return TossCard(title: '다음 근무', children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(
-            [day, if (hours.isNotEmpty) hours].join(' · '),
-            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+        : (dayWord(d, DateTime.now()) ??
+              DateFormat('M월 d일 (E)', 'ko').format(d));
+    final hours = job.workingHours.replaceAll('~', '').trim().isEmpty
+        ? ''
+        : job.workingHours;
+    final place = [
+      (job.company ?? '').trim(),
+      areaOf(job.location),
+    ].where((e) => e.isNotEmpty).join(' · ');
+    return TossCard(
+      title: '다음 근무',
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                [day, if (hours.isNotEmpty) hours].join(' · '),
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                job.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              if (place.isNotEmpty)
+                Text(
+                  place,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    color: AppColors.textBody,
+                  ),
+                ),
+              const SizedBox(height: 12),
+              AppPrimaryButton(
+                label: '채팅에서 일정 확인',
+                height: 48,
+                onPressed: () => _openChatRoom(job),
+              ),
+              if (_assignmentByJob['${job.id}'] case final id?)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => AriAssignmentScreen(id: id),
+                      ),
+                    ),
+                    label: const Text('출퇴근 기록'),
+                    icon: const Icon(Icons.chevron_right_rounded, size: 18),
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.textSecondary,
+                    ),
+                  ),
+                ),
+            ],
           ),
-          const SizedBox(height: 4),
-          Text(job.title, maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
-          if (place.isNotEmpty)
-            Text(place, maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 14, color: AppColors.textBody)),
-          const SizedBox(height: 12),
-          AppPrimaryButton(label: '채팅에서 일정 확인', height: 48, onPressed: () => _openChatRoom(job)),
-        ]),
-      ),
-    ]);
+        ),
+      ],
+    );
   }
 
   Widget _statusStats() {
@@ -809,6 +879,27 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
                       const SizedBox(height: 4),
                       Text(replySpeed, style: const TextStyle(fontSize: 14, color: AppColors.textBody)),
                     ],
+                    if (!bookmarkedTab)
+                      if (_assignmentByJob['${job.id}'] case final id?)
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton.icon(
+                          onPressed: () => Navigator.push(
+                            context,
+                            MaterialPageRoute<void>(
+                              builder: (_) => AriAssignmentScreen(id: id),
+                            ),
+                          ),
+                          label: const Text('출퇴근 기록'),
+                          icon: const Icon(
+                            Icons.chevron_right_rounded,
+                            size: 18,
+                          ),
+                          style: TextButton.styleFrom(
+                            foregroundColor: AppColors.textSecondary,
+                          ),
+                        ),
+                      ),
 
                     // 지금 해야 할 일 — 상태와 같은 기준(apply_stage.dart). 누르는 것이라 파랑
                     if (!bookmarkedTab && stage.next != null)

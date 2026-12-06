@@ -8,6 +8,7 @@ import '../../config/app_theme.dart';
 import '../../data/services/ari_service.dart';
 import '../../widget/app_toss.dart';
 import '../../widget/app_ui.dart';
+import '../widgets/albailju_common.dart';
 import 'ari_attendance_ui.dart';
 import 'ari_owner_screens.dart' show AriReplaceScreen, shareAriLink;
 
@@ -329,12 +330,13 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
     final parts = a == null ? (notes: const <Widget>[], buttons: const <Widget>[]) : _parts(a);
     return Scaffold(
       backgroundColor: AppColors.bgPage,
-      appBar: AppBar(title: Text(a == null ? '아리' : (_owner ? '출퇴근 기록' : '내 출퇴근'))),
-      body:
-          a == null
-              ? (_error == null
-                  ? const AppSkeletonList(rows: 3)
-                  : AppEmptyState(
+      appBar: AlbailjuAppBar(
+        title: a == null ? '아리' : (_owner ? '출퇴근 기록' : '내 출퇴근'),
+      ),
+      body: a == null
+          ? (_error == null
+                ? const AppSkeletonList(rows: 3)
+                : AppEmptyState(
                     icon: Icons.error_outline_rounded,
                     title: _error!,
                     actionLabel: '다시 시도',
