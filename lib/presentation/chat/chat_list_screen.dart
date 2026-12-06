@@ -1,3 +1,4 @@
+import 'package:iljujob/widget/application_cancel_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:iljujob/widget/app_motion.dart';
 import 'package:iljujob/utils/chat_stage.dart';
@@ -301,7 +302,7 @@ class _ChatListScreenState extends State<ChatListScreen>
     final leaveDescription =
         userType == 'worker'
             ? '채팅 목록에서 사라지고, 확정되지 않은 지원은 취소됩니다.\n사장님에게 나갔다는 안내가 전달됩니다.'
-            : '내 채팅 목록에서만 사라집니다.\n구직자에게 채팅이 종료됐다는 안내가 전달됩니다.';
+            : '내 채팅 목록에서만 사라집니다.\n알바생에게 채팅이 종료됐다는 안내가 전달됩니다.';
 
     final confirm = await showAppSheet(
       context,
@@ -360,7 +361,7 @@ class _ChatListScreenState extends State<ChatListScreen>
 
   Future<void> _confirmCancelApplication(Map chat) async {
     if (userType != 'worker') {
-      _showSnackbar('지원 취소는 구직자만 가능합니다.');
+      _showSnackbar('지원 취소는 알바생만 가능합니다.');
       return;
     }
 
@@ -370,18 +371,11 @@ class _ChatListScreenState extends State<ChatListScreen>
       return;
     }
 
-    final confirmed = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => const CancelApplicationDialog(),
-    );
-
-    if (confirmed == true) {
-      await _cancelApplicationFromChat(chat);
-    }
+    final reason = await showApplicationCancelSheet(context);
+    if (reason != null) await _cancelApplicationFromChat(chat, reason);
   }
 
-  Future<void> _cancelApplicationFromChat(Map chat) async {
+  Future<void> _cancelApplicationFromChat(Map chat, ApplicationCancelReason reason) async {
     final jobId = chat['job_id'];
     if (jobId == null) {
       _showSnackbar('공고 정보가 없어 취소할 수 없어요.');
@@ -401,7 +395,7 @@ class _ChatListScreenState extends State<ChatListScreen>
     try {
       final response = await AuthenticatedHttpClient.postJson(
         uri,
-        body: {'jobId': jobId, 'workerId': workerId},
+        body: {'jobId': jobId, 'workerId': workerId, 'reason': reason.code, 'reason_text': reason.text},
       );
 
       if (response.statusCode == 200) {
@@ -1315,141 +1309,6 @@ class _EmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppEmptyState(icon: icon, title: title, message: message);
-  }
-}
-
-class CancelApplicationDialog extends StatelessWidget {
-  const CancelApplicationDialog({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Dialog(
-      insetPadding: const EdgeInsets.symmetric(horizontal: 32),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // 상단 아이콘 + 타이틀
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: AppColors.error.withValues(alpha: 0.1),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.warning_rounded,
-                    color: AppColors.error,
-                    size: 20,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: const [
-                      Text(
-                        '지원 취소하시겠어요?',
-                        style: TextStyle(
-                          fontSize: AppFontSize.buttonLg,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                      SizedBox(height: 4),
-                      Text(
-                        '이 공고에 대한 지원이 취소되며,\n다시 지원하려면 새로 지원해야 할 수 있어요.',
-                        style: TextStyle(
-                          fontSize: AppFontSize.body2,
-                          height: 1.4,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 12),
-
-            // 서브 정보/노트
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: AppColors.bgPage,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Row(
-                children: const [
-                  Icon(
-                    Icons.info_outline_rounded,
-                    size: 16,
-                    color: AppColors.textTertiary,
-                  ),
-                  SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      '취소 이후에는 채팅만 남고,\n해당 공고와의 매칭은 해제됩니다.',
-                      style: TextStyle(
-                        fontSize: AppFontSize.meta,
-                        height: 1.4,
-                        color: AppColors.textTertiary,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 16),
-
-            // 버튼 두 개 (세로 정렬)
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SizedBox(
-                  height: 44,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.error,
-                    ),
-                    onPressed: () {
-                      Navigator.of(context).pop(true);
-                    },
-                    child: const Text(
-                      '네, 지원을 취소할게요'),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                SizedBox(
-                  height: 44,
-                  child: OutlinedButton(
-                    onPressed: () {
-                      Navigator.of(context).pop(false);
-                    },
-                    child: const Text(
-                      '그냥 둘게요',
-                      style: TextStyle(
-                        fontSize: AppFontSize.button,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
   }
 }
 

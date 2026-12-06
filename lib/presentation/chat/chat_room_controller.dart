@@ -1241,7 +1241,7 @@ class ChatRoomController extends ChangeNotifier {
   // 지원 취소
   // ─────────────────────────────────────────────
 
-  Future<void> cancelApplication() async {
+  Future<void> cancelApplication({required String reason, required String reasonText}) async {
     if (_disposed) return;
     final src = jobSource;
     final jobId = int.tryParse(
@@ -1272,7 +1272,7 @@ class ChatRoomController extends ChangeNotifier {
     try {
       final resp = await AuthenticatedHttpClient.postJson(
         Uri.parse('$baseUrl/api/applications/cancel'),
-        body: {'jobId': jobId, 'workerId': workerId},
+        body: {'jobId': jobId, 'workerId': workerId, 'reason': reason, 'reason_text': reasonText},
       );
       if (_disposed) return;
 

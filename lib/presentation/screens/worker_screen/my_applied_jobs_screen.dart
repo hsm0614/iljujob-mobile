@@ -1,4 +1,5 @@
 // MyAppliedJobsScreen.dart
+import 'package:iljujob/widget/application_cancel_sheet.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -460,21 +461,11 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
   }
 
   Future<void> _confirmCancel(Job job) async {
-    final confirmed = await showAppSheet(
-      context,
-      title: '이 공고 지원을 취소할까요?',
-      message: '취소한 지원은 되돌릴 수 없어요. 다시 하려면 새로 지원해야 해요.',
-      confirmLabel: '지원 취소',
-      cancelLabel: '닫기',
-      destructive: true,
-    );
-
-    if (confirmed == true) {
-      await _cancelApplication(job);
-    }
+    final reason = await showApplicationCancelSheet(context);
+    if (reason != null) await _cancelApplication(job, reason);
   }
 
-  Future<void> _cancelApplication(Job job) async {
+  Future<void> _cancelApplication(Job job, ApplicationCancelReason reason) async {
     final prefs = await SharedPreferences.getInstance();
     final workerId = prefs.getInt('userId');
 
@@ -488,7 +479,7 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
     try {
       final res = await AuthenticatedHttpClient.postJson(
         uri,
-        body: {'jobId': job.id, 'workerId': workerId},
+        body: {'jobId': job.id, 'workerId': workerId, 'reason': reason.code, 'reason_text': reason.text},
       );
 
       if (res.statusCode == 200) {

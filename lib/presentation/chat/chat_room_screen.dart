@@ -3,6 +3,7 @@
 // 채팅방 화면 — build() 전담.
 // 모든 상태/로직은 ChatRoomController에 있음.
 
+import 'package:iljujob/widget/application_cancel_sheet.dart';
 import 'package:flutter/rendering.dart';
 import 'dart:io';
 import 'dart:ui';
@@ -949,22 +950,15 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
 
   Future<void> _confirmCancelApplication(ChatRoomController ctrl) async {
     if (ctrl.userType != 'worker') {
-      ctrl.onShowSnackbar?.call('지원 취소는 구직자만 가능합니다.');
+      ctrl.onShowSnackbar?.call('지원 취소는 알바생만 가능합니다.');
       return;
     }
     if (ctrl.hasWorkSession) {
       _showCancelBlockedByCalendarDialog(ctrl);
       return;
     }
-    final confirmed =
-        await showDialog<bool>(
-          context: context,
-          barrierDismissible: false,
-          builder: (_) => const CancelApplicationDialog(),
-        ) ??
-        false;
-    if (!confirmed) return;
-    await ctrl.cancelApplication();
+    final reason = await showApplicationCancelSheet(context);
+    if (reason != null) await ctrl.cancelApplication(reason: reason.code, reasonText: reason.text);
   }
 
   // ─────────────────────────────────────────────
