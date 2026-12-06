@@ -18,7 +18,9 @@ class AriAssignmentScreen extends StatefulWidget {
   /// 휴대폰 카메라로 사장님 QR을 찍어 앱이 열렸을 때 — 열리자마자 이 QR로 찍는다
   final String? qr;
   final String? qrKind;
-  const AriAssignmentScreen({super.key, required this.id, this.qr, this.qrKind});
+  /// 채팅 [확인]에서 열었다 — 사장님 [기록이 맞아요]로 근무가 끝나면 채팅으로 바로 돌아간다(평가 줄이 거기 있다)
+  final bool fromChat;
+  const AriAssignmentScreen({super.key, required this.id, this.qr, this.qrKind, this.fromChat = false});
 
   @override
   State<AriAssignmentScreen> createState() => _AriAssignmentScreenState();
@@ -118,7 +120,7 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
       return r['already'] == true ? '이미 $hm에 $word했어요.' : '$hm $word을 남겼어요.';
     });
     // QR로 퇴근했으면 쉰 시간만 이어서 묻는다(시트 하나)
-    if (!_owner && kind == 'out' && fresh && mounted && _rec['out_at'] != null && _rec['break_min'] == null) {
+    if (!_owner && kind == 'out' && fresh && mounted && _rec['out_at'] != null && _rec['break_min'] == null && ariNeedsBreak(_slot)) {
       if (await _askAriBreak(context, widget.id)) await _load();
     }
   }
@@ -179,18 +181,12 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
       builder:
           (ctx) => AppSheetFrame(
             title: '못 가게 됐나요?',
+            subtitle: '사장님께 바로 알려요. 결근으로 남지 않아요.',
             closeButton: false,
-            body: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text('사장님께 바로 알려요. 결근으로 남지 않고, 사장님이 대신 갈 사람을 찾아요.', style: AppTextStyles.body2),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: ctl,
-                  maxLength: 100,
-                  decoration: const InputDecoration(labelText: '이유(선택)', hintText: '예) 몸이 안 좋아요'),
-                ),
-              ],
+            body: TextField(
+              controller: ctl,
+              maxLength: 100,
+              decoration: const InputDecoration(labelText: '이유(선택)', hintText: '예) 몸이 안 좋아요'),
             ),
             bottom: AppSheetFrame.actions(
               cancelLabel: '닫기',
@@ -231,7 +227,7 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
     final hm = await _pickHm(
       context,
       title: '${kind == 'in' ? '출근' : '퇴근'} 시각 대신 적기',
-      hint: '알바생에게 바로 보이고, 다르면 알바생이 고칠 수 있어요.',
+      hint: '알바생에게 바로 보여요.',
       initial: '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
     );
     if (hm == null) return;
@@ -255,7 +251,7 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
       final send = await showAppSheet(
         context,
         title: '링크를 보내 주세요',
-        message: '앱이 없는 분이에요. 링크로 고친 기록을 보고 맞아요·달라요를 눌러요.',
+        message: '앱이 없는 분이라 링크로 확인해요.',
         cancelLabel: '나중에',
         confirmLabel: '링크 보내기',
       );
@@ -286,16 +282,14 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
               );
               return AppSheetFrame(
                 title: '기록 고치기',
-                bodyPadding: const EdgeInsets.fromLTRB(0, 0, 0, 12),
+                subtitle: '상대가 [맞아요] 하면 반영돼요.', // 처음 찍힌 기록은 그대로 남는다
+                bodyPadding: const EdgeInsets.fromLTRB(0, 0, 0, 16),
                 body: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 20),
-                      child: Text('처음 찍힌 기록은 그대로 남고, 상대가 [맞아요] 하면 고친 값이 반영돼요.', style: AppTextStyles.body2),
-                    ),
                     timeRow('출근', inHm, (v) => inHm = v),
                     timeRow('퇴근', outHm, (v) => outHm = v),
+                    const SizedBox(height: 8),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 20),
                       child: TextField(
@@ -340,9 +334,10 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
   @override
   Widget build(BuildContext context) {
     final a = _a;
+    final parts = a == null ? (notes: const <Widget>[], buttons: const <Widget>[]) : _parts(a);
     return Scaffold(
       backgroundColor: AppColors.bgPage,
-      appBar: AppBar(title: Text(a == null ? '아리' : (_owner ? '근무 한 건' : '내 근무'))),
+      appBar: AppBar(title: Text(a == null ? '아리' : (_owner ? '출퇴근 기록' : '내 출퇴근'))),
       body:
           a == null
               ? (_error == null
@@ -357,37 +352,53 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
               : RefreshIndicator(
                 onRefresh: _load,
                 child: ListView(
-                  padding: EdgeInsets.fromLTRB(0, 12, 0, 24 + MediaQuery.paddingOf(context).bottom),
+                  padding: const EdgeInsets.fromLTRB(0, 12, 0, 24),
                   children: [
-                    AriRecordCard(a: a, owner: _owner),
-                    TossCard(
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
-                          child: AbsorbPointer(
-                            absorbing: _busy,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: _owner ? _ownerActions(a) : _workerActions(a),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+                    // 기록 한 장 + 그 아래 상태 한 줄. 버튼은 화면 아래 띠에(12-06 대표 '출퇴근 화면 디자인')
+                    AriRecordCard(a: a, owner: _owner, footer: parts.notes),
                     if (((a['corrections'] as List?) ?? const []).isNotEmpty) _history(a['corrections'] as List),
                   ],
+                ),
+              ),
+      bottomNavigationBar:
+          parts.buttons.isEmpty
+              ? null
+              : AppBottomBar(
+                child: AbsorbPointer(
+                  absorbing: _busy,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final (i, b) in parts.buttons.indexed) ...[if (i > 0) const SizedBox(height: 8), b],
+                    ],
+                  ),
                 ),
               ),
     );
   }
 
-  Widget _primary(String label, VoidCallback onTap) => AppPrimaryButton(label: label, onPressed: onTap, height: 48);
+  /// 단계 목록을 상태 줄(기록 아래)과 버튼(아래 띠)으로 나눈다
+  ({List<Widget> notes, List<Widget> buttons}) _parts(Map a) {
+    final all = (_owner ? _ownerActions(a) : _workerActions(a)).where((w) => !identical(w, _gap));
+    return (notes: all.whereType<_Note>().toList(), buttons: all.where((w) => w is! _Note).toList());
+  }
+
+  // 아래 띠 버튼은 시트 버튼과 같은 52
+  Widget _primary(String label, VoidCallback onTap) => AppPrimaryButton(label: label, onPressed: onTap);
   Widget _outline(String label, VoidCallback onTap) =>
-      SizedBox(height: 48, child: OutlinedButton(onPressed: onTap, child: Text(label, maxLines: 1)));
+      SizedBox(height: 52, child: OutlinedButton(onPressed: onTap, child: oneLine(label)));
   Widget _pair(Widget left, Widget right) =>
       Row(children: [Expanded(child: left), const SizedBox(width: 8), Expanded(flex: 2, child: right)]);
-  Widget _note(String s) =>
-      Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(s, style: AppTextStyles.body2));
+  /// 보조 길은 글자 링크(회색) — 주 버튼 하나만 눈에 띄게
+  Widget _link(String label, VoidCallback onTap) => Center(
+    child: TextButton(
+      onPressed: onTap,
+      style: TextButton.styleFrom(foregroundColor: AppColors.textSecondary),
+      child: Text(label),
+    ),
+  );
+  Widget _note(String s, {bool strong = false}) => _Note(s, strong: strong);
   static const _gap = SizedBox(height: 10);
 
   List<Widget> _workerActions(Map a) {
@@ -399,7 +410,7 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
     // 공고 근무는 출근·퇴근이 채팅 위 [출근 확인] → [퇴근했어요] 한 길(12-06 대표). 여기선 안내만
     if (_fromJob && (steps.contains(AriStep.punchIn) || steps.contains(AriStep.punchOut))) {
       out
-        ..add(_note('근무일에 채팅에서 [출근 확인]을 눌러 주세요. 퇴근도 채팅에서 남겨요.'))
+        ..add(_note('출근·퇴근은 채팅에서 남겨요.'))
         ..add(_outline('채팅 열기', _openWorkChat))
         ..add(_gap);
     }
@@ -416,8 +427,7 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
             ..add(_gap);
         case AriStep.answer:
           out
-            ..add(Text(a['replaces_id'] != null ? '대신 오실 수 있어요?' : '이 근무 오실 수 있어요?', style: AppTextStyles.h3))
-            ..add(_gap)
+            ..add(_note(a['replaces_id'] != null ? '대신 오실 수 있어요?' : '이 근무 오실 수 있어요?', strong: true))
             ..add(_pair(_outline('못 가요', () => _answer(false)), _primary('갈게요', () => _answer(true))))
             ..add(_gap);
         case AriStep.punchIn when !_fromJob:
@@ -426,27 +436,26 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
             ..add(_gap);
         case AriStep.punchOut when !_fromJob:
           out
-            ..add(_outline('퇴근했어요', _clockOut))
+            ..add(_primary('퇴근했어요', _clockOut))
             ..add(_gap);
         case AriStep.punchIn || AriStep.punchOut:
           break;
         case AriStep.askStart:
           out
-            ..add(_note('출근 기록이 비어 있어요.'))
-            ..add(_primary('오늘 몇 시부터 일했는지 적기', _askStart))
+            ..add(_primary('몇 시부터 일했는지 적기', _askStart))
             ..add(_gap);
         case AriStep.askBreak:
           out
-            ..add(_outline('쉰 시간 답하기', _askBreak))
+            ..add(_primary('쉰 시간 답하기', _askBreak))
             ..add(_gap);
         case AriStep.review when _rec['owner_ok_at'] != null && a['open_correction'] == null:
           out.add(_note('근무가 끝났어요.'));
         case AriStep.review:
           // 알바생은 기록을 확인하지 않는다(사장님 [기록이 맞아요] 하나, 12-06 대표). 사장님이 고친 값에 답하기·고치기만
-          out.addAll(_corrections(a, 'worker') ?? [_outline('고치기', _correct)]);
+          out.addAll(_corrections(a, 'worker') ?? [_link('기록이 틀려요', _correct)]);
       }
     }
-    if (out.isEmpty) out.add(_note('근무일에 채팅에서 출근 확인을 눌러 주세요.'));
+    if (out.isEmpty) out.add(_note('근무일에 채팅에서 [출근 확인]을 눌러 주세요.'));
     return out;
   }
 
@@ -457,7 +466,10 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
     final r = _rec;
     final out = <Widget>[];
     // 사장님 [기록이 맞아요] 뒤 = 근무 끝(서버 completed). 고칠 버튼 없음
-    if (r['owner_ok_at'] != null && a['open_correction'] == null) return [_note('근무가 끝났어요.')];
+    // 채팅 밖(홈 한 줄)에서 열었으면 평가하러 채팅으로 — 공고로 뽑은 알바생만(직원 근무표는 채팅 없음)
+    if (r['owner_ok_at'] != null && a['open_correction'] == null) {
+      return [_note('근무가 끝났어요.'), if (!widget.fromChat && _fromJob) _outline('채팅에서 평가하기', _openWorkChat)];
+    }
     if (a['status'] == 'active' && a['answer'] == 'no' && a['replaces_id'] == null) {
       if (offers.isNotEmpty) {
         out.add(_note('물어본 분: ${offers.map((o) => '${o['name']}(${ariAnswerLabel[o['answer']] ?? ''})').join(', ')}'));
@@ -502,31 +514,28 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
       }
       if (!ownOpen) out.add(_outline('고치기', _correct));
     } else if (needIn || needOut || !ownOpen) {
-      out.add(
-        Center(
-          child: TextButton(
-            onPressed: () => setState(() => _fixOpen = true),
-            style: TextButton.styleFrom(foregroundColor: AppColors.textSecondary),
-            child: const Text('기록이 틀려요'),
-          ),
-        ),
-      );
+      out.add(_link('기록이 틀려요', () => setState(() => _fixOpen = true)));
     }
     // 공고로 뽑은 알바생(근무 카드에 붙음)은 앱으로 지원한 사람 — 링크 안내는 직원 근무표만(12-06 시험)
     if (staff['has_app'] != true && a['confirmation_id'] == null) {
       out
         ..add(_gap)
-        ..add(_note('앱이 없는 분이에요. 링크로 갈게요·못 가요, 출퇴근, 고치기를 해요.'))
+        ..add(_note('앱이 없는 분이라 링크로 답해요.'))
         ..add(_outline('링크 보내기', () => _share(a['link_url'] as String?)));
     }
     return out;
   }
 
-  /// 사장님 [기록이 맞아요] = 근무 끝(서버 completed, 12-06 §0 '[확인] 하나')
-  Future<void> _confirm() => _run(() async {
-    final res = await AriService.confirm(widget.id, _rec);
-    return res['completed'] == true ? '근무를 마쳤어요.' : '확인했어요.';
-  });
+  /// 사장님 [기록이 맞아요] = 근무 끝(서버 completed, 12-06 §0 '[확인] 하나'). 채팅에서 왔으면 바로 채팅으로(평가 줄)
+  Future<void> _confirm() async {
+    var done = false;
+    await _run(() async {
+      final res = await AriService.confirm(widget.id, _rec);
+      done = res['completed'] == true;
+      return done ? '근무를 마쳤어요.' : '확인했어요.';
+    });
+    if (done && widget.fromChat && mounted) Navigator.pop(context, true);
+  }
 
   /// 열린 정정이 있으면 그 줄(상대가 고쳤으면 [달라요]/[맞아요], 내가 고쳤으면 기다림 안내). 없으면 null
   List<Widget>? _corrections(Map a, String me) {
@@ -539,8 +548,7 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
       ];
     }
     return [
-      Text(oc['status'] == 'disputed' ? '확인 중이에요. 고친 값이 맞으면 [맞아요]' : '$other이 고친 값이 맞나요?', style: AppTextStyles.h3),
-      _gap,
+      _note(oc['status'] == 'disputed' ? '확인 중이에요. 고친 값이 맞으면 [맞아요]' : '$other이 고친 값이 맞나요?', strong: true),
       oc['status'] == 'open'
           ? _pair(_outline('달라요', () => _answerCorr(oc, false)), _primary('맞아요', () => _answerCorr(oc, true)))
           : _primary('맞아요', () => _answerCorr(oc, true)),
@@ -578,9 +586,12 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
   }
 }
 
-/// 알바생 [퇴근했어요] 한 번 — 퇴근을 남기고, 쉰 시간을 아직 안 적었으면 시트 한 장으로 묻는다(12-06 대표 '근무 뒤 단계 줄이기').
-/// 채팅 위 줄과 근무 화면이 같이 쓴다. 퇴근이 남았으면(이미 남아 있었어도) true
+/// 알바생 [퇴근했어요] 한 번 — 한 번 묻고(잘못 누름 막기) 퇴근을 남기고, 쉰 시간을 아직 안 적었으면 시트 한 장으로 묻는다
+/// (12-06 대표 '근무 뒤 단계 줄이기'). 4시간 미만 근무는 쉰 시간을 묻지 않는다. 채팅 위 줄과 근무 화면이 같이 쓴다.
+/// 퇴근이 남았으면(이미 남아 있었어도) true
 Future<bool> showAriClockOut(BuildContext context, int assignmentId) async {
+  final go = await showAppSheet(context, title: '지금 퇴근할까요?', cancelLabel: '아직이요', confirmLabel: '퇴근했어요');
+  if (!go || !context.mounted) return false;
   final m = ScaffoldMessenger.maybeOf(context);
   final Map<String, dynamic> r;
   try {
@@ -593,8 +604,11 @@ Future<bool> showAriClockOut(BuildContext context, int assignmentId) async {
   final hm = ariHm(p['stated_at'] ?? p['server_at']);
   m?.showSnackBar(SnackBar(content: Text(r['already'] == true ? '이미 $hm에 퇴근했어요.' : '$hm 퇴근을 남겼어요.')));
   // 이미 답했으면 묻지 않는다(서버 BREAK_ALREADY)
-  final rec = await AriService.detail(assignmentId).then((a) => a['record'] as Map?, onError: (_) => null);
-  if (rec != null && rec['break_min'] == null && context.mounted) await _askAriBreak(context, assignmentId);
+  final a = await AriService.detail(assignmentId).then<Map?>((a) => a, onError: (_) => null);
+  final rec = a?['record'] as Map?;
+  if (rec != null && rec['break_min'] == null && ariNeedsBreak((a?['slot'] as Map?) ?? const {}) && context.mounted) {
+    await _askAriBreak(context, assignmentId);
+  }
   return true;
 }
 
@@ -605,25 +619,19 @@ Future<bool> _askAriBreak(BuildContext context, int assignmentId) async {
     isScrollControlled: true,
     builder:
         (ctx) => AppSheetFrame(
-          title: '쉬는 시간 얼마나 쉬었어요?',
+          title: '얼마나 쉬었어요?',
+          subtitle: '실제로 쉰 시간만 골라 주세요.',
+          bodyPadding: const EdgeInsets.only(bottom: 8),
+          // 고르기 시트 = 손가락 하나로 누르는 큰 줄(56)
           body: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text('실제로 쉰 시간만 골라 주세요', style: AppTextStyles.body2),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  for (final (v, label) in const [('30', '30분'), ('none', '못 쉼'), ('other', '기타')]) ...[
-                    if (v != '30') const SizedBox(width: 8),
-                    Expanded(
-                      child: SizedBox(
-                        height: 52,
-                        child: OutlinedButton(onPressed: () => Navigator.pop(ctx, v), child: Text(label)),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
+              for (final (v, label) in const [('30', '30분'), ('none', '못 쉬었어요'), ('other', '다른 시간 적기')])
+                AppSheetTile(
+                  title: label,
+                  trailing: v == 'other' ? const Icon(Icons.chevron_right_rounded, color: AppColors.textTertiary) : null,
+                  onTap: () => Navigator.pop(ctx, v),
+                ),
             ],
           ),
         ),
@@ -655,12 +663,33 @@ List<String> ariChanges(Map c) {
   ];
 }
 
-/// 근무 한 건 기록 카드 — 출근·퇴근·쉰 시간만(찍힌 길·확인 차례는 안 보임, 12-06 대표). 고친 값이 열려 있으면 그 내용
+/// 근무 화면 상태 한 줄(기록 아래). [strong]이면 묻는 말(굵게)
+class _Note extends StatelessWidget {
+  final String text;
+  final bool strong;
+  const _Note(this.text, {this.strong = false});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
+    child: Text(
+      text,
+      style:
+          strong
+              ? AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700)
+              : AppTextStyles.body1.copyWith(color: AppColors.textBody),
+    ),
+  );
+}
+
+/// 근무 한 건 기록 카드 — 누구 · 언제 · 출근·퇴근·쉰 시간 세 줄(찍힌 길·확인 차례는 안 보임, 12-06 대표).
+/// 값은 오른쪽 정렬 고정폭 숫자, 빈 값은 옅은 '—'. 고친 값이 열려 있으면 그 내용. [footer]는 근무 화면의 상태 줄
 class AriRecordCard extends StatelessWidget {
   final Map a;
   final bool owner;
   final VoidCallback? onTap;
-  const AriRecordCard({super.key, required this.a, required this.owner, this.onTap});
+  final List<Widget> footer;
+  const AriRecordCard({super.key, required this.a, required this.owner, this.onTap, this.footer = const []});
 
   @override
   Widget build(BuildContext context) {
@@ -675,16 +704,31 @@ class AriRecordCard extends StatelessWidget {
       _ => TossBadgeTone.neutral,
     };
     final oc = a['open_correction'] as Map?;
+    final place = '${slot['place'] ?? ''}'.trim();
+    // 사장님에겐 답이 '갈게요'가 아닐 때만(확정 꼬리표와 겹친다)
+    final answer = owner && a['answer'] != 'yes' ? ariAnswerLabel[a['answer']] : null;
 
-    Widget row(String label, String value) => Padding(
-      padding: const EdgeInsets.fromLTRB(20, 6, 20, 6),
+    Widget row(String label, String? value) => Padding(
+      padding: const EdgeInsets.fromLTRB(20, 7, 20, 7),
       child: Row(
         children: [
-          SizedBox(width: 64, child: Text(label, style: AppTextStyles.body2)),
-          Expanded(child: Text(value, style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w600))),
+          Text(label, style: AppTextStyles.body1.copyWith(color: AppColors.textSecondary)),
+          const Spacer(),
+          Text(
+            value ?? '—',
+            style: TextStyle(
+              fontSize: AppFontSize.title,
+              fontWeight: FontWeight.w600,
+              height: 1.3,
+              color: value == null ? AppColors.textTertiary : AppColors.textPrimary,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
         ],
       ),
     );
+    String? hm(Object? iso) => iso == null ? null : ariHm(iso);
+    final sub = AppTextStyles.body2.copyWith(color: AppColors.textBody);
 
     final card = TossCard(
       title: owner ? '${staff['name'] ?? ''}' : '${a['company_name'] ?? ''}',
@@ -695,19 +739,29 @@ class AriRecordCard extends StatelessWidget {
       ),
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
           child: Text(
-            // 장소: 대타 부탁 받은 사람은 어디로 가는지 몰랐다(교차 검토 #5)
-            '${ariWhen(slot)}${'${slot['place'] ?? ''}'.trim().isEmpty ? '' : ' · ${slot['place']}'}${owner ? ' · ${ariAnswerLabel[a['answer']] ?? ''}' : ''}${a['status'] == 'closed' ? ' · 닫힘' : ''}',
-            style: AppTextStyles.body2,
+            [
+              '${ariDay('${slot['work_date']}')} · ${slot['start_time']}~${slot['end_time']}',
+              if (answer != null) answer,
+              if (a['status'] == 'closed') '닫힘',
+            ].join(' · '),
+            style: sub,
           ),
         ),
-        row('출근', ariHm(r['in_at'])),
-        row('퇴근', ariHm(r['out_at'])),
-        row('쉰 시간', ariBreak(r['break_min'])),
+        // 장소: 대타 부탁 받은 사람은 어디로 가는지 몰랐다(교차 검토 #5)
+        if (place.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
+            child: Text(place, maxLines: 1, overflow: TextOverflow.ellipsis, style: sub),
+          ),
+        const SizedBox(height: 10),
+        row('출근', hm(r['in_at'])),
+        row('퇴근', hm(r['out_at'])),
+        row('쉰 시간', r['break_min'] == null ? null : ariBreak(r['break_min'])),
         if (oc != null)
           Container(
-            margin: const EdgeInsets.fromLTRB(20, 6, 20, 8),
+            margin: const EdgeInsets.fromLTRB(20, 8, 20, 4),
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(color: AppColors.bgSoft, borderRadius: BorderRadius.circular(AppRadius.md)),
             child: Column(
@@ -717,11 +771,13 @@ class AriRecordCard extends StatelessWidget {
                   '${oc['by_side'] == 'owner' ? '사장님' : '알바생'}이 고쳤어요',
                   style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w600),
                 ),
+                for (final d in ariChanges(oc)) Text(d, style: AppTextStyles.body1),
                 Text('이유: ${oc['reason']}', style: AppTextStyles.body2),
-                for (final d in ariChanges(oc)) Text(d, style: AppTextStyles.body2),
               ],
             ),
           ),
+        if (footer.isNotEmpty) ...[const SizedBox(height: 8), ...footer],
+        const SizedBox(height: 6),
       ],
     );
     return onTap == null ? card : GestureDetector(behavior: HitTestBehavior.opaque, onTap: onTap, child: card);
@@ -753,19 +809,14 @@ Future<String?> _pickHm(
           builder:
               (ctx, set) => AppSheetFrame(
                 title: title,
-                body: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (hint != null) Text(hint, style: AppTextStyles.body2),
-                    SizedBox(
-                      height: 200,
-                      child: CupertinoDatePicker(
-                        mode: CupertinoDatePickerMode.time,
-                        initialDateTime: init,
-                        onDateTimeChanged: (d) => set(() => (picked = d, touched = true)),
-                      ),
-                    ),
-                  ],
+                subtitle: hint,
+                body: SizedBox(
+                  height: 200,
+                  child: CupertinoDatePicker(
+                    mode: CupertinoDatePickerMode.time,
+                    initialDateTime: init,
+                    onDateTimeChanged: (d) => set(() => (picked = d, touched = true)),
+                  ),
                 ),
                 bottom: AppSheetFrame.actions(
                   confirmLabel: touched ? '${hm(picked)}로 적기' : '시각을 돌려 골라 주세요',

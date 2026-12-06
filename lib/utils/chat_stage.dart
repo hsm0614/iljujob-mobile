@@ -27,15 +27,26 @@ bool workShiftEnded(String? workDate, {String? startTime, String? endTime, DateT
   final n = now ?? DateTime.now();
   if (isWorkDatePast(workDate, now: n)) return true;
   if (!isWorkDateToday(workDate, now: n)) return false;
-  int? mins(String? t) {
-    final p = (t ?? '').split(':');
-    final h = p.isNotEmpty ? int.tryParse(p[0]) : null, m = p.length > 1 ? int.tryParse(p[1]) : null;
-    return h == null || m == null ? null : h * 60 + m;
-  }
-  final end = mins(endTime), start = mins(startTime);
+  final end = _mins(endTime), start = _mins(startTime);
   if (end == null) return false;
   if (start != null && end <= start) return false;
   return n.hour * 60 + n.minute >= end;
+}
+
+int? _mins(String? t) {
+  final p = (t ?? '').split(':');
+  final h = p.isNotEmpty ? int.tryParse(p[0]) : null, m = p.length > 1 ? int.tryParse(p[1]) : null;
+  return h == null || m == null ? null : h * 60 + m;
+}
+
+/// 지금이 그 근무의 시간 창(시작 2시간 전 ~ 끝)인가. 밤샘(끝 ≤ 시작)은 다음 날 끝까지 — 자정을 넘겨도 같은 근무(§7-9)
+bool inShiftWindow(String? workDate, {String? startTime, String? endTime, DateTime? now}) {
+  final d = DateTime.tryParse((workDate ?? '').length >= 10 ? workDate!.substring(0, 10) : '');
+  final s = _mins(startTime), e = _mins(endTime);
+  if (d == null || s == null || e == null) return false;
+  final n = now ?? DateTime.now();
+  final from = d.add(Duration(minutes: s - 120)), to = d.add(Duration(minutes: e <= s ? e + 1440 : e));
+  return !n.isBefore(from) && !n.isAfter(to);
 }
 
 /// 근무일이 오늘(기기 날짜)이면 true
@@ -103,3 +114,6 @@ ChatStage? chatStageOf({
   if (applicationStatus == 'confirmed') return const ChatStage('확정', ok);
   return null;
 }
+
+/// 존댓말로 끝나나(…요·…니다·…까, 뒤 문장부호·이모티콘 무시) — AI 빠른 답장 칩 거르기
+bool isPoliteKo(String s) => RegExp(r'(요|니다|니까|까)[^가-힣]*$').hasMatch(s.trim());

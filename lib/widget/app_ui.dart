@@ -75,6 +75,15 @@ class JobSignalBadge extends StatelessWidget {
 /// 단어 결합자(U+2060)를 넣어 띄어쓰기에서만 꺾이게 한다. 두 줄 넘게 갈 수 있는 짧은 설명 문구에 쓴다.
 String keepWords(String s) => s.split(' ').map((w) => w.characters.join('\u2060')).join(' ');
 
+/// 버튼 글자는 한 줄 — 좁은 안드로이드·큰 글씨에서 두 줄로 깨지지 않게 넘치면 줄여서 맞춘다(12-06 대표)
+Widget oneLine(String label) => FittedBox(fit: BoxFit.scaleDown, child: Text(label, maxLines: 1, softWrap: false));
+
+/// 채팅 안 작은 버튼(높이 40) — 맨 위 근무 카드·채팅 위 줄·근무 카드가 같이 쓴다
+const appSmallButton = ButtonStyle(
+  minimumSize: WidgetStatePropertyAll(Size(0, 40)),
+  padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 14)),
+);
+
 class AppPrimaryButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final String label;
@@ -116,12 +125,12 @@ class AppPrimaryButton extends StatelessWidget {
                             color: Colors.white,
                           ),
                         )
-                        : Text(label),
+                        : oneLine(label),
               )
               : ElevatedButton.icon(
                 onPressed: onPressed,
                 icon: Icon(icon, size: 18),
-                label: Text(label),
+                label: oneLine(label),
                 style: style,
               ),
     );
@@ -456,16 +465,23 @@ class AppEmptyState extends StatelessWidget {
 // ── 바텀시트 공통 틀 (2026-12 #719) ──────────────────────────────
 // 모양은 테마(bottomSheetTheme: 손잡이 하나·위 24 모서리·흰 바탕)와 여기서만 정한다.
 // 호출부에서 shape·backgroundColor·showDragHandle을 다시 주지 않는다. 손잡이를 직접 그리지 않는다.
-// 제목은 손잡이 칸 바로 아래 20/w700 왼쪽 · 좌우 20 · 버튼 52, 간격 8, [회색 1 : 파랑 2] · 아래 12 + 안전영역 한 번.
+// 제목은 손잡이 칸 바로 아래 20/w700 왼쪽 · 설명은 제목 아래 회색 한 줄(subtitle) · 머리와 본문 12 · 좌우 20
+// · 버튼 52, 간격 8, [회색 1 : 파랑 2] · 아래 12 + 안전영역 한 번. 시트 안에 상자·카드를 또 두지 않는다.
+
+// 낱말 단위로 줄바꿈하는 회색 설명 한 줄
+Widget _sheetSubtitle(String s) => Text(keepWords(s), style: AppTextStyles.body1.copyWith(color: AppColors.textSecondary));
 
 /// 고르기·정보 시트의 머리: 제목 + 닫기. 확인 시트([showAppSheet])는 버튼으로 닫으니 쓰지 않는다.
 class AppSheetHeader extends StatelessWidget {
   final String title;
+  /// 제목 아래 회색 한 줄 — 닫기 버튼 옆 같은 칸에 붙여 제목과 한 덩어리로 보이게
+  final String? subtitle;
   /// 시트 본문이 이미 좌우 여백을 주면 그에 맞춘다(기본 20 · 오른쪽은 닫기 버튼 몫으로 8)
   final EdgeInsetsGeometry padding;
   const AppSheetHeader(
     this.title, {
     super.key,
+    this.subtitle,
     this.padding = const EdgeInsets.fromLTRB(20, 0, 8, 4),
   });
 
@@ -475,7 +491,13 @@ class AppSheetHeader extends StatelessWidget {
     child: Row(
       children: [
         Expanded(
-          child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTextStyles.h2),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTextStyles.h2),
+              if (subtitle != null) ...[const SizedBox(height: 4), _sheetSubtitle(subtitle!)],
+            ],
+          ),
         ),
         IconButton(
           tooltip: '닫기',
@@ -491,6 +513,8 @@ class AppSheetHeader extends StatelessWidget {
 /// 키보드가 올라오면 아래 버튼이 따라 올라온다 — 부르는 쪽은 `isScrollControlled: true`.
 class AppSheetFrame extends StatelessWidget {
   final String? title;
+  /// 제목 아래 회색 한 줄(무엇이 되는지). 문단을 넣지 않는다
+  final String? subtitle;
   final Widget body;
   final Widget? bottom;
   final EdgeInsetsGeometry bodyPadding;
@@ -500,9 +524,10 @@ class AppSheetFrame extends StatelessWidget {
   const AppSheetFrame({
     super.key,
     this.title,
+    this.subtitle,
     required this.body,
     this.bottom,
-    this.bodyPadding = const EdgeInsets.fromLTRB(20, 0, 20, 12),
+    this.bodyPadding = const EdgeInsets.fromLTRB(20, 0, 20, 16),
     this.closeButton = true,
   });
 
@@ -539,7 +564,7 @@ class AppSheetFrame extends StatelessWidget {
                 child: FilledButton(
                   style: FilledButton.styleFrom(backgroundColor: AppColors.error),
                   onPressed: loading ? null : onConfirm,
-                  child: Text(confirmLabel),
+                  child: oneLine(confirmLabel),
                 ),
               )
               : AppPrimaryButton(label: confirmLabel, onPressed: onConfirm, loading: loading),
@@ -563,17 +588,21 @@ class AppSheetFrame extends StatelessWidget {
             children: [
               if (title != null)
                 closeButton
-                    ? AppSheetHeader(title!)
+                    ? AppSheetHeader(title!, subtitle: subtitle)
                     : Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
+                      padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
                       child: Text(title!, style: AppTextStyles.h2),
                     ),
+              if (subtitle != null && (title == null || !closeButton))
+                Padding(padding: const EdgeInsets.fromLTRB(20, 4, 20, 0), child: _sheetSubtitle(subtitle!)),
+              // 머리와 본문 사이는 한 값(12) — 시트마다 4·6·16으로 달랐다
+              if (title != null || subtitle != null) const SizedBox(height: 12),
               Flexible(
                 child: SingleChildScrollView(padding: bodyPadding, child: body),
               ),
               if (bottom != null)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
                   child: bottom,
                 ),
             ],
@@ -672,22 +701,10 @@ Future<bool> showAppSheet(
     builder:
         (ctx) => AppSheetFrame(
           title: title,
+          subtitle: message, // 확인 시트 설명은 제목 아래 한 줄
           closeButton: false,
-          body: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (message != null)
-                Text(
-                  keepWords(message), // 확인 시트 설명은 낱말 단위로
-                  style: AppTextStyles.body1.copyWith(color: AppColors.textSecondary),
-                ),
-              if (child != null) ...[
-                if (message != null) const SizedBox(height: 16),
-                child,
-              ],
-            ],
-          ),
-          bodyPadding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          body: child ?? const SizedBox.shrink(),
+          bodyPadding: EdgeInsets.fromLTRB(20, 0, 20, child == null ? 12 : 20),
           bottom: AppSheetFrame.actions(
             cancelLabel: cancelLabel,
             onCancel: () => Navigator.pop(ctx, false),

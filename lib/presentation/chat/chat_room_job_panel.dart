@@ -12,7 +12,7 @@ import 'package:iljujob/utils/chat_stage.dart';
 import 'package:iljujob/config/app_theme.dart';
 import 'chat_room_helpers.dart';
 import '../../data/services/work_confirmation_service.dart';
-import 'package:iljujob/widget/app_ui.dart' show keepWords;
+import 'package:iljujob/widget/app_ui.dart' show keepWords, oneLine;
 
 // ─────────────────────────────────────────────
 // 공고 요약 패널
@@ -48,11 +48,12 @@ class ChatRoomJobPanel extends StatelessWidget {
   final bool hasWorkSession;
   final bool canCancel;
   final bool checkedIn;
-  final bool noWorkToday;
+  /// 서버가 지금 출근을 막은 이유(can_checkin=false). null이면 출근 가능
+  final String? checkinBlock;
   final bool checkinLoading;
   final bool hasReviewed;
   final bool workerWorkConfirmed;
-  /// 시범 가게(아리 배정) 알바생: 출근 뒤 [퇴근했어요]
+  /// 시범 가게(아리 배정) 알바생: 출근(GPS·카드 어느 쪽이든) 뒤 [퇴근했어요]. 화면이 대상 근무·출근 여부를 골라 넘긴다
   final VoidCallback? onClockOut;
   final VoidCallback? onOpenCalendar;
   final VoidCallback? onCancelWorkSession;
@@ -85,7 +86,7 @@ class ChatRoomJobPanel extends StatelessWidget {
     this.hasWorkSession = false,
     this.canCancel = false,
     this.checkedIn = false,
-    this.noWorkToday = false,
+    this.checkinBlock,
     this.checkinLoading = false,
     this.hasReviewed = false,
     this.workerWorkConfirmed = false,
@@ -256,7 +257,7 @@ class ChatRoomJobPanel extends StatelessWidget {
                 hasWorkSession: hasWorkSession,
                 canCancel: canCancel,
                 checkedIn: checkedIn,
-                noWorkToday: noWorkToday,
+                checkinBlock: checkinBlock,
                 checkinLoading: checkinLoading,
                 hasReviewed: hasReviewed,
                 isConfirmed: isConfirmed,
@@ -264,7 +265,6 @@ class ChatRoomJobPanel extends StatelessWidget {
                 workDayPassed: _workDayPassed,
                 workEnded: _workEnded,
                 proposalWaiting: workConfirmationStatus == 'proposed',
-                workOpen: workConfirmationStatus != null,
                 onClockOut: onClockOut,
                 onOpenCalendar: onOpenCalendar,
                 onCancelWorkSession: onCancelWorkSession,
@@ -328,9 +328,9 @@ class _ClientActions extends StatelessWidget {
           const SizedBox(height: 8),
           Row(
             children: [
-              Expanded(child: OutlinedButton(style: small, onPressed: () => onEvaluate!(false), child: const Text('아쉬웠어요'))),
+              Expanded(child: OutlinedButton(style: small, onPressed: () => onEvaluate!(false), child: oneLine('아쉬웠어요'))),
               const SizedBox(width: 8),
-              Expanded(child: ElevatedButton(style: small, onPressed: () => onEvaluate!(true), child: const Text('또 부를래요'))),
+              Expanded(child: ElevatedButton(style: small, onPressed: () => onEvaluate!(true), child: oneLine('또 부를래요'))),
             ],
           ),
         ],
@@ -418,7 +418,7 @@ class _ClientActions extends StatelessWidget {
               padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 16)),
               textStyle: WidgetStatePropertyAll(AppTextStyles.body2.copyWith(fontWeight: FontWeight.w600)),
             ),
-            child: Text(label),
+            child: oneLine(label),
           ),
         ],
       ],
@@ -432,6 +432,14 @@ class _ClientActions extends StatelessWidget {
 // 워커 액션 버튼
 // ─────────────────────────────────────────────
 
+/// [출근 확인]을 막은 서버 이유(checkin-status reason) → 한 줄. 모르는 이유도 버튼은 숨긴다
+String checkinBlockText(String? reason) => switch (reason) {
+  'NO_WORK_TODAY' => '오늘 근무가 없어요',
+  'TOO_EARLY' => '근무 2시간 전부터 출근할 수 있어요',
+  'ENDED' => '근무 시간이 지났어요',
+  _ => '지금은 출근할 수 없어요',
+};
+
 class _WorkerActions extends StatelessWidget {
   final String status;
   final bool isCompleted;
@@ -440,8 +448,8 @@ class _WorkerActions extends StatelessWidget {
   final bool hasWorkSession;
   final bool canCancel;
   final bool checkedIn;
-  /// 서버가 오늘 확정 근무가 없다고 함(checkin-status can_checkin=false, NO_WORK_TODAY) — [출근 확인] 숨김(12-06 §4)
-  final bool noWorkToday;
+  /// 서버가 지금 출근을 막음(checkin-status can_checkin=false) — [출근 확인] 숨기고 이유 한 줄(12-06 §4·§7-7)
+  final String? checkinBlock;
   final bool checkinLoading;
   final bool hasReviewed;
   final bool isConfirmed;
@@ -452,8 +460,6 @@ class _WorkerActions extends StatelessWidget {
   final bool workEnded;
   /// 사장님 근무 제안이 와서 알바생 답을 기다린다
   final bool proposalWaiting;
-  /// 열린 근무(제안~출근)가 있다 — 끝나면(completed) 없어진다
-  final bool workOpen;
   /// 시범 가게(아리 배정): 출근 뒤 [퇴근했어요]. null이면 예전 그대로
   final VoidCallback? onClockOut;
   final VoidCallback? onOpenCalendar;
@@ -470,7 +476,7 @@ class _WorkerActions extends StatelessWidget {
     required this.hasWorkSession,
     required this.canCancel,
     required this.checkedIn,
-    this.noWorkToday = false,
+    this.checkinBlock,
     required this.checkinLoading,
     required this.hasReviewed,
     required this.isConfirmed,
@@ -478,7 +484,6 @@ class _WorkerActions extends StatelessWidget {
     this.workDayPassed = false,
     this.workEnded = false,
     this.proposalWaiting = false,
-    this.workOpen = false,
     this.onClockOut,
     this.onOpenCalendar,
     this.onCancelWorkSession,
@@ -500,9 +505,8 @@ class _WorkerActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final canCheckin =
+    final wouldCheckin =
         !checkedIn &&
-        !noWorkToday &&
         status == 'active' &&
         !isWeekdaysJob &&
         !_isCancelled &&
@@ -510,6 +514,7 @@ class _WorkerActions extends StatelessWidget {
         !_expired &&
         !isCompleted &&
         _hireConfirmed;
+    final canCheckin = wouldCheckin && checkinBlock == null;
     // 진행 중엔 '지원 취소', 끝난 뒤엔 '후기' — 둘이 같이 보이면 서로 모순이었다.
     // 후기 자격(사장님 답장·근무일 지남)은 서버가 한 번 더 막는다 (reviewController)
     final ended = isCompleted || status != 'active' || workDayPassed || workEnded;
@@ -521,14 +526,14 @@ class _WorkerActions extends StatelessWidget {
     ({String label, VoidCallback? onTap, bool loading, bool primary})? action;
     if (_isCancelled) {
       line = '지원을 취소했어요';
-    } else if (canCheckin) {
-      line = '근무지에 도착하면 출근 확인을 눌러 주세요';
-      action = (label: '출근 확인', onTap: onCheckin, loading: checkinLoading, primary: true);
-    } else if (checkedIn && onClockOut != null && workOpen && !isCompleted && !_isCancelled) {
-      // 시범 가게: 출근 → 퇴근 버튼 하나(12-06 대표). 끝 시각이 지나도 퇴근을 남길 때까지
+    } else if (onClockOut != null && !isCompleted) {
+      // 시범 가게: 출근 → 퇴근 버튼 하나(12-06 대표). GPS·카드 출근 어느 쪽이든 — 화면이 출근한 근무에만 넘긴다
       line = '출근했어요 · 끝나면 눌러 주세요';
       icon = Icons.check_circle_rounded;
       action = (label: '퇴근했어요', onTap: onClockOut, loading: false, primary: true);
+    } else if (canCheckin) {
+      line = '근무지에 도착하면 출근 확인을 눌러 주세요';
+      action = (label: '출근 확인', onTap: onCheckin, loading: checkinLoading, primary: true);
     } else if (ended) {
       line = '근무가 끝났어요';
       icon = checkedIn ? Icons.check_circle_rounded : null;
@@ -536,6 +541,10 @@ class _WorkerActions extends StatelessWidget {
           ? null
           : (label: '후기 남기기', onTap: onGoReview, loading: false, primary: true);
       if (hasReviewed) line = '$line · 후기를 남겼어요';
+    } else if (wouldCheckin) {
+      // 서버가 지금 출근을 막았다 — 버튼 없이 이유만
+      line = checkinBlockText(checkinBlock);
+      icon = Icons.schedule_rounded;
     } else if (checkedIn) {
       // 출근 확인 뒤 근무 중 — 후기는 근무가 끝난 뒤에
       line = '출근했어요';
@@ -570,7 +579,7 @@ class _WorkerActions extends StatelessWidget {
       final child =
           action.loading
               ? _loadingDot(action.primary ? Colors.white : AppColors.textSecondary)
-              : Text(action.label);
+              : oneLine(action.label);
       final onTap = action.loading ? null : action.onTap;
       button =
           action.primary

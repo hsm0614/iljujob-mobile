@@ -108,21 +108,18 @@ class _AriAiIntroSheetState extends State<AriAiIntroSheet> {
             Text('공고에 ${missing.join('·')}을(를) 채우면 응대를 시작해요.',
                 style: AppTextStyles.body2.copyWith(color: AppColors.error)),
           ],
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.fromLTRB(14, 4, 6, 4),
-            decoration: BoxDecoration(color: AppColors.bgMuted, borderRadius: BorderRadius.circular(AppRadius.md)),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    widget.info['free_pilot'] == true ? 'AI 응대 (시범 기간 무료)' : 'AI 응대',
-                    style: AppTextStyles.body1,
-                  ),
+          const SizedBox(height: 8),
+          // 켜고 끄기는 상자 없이 한 줄(시트 안 상자 덜기)
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  widget.info['free_pilot'] == true ? 'AI 응대 (시범 기간 무료)' : 'AI 응대',
+                  style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w600),
                 ),
-                Switch.adaptive(value: _on, onChanged: _busy ? null : _toggle),
-              ],
-            ),
+              ),
+              Switch.adaptive(value: _on, onChanged: _busy ? null : _toggle),
+            ],
           ),
           if (_error != null) ...[
             const SizedBox(height: 8),
@@ -519,8 +516,8 @@ class _AriClosingSheetState extends State<AriClosingSheet> {
           ],
           Text(
             active.isEmpty
-                ? '모두 대기로 두셨어요. 대기한 분께는 마감 알림이 가지 않아요.'
-                : '체크를 끄면 그분에겐 안 가요. 다음에 부를 분은 [대기로 두기]로 남겨 두세요.',
+                ? '모두 대기로 두셨어요. 마감 알림이 가지 않아요.'
+                : '다음에 부를 분은 [대기로 두기]로 남겨 두세요.',
             style: AppTextStyles.body2,
           ),
           const SizedBox(height: 8),

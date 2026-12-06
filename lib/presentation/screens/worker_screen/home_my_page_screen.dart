@@ -408,12 +408,12 @@ class _WorkerMyPageScreenState extends State<WorkerMyPageScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(const SnackBar(content: Text('서버 응답이 늦어요. 잠시 후 다시 시도해줘')));
+      ).showSnackBar(const SnackBar(content: Text('서버 응답이 늦어요. 잠시 후 다시 시도해 주세요.')));
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(const SnackBar(content: Text('탈퇴 중 오류가 발생했어')));
+      ).showSnackBar(const SnackBar(content: Text('탈퇴 중 오류가 발생했어요.')));
     }
   }
 
