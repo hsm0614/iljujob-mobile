@@ -221,15 +221,13 @@ class ChatMessageList extends StatelessWidget {
         r.isCurrent ? Navigator.pop(ctx) : Navigator.of(ctx).removeRoute(r);
       }
       final ordered = [if (pinned != null) pinned, ...groups.reversed.where((g) => !identical(g, pinned))];
-      return SingleChildScrollView(
-        padding: const EdgeInsets.only(bottom: 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+      // 공용 시트 틀(제목 + 닫기 · 본문 스크롤). 카드 바깥 여백 16 + 4 = 좌우 20
+      return AppSheetFrame(
+        title: '근무',
+        bodyPadding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(20, 4, 20, 4),
-              child: Text('근무', style: AppTextStyles.h2),
-            ),
             for (final g in ordered)
               g.length > 1
                   ? WorkConfirmationGroupCard(

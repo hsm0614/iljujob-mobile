@@ -961,9 +961,6 @@ class _ProposeWorkConfirmationSheetState
 
   @override
   Widget build(BuildContext context) {
-    final pad =
-        MediaQuery.of(context).viewInsets.bottom +
-        MediaQuery.of(context).padding.bottom;
     final hours = _estimatedHours;
     final wage = _wage;
     final lowWage = wage != null && wage > 0 && wage < _minWage;
@@ -981,26 +978,30 @@ class _ProposeWorkConfirmationSheetState
       if (t != null) setState(() => start ? _startTime = t : _endTime = t);
     }
 
-    return Padding(
-      padding: EdgeInsets.only(bottom: pad + 12),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 20),
-        child: Column(
+    // 공용 시트 틀(제목 · 회색 한 줄 · 본문 스크롤 · 아래 [보내기] 고정, 12-06 대표 '바텀시트 실망')
+    return AppSheetFrame(
+      title: _attach ? '근로계약서 보내기' : '이 조건으로 보낼까요?',
+      subtitle:
+          _attach
+              ? '알바생이 휴대폰으로 서명해요.'
+              : _isWeekdaysJob
+              ? '${widget.weekdays!.replaceAll(',', '·')} 공고예요 · 첫 출근 날짜를 골라 주세요'
+              : '공고 조건 그대로예요. 다르면 고쳐 주세요.',
+      bottom: AppPrimaryButton(
+        loading: _loading,
+        onPressed: _canSubmit ? _submit : null,
+        // 계약서가 같이 간다는 걸 버튼에서 보이게(#576 — 30일 계약서 보낸 사장님 1명)
+        label: _attach
+            ? '계약서 보내기'
+            : _multi
+            ? '${_allDates.length}일 보내기'
+            : '보내기',
+      ),
+      body: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // 손잡이는 테마(bottomSheetTheme)
-            Text(_attach ? '근로계약서 보내기' : '이 조건으로 보낼까요?', style: AppTextStyles.h2),
             const SizedBox(height: 4),
-            Text(
-              _attach
-                  ? '확정된 근무 조건으로 만들어요. 알바생이 휴대폰으로 서명해요'
-                  : _isWeekdaysJob
-                  ? '${widget.weekdays!.replaceAll(',', '·')} 공고예요 · 첫 출근 날짜를 골라 주세요'
-                  : '공고 조건으로 채워 뒀어요. 다르면 고쳐서 보내 주세요. 알바생이 [할게요]를 누르면 확정돼요',
-              style: AppTextStyles.body2,
-            ),
-            const SizedBox(height: 20),
 
             if (!_attach) ...[
             _FieldLabel('근무 날짜'),
@@ -1145,44 +1146,13 @@ class _ProposeWorkConfirmationSheetState
               ),
             ],
 
+            // 오류는 버튼 바로 위 빨간 글자 한 줄(상자 없이)
             if (_error != null) ...[
               const SizedBox(height: 12),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppColors.errorLight,
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                  border: Border.all(color: AppColors.errorBorder),
-                ),
-                child: Text(_error!,
-                    style: AppTextStyles.body2.copyWith(color: AppColors.error)),
-              ),
+              Text(_error!, style: AppTextStyles.body2.copyWith(color: AppColors.error)),
             ],
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: _canSubmit && !_loading ? _submit : null,
-                child: _loading
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                            strokeWidth: 2, color: Colors.white),
-                      )
-                    // 계약서가 같이 간다는 걸 버튼에서 보이게(#576 — 30일 계약서 보낸 사장님 1명)
-                    : Text(_attach
-                        ? '계약서 보내기'
-                        : _multi
-                        ? '${_allDates.length}일 보내기'
-                        : '보내기'),
-              ),
-            ),
-            const SizedBox(height: 4),
           ],
         ),
-      ),
     );
   }
 
@@ -1548,10 +1518,11 @@ class WorkConfirmationGroupCard extends StatelessWidget {
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    builder: (ctx) => SingleChildScrollView(
-      padding: const EdgeInsets.only(bottom: 16),
+    builder: (ctx) => AppSheetFrame(
+      title: DateFormat('M월 d일(E)', 'ko_KR').format(DateTime.parse(c.workDate.split('T').first)),
+      bodyPadding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
       // 위에 계약서 시트가 떠 있을 때도 이 시트만 닫는다(그 시트는 스스로 닫힌다)
-      child: cardFor(c, () {
+      body: cardFor(c, () {
         final r = ModalRoute.of(ctx);
         if (r == null || !r.isActive) return;
         r.isCurrent ? Navigator.pop(ctx) : Navigator.of(ctx).removeRoute(r);

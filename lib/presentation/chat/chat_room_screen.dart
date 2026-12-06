@@ -643,11 +643,8 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
   ) async {
     final go = await showAppSheet(
       context,
-      title: '이미 캘린더에 등록된 일정이에요',
-      message:
-          ctrl.canCancel
-              ? '근무가 확정된 공고라 바로 지원을 취소할 수 없어요.\n확정된 근무를 먼저 취소하거나 캘린더에서 일정을 확인해 주세요.'
-              : '근무가 확정된 공고라 바로 지원을 취소할 수 없어요.\n취소할 수 있는 시간도 지났어요. 캘린더에서 일정을 확인해 주세요.',
+      title: '확정된 근무라 바로 취소할 수 없어요',
+      message: ctrl.canCancel ? '확정된 근무를 먼저 취소해 주세요.' : '취소할 수 있는 시간도 지났어요.',
       confirmLabel: '캘린더로 이동',
       cancelLabel: '닫기',
     );
@@ -1225,7 +1222,7 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
                       final ok = await showAppSheet(
                         context,
                         title: '근무가 끝났나요?',
-                        message: '끝났다고 표시하면 알바생 출근 기록에 1번이 남고, 서로 후기를 남길 수 있어요. 새 근무를 보내려는 거면 취소해 주세요.',
+                        message: '출근 기록 1번이 남고, 서로 후기를 남길 수 있어요.',
                         cancelLabel: '취소',
                         confirmLabel: '끝났어요',
                       );
