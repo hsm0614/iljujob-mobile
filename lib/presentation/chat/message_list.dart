@@ -147,11 +147,12 @@ class ChatMessageList extends StatelessWidget {
     }
 
     if (showHireNudge && onConfirmHire != null) rows.add(const _Row.nudge());
+    final shownRows = _foldAriIntro(rows);
 
     // reverse: true — 새 메시지가 아래에 붙고, 위로 과거를 읽어도 위치가 밀리지
     // 않는다. 메시지가 적을 때 아래로 정렬되는 것도 공짜로 얻어서
     // 예전의 ConstrainedBox(minHeight) + MainAxisAlignment.end 조합이 필요없다.
-    final ordered = rows.reversed.toList(growable: false);
+    final ordered = shownRows.reversed.toList(growable: false);
     // 아리 안내는 가장 최근 것만 펼친다 — 끝난 일 방에 지난 '내일 첫 출근 안내'가 가장 크게 남았다(12-05 디자인 점수)
     final lastBot = ordered.indexWhere((r) => r.kind == _RowKind.bot);
     final bottomInset = MediaQuery.of(context).padding.bottom;
@@ -247,6 +248,7 @@ class ChatMessageList extends StatelessWidget {
     _RowKind.divider => 'd:${r.text}',
     _RowKind.bot => 'b:${r.text.hashCode}:$i',
     _RowKind.nudge => 'n',
+    _RowKind.ariFold => 'f',
   };
 
   Widget _buildRow(_Row row, {bool foldBot = false}) {
@@ -270,6 +272,11 @@ class ChatMessageList extends StatelessWidget {
         );
       case _RowKind.nudge:
         return _HireNudgeBubble(onConfirmHire: onConfirmHire!);
+      case _RowKind.ariFold:
+        return _AriFold(
+          bots: row.folded.where((r) => r.kind == _RowKind.bot).length,
+          build: () => [for (final r in row.folded) _buildRow(r, foldBot: true)],
+        );
     }
   }
 
@@ -405,7 +412,7 @@ class _Dated {
   const _Dated(this.msg, this.date);
 }
 
-enum _RowKind { divider, bot, message, nudge }
+enum _RowKind { divider, bot, message, nudge, ariFold }
 
 class _Row {
   final _RowKind kind;
@@ -413,6 +420,7 @@ class _Row {
   final Map<String, dynamic>? msg;
   final DateTime? when;
   final bool prevSame;
+  final List<_Row> folded; // ariFold: 접어 둔 줄들
 
   const _Row._(
     this.kind, {
@@ -420,6 +428,7 @@ class _Row {
     this.msg,
     this.when,
     this.prevSame = false,
+    this.folded = const [],
   });
 
   const _Row.divider(String label) : this._(_RowKind.divider, text: label);
@@ -427,6 +436,24 @@ class _Row {
   const _Row.message(Map<String, dynamic> m, DateTime w, bool prev)
     : this._(_RowKind.message, msg: m, when: w, prevSame: prev);
   const _Row.nudge() : this._(_RowKind.nudge);
+  const _Row.ariFold(List<_Row> rows) : this._(_RowKind.ariFold, folded: rows);
+}
+
+/// 사장님이 처음 말하기 전까지(= 아리가 대신 묻던 구간)의 줄을 한 줄로 접는다(12-06 대표 "채팅방이 엄청 난잡해").
+/// 사장님이 아직 말 안 했으면(아리가 묻는 중이거나 막 끝남) 그대로 둔다 — 지금 읽을 내용이라서. 아리 말이 2개 미만이면 접지 않는다
+List<_Row> _foldAriIntro(List<_Row> rows) {
+  final owner = rows.indexWhere((r) => r.kind == _RowKind.message && r.msg?['sender']?.toString() == 'client');
+  if (owner <= 0) return rows;
+  var start = rows.indexWhere((r) => r.kind != _RowKind.divider);
+  if (start < 0 || start >= owner) return rows;
+  // 첫 줄 앞 날짜 줄은 밖에 남긴다. 접는 구간 끝의 날짜 줄(사장님 첫 말 바로 위)도 밖에 남긴다
+  var end = owner;
+  while (end > start && rows[end - 1].kind == _RowKind.divider) {
+    end--;
+  }
+  final span = rows.sublist(start, end);
+  if (span.where((r) => r.kind == _RowKind.bot).length < 2) return rows;
+  return [...rows.sublist(0, start), _Row.ariFold(span), ...rows.sublist(end)];
 }
 
 // ─────────────────────────────────────────────
@@ -740,7 +767,7 @@ class _BotMessageBubbleState extends State<_BotMessageBubble> {
     final contractId = m == null ? null : int.tryParse(m.group(1)!);
     final body = m == null ? message : message.replaceFirst(m.group(0)!, '').trim();
     // 머리글에 '일주봇'이 이미 있다 — 서버 문구 끝의 '— 일주봇 🤖' 서명은 한 번 더 말하는 셈이라 뗀다(지난 메시지 포함)
-    final text = body.replaceFirst(RegExp(r'\s*—\s*(AI\s*)?(일주봇|아리)\s*🤖?\s*$'), '');
+    final text = body.replaceFirst(RegExp(r'\s*[—–-]\s*(AI\s*)?(일주봇|아리)\s*🤖?\s*$'), '');
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
       child: Center(
@@ -911,4 +938,45 @@ class _MessageEntrance extends StatelessWidget {
     ),
     child: child,
   );
+}
+
+/// 아리가 먼저 묻던 구간을 접은 한 줄. 누르면 펼친다
+class _AriFold extends StatefulWidget {
+  final int bots;
+  final List<Widget> Function() build;
+  const _AriFold({required this.bots, required this.build});
+  @override
+  State<_AriFold> createState() => _AriFoldState();
+}
+
+class _AriFoldState extends State<_AriFold> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final head = Semantics(
+      button: true,
+      child: InkWell(
+        onTap: () => setState(() => _open = !_open),
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Iljui(size: 16),
+              const SizedBox(width: 6),
+              Text(
+                _open ? '아리가 먼저 물어본 내용 접기' : '아리가 먼저 물어봤어요 · 펼치기',
+                style: const TextStyle(fontSize: AppFontSize.meta, color: AppColors.textSecondary, fontWeight: FontWeight.w600),
+              ),
+              Icon(_open ? Icons.expand_less_rounded : Icons.expand_more_rounded, size: 18, color: AppColors.textTertiary),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!_open) return head;
+    return Column(mainAxisSize: MainAxisSize.min, children: [head, ...widget.build()]);
+  }
 }

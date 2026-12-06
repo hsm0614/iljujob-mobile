@@ -309,7 +309,13 @@ void main() {
         ),
       );
       await t.pump();
+      // 사장님이 말한 뒤엔 아리가 먼저 묻던 구간을 한 줄로 접는다(12-06 대표 "난잡해") — 누르면 펼친다
+      expect(find.text('아리 · 자동 안내'), findsNothing);
+      expect(find.text('카페에서 6개월 했어요'), findsNothing);
+      await t.tap(find.text('아리가 먼저 물어봤어요 · 펼치기'));
+      await t.pump();
       expect(find.text('아리 · 자동 안내'), findsWidgets);
+      expect(find.text('카페에서 6개월 했어요'), findsOneWidget);
       expect(find.byType(PinnedWorkCard), findsOneWidget);
       expect(find.byType(WorkConfirmationCard), findsNothing);
       expect(find.text('김알바'), findsWidgets); // 상대 이름은 첫 말풍선 위

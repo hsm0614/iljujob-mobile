@@ -1302,7 +1302,8 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
               ),
 
               // 상대가 알림을 못 받는 상태면 안내 — 답장해도 상대가 못 볼 수 있음
-              if (ctrl.peerReachable == false)
+              // 위에 띠가 겹겹이 쌓였다(12-06 대표 "난잡해") — 끝난 방·아리 띠가 떠 있을 땐 빼고 하나만
+              if (ctrl.peerReachable == false && !ctrl.isCompleted && !(ctrl.isClient ? ctrl.aiActive : ctrl.aiAsking))
                 _buildPeerUnreachableBanner(ctrl),
 
               // 사장님: 아리가 묻는 중·정리 끝(사장님 답 전). 알바생: 아리가 묻는 중일 때만
