@@ -503,6 +503,32 @@ class AppSheetHeader extends StatelessWidget {
   );
 }
 
+/// 모달과 화면 안 끌어올림 패널의 공용 손잡이.
+class AppSheetHandle extends StatelessWidget {
+  const AppSheetHandle({super.key});
+
+  @override
+  Widget build(BuildContext context) => const SizedBox(
+    height: 20,
+    child: Align(
+      alignment: Alignment.topCenter,
+      child: Padding(
+        padding: EdgeInsets.only(top: 4),
+        child: SizedBox(
+          width: 36,
+          height: 4,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: AppColors.textDisabled,
+              borderRadius: BorderRadius.all(Radius.circular(2)),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 class AppSheetFrame extends StatelessWidget {
   final String? title;
 
@@ -593,25 +619,7 @@ class AppSheetFrame extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const SizedBox(
-                  height: 20,
-                  child: Align(
-                    alignment: Alignment.topCenter,
-                    child: Padding(
-                      padding: EdgeInsets.only(top: 4),
-                      child: SizedBox(
-                        width: 36,
-                        height: 4,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: AppColors.textDisabled,
-                            borderRadius: BorderRadius.all(Radius.circular(2)),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+                const AppSheetHandle(),
                 if (title != null || subtitle != null)
                   AppSheetHeader(title ?? '', subtitle: subtitle, stacked: !closeButton),
                 Flexible(
