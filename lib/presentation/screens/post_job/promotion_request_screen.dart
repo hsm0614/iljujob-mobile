@@ -10,6 +10,7 @@ import '../../../config/constants.dart';
 import '../../../data/services/authenticated_http_client.dart';
 import '../../../data/services/ad_banner_service.dart';
 import '../../../widget/app_ui.dart';
+import '../../widgets/albailju_common.dart';
 import '../../../data/services/ad_request_service.dart';
 import '../../../data/services/ad_store_purchase_service.dart';
 
@@ -594,8 +595,12 @@ class _PromotionRequestScreenState extends State<PromotionRequestScreen> {
                                     : Container(
                                         color: AppColors.primaryLight,
                                         alignment: Alignment.center,
-                                        child: Text('여기에 배너 이미지 (1600×400)',
-                                            style: AppTextStyles.body2.copyWith(color: AppColors.primaryDark)),
+                                        child: Text(
+                                          '여기에 배너 이미지 (1600×400)',
+                                          style: AppTextStyles.body2.copyWith(
+                                            color: AppColors.textSecondary,
+                                          ),
+                                        ),
                                       ),
                               ),
                             ),
@@ -656,7 +661,6 @@ class _PromotionRequestScreenState extends State<PromotionRequestScreen> {
   /// 내 신청 한 건 — 상태와 지금 할 일
   Widget _requestCard(AdRequestSummary request) {
     final status = _statusLabels[request.status] ?? request.status;
-    final good = request.status == 'content_approved' || request.status == 'live' || request.status == 'scheduled';
     Widget? action;
     if (request.status == 'changes_requested') {
       action = TextButton(onPressed: () => _edit(request), child: const Text('고치기'));
@@ -679,8 +683,13 @@ class _PromotionRequestScreenState extends State<PromotionRequestScreen> {
                 Text(request.title, maxLines: 1, overflow: TextOverflow.ellipsis,
                     style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w600)),
                 const SizedBox(height: 2),
-                Text(status, style: AppTextStyles.body2.copyWith(
-                    color: good ? AppColors.primaryDark : AppColors.textSecondary, fontWeight: FontWeight.w600)),
+                Text(
+                  status,
+                  style: AppTextStyles.body2.copyWith(
+                    color: AppColors.textSecondary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
                 if (request.reviewNote?.isNotEmpty == true)
                   Text(request.reviewNote!, style: AppTextStyles.body2),
               ],
@@ -722,7 +731,7 @@ class _PromotionRequestScreenState extends State<PromotionRequestScreen> {
   Widget build(BuildContext context) {
     if (_submitted)
       return Scaffold(
-        appBar: AppBar(title: const Text('채용 홍보')),
+        appBar: const AlbailjuAppBar(title: '채용 홍보'),
         body: SafeArea(
           child: Padding(
             padding: const EdgeInsets.all(24),
@@ -756,7 +765,7 @@ class _PromotionRequestScreenState extends State<PromotionRequestScreen> {
     final hasJobs = _jobs.isNotEmpty;
     return Scaffold(
       backgroundColor: AppColors.bgCard,
-      appBar: AppBar(title: const Text('채용 홍보')),
+      appBar: const AlbailjuAppBar(title: '채용 홍보'),
       body: SafeArea(
         child: Form(
           key: _formKey,

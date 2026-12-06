@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iljujob/data/services/ad_request_service.dart';
 import 'package:iljujob/presentation/screens/post_job/promotion_request_screen.dart';
+import 'package:iljujob/presentation/widgets/albailju_common.dart';
 
 class FakeAdRequestApi implements AdRequestApi {
   FakeAdRequestApi({this.mine = const []});
@@ -35,6 +36,7 @@ void main() {
       MaterialApp(home: PromotionRequestScreen(api: FakeAdRequestApi())),
     );
     await tester.pumpAndSettle();
+    expect(find.byType(AlbailjuAppBar), findsOneWidget);
     await tester.scrollUntilVisible(find.text('회사 지원 페이지로 받기'), 180, scrollable: find.byType(Scrollable).first);
     await tester.tap(find.text('회사 지원 페이지로 받기'));
     await tester.pumpAndSettle();
