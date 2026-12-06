@@ -274,7 +274,7 @@ class _AriTodayScreenState extends State<AriTodayScreen> {
     return Scaffold(
       backgroundColor: AppColors.bgPage,
       appBar: AppBar(
-        title: const Text('아리 · 근무'),
+        title: const Text('근무'),
         actions: [
           TextButton.icon(
             onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const AriQrScreen())),
@@ -288,7 +288,7 @@ class _AriTodayScreenState extends State<AriTodayScreen> {
         child: AppSheetFrame.actions(
           cancelLabel: '직원 넣기',
           onCancel: () => _go(() async => showAriAddStaffSheet(context)),
-          confirmLabel: '근무 한 칸 넣기',
+          confirmLabel: '근무 넣기',
           onConfirm: () => _go(() => showAriAddSlotSheet(context)),
         ),
       ),
@@ -320,7 +320,7 @@ class _AriTodayScreenState extends State<AriTodayScreen> {
                       const AppEmptyState(
                         icon: Icons.event_available_outlined,
                         title: '아직 넣은 근무가 없어요',
-                        message: '원래 직원을 번호로 넣고, 근무 한 칸을 만들어 보세요. 공고는 없어도 돼요.',
+                        message: '원래 직원을 번호로 넣고, 근무를 하나 넣어 보세요. 공고는 없어도 돼요.',
                       ),
                     for (final s in slots) ..._slot(s),
                   ],
@@ -521,7 +521,7 @@ Future<void> showAriAddSlotSheet(BuildContext context, {int? staffId}) async {
         (ctx) => StatefulBuilder(
           builder:
               (ctx, set) => AppSheetFrame(
-                title: '근무 한 칸 넣기',
+                title: '근무 넣기',
                 bodyPadding: const EdgeInsets.fromLTRB(0, 0, 0, 12),
                 body: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -607,7 +607,7 @@ Future<void> showAriAddSlotSheet(BuildContext context, {int? staffId}) async {
   if (done == null || !context.mounted) return;
   final s = staff.where((s) => s['id'] == pick).firstOrNull;
   if (s == null) {
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('근무 칸을 넣었어요. 일할 사람은 근무 화면에서 골라요.')));
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('근무를 넣었어요. 일할 사람은 근무 화면에서 골라요.')));
   } else {
     await _afterAssign(context, s, done['link_url'] as String?);
   }

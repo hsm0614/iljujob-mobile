@@ -71,7 +71,7 @@ void main() {
       expect(find.text('추천 이유 · 자료 부족'), findsOneWidget);
       expect(find.textContaining('아리 확인 끝'), findsOneWidget);
       expect(find.textContaining('위'), findsNothing); // '1위' 같은 순위 없음
-      await t.tap(find.text('채용'));
+      await t.tap(find.text('이 사람 쓸게요'));
       expect(hired, isTrue);
       await t.tap(find.text('대기로 두기'));
       expect(held, isTrue);
@@ -85,7 +85,7 @@ void main() {
 
       await t.pumpWidget(host(AriApplicantCard(card: card(status: 'hired'), onHire: () {}, onHold: (_) {})));
       expect(find.text('채용 · 아리 확인 끝'), findsOneWidget); // 상태 꼬리표
-      expect(find.widgetWithText(ElevatedButton, '채용'), findsNothing);
+      expect(find.widgetWithText(ElevatedButton, '이 사람 쓸게요'), findsNothing);
       expect(find.text('대기로 두기'), findsNothing);
     });
   });
@@ -99,7 +99,7 @@ void main() {
       ],
       'draft': '이번 모집은 마감됐어요.\n— 아리',
     })));
-    expect(find.text('나머지 2명에게 마감 안내 보낼까요?'), findsOneWidget);
+    expect(find.text('다른 지원자 2명에게 마감 알리기'), findsOneWidget);
     expect(find.text('보내기 (2명)'), findsOneWidget);
     await t.tap(find.byType(Checkbox).first);
     await t.pump();

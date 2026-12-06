@@ -4,7 +4,7 @@
 // - ChatMessageList   : 날짜별 그룹핑 + 메시지 버블 렌더링
 // - _BotMessageBubble : 아리(자동 안내) 메시지 — 가운데 연파랑 카드
 // - PinnedWorkCard    : 채팅 맨 위 고정 근무 카드 한 장
-// - _HireNudgeBubble  : 채용 확정 유도 버블
+// - _HireNudgeBubble  : [이 사람 쓸게요] 권하는 버블
 
 import 'package:iljujob/widget/app_ui.dart';
 import 'package:flutter/material.dart';
@@ -335,7 +335,7 @@ class PinnedWorkCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = group.firstWhere(_live, orElse: () => group.last);
     final arrived = isArrived(c, checkedIn: checkedIn);
-    final label = arrived ? '출근함' : workConfirmationLabel(c);
+    final label = workPlainLabel(c, worker: userType == 'worker', arrived: arrived);
     final faded = c.isExpiredProposal || c.isDeclinedProposal || c.progressStep < 0;
     String day(String raw) {
       final d = DateTime.tryParse(raw.split('T').first);
@@ -851,7 +851,7 @@ class _HireNudgeBubble extends StatelessWidget {
                   ),
                   SizedBox(width: 6),
                   Text(
-                    '마음에 들면 채용을 제안해 보세요',
+                    '함께 일할 분이면 눌러 주세요',
                     style: TextStyle(
                       fontSize: AppFontSize.body2,
                       fontWeight: FontWeight.w800,
@@ -862,7 +862,7 @@ class _HireNudgeBubble extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               const Text(
-                '알바생이 수락하면 확정돼요.\n전날·당일 출근 확인도 알아서 물어봐요.',
+                '알바생이 [할게요]를 누르면 확정돼요.\n전날·당일 출근 확인도 알아서 물어봐요.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: AppFontSize.body2,
@@ -883,8 +883,7 @@ class _HireNudgeBubble extends StatelessWidget {
                     size: 16,
                     color: Colors.white,
                   ),
-                  label: const Text(
-                    '채용 제안하기'),
+                  label: const Text('이 사람 쓸게요'),
                 ),
               ),
             ],

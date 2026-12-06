@@ -64,7 +64,7 @@ ChatStage? chatStageOf({
       if (past) return const ChatStage('지난 채용 제안', plain);
       return isWorker
           ? const ChatStage('채용 제안 확인 필요', action, needsAction: true)
-          : const ChatStage('채용 제안 보냄', plain);
+          : const ChatStage('답 기다리는 중', plain);
     case 'accepted':
     case 'scheduled':
     case 'day_before_confirmed':
@@ -96,7 +96,7 @@ ChatStage? chatStageOf({
         // 긴급호출 수락 ≠ 출근 확정 — 다음은 사장님의 채용 제안
         return isWorker
             ? const ChatStage('채용 제안 기다리는 중', plain)
-            : const ChatStage('채용 제안 보내기', action, needsAction: true);
+            : const ChatStage('쓸지 정해 주세요', action, needsAction: true);
       case 'rejected':
         return const ChatStage('긴급호출 거절', plain);
     }

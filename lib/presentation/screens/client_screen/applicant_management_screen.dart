@@ -417,7 +417,7 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
             defaultEndTime: group.endTime,
             weekdays: group.weekdays,
             onPropose: (_) {
-              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('채용 제안을 보냈어요. 알바생이 수락하면 알려 드려요')));
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('보냈어요. 알바생이 [할게요]를 누르면 알려 드려요')));
               _fetch();
             },
           ),
@@ -958,7 +958,7 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('아리가 정리한 지원자 카드', style: AppTextStyles.body2.copyWith(fontWeight: FontWeight.w700)),
+            Text('아리가 정리한 지원자', style: AppTextStyles.body2.copyWith(fontWeight: FontWeight.w700)),
             for (final g in groups)
               ListTile(
                 contentPadding: EdgeInsets.zero,
@@ -1314,10 +1314,10 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
                             style: AppTextStyles.body2,
                             children: [
                               TextSpan(
-                                text: '채용 제안',
+                                text: '이 사람 쓸게요',
                                 style: AppTextStyles.body2.copyWith(color: AppColors.primary, fontWeight: FontWeight.w600),
                               ),
-                              const TextSpan(text: ' · 조건 확인 후 보내요. 수락하면 확정'),
+                              const TextSpan(text: ' · 조건을 확인하고 보내요'),
                             ],
                           ),
                         ),

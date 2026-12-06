@@ -177,7 +177,7 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
         children: [
           // 근무 약속 안내 줄이 떠 있으면 그 줄의 [보내기]가 같은 일을 한다
           if (ctrl.workConfirmations.isEmpty && _promiseNudgeKind(ctrl) == null)
-            chip('채용 제안', () => _showProposeSheet(ctrl), primary: true),
+            chip('이 사람 쓸게요', () => _showProposeSheet(ctrl), primary: true),
           // 바로 보내지 않고 입력창에 넣는다 — 고쳐서 보낼 수 있게
           for (final s in _suggestions)
             chip(s, () {
@@ -234,8 +234,8 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
     }
     // 결과 약속은 쓰지 않는다(노쇼 없음 X) — 실제로 켜지는 장치만. 환급은 유료 공고만(서버 FREE_JOB_NO_REFUND)
     final text = kind == 'stale'
-        ? '알바생이 근무 약속을 아직 수락하지 않았어요'
-        : '근무 약속을 보내면 전날·당일 출근 확인 알림이 가요${ctrl.isPaidJob ? ' · 노쇼면 이용권 1장 환급' : ''}';
+        ? '알바생이 아직 [할게요]를 누르지 않았어요'
+        : '근무를 보내면 전날·당일 출근 확인 알림이 가요${ctrl.isPaidJob ? ' · 노쇼면 이용권 1장 환급' : ''}';
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 0, 0, 2),
       child: Row(
@@ -249,12 +249,12 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
                 return;
               }
               // 진행 중인 약속이 있으면 새로 보낼 수 없다(서버 409) — 알바생에게 수락을 부탁하는 말을 입력창에 넣는다
-              const ask = '근무 약속 보냈어요! 채팅방 위 카드에서 [수락하기]를 눌러 주시면 전날·당일 출근 알림을 드려요.';
+              const ask = '근무 조건 보냈어요! 채팅방 맨 위 근무 카드에서 [할게요]를 눌러 주시면 전날·당일 출근 알림을 드려요.';
               _messageController.text = ask;
               _messageController.selection = const TextSelection.collapsed(offset: ask.length);
               _inputFocusNode.requestFocus();
             },
-            child: Text(kind == 'stale' ? '수락 부탁하기' : '보내기'),
+            child: Text(kind == 'stale' ? '답 부탁하기' : '이 사람 쓸게요'),
           ),
           IconButton(
             tooltip: '닫기',
@@ -475,7 +475,7 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
             weekdays: jobSource['weekdays']?.toString(),
             onPropose: (_) {
               ctrl.fetchWorkConfirmations();
-              ctrl.onShowSnackbar?.call('채용 제안을 보냈어요. 알바생이 수락하면 알려 드려요.');
+              ctrl.onShowSnackbar?.call('보냈어요. 알바생이 [할게요]를 누르면 알려 드려요.');
             },
           ),
     );

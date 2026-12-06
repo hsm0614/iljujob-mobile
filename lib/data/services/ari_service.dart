@@ -161,9 +161,9 @@ const _friendly = {
   'USE_WORK_CONFIRMATION': '공고로 잡힌 근무예요. 갈게요·못 가요·대타는 채팅의 근무 약속에서 해 주세요.',
   // 묶음 2b
   'ARI_OFF': '아직 시범 운영 중인 기능이에요.',
-  'NOT_HOLDABLE': '이미 마감 안내를 보냈거나 지원을 취소한 분이에요.',
+  'NOT_HOLDABLE': '이미 마감을 알렸거나 지원을 취소한 분이에요.',
   'NOT_HIRED': '채용이 확정된 뒤에 보낼 수 있어요.',
-  'CLOSE_NOTICE_SENT': '이미 마감 안내를 보낸 지원자예요.',
+  'CLOSE_NOTICE_SENT': '이미 마감을 알린 지원자예요.',
   'AI_REPLY_JOB_INCOMPLETE': '공고 정보(급여·근무지·시간·설명 50자)를 더 채워야 켤 수 있어요.',
 };
 
@@ -348,6 +348,6 @@ const ariCardStatusLabel = {
   'proposed': '제안 보냄',
   'hired': '채용',
   'completed': '근무 완료',
-  'closed': '마감 안내 보냄',
+  'closed': '마감 알림 보냄',
 };
 const ariAiStatusLabel = {'asking': '아리가 묻는 중', 'complete': '아리 확인 끝', 'handed_off': '사장님이 대화 중'};

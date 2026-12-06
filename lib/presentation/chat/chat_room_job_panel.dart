@@ -339,11 +339,11 @@ class _ClientActions extends StatelessWidget {
       line = '알바생 수락을 기다리고 있어요';
       icon = Icons.hourglass_top_rounded;
     } else if (!isActive) {
-      line = '지금은 출근 확정을 제안할 수 없어요';
+      line = '지금은 근무를 보낼 수 없어요';
     } else {
-      line = '조건이 맞으면 제안해 보세요'; // 길게 쓰면 '보/세요'로 꺾였다
+      line = '함께 일할 분이면 눌러 주세요';
       // 옛 [채용 확정](수락 없이 즉시 확정)은 없앴다 — 채용은 제안 → 알바생 수락 하나(묶음 2a)
-      label = '채용 제안';
+      label = '이 사람 쓸게요';
       onTap = onProposeWorkConfirmation;
     }
 

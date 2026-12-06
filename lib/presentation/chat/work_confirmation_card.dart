@@ -91,7 +91,10 @@ class WorkConfirmationCard extends StatelessWidget {
     ].contains(confirm.status);
     final arrived = isArrived(confirm, checkedIn: checkedIn);
     final declined = confirm.isDeclinedProposal;
-    final statusLabel = arrived ? '출근함' : workConfirmationLabel(confirm);
+    // 사장님은 바로 알아듣는 말(12-06 대표 말 줄이기). 알바생 화면 말은 이번에 바꾸지 않는다
+    final statusLabel = userType == 'client'
+        ? workPlainLabel(confirm, worker: false, arrived: arrived)
+        : arrived ? '출근함' : workConfirmationLabel(confirm);
     final statusColor =
         expiredProposal || declined
             ? AppColors.textTertiary
@@ -121,7 +124,7 @@ class WorkConfirmationCard extends StatelessWidget {
             // 헤더
             Row(
               children: [
-                Text('근무 약속', style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+                Text(userType == 'client' ? '근무' : '근무 약속', style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
                 const Spacer(),
                 Container(
                   padding: const EdgeInsets.symmetric(
@@ -524,6 +527,22 @@ String workConfirmationLabel(WorkConfirmation c) =>
         : c.isDeclinedProposal
         ? '거절됨'
         : workStatusLabel(c.status);
+
+/// 고정 근무 카드·사장님 카드 꼬리표 — 바로 알아듣는 말(12-06 대표). 답할 사람이 알바생이면 '답해 주세요'
+String workPlainLabel(WorkConfirmation c, {required bool worker, bool arrived = false}) {
+  if (c.isExpiredProposal) return '지난 제안';
+  if (c.isDeclinedProposal) return '거절됨';
+  if (arrived) return '출근함';
+  return switch (c.status) {
+    'proposed' => worker ? '답해 주세요' : '답 기다리는 중',
+    'accepted' || 'scheduled' || 'day_before_confirmed' || 'day_of_confirmed' => '확정',
+    'checked_in' => '출근함',
+    'completed' => '끝남',
+    'cancelled' => '취소됨',
+    'no_show' => '안 옴',
+    _ => workStatusLabel(c.status),
+  };
+}
 
 /// 단계 아래 안내 한 줄. 오늘 근무면 '전날 18시에 물어봐요' 같은 지난 일 말을 하지 않는다
 String workStatusHint(WorkConfirmation c, String userType, {bool arrived = false, DateTime? now}) {
@@ -994,7 +1013,7 @@ class _ProposeWorkConfirmationSheetState
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // 손잡이는 테마(bottomSheetTheme)
-            Text(_attach ? '근로계약서 보내기' : '채용 제안', style: AppTextStyles.h2),
+            Text(_attach ? '근로계약서 보내기' : '이 조건으로 보낼까요?', style: AppTextStyles.h2),
             const SizedBox(height: 4),
             Text(
               _attach
@@ -1218,8 +1237,8 @@ class _ProposeWorkConfirmationSheetState
                         : _contractOn
                         ? '계약서와 함께 보내기'
                         : _multi
-                        ? '${_allDates.length}일 제안 보내기'
-                        : '제안 보내기'),
+                        ? '${_allDates.length}일 보내기'
+                        : '보내기'),
               ),
             ),
             const SizedBox(height: 4),
@@ -1267,7 +1286,7 @@ class _ProposeWorkConfirmationSheetState
                 });
               },
               icon: const Icon(Icons.add_rounded, size: 18),
-              label: Text(extra.isEmpty ? '다른 날도 함께 제안하기' : '날짜 더하기 (${_allDates.length}/$maxProposalDays)'),
+              label: Text(extra.isEmpty ? '다른 날도 함께 보내기' : '날짜 더하기 (${_allDates.length}/$maxProposalDays)'),
             ),
         ],
       ),
@@ -1654,7 +1673,7 @@ class WorkConfirmationGroupCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('근무 약속 · ${items.length}일',
+          Text('${worker ? '근무 약속' : '근무'} · ${items.length}일',
               style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
           const SizedBox(height: 12),
           _Row(
@@ -1687,7 +1706,12 @@ class WorkConfirmationGroupCard extends StatelessWidget {
                         children: [
                           Text(DateFormat('M월 d일(E)', 'ko_KR').format(DateTime.parse(c.workDate.split('T').first)),
                               style: AppTextStyles.body2.copyWith(fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
-                          Text(isArrived(c, checkedIn: checkedIn) ? '출근함' : workConfirmationLabel(c), style: AppTextStyles.caption),
+                          Text(
+                            worker
+                                ? (isArrived(c, checkedIn: checkedIn) ? '출근함' : workConfirmationLabel(c))
+                                : workPlainLabel(c, worker: false, arrived: isArrived(c, checkedIn: checkedIn)),
+                            style: AppTextStyles.caption,
+                          ),
                         ],
                       ),
                     ),

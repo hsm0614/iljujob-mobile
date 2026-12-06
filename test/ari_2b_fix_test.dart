@@ -65,7 +65,7 @@ void main() {
 
   test('마감 안내 제목: 모두 대기면 보낼 사람이 없어요', () {
     expect(ariClosingTitle(active: 0, held: 2), '보낼 사람이 없어요 (대기 2명)');
-    expect(ariClosingTitle(active: 3, held: 1), '나머지 3명에게 마감 안내 보낼까요?');
+    expect(ariClosingTitle(active: 3, held: 1), '다른 지원자 3명에게 마감 알리기');
     expect(ariClosingTitle(active: 1, retry: true), '보내지 못한 1명');
   });
 

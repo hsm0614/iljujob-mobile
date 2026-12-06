@@ -200,7 +200,7 @@ class _AriApplicantsScreenState extends State<AriApplicantsScreen> {
         defaultStartTime: g.startTime,
         defaultEndTime: g.endTime,
         weekdays: g.weekdays,
-        onPropose: (_) => _snack('채용 제안을 보냈어요. 알바생이 수락하면 알려 드려요'),
+        onPropose: (_) => _snack('보냈어요. 알바생이 [할게요]를 누르면 알려 드려요'),
       ),
     );
     _load();
@@ -209,7 +209,7 @@ class _AriApplicantsScreenState extends State<AriApplicantsScreen> {
   Future<void> _hold(Map c, bool hold) async {
     try {
       await AriService.hold(_jobId, (c['worker_id'] as num).toInt(), hold);
-      _snack(hold ? '대기로 뒀어요. 마감 안내에서 빠져요.' : '대기를 풀었어요.');
+      _snack(hold ? '대기로 뒀어요. 마감 알림에서 빠져요.' : '대기를 풀었어요.');
     } catch (e) {
       _snack(_err(e));
     }
@@ -284,12 +284,12 @@ class _AriApplicantsScreenState extends State<AriApplicantsScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('채용이 확정됐어요', style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700)),
+                          Text('근무가 확정됐어요', style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700)),
                           const SizedBox(height: 2),
-                          Text('나머지 $recipients명에게 마감 안내를 보낼까요?', style: AppTextStyles.body2),
+                          Text('아직 기다리는 다른 지원자가 $recipients명 있어요', style: AppTextStyles.body2),
                           Align(
                             alignment: Alignment.centerRight,
-                            child: TextButton(onPressed: _openClosing, child: const Text('명단·문구 보기')),
+                            child: TextButton(onPressed: _openClosing, child: const Text('다른 지원자에게 마감 알리기')),
                           ),
                         ],
                       ),
@@ -317,7 +317,7 @@ class _AriApplicantsScreenState extends State<AriApplicantsScreen> {
   }
 }
 
-/// 지원자 카드 한 장: 이름·상태 · 사실 칸(확인 시점, 빈 칸 '자료 부족') · 추천 이유 한 줄 · [채팅] [대기로 두기] [채용]
+/// 지원자 한 명: 이름·상태 · 사실 칸(확인 시점, 빈 칸 '자료 부족') · 추천 이유 한 줄 · [채팅] [대기로 두기] · [이 사람 쓸게요]
 class AriApplicantCard extends StatelessWidget {
   final Map<String, dynamic> card;
   final VoidCallback? onHire;
@@ -406,15 +406,18 @@ class AriApplicantCard extends StatelessWidget {
                   onPressed: () => onHold!(status != 'held'),
                   child: Text(status == 'held' ? '대기 풀기' : '대기로 두기'),
                 ),
-              const Spacer(),
-              if (open && onHire != null)
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(minimumSize: const Size(0, 40), padding: const EdgeInsets.symmetric(horizontal: 18)),
-                  onPressed: onHire,
-                  child: const Text('채용'),
-                ),
             ],
           ),
+          // 사장님이 할 일은 이것 하나 — 320pt에서 [채팅]·[대기로 두기] 옆에 두면 넘쳐서 한 줄 통째로
+          if (open && onHire != null)
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                style: ElevatedButton.styleFrom(minimumSize: const Size(0, 44)),
+                onPressed: onHire,
+                child: const Text('이 사람 쓸게요'),
+              ),
+            ),
         ],
       ),
     );
@@ -427,7 +430,7 @@ class AriApplicantCard extends StatelessWidget {
 String ariClosingTitle({required int active, int held = 0, bool retry = false}) {
   if (retry) return '보내지 못한 $active명';
   if (active == 0) return held > 0 ? '보낼 사람이 없어요 (대기 $held명)' : '보낼 사람이 없어요';
-  return '나머지 $active명에게 마감 안내 보낼까요?';
+  return '다른 지원자 $active명에게 마감 알리기';
 }
 
 /// 채용 확정 뒤(수락 알림을 눌렀을 때) — 시범 가게이고 보낼 사람이 있을 때만 시트
@@ -497,7 +500,7 @@ class _AriClosingSheetState extends State<AriClosingSheet> {
   Future<void> _send() async {
     final ok = _retry != null || await showAppSheet(
       context,
-      title: '$_count명에게 마감 안내를 보낼까요?',
+      title: '$_count명에게 마감을 알릴까요?',
       message: '앱 채팅과 알림으로만 가요. 지원 상태는 바뀌지 않아요.',
       confirmLabel: '보내기',
       cancelLabel: '취소',
@@ -538,7 +541,7 @@ class _AriClosingSheetState extends State<AriClosingSheet> {
       }
       Navigator.pop(
         context,
-        '${changed > 0 ? '$_sent명에게 보냈어요. $changed명은 그사이 상태가 바뀌어 뺐어요.' : '$_sent명에게 마감 안내를 보냈어요.'}$freshNote',
+        '${changed > 0 ? '$_sent명에게 보냈어요. $changed명은 그사이 상태가 바뀌어 뺐어요.' : '$_sent명에게 마감을 알렸어요.'}$freshNote',
       );
     } catch (e) {
       if (mounted) setState(() => _error = _err(e));
@@ -561,7 +564,7 @@ class _AriClosingSheetState extends State<AriClosingSheet> {
           ],
           Text(
             active.isEmpty
-                ? '모두 대기로 두셨어요. 대기한 분께는 마감 안내가 가지 않아요.'
+                ? '모두 대기로 두셨어요. 대기한 분께는 마감 알림이 가지 않아요.'
                 : '체크를 끄면 그분에겐 안 가요. 다음에 부를 분은 [대기로 두기]로 남겨 두세요.',
             style: AppTextStyles.body2,
           ),
