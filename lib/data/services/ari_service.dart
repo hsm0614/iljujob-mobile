@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:uuid/uuid.dart';
 
 import '../../config/constants.dart';
+import '../../utils/chat_stage.dart' show inShiftWindow;
 import 'authenticated_http_client.dart';
 
 /// 아리 첫 묶음(#419) — 서버 /api/ari. 계약: backend docs/superpowers/plans/2026-12-04-ari-bundle1-api.md
@@ -233,6 +234,17 @@ String ariAt(Map slot, String hm) {
   return '${ariYmd(best)} $hm';
 }
 
+String ariClockOutMessage(Map response) {
+  final punch = response['punch'] as Map;
+  final at = punch['stated_at'] ?? punch['server_at'];
+  final accepted = response['recognized_at'];
+  if (accepted != null && ariKst(accepted) != ariKst(at)) {
+    return '사장님이 ${ariHm(accepted)} 퇴근으로 적었어요. 다르면 기록이 틀려요를 눌러 주세요.';
+  }
+  final hm = ariHm(at);
+  return response['already'] == true ? '이미 $hm에 퇴근했어요.' : '$hm 퇴근을 남겼어요.';
+}
+
 /// 쉰 시간을 물을 근무인가 — 예정 4시간 미만이면 법정 휴게가 없어 묻지 않는다(12-06). 시간을 못 읽으면 묻는다
 bool ariNeedsBreak(Map slot) {
   int? m(Object? t) {
@@ -283,10 +295,11 @@ String ariQrData(String code) => 'albailju://ari/punch?qr=${Uri.encodeQueryCompo
 enum AriStep { closed, declined, answer, cancel, punchIn, punchOut, askStart, askBreak, review }
 
 /// 출근을 놓쳐도 [퇴근]은 늘 보인다 → 퇴근 뒤 "몇 시부터"(출근 기록이 비었을 때) → 쉰 시간(미응답이면) → 확인·고치기.
-/// 찍기 버튼은 시작 3시간 전부터(서버 TOO_EARLY와 같음).
+/// 실시간 출근은 시작 2시간 전부터 종료 전까지, 퇴근은 시작부터.
 List<AriStep> ariWorkerSteps(Map a, List punches, {DateTime? nowUtc}) {
   if (a['status'] != 'active') return const [AriStep.closed];
   if (a['answer'] == 'no') return const [AriStep.declined];
+  if (a['open_correction']?['by_side'] == 'owner') return const [AriStep.review];
   final mine = punches.whereType<Map>().where((p) => p['side'] == 'worker');
   final myIn = mine.any((p) => p['kind'] == 'in');
   final myOut = mine.any((p) => p['kind'] == 'out');
@@ -301,10 +314,10 @@ List<AriStep> ariWorkerSteps(Map a, List punches, {DateTime? nowUtc}) {
     steps.add(AriStep.cancel);
   }
   if (!myOut) {
-    if (now.isAfter(start.subtract(const Duration(hours: 3)))) {
-      if (!myIn) steps.add(AriStep.punchIn);
-      steps.add(AriStep.punchOut);
+    if (!myIn && inShiftWindow(slot['work_date'], startTime: slot['start_time'], endTime: slot['end_time'], now: now)) {
+      steps.add(AriStep.punchIn);
     }
+    if (!now.isBefore(start)) steps.add(AriStep.punchOut);
     return steps;
   }
   if (!myIn && r['in_at'] == null) steps.add(AriStep.askStart);

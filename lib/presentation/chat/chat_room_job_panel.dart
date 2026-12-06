@@ -132,12 +132,12 @@ class ChatRoomJobPanel extends StatelessWidget {
     return raw != null && raw.length >= 10 ? raw.substring(0, 10) : null;
   }
 
-  bool get _workDayPassed => isWorkDatePast(_lastWorkDay);
+  bool get _workDayPassed => isWorkDatePast(_lastWorkDay) && _workEnded;
   /// 마지막 근무가 끝났나(오늘이면 끝 시각까지 본다) — [후기 남기기]는 이때부터
   bool get _workEnded => workShiftEnded(
-    _lastWorkDay,
-    startTime: _pick(['start_time', 'startTime'])?.toString(),
-    endTime: _pick(['end_time', 'endTime'])?.toString(),
+    openWork?.workDate ?? _lastWorkDay,
+    startTime: openWork?.startTime ?? _pick(['start_time', 'startTime'])?.toString(),
+    endTime: openWork?.endTime ?? _pick(['end_time', 'endTime'])?.toString(),
   );
 
   /// '6/9' 또는 '6/9 지난 근무'

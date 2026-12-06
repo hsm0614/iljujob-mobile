@@ -117,6 +117,7 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
       final p = r['punch'] as Map;
       final hm = ariHm(p['stated_at'] ?? p['server_at']);
       fresh = r['already'] != true && r['duplicate'] != true;
+      if (!_owner && kind == 'out') return ariClockOutMessage(r);
       return r['already'] == true ? '이미 $hm에 $word했어요.' : '$hm $word을 남겼어요.';
     });
     // QR로 퇴근했으면 쉰 시간만 이어서 묻는다(시트 하나)
@@ -600,9 +601,7 @@ Future<bool> showAriClockOut(BuildContext context, int assignmentId) async {
     m?.showSnackBar(SnackBar(content: Text('$e')));
     return false;
   }
-  final p = (r['punch'] as Map?) ?? const {};
-  final hm = ariHm(p['stated_at'] ?? p['server_at']);
-  m?.showSnackBar(SnackBar(content: Text(r['already'] == true ? '이미 $hm에 퇴근했어요.' : '$hm 퇴근을 남겼어요.')));
+  m?.showSnackBar(SnackBar(content: Text(ariClockOutMessage(r))));
   // 이미 답했으면 묻지 않는다(서버 BREAK_ALREADY)
   final a = await AriService.detail(assignmentId).then<Map?>((a) => a, onError: (_) => null);
   final rec = a?['record'] as Map?;

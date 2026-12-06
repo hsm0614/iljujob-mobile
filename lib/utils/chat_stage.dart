@@ -22,15 +22,21 @@ bool isWorkDatePast(String? workDate, {DateTime? now}) {
   return d.compareTo(_ymd(now ?? DateTime.now())) < 0;
 }
 
-/// 근무가 끝났나: 근무일이 지났거나, 오늘인데 끝 시각('HH:mm')이 지났다. 밤샘(끝 ≤ 시작)은 오늘 안 끝난다
+DateTime? _shiftTime(String? date, int? minutes) {
+  if (date == null || date.length < 10 || minutes == null) return null;
+  return DateTime.tryParse('${date.substring(0, 10)}T00:00:00+09:00')?.add(Duration(minutes: minutes));
+}
+
+DateTime? _shiftEnd(String? date, String? startTime, String? endTime) {
+  final start = _mins(startTime), end = _mins(endTime);
+  if (end == null) return null;
+  return _shiftTime(date, end + (start != null && end <= start ? 1440 : 0));
+}
+
+/// KST 근무 종료 시각부터 확인할 수 있다. 시각이 없는 옛 공고는 다음 날부터.
 bool workShiftEnded(String? workDate, {String? startTime, String? endTime, DateTime? now}) {
-  final n = now ?? DateTime.now();
-  if (isWorkDatePast(workDate, now: n)) return true;
-  if (!isWorkDateToday(workDate, now: n)) return false;
-  final end = _mins(endTime), start = _mins(startTime);
-  if (end == null) return false;
-  if (start != null && end <= start) return false;
-  return n.hour * 60 + n.minute >= end;
+  final end = _shiftEnd(workDate, startTime, endTime) ?? _shiftTime(workDate, 1440);
+  return end != null && !(now ?? DateTime.now()).isBefore(end);
 }
 
 int? _mins(String? t) {
@@ -41,12 +47,11 @@ int? _mins(String? t) {
 
 /// 지금이 그 근무의 시간 창(시작 2시간 전 ~ 끝)인가. 밤샘(끝 ≤ 시작)은 다음 날 끝까지 — 자정을 넘겨도 같은 근무(§7-9)
 bool inShiftWindow(String? workDate, {String? startTime, String? endTime, DateTime? now}) {
-  final d = DateTime.tryParse((workDate ?? '').length >= 10 ? workDate!.substring(0, 10) : '');
-  final s = _mins(startTime), e = _mins(endTime);
-  if (d == null || s == null || e == null) return false;
+  final start = _shiftTime(workDate, _mins(startTime));
+  final end = _shiftEnd(workDate, startTime, endTime);
+  if (start == null || end == null) return false;
   final n = now ?? DateTime.now();
-  final from = d.add(Duration(minutes: s - 120)), to = d.add(Duration(minutes: e <= s ? e + 1440 : e));
-  return !n.isBefore(from) && !n.isAfter(to);
+  return !n.isBefore(start.subtract(const Duration(hours: 2))) && n.isBefore(end);
 }
 
 /// 근무일이 오늘(기기 날짜)이면 true

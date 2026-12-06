@@ -68,8 +68,15 @@ void main() {
       expect(ariWorkerSteps(_a(), [], nowUtc: _start.subtract(const Duration(hours: 1))), [
         AriStep.cancel,
         AriStep.punchIn,
-        AriStep.punchOut,
       ]);
+    });
+    test('사장님 정정은 알바생 퇴근 기록이 없어도 바로 답한다', () {
+      expect(ariWorkerSteps({..._a(), 'open_correction': {'by_side': 'owner'}}, [], nowUtc: _start), [AriStep.review]);
+    });
+    test('퇴근 인정 시각이 다르면 사장님 시각과 정정 방법을 알린다', () {
+      final r = {'punch': {'server_at': '2026-12-05T06:10:00Z'}, 'recognized_at': '2026-12-05T06:00:00Z'};
+      expect(ariClockOutMessage(r), '사장님이 15:00 퇴근으로 적었어요. 다르면 기록이 틀려요를 눌러 주세요.');
+      expect(ariClockOutMessage({...r, 'recognized_at': '2026-12-05T06:10:00Z'}), '15:10 퇴근을 남겼어요.');
     });
     test('못 가요·닫힘', () {
       expect(ariWorkerSteps(_a(answer: 'no'), [], nowUtc: _start), [AriStep.declined]);

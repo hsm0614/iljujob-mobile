@@ -53,7 +53,9 @@ void main() {
 
     test('근무 끝: 지난 날 · 오늘 끝 시각 뒤, 밤샘은 오늘 안 끝남', () {
       final d = DateTime.now();
-      DateTime at(int h) => DateTime(d.year, d.month, d.day, h);
+      DateTime at(int h) => DateTime.utc(d.year, d.month, d.day, h - 9);
+      expect(workShiftEnded('2026-12-06', startTime: '22:00', endTime: '06:00', now: DateTime.parse('2026-12-07T05:59:59+09:00')), isFalse);
+      expect(workShiftEnded('2026-12-06', startTime: '22:00', endTime: '06:00', now: DateTime.parse('2026-12-07T06:00:00+09:00')), isTrue);
       expect(workShiftEnded('2020-01-01', endTime: '22:00'), isTrue);
       expect(workShiftEnded(today, startTime: '17:00', endTime: '22:00', now: at(20)), isFalse);
       expect(workShiftEnded(today, startTime: '17:00', endTime: '22:00', now: at(23)), isTrue);

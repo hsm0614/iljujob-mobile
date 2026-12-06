@@ -109,11 +109,11 @@ void main() {
   });
 
   test('퇴근 대상 근무 시간 창: 시작 2시간 전 ~ 끝, 밤샘은 다음 날 끝까지', () {
-    DateTime at(int d, int h, [int m = 0]) => DateTime(2026, 12, d, h, m);
+    DateTime at(int d, int h, [int m = 0]) => DateTime.utc(2026, 12, d, h - 9, m);
     bool w(String s, String e, DateTime now) => inShiftWindow('2026-12-06', startTime: s, endTime: e, now: now);
     expect(w('09:00', '18:00', at(6, 6, 59)), isFalse);
     expect(w('09:00', '18:00', at(6, 7)), isTrue);
-    expect(w('09:00', '18:00', at(6, 18)), isTrue);
+    expect(w('09:00', '18:00', at(6, 18)), isFalse);
     expect(w('09:00', '18:00', at(6, 18, 1)), isFalse);
     expect(w('22:00', '06:00', at(7, 2)), isTrue);
     expect(w('22:00', '06:00', at(7, 7)), isFalse);
