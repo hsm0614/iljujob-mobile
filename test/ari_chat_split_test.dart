@@ -273,7 +273,7 @@ void main() {
   });
 
   group('고정 근무 카드 고르기', () {
-    test('진행 중인 것 중 최근 · 없으면 최근 · 없으면 null', () {
+    test('진행 중인 것 중 최근 · 끝난 것만 있으면 null', () {
       final done = [
         wc(
           1,
@@ -285,7 +285,7 @@ void main() {
       final live = [wc(2, 'accepted', proposedAt: '2026-11-20 00:00:00')];
       final cancelled = [wc(3, 'no_show', proposedAt: '2026-12-05 00:00:00')];
       expect(pinnedWorkGroup([done, live, cancelled]), same(live));
-      expect(pinnedWorkGroup([done, cancelled]), same(cancelled));
+      expect(pinnedWorkGroup([done, cancelled]), isNull); // 끝난 근무만 있으면 고정 안 함(12-06 대표)
       expect(pinnedWorkGroup(const []), isNull);
     });
   });

@@ -265,7 +265,7 @@ class _AriApplicantsScreenState extends State<AriApplicantsScreen> {
                     ListTile(
                       contentPadding: EdgeInsets.zero,
                       leading: const Iljui(size: 28),
-                      title: Text(aiOn ? 'AI 응대 켜짐' : 'AI 응대 꺼짐', style: AppTextStyles.body1),
+                      title: Text(aiOn ? '아리가 먼저 물어봐요' : '사장님이 직접 답해요', style: AppTextStyles.body1), // 12-06 대표
                       subtitle: const Text('무엇을 묻는지·끄는 법 보기', style: AppTextStyles.caption),
                       trailing: const Icon(Icons.chevron_right_rounded, color: AppColors.textTertiary),
                       onTap: () async {

@@ -307,13 +307,13 @@ class ChatMessageList extends StatelessWidget {
 
 bool _live(WorkConfirmation c) => c.progressStep >= 1 && c.progressStep <= 3;
 
-/// 고정할 묶음 하나: 진행 중(제안·확정·출근)인 것 중 가장 최근, 없으면 가장 최근 것. 없으면 null
+/// 고정할 묶음 하나: 진행 중(제안·확정·출근)인 것 중 가장 최근. 끝난 근무만 있으면 고정하지 않는다
+/// (12-06 대표: 11/16에 끝난 카드가 맨 위에 남아 '방금 한 일'이 안 보였다)
 List<WorkConfirmation>? pinnedWorkGroup(List<List<WorkConfirmation>> groups) {
-  if (groups.isEmpty) return null;
   DateTime at(List<WorkConfirmation> g) => g.first.proposedAt ?? DateTime(0);
   final live = groups.where((g) => g.any(_live)).toList();
-  final pool = live.isNotEmpty ? live : groups;
-  return pool.reduce((a, b) => at(b).isBefore(at(a)) ? a : b);
+  if (live.isEmpty) return null;
+  return live.reduce((a, b) => at(b).isBefore(at(a)) ? a : b);
 }
 
 /// 한 줄 요약 카드. 누르면 근무 카드 전체를 시트로 연다
