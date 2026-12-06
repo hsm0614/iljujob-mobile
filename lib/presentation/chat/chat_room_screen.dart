@@ -30,11 +30,13 @@ import 'chat_room_controller.dart';
 import 'checkin_request_sheet.dart';
 import 'chat_room_components.dart';
 import 'chat_room_job_panel.dart';
+import 'schedule_end_sheet.dart';
 import 'message_list.dart';
 import 'chat_room_helpers.dart';
 import 'work_confirmation_card.dart';
 import '../ari/ari_assignment_screen.dart';
 import '../../data/services/work_confirmation_service.dart';
+import '../../data/services/ari_service.dart';
 import '../../utils/chat_stage.dart' show inShiftWindow, isPoliteKo, isWorkDateToday, isWorkDatePast;
 import '../screens/worker_calendar_screen.dart';
 
@@ -87,7 +89,9 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     _summaryAsked = true;
     Future<Map?> getJson(String path) async {
       try {
-        final res = await AuthenticatedHttpClient.get(Uri.parse('$baseUrl$path')).timeout(const Duration(seconds: 5));
+        final res = await AuthenticatedHttpClient.get(
+          Uri.parse('$baseUrl$path'),
+        ).timeout(const Duration(seconds: 5));
         final body = res.statusCode == 200 ? jsonDecode(res.body) : null;
         return body is Map ? body : null;
       } catch (_) {
@@ -130,12 +134,17 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     if (_suggestedFor == last['id']) return;
     _suggestedFor = last['id'];
     _suggestions = const [];
-    AuthenticatedHttpClient.get(Uri.parse('$baseUrl/api/chat/reply-suggestions/${ctrl.chatRoomId}'))
+    AuthenticatedHttpClient.get(
+          Uri.parse('$baseUrl/api/chat/reply-suggestions/${ctrl.chatRoomId}'),
+        )
         .timeout(const Duration(seconds: 10))
         .then((res) {
           if (!mounted || res.statusCode != 200 || _suggestedFor != last['id']) return;
           // AI가 가끔 반말로 만든다(12-06 대표) — 존댓말(…요·…니다·…까)로 끝나는 것만 칩으로
-          final list = (jsonDecode(res.body)['suggestions'] as List?)?.whereType<String>().where(isPoliteKo).toList() ?? [];
+          final list = (jsonDecode(res.body)['suggestions'] as List?)
+                  ?.whereType<String>()
+                  .where(isPoliteKo)
+                  .toList() ?? [];
           setState(() => _suggestions = list);
         })
         .catchError((_) {});
@@ -193,7 +202,9 @@ class _ChatRoomViewState extends State<ChatRoomView> {
               padding: const EdgeInsets.only(right: 6),
               child: Material(
                 color: AppColors.bgCard,
-                shape: const StadiumBorder(side: BorderSide(color: AppColors.border)),
+                shape: const StadiumBorder(
+                  side: BorderSide(color: AppColors.border),
+                ),
                 child: InkWell(
                   customBorder: const StadiumBorder(),
                   onTap: onTap,
@@ -201,7 +212,11 @@ class _ChatRoomViewState extends State<ChatRoomView> {
                     height: 36,
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                     alignment: Alignment.center,
-                    child: Text(label, style: AppTextStyles.body2.copyWith(fontSize: AppFontSize.button, color: AppColors.textPrimary)),
+                    child: Text(
+                      label, style: AppTextStyles.body2.copyWith(
+                        fontSize: AppFontSize.button, color: AppColors.textPrimary,
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -255,7 +270,12 @@ class _ChatRoomViewState extends State<ChatRoomView> {
 
       ctrl.onOpenAriAssignment = (id) {
         if (!mounted) return;
-        Navigator.push(context, MaterialPageRoute<void>(builder: (_) => AriAssignmentScreen(id: id, fromChat: true)));
+        Navigator.push(
+          context,
+          MaterialPageRoute<void>(
+            builder: (_) => AriAssignmentScreen(id: id, fromChat: true),
+          ),
+        );
       };
 
       ctrl.init();
@@ -278,7 +298,9 @@ class _ChatRoomViewState extends State<ChatRoomView> {
   /// 목록이 reverse: true 라 "맨 아래"는 offset 0 이다.
   /// 최신 메시지가 바닥에 붙어 있으므로 첫 진입엔 스크롤할 것도 없다.
   static const _nearBottomPx = 120.0;
-  static const _liveWork = {'accepted', 'scheduled', 'day_before_confirmed', 'day_of_confirmed', 'checked_in'};
+  static const _liveWork = {
+    'accepted', 'scheduled', 'day_before_confirmed', 'day_of_confirmed', 'checked_in',
+  };
 
   void _scrollToBottom({bool force = false}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -333,10 +355,14 @@ class _ChatRoomViewState extends State<ChatRoomView> {
       );
       if (resp.statusCode == 200 || !mounted) return;
       final msg = (jsonDecode(resp.body) as Map?)?['message']?.toString();
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg ?? '번호를 보내지 못했어요.')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(msg ?? '번호를 보내지 못했어요.')));
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('번호를 보내지 못했어요.')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('번호를 보내지 못했어요.')));
     }
   }
 
@@ -382,9 +408,13 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     if (id == null) return;
     await ctrl.fetchWorkConfirmations();
     if (!ctrl.isClient) return;
-    final c = ctrl.workConfirmations.where((c) => c.id == id && c.contractStatus == null).firstOrNull;
+    final c = ctrl.workConfirmations
+        .where((c) => c.id == id && c.contractStatus == null)
+        .firstOrNull;
     if (c == null || !mounted) return;
-    await showSendContractSheet(context, c, onDone: ctrl.fetchWorkConfirmations);
+    await showSendContractSheet(
+      context, c, onDone: ctrl.fetchWorkConfirmations,
+    );
   }
 
   Future<void> _showProposeSheet(ChatRoomController ctrl) async {
@@ -416,12 +446,32 @@ class _ChatRoomViewState extends State<ChatRoomView> {
             defaultStartTime: jobSource['start_time']?.toString(),
             defaultEndTime: jobSource['end_time']?.toString(),
             weekdays: jobSource['weekdays']?.toString(),
-            onPropose: (_) {
+        jobType: jobSource['job_type']?.toString(),
+        onPropose: (_) {
               ctrl.fetchWorkConfirmations();
               ctrl.onShowSnackbar?.call('보냈어요. 알바생이 [할게요]를 누르면 알려 드려요.');
             },
           ),
     );
+  }
+
+  Future<void> _showEndSchedule(ChatRoomController ctrl) async {
+    final schedule = ctrl.workSchedule;
+    if (schedule == null) return;
+    final ended = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => ScheduleEndSheet(
+        schedule: schedule,
+        onEnd: (lastDate, reason) =>
+            AriService.endSchedule(schedule.id, lastDate, reason: reason),
+      ),
+    );
+    if (ended == true && mounted) {
+      await ctrl.fetchWorkConfirmations();
+      ctrl.onShowSnackbar?.call('마지막 근무일까지 일해요.');
+    }
   }
 
   Future<void> _sendMessage(ChatRoomController ctrl) async {
@@ -594,7 +644,10 @@ class _ChatRoomViewState extends State<ChatRoomView> {
 
   /// 출근 확정 = 이 앱에서 가장 좋은 순간. 작은 팝업 대신 완료 화면 (2026-10)
   /// [days]: 여러 날 [모두 할게요]로 수락한 날들 — 날짜 칸에 모두 보인다
-  Future<void> _showAddToCalendarDialog(WorkConfirmation conf, [List<WorkConfirmation>? days]) async {
+  Future<void> _showAddToCalendarDialog(
+    WorkConfirmation conf, [
+    List<WorkConfirmation>? days,
+  ]) async {
     if (!mounted) return;
     final fmt = NumberFormat('#,###');
     String dayText(WorkConfirmation c) {
@@ -682,22 +735,30 @@ class _ChatRoomViewState extends State<ChatRoomView> {
               ),
               title: const Text(
                 '이 근무에 못 가시나요?',
-                style: TextStyle(fontSize: AppFontSize.buttonLg, fontWeight: FontWeight.w700),
+                style: TextStyle(
+              fontSize: AppFontSize.buttonLg, fontWeight: FontWeight.w700,
+            ),
               ),
               content: const Text(
                 '사장님에게 바로 알려요.\n수락 후 취소하면 활동 점수가 3점 깎여요.',
-                style: TextStyle(fontSize: AppFontSize.button, color: AppColors.textSecondary),
+                style: TextStyle(
+              fontSize: AppFontSize.button, color: AppColors.textSecondary,
+            ),
               ),
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(context, false),
-                  child: const Text('닫기', style: TextStyle(color: AppColors.textSecondary)),
+                  child: const Text(
+                '닫기', style: TextStyle(color: AppColors.textSecondary),
+              ),
                 ),
                 TextButton(
                   onPressed: () => Navigator.pop(context, true),
                   child: const Text(
                     '못 가요',
-                    style: TextStyle(color: AppColors.error, fontWeight: FontWeight.w700),
+                    style: TextStyle(
+                  color: AppColors.error, fontWeight: FontWeight.w700,
+                ),
                   ),
                 ),
               ],
@@ -717,16 +778,18 @@ class _ChatRoomViewState extends State<ChatRoomView> {
       context: context,
       builder:
           (_) => AlertDialog(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-            ),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
             title: const Text(
               '노쇼 신고',
-              style: TextStyle(fontSize: AppFontSize.buttonLg, fontWeight: FontWeight.w700),
+              style: TextStyle(
+            fontSize: AppFontSize.buttonLg, fontWeight: FontWeight.w700,
+          ),
             ),
             content: const Text(
               '해당 알바생이 출근하지 않았나요?\n노쇼 처리 시 알바생 신뢰도 점수가 크게 감소합니다.',
-              style: TextStyle(fontSize: AppFontSize.button, color: AppColors.textSecondary),
+              style: TextStyle(
+            fontSize: AppFontSize.button, color: AppColors.textSecondary,
+          ),
             ),
             actions: [
               TextButton(
@@ -757,7 +820,9 @@ class _ChatRoomViewState extends State<ChatRoomView> {
   }
 
   // 노쇼 처리 뒤 대체 알바생 찾기 — 공용 확인 시트(#719). 환급은 서버가 노쇼 처리 때 이미 한다(여기선 안내만)
-  Future<void> _showReplaceWorkerSheet(BuildContext context, WorkConfirmation confirm) async {
+  Future<void> _showReplaceWorkerSheet(
+    BuildContext context, WorkConfirmation confirm,
+  ) async {
     final jobTitle =
         widget.jobInfo['title']?.toString() ??
         widget.jobInfo['job_title']?.toString() ??
@@ -902,7 +967,9 @@ class _ChatRoomViewState extends State<ChatRoomView> {
           const SizedBox(height: 4),
           const Text(
             '사장님이 지금 바로 일할 분을 찾고 있어요.\n수락하면 바로 연결됩니다.',
-            style: TextStyle(fontSize: AppFontSize.meta, color: Colors.white70, height: 1.4),
+            style: TextStyle(
+              fontSize: AppFontSize.meta, color: Colors.white70, height: 1.4,
+            ),
           ),
           const SizedBox(height: 12),
           Row(
@@ -917,8 +984,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
                     foregroundColor: Colors.white,
                     side: const BorderSide(color: Colors.white54),
                   ),
-                  child: const Text(
-                    '거절'),
+                  child: const Text('거절'),
                 ),
               ),
               const SizedBox(width: 10),
@@ -943,8 +1009,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
                               color: AppColors.urgentCall,
                             ),
                           )
-                          : const Text(
-                            '수락하기'),
+                          : const Text('수락하기'),
                 ),
               ),
             ],
@@ -994,7 +1059,9 @@ class _ChatRoomViewState extends State<ChatRoomView> {
             Text(
               isClient ? '먼저 인사를 건네 보세요' : '사장님께 먼저 인사해 보세요',
               textAlign: TextAlign.center,
-              style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+              style: AppTextStyles.body1.copyWith(
+                fontWeight: FontWeight.w700, color: AppColors.textPrimary,
+              ),
             ),
             const SizedBox(height: 6),
             Text(
@@ -1032,7 +1099,11 @@ class _ChatRoomViewState extends State<ChatRoomView> {
                   _liveWork.contains(c.status) && (c.status == 'checked_in' || !isWorkDatePast(c.workDate)),
             )
             .toList()
-          ..sort((a, b) => '${a.workDate} ${a.startTime}'.compareTo('${b.workDate} ${b.startTime}'));
+          ..sort(
+            (a, b) => '${a.workDate} ${a.startTime}'.compareTo(
+              '${b.workDate} ${b.startTime}',
+            ),
+          );
     final shift = shifts.where((c) => c.status == 'checked_in').firstOrNull ?? shifts.firstOrNull;
     final name =
         [
@@ -1049,17 +1120,23 @@ class _ChatRoomViewState extends State<ChatRoomView> {
         : date == null
         ? ''
         : '${date.month}월 ${date.day}일';
-    final time = RegExp(r'^(\d{1,2}):(\d{2})').firstMatch(shift?.startTime ?? '');
+    final time = RegExp(
+      r'^(\d{1,2}):(\d{2})',
+    ).firstMatch(shift?.startTime ?? '');
     final hour = time == null ? '' : "${int.parse(time[1]!)}시${time[2] == '00' ? '' : ' ${time[2]}분'}";
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: Row(
         children: [
           Flexible(
-            child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTextStyles.body2),
+            child: Text(
+              name, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTextStyles.body2,
+            ),
           ),
           if (shift != null)
-            Text(' · ${[day, hour, '근무'].where((s) => s.isNotEmpty).join(' ')}', style: AppTextStyles.body2),
+            Text(
+              ' · ${[day, hour, '근무'].where((s) => s.isNotEmpty).join(' ')}', style: AppTextStyles.body2,
+            ),
         ],
       ),
     );
@@ -1079,7 +1156,9 @@ class _ChatRoomViewState extends State<ChatRoomView> {
       targetThumbnailUrl = widget.jobInfo['user_thumbnail_url']?.toString();
       final wId = int.tryParse(widget.jobInfo['worker_id']?.toString() ?? '') ?? ctrl.roomWorkerId;
       if (wId != null) {
-        if (!_summaryAsked) WidgetsBinding.instance.addPostFrameCallback((_) => _loadWorkerSummary(wId));
+        if (!_summaryAsked) WidgetsBinding.instance.addPostFrameCallback(
+            (_) => _loadWorkerSummary(wId),
+          );
         onProfileTap =
             () =>
                 Navigator.pushNamed(context, '/worker-profile', arguments: wId);
@@ -1106,7 +1185,9 @@ class _ChatRoomViewState extends State<ChatRoomView> {
                                     // 근무 끝난 방은 마지막 아리 안내도 접기(패널 '근무가 끝났어요'와 같은 기준, main c4f2492)
                                     foldAllBots: ctrl.isCompleted ||
                                         ctrl.status != 'active' ||
-                                        isWorkDatePast('${ctrl.jobSource['end_date'] ?? ctrl.jobSource['start_date'] ?? ''}'),
+                                        isWorkDatePast(
+            '${ctrl.jobSource['end_date'] ?? ctrl.jobSource['start_date'] ?? ''}',
+          ),
                                     scrollController: _scrollController,
                                     userType: ctrl.userType,
                                     onProfileTap: onProfileTap,
@@ -1122,8 +1203,10 @@ class _ChatRoomViewState extends State<ChatRoomView> {
                                               ctrl.onShowSnackbar?.call('본인인증을 마쳐야 수락과 서명이 돼요.');
                                               return;
                                             }
-                                            await ctrl.respondToWorkConfirmation(confirm, 'accepted',
-                                                signContract: true, identityImpUid: impUid);
+                                            await ctrl.respondToWorkConfirmation(
+            confirm, 'accepted',
+                                                signContract: true, identityImpUid: impUid,
+          );
                                             return;
                                           }
                                           await ctrl.respondToWorkConfirmation(confirm, 'accepted');
@@ -1140,35 +1223,46 @@ class _ChatRoomViewState extends State<ChatRoomView> {
                                     onRetryCheckin: (work) => runChatCheckin(context, ctrl, work, retry: true),
                                     onWorkConfirmationsChanged: ctrl.fetchWorkConfirmations,
                                     onNoShowWorkConfirmation:
-                                        (confirm) => _confirmNoShow(
-                                          context,
+                                        (confirm) => _confirmNoShow(context,
                                           ctrl,
-                                          confirm,
-                                        ),
+                                          confirm),
                                     onWorkerStatusWorkConfirmation:
                                         (confirm, status) =>
-                                            _workerStatus(
-                                              context,
+                                            _workerStatus(context,
                                               ctrl,
                                               confirm,
-                                              status,
-                                            ),
+                                              status),
                                     onRetryMessage: ctrl.retryMessage,
                                     // 입력창 실제 높이(빠른 답장·여러 줄 포함) — 112 고정이면 마지막 메시지를 가렸다(교차 검토 #10)
                                     inputOverlayHeight: _inputOverlayH,
                                   );
     // 시범 가게(아리 배정) 근무 번호 — 사장님 [확인]은 최신 것
-    final ariId = ctrl.workConfirmations.where((c) => c.ariAssignmentId != null).firstOrNull?.ariAssignmentId; // 최신 순
+    final ariId = ctrl.workConfirmations
+        .where((c) => c.ariAssignmentId != null)
+        .firstOrNull
+        ?.ariAssignmentId; // 최신 순
     // 알바생 [퇴근했어요] 대상: 아직 퇴근 안 한 살아 있는 근무 중 출근한 것, 없으면 지금 시간 창(시작 2시간 전~끝)인 것(§7-15)
     final outable = ctrl.workConfirmations.where(
       (c) => c.ariAssignmentId != null && c.ariOutAt == null && _liveWork.contains(c.status),
     );
     final outConf =
         outable.where((c) => c.status == 'checked_in').firstOrNull ??
-        outable.where((c) => inShiftWindow(c.workDate, startTime: c.startTime, endTime: c.endTime)).firstOrNull;
+        outable
+            .where(
+              (c) => inShiftWindow(
+                c.workDate, startTime: c.startTime, endTime: c.endTime,
+              ),
+            )
+            .firstOrNull;
     // 출근은 GPS든 카드든 — 어느 쪽이든 출근했으면 [퇴근했어요]
-    final checkinChoices = ctrl.workConfirmations.where((c) =>
-        c.progressStep == 2 && inShiftWindow(c.workDate, startTime: c.startTime, endTime: c.endTime)).toList();
+    final checkinChoices = ctrl.workConfirmations
+        .where(
+          (c) =>
+        c.progressStep == 2 && inShiftWindow(
+                c.workDate, startTime: c.startTime, endTime: c.endTime,
+              ),
+        )
+        .toList();
     final checkinWork = checkinChoices.singleOrNull;
     final outId = (ctrl.checkedIn || outConf?.status == 'checked_in') && !_clockedOut ? outConf?.ariAssignmentId : null;
 
@@ -1197,26 +1291,17 @@ class _ChatRoomViewState extends State<ChatRoomView> {
             // 문제가 생기는 자리는 채팅방인데 신고·차단은 상대 프로필에만 있었다.
             // 구현을 옮기지는 않고(프로필 화면이 이미 갖고 있다) 진입점만 연다.
             actions:
-                onProfileTap == null
-                    ? null
+                onProfileTap == null &&
+                    !(ctrl.isClient && ctrl.workSchedule != null)
+                ? null
                     : [
-                      PopupMenuButton<String>(
-                        tooltip: '더보기',
-                        icon: const Icon(Icons.more_vert),
-                        onSelected: (_) => onProfileTap!(),
-                        itemBuilder:
-                            (_) => const [
-                              PopupMenuItem(
-                                value: 'report',
-                                child: Row(
-                                  children: [
-                                    Icon(Icons.flag_outlined, size: 18),
-                                    SizedBox(width: 10),
-                                    Text('신고·차단'),
-                                  ],
-                                ),
-                              ),
-                            ],
+                      ChatRoomMoreMenu(
+                      isClient: ctrl.isClient,
+                      schedule: ctrl.workSchedule,
+                      onProfile: onProfileTap,
+                      onEndSchedule: ctrl.isClient && ctrl.workSchedule != null
+                          ? () => _showEndSchedule(ctrl)
+                          : null,
                       ),
                     ],
             titleWidget: Row(
@@ -1278,6 +1363,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
                     workConfirmationStatus: ctrl.openWorkConfirmation?.status,
                     openWork: ctrl.openWorkConfirmation,
                     workConfirmations: ctrl.workConfirmations,
+                    schedule: ctrl.workSchedule,
                     status: ctrl.status,
                     onOpenWork: ctrl.isClient && messageList.hasWork ? () => messageList.openWorkSheet(context) : null,
                     onProposeWorkConfirmation: () => _showProposeSheet(ctrl),
@@ -1292,11 +1378,18 @@ class _ChatRoomViewState extends State<ChatRoomView> {
                       );
                       if (ok) await ctrl.markJobAsCompleted();
                     },
-                    workDone: ctrl.openWorkConfirmation == null && ctrl.workConfirmations.any((c) => c.status == 'completed'),
+                    workDone: ctrl.openWorkConfirmation == null && ctrl.workConfirmations.any(
+                          (c) => c.status == 'completed',
+                        ),
                     onConfirmRecord: switch (ariId) {
                       final id? when ctrl.userType == 'client' => () async {
                         // [기록이 맞아요]로 끝나면 이 화면으로 바로 돌아온다 → 아래 '또 부르고 싶으세요?'가 바로 보인다
-                        await Navigator.push(context, MaterialPageRoute<bool>(builder: (_) => AriAssignmentScreen(id: id, fromChat: true)));
+                        await Navigator.push(
+                          context,
+                          MaterialPageRoute<bool>(
+                            builder: (_) => AriAssignmentScreen(id: id, fromChat: true),
+                          ),
+                        );
                         // [맞아요]로 끝났으면 위 줄도 '근무 완료'로 — 방 정보(is_completed)까지 다시 받는다(12-06 시험)
                         await ctrl.fetchChatRoomDetail();
                         await ctrl.fetchWorkConfirmations();
@@ -1306,13 +1399,19 @@ class _ChatRoomViewState extends State<ChatRoomView> {
                     },
                     onEvaluate:
                         ctrl.userType == 'client' && !ctrl.evaluatedByMe
-                            ? (good) => ctrl.submitEvaluation(isGood: good).catchError((_) {})
+                            ? (good) => ctrl
+                              .submitEvaluation(isGood: good)
+                              .catchError((_) {})
                             : null,
                     workLoading: ctrl.workLoading,
                     hasWorkSession: ctrl.hasWorkSession,
                     canCancel: ctrl.canCancel,
-                    checkedIn: ctrl.checkedIn || ctrl.workConfirmations.any((c) =>
-                        c.status == 'checked_in' && inShiftWindow(c.workDate, startTime: c.startTime, endTime: c.endTime)),
+                    checkedIn: ctrl.checkedIn || ctrl.workConfirmations.any(
+                          (c) =>
+                        c.status == 'checked_in' && inShiftWindow(
+                                c.workDate, startTime: c.startTime, endTime: c.endTime,
+                              ),
+                        ),
                     checkinBlock: ctrl.checkinBlock,
                     checkinLoading: ctrl.checkinLoading,
                     hasReviewed: ctrl.hasReviewed,
@@ -1332,7 +1431,9 @@ class _ChatRoomViewState extends State<ChatRoomView> {
                     checkinRequest: checkinWork?.checkinRequest,
                     onCheckin: checkinChoices.length > 1
                         ? () => messageList.openWorkSheet(context)
-                        : () => runChatCheckin(context, ctrl, checkinWork, retry: checkinWork?.checkinRequest?.state == 'rejected'),
+                        : () => runChatCheckin(
+                            context, ctrl, checkinWork, retry: checkinWork?.checkinRequest?.state == 'rejected',
+                          ),
                     onCancelApplication: () => _confirmCancelApplication(ctrl),
                     onGoReview: () => _goReview(ctrl),
                     onOpenJobDetail: () => _openJobDetail(ctrl),
@@ -1382,9 +1483,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
                               ? _buildEmptyChatNotice(ctrl.isClient)
                               : NotificationListener<ScrollUpdateNotification>(
                                 onNotification: _onScrollUpdate,
-                                child: NotificationListener<
-                                  ScrollStartNotification
-                                >(
+                                child: NotificationListener<ScrollStartNotification>(
                                   onNotification: (_) {
                                     FocusScope.of(context).unfocus();
                                     return false;
@@ -1446,7 +1545,9 @@ class _ChatRoomViewState extends State<ChatRoomView> {
                       bottom: 0,
                       child: _ReportHeight(
                         onHeight: (h) {
-                          final v = h - MediaQuery.of(context).padding.bottom; // 목록이 안전 영역을 따로 더한다
+                          final v = h - MediaQuery.of(
+                                context,
+                              ).padding.bottom; // 목록이 안전 영역을 따로 더한다
                           if (mounted && (v - _inputOverlayH).abs() > 1) setState(() => _inputOverlayH = v);
                         },
                         child: ClipRect(
@@ -1623,7 +1724,9 @@ class _ReportHeight extends SingleChildRenderObjectWidget {
   @override
   RenderObject createRenderObject(BuildContext context) => _RenderReportHeight(onHeight);
   @override
-  void updateRenderObject(BuildContext context, _RenderReportHeight renderObject) => renderObject.onHeight = onHeight;
+  void updateRenderObject(
+    BuildContext context, _RenderReportHeight renderObject,
+  ) => renderObject.onHeight = onHeight;
 }
 
 class _RenderReportHeight extends RenderProxyBox {

@@ -16,6 +16,17 @@ int _number(Object? value) =>
 String _ymd(DateTime date) =>
     '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
 DateTime? _date(Object? value) => DateTime.tryParse(value?.toString() ?? '');
+Object? scheduleIdOf(Map row) => row['schedule_id'] ??
+    (row['slot'] is Map ? (row['slot'] as Map)['schedule_id'] : null);
+bool canScheduleOff(Map row) =>
+    (scheduleIdOf(row) is num
+            ? (scheduleIdOf(row) as num).toInt()
+            : int.tryParse('${scheduleIdOf(row)}')) !=
+        null &&
+    row['in_at'] == null &&
+    row['out_at'] == null &&
+    row['has_record'] != true &&
+    row['attendance_id'] == null;
 String _duration(Object? value) {
   final min = _number(value);
   if (min <= 0) return '—';
@@ -92,6 +103,36 @@ class _AriAttendanceViewState extends State<AriAttendanceView> {
     context,
   ).showSnackBar(SnackBar(content: Text(message)));
 
+  Future<void> _off(Map row) async {
+    if (!canScheduleOff(row) || _busy) return;
+    final date = row['work_ymd']?.toString() ?? row['work_date']?.toString();
+    if (date == null || date.length < 10) return;
+    final yes = await showAppSheet(
+      context,
+      title: '이날 쉬는 날로',
+      message:
+          '${row['worker_name'] ?? '알바생'}님의 ${date.substring(0, 10)} 근무만 빼요.',
+      cancelLabel: '취소',
+      confirmLabel: '이날 쉬어요',
+    );
+    if (!yes || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await AriService.scheduleOff(
+        _number(scheduleIdOf(row)),
+        date.substring(0, 10),
+      );
+      if (mounted) _say('이날 근무를 뺐어요.');
+    } catch (e) {
+      if (mounted) _say('$e');
+    } finally {
+      if (mounted) {
+        await _load();
+        if (mounted) setState(() => _busy = false);
+      }
+    }
+  }
+
   Future<void> _action(Map row, String action) async {
     if (_busy) return;
     setState(() => _busy = true);
@@ -132,10 +173,8 @@ class _AriAttendanceViewState extends State<AriAttendanceView> {
             context,
             MaterialPageRoute<void>(
               builder:
-                  (_) => AriAssignmentScreen(
-                    id: id,
-                    editMissingOut: action == 'edit',
-                  ),
+                  (_) => AriAssignmentScreen(id: id,
+                    editMissingOut: action == 'edit'),
             ),
           );
       }
@@ -508,6 +547,7 @@ class _AriAttendanceViewState extends State<AriAttendanceView> {
             : _duration(row['work_min']);
     return InkWell(
       onTap: () => _action(row, 'open'),
+      onLongPress: canScheduleOff(row) ? () => _off(row) : null,
       child: _card(
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -605,10 +645,14 @@ class _AriAttendanceViewState extends State<AriAttendanceView> {
     final data = _data;
     final todos = ariAttendanceTodos(data).toList();
     final shifts =
-        (data?['shifts'] as List? ?? const []).whereType<Map>().toList();
+        (data?['shifts'] as List? ?? const [])
+        .whereType<Map>()
+        .toList();
     final day = _selectedDay;
     final dayShifts =
-        shifts.where((r) => day == null || r['work_ymd'] == _ymd(day)).toList();
+        shifts
+        .where((r) => day == null || r['work_ymd'] == _ymd(day))
+        .toList();
     final shown =
         dayShifts
             .where(

@@ -45,6 +45,15 @@ String upcomingWorkLine(WorkConfirmation work) {
   return '$date $time · 도착하면 여기서 [출근 확인]을 눌러 주세요';
 }
 
+String scheduleSummaryLine(WorkSchedule schedule) {
+  const days = ['월', '화', '수', '목', '금', '토', '일'];
+  final chosen = schedule.weekdays.map((d) => days[d - 1]).join('·');
+  final next = DateTime.tryParse(schedule.nextDate ?? '');
+  final nextText = next == null ? '' : ' · 다음 근무 ${days[next.weekday - 1]}요일';
+  String hm(String s) => s.length >= 5 ? s.substring(0, 5) : s;
+  return '📅 이번 주 $chosen ${hm(schedule.startTime)}~${hm(schedule.endTime)}$nextText';
+}
+
 // ─────────────────────────────────────────────
 // 공고 요약 패널
 // ─────────────────────────────────────────────
@@ -61,6 +70,7 @@ class ChatRoomJobPanel extends StatelessWidget {
   /// 지금 열린 근무(제안~출근). 사장님 [확인]은 이 근무의 끝 시각이 지난 뒤에만, 오래 답 없는 제안 안내도 이걸로
   final WorkConfirmation? openWork;
   final List<WorkConfirmation> workConfirmations;
+  final WorkSchedule? schedule;
   final String status;
 
   // 클라이언트 액션 콜백
@@ -108,6 +118,7 @@ class ChatRoomJobPanel extends StatelessWidget {
     this.workConfirmationStatus,
     this.openWork,
     this.workConfirmations = const [],
+    this.schedule,
     required this.status,
     // 클라이언트
     this.onOpenWork,
@@ -269,6 +280,14 @@ class ChatRoomJobPanel extends StatelessWidget {
           ),
           const SizedBox(height: 8),
 
+          if (schedule case final s?) ...[
+            Text(
+              scheduleSummaryLine(s),
+              style: AppTextStyles.body2.copyWith(color: AppColors.textPrimary),
+            ),
+            const SizedBox(height: 8),
+          ],
+
           // 액션 버튼
           userType == 'client'
               ? _ClientActions(
@@ -358,18 +377,30 @@ class _ClientActions extends StatelessWidget {
     if (isCompleted && onEvaluate != null) {
       final small = ButtonStyle(
         minimumSize: const WidgetStatePropertyAll(Size(0, 40)),
-        textStyle: WidgetStatePropertyAll(AppTextStyles.body2.copyWith(fontWeight: FontWeight.w600)),
+        textStyle: WidgetStatePropertyAll(
+          AppTextStyles.body2.copyWith(fontWeight: FontWeight.w600),
+        ),
       );
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('이번 알바생, 또 부르고 싶으세요?', style: AppTextStyles.body2.copyWith(color: AppColors.textPrimary)),
+          Text(
+            '이번 알바생, 또 부르고 싶으세요?', style: AppTextStyles.body2.copyWith(color: AppColors.textPrimary),
+          ),
           const SizedBox(height: 8),
           Row(
             children: [
-              Expanded(child: OutlinedButton(style: small, onPressed: () => onEvaluate!(false), child: oneLine('아쉬웠어요'))),
+              Expanded(
+                child: OutlinedButton(
+                  style: small, onPressed: () => onEvaluate!(false), child: oneLine('아쉬웠어요'),
+                ),
+              ),
               const SizedBox(width: 8),
-              Expanded(child: ElevatedButton(style: small, onPressed: () => onEvaluate!(true), child: oneLine('또 부를래요'))),
+              Expanded(
+                child: ElevatedButton(
+                  style: small, onPressed: () => onEvaluate!(true), child: oneLine('또 부를래요'),
+                ),
+              ),
             ],
           ),
         ],
@@ -406,7 +437,9 @@ class _ClientActions extends StatelessWidget {
     } else if ((isConfirmed || isCheckedIn) && onConfirmRecord != null) {
       // [확인]은 근무 끝 시각이 지난 뒤에만(12-06 대표) — 그 전엔 누를 게 없다. 근무를 모르면 예전처럼 바로
       final w = openWork;
-      if (w == null || workShiftEnded(w.workDate, startTime: w.startTime, endTime: w.endTime)) {
+      if (w == null || workShiftEnded(
+            w.workDate, startTime: w.startTime, endTime: w.endTime,
+          )) {
         line = isCheckedIn ? '출근했어요 · 끝나면 출퇴근 시간을 확인해 주세요' : '근무가 끝나면 출퇴근 시간을 확인해 주세요';
         label = '확인';
         onTap = onConfirmRecord;
@@ -447,15 +480,21 @@ class _ClientActions extends StatelessWidget {
           const SizedBox(width: 6),
         ],
         Expanded(child: Text(keepWords(line), style: AppTextStyles.body2)),
-        if (onOpenWork != null) const Icon(Icons.chevron_right_rounded, size: 20, color: AppColors.textTertiary),
+        if (onOpenWork != null) const Icon(
+            Icons.chevron_right_rounded, size: 20, color: AppColors.textTertiary,
+          ),
         if (label != null) ...[
           const SizedBox(width: 12),
           ElevatedButton(
             onPressed: onTap,
             style: ButtonStyle(
               minimumSize: const WidgetStatePropertyAll(Size(64, 40)),
-              padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 16)),
-              textStyle: WidgetStatePropertyAll(AppTextStyles.body2.copyWith(fontWeight: FontWeight.w600)),
+              padding: const WidgetStatePropertyAll(
+                EdgeInsets.symmetric(horizontal: 16),
+              ),
+              textStyle: WidgetStatePropertyAll(
+                AppTextStyles.body2.copyWith(fontWeight: FontWeight.w600),
+              ),
             ),
             child: oneLine(label),
           ),
@@ -463,7 +502,9 @@ class _ClientActions extends StatelessWidget {
       ],
     );
     if (onOpenWork == null) return row;
-    return InkWell(onTap: onOpenWork, borderRadius: BorderRadius.circular(AppRadius.md), child: row);
+    return InkWell(
+      onTap: onOpenWork, borderRadius: BorderRadius.circular(AppRadius.md), child: row,
+    );
   }
 }
 
@@ -574,15 +615,21 @@ class _WorkerActions extends StatelessWidget {
       // 시범 가게: 출근 → 퇴근 버튼 하나(12-06 대표). GPS·카드 출근 어느 쪽이든 — 화면이 출근한 근무에만 넘긴다
       line = '출근했어요 · 끝나면 눌러 주세요';
       icon = Icons.check_circle_rounded;
-      action = (label: '퇴근했어요', onTap: onClockOut, loading: false, primary: true);
+      action = (
+        label: '퇴근했어요', onTap: onClockOut, loading: false, primary: true,
+      );
     } else if (!checkedIn && checkinRequest?.state == 'pending') {
       line = checkinRequest!.workerLine;
     } else if (canCheckin && checkinRequest?.state == 'rejected') {
       line = checkinRequest!.workerLine;
-      action = (label: '다시 요청', onTap: onCheckin, loading: checkinLoading, primary: true);
+      action = (
+        label: '다시 요청', onTap: onCheckin, loading: checkinLoading, primary: true,
+      );
     } else if (canCheckin) {
       line = '근무지에 도착하면 출근 확인을 눌러 주세요';
-      action = (label: '출근 확인', onTap: onCheckin, loading: checkinLoading, primary: true);
+      action = (
+        label: '출근 확인', onTap: onCheckin, loading: checkinLoading, primary: true,
+      );
     } else if (ended) {
       line = '근무가 끝났어요';
       icon = checkedIn ? Icons.check_circle_rounded : null;
@@ -591,7 +638,9 @@ class _WorkerActions extends StatelessWidget {
           : (label: '후기 남기기', onTap: onGoReview, loading: false, primary: true);
       if (hasReviewed) line = '$line · 후기를 남겼어요';
     } else if (wouldCheckin && nextWork != null &&
-        DateUtils.dateOnly(DateTime.parse(nextWork!.workDate)).isAfter(DateUtils.dateOnly(DateTime.now()))) {
+        DateUtils.dateOnly(
+          DateTime.parse(nextWork!.workDate),
+        ).isAfter(DateUtils.dateOnly(DateTime.now()))) {
       line = upcomingWorkLine(nextWork!);
       icon = Icons.event_available_rounded;
     } else if (wouldCheckin) {
@@ -626,8 +675,12 @@ class _WorkerActions extends StatelessWidget {
 
     final btnStyle = ButtonStyle(
       minimumSize: const WidgetStatePropertyAll(Size(64, 40)),
-      padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 16)),
-      textStyle: WidgetStatePropertyAll(AppTextStyles.body2.copyWith(fontWeight: FontWeight.w600)),
+      padding: const WidgetStatePropertyAll(
+        EdgeInsets.symmetric(horizontal: 16),
+      ),
+      textStyle: WidgetStatePropertyAll(
+        AppTextStyles.body2.copyWith(fontWeight: FontWeight.w600),
+      ),
     );
     Widget? button;
     if (action != null) {
@@ -749,7 +802,9 @@ class ChatRoomConsentBanner extends StatelessWidget {
           const Expanded(
             child: Text(
               '사장님의 대화 요청입니다.\n수락 시 채팅이 시작되고 연락이 가능해요.',
-              style: TextStyle(fontSize: AppFontSize.meta, color: AppColors.primaryDark),
+              style: TextStyle(
+                fontSize: AppFontSize.meta, color: AppColors.primaryDark,
+              ),
             ),
           ),
           const SizedBox(width: 8),
@@ -761,7 +816,9 @@ class ChatRoomConsentBanner extends StatelessWidget {
               minimumSize: Size.zero,
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
-            child: const Text('거절', style: TextStyle(fontSize: AppFontSize.meta)),
+            child: const Text(
+              '거절', style: TextStyle(fontSize: AppFontSize.meta),
+            ),
           ),
           const SizedBox(width: 4),
           ElevatedButton(
@@ -827,7 +884,9 @@ class ChatRoomCancelledBanner extends StatelessWidget {
             child: Text(
               '알바생이 이 공고에 대한 지원을 취소했어요.\n'
               '지금 다른 공고도 한 번 올려보실래요?',
-              style: TextStyle(fontSize: AppFontSize.meta, color: AppColors.error),
+              style: TextStyle(
+                fontSize: AppFontSize.meta, color: AppColors.error,
+              ),
             ),
           ),
           const SizedBox(width: 8),
@@ -843,7 +902,9 @@ class ChatRoomCancelledBanner extends StatelessWidget {
                 borderRadius: BorderRadius.circular(999),
               ),
             ),
-            child: const Text('공고 더 쓰기', style: TextStyle(fontSize: AppFontSize.caption)),
+            child: const Text(
+              '공고 더 쓰기', style: TextStyle(fontSize: AppFontSize.caption),
+            ),
           ),
         ],
       ),

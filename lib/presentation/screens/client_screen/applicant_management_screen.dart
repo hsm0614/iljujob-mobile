@@ -113,7 +113,9 @@ class ApplicantModel {
     );
   }
 
-  static const _confirmedWork = {'accepted', 'scheduled', 'day_before_confirmed', 'day_of_confirmed', 'checked_in'};
+  static const _confirmedWork = {
+    'accepted', 'scheduled', 'day_before_confirmed', 'day_of_confirmed', 'checked_in',
+  };
 
   /// 단계 하나로 — 'pending'(채용 전) · 'proposed'(제안 보냄) · 'confirmed' · 'completed' · 'no_show' · 'canceled'
   String get stage {
@@ -164,7 +166,7 @@ class ApplicantModel {
   int get sortWeight {
     if (isCanceled) return 5; // 취소는 항상 맨 아래
     if (needsReply) return 0; // 답할 차례가 맨 위
-    return switch (stage) { 'pending' => 1, 'proposed' => 2, 'confirmed' => 3, _ => 4 };
+    return switch (stage) { 'pending' => 1, 'proposed' => 2, 'confirmed' => 3, _ => 4, };
   }
 }
 
@@ -182,6 +184,7 @@ class JobApplicantGroup {
   final String? payType;
   final int? pay;
   final String? weekdays;
+  final String? jobType;
 
   JobApplicantGroup({
     required this.jobId,
@@ -196,6 +199,7 @@ class JobApplicantGroup {
     this.payType,
     this.pay,
     this.weekdays,
+    this.jobType,
   });
 
   factory JobApplicantGroup.fromJson(Map<String, dynamic> j) {
@@ -221,6 +225,7 @@ class JobApplicantGroup {
       payType: j['pay_type']?.toString(),
       pay: int.tryParse('${j['pay'] ?? ''}'.split('.').first),
       weekdays: j['weekdays']?.toString(),
+      jobType: j['job_type']?.toString(),
     );
   }
 
@@ -342,7 +347,9 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
         ),
       ).timeout(const Duration(seconds: 10));
 
-      if (res.statusCode != 200) throw Exception('서버 오류 (${res.statusCode})'); // 노출 금지 — catch 에서 Msg 로 치환
+      if (res.statusCode != 200) throw Exception(
+          '서버 오류 (${res.statusCode})',
+        ); // 노출 금지 — catch 에서 Msg 로 치환
 
       final data = jsonDecode(res.body);
       final groups =
@@ -420,7 +427,9 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
   }
 
   // 행에서 바로 [채용 제안] → 조건 확인 카드. 채팅방이 없으면 서버가 만든다(방 단위로 약속을 묶는다)
-  Future<void> _proposeFromRow(ApplicantModel applicant, JobApplicantGroup group) async {
+  Future<void> _proposeFromRow(
+    ApplicantModel applicant, JobApplicantGroup group,
+  ) async {
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -430,7 +439,9 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
         children: [
           const Padding(
             padding: EdgeInsets.fromLTRB(20, 8, 20, 4),
-            child: Text('근무 제안을 보내요. 알바생이 수락하면 확정돼요.', style: AppTextStyles.body2),
+            child: Text(
+              '근무 제안을 보내요. 알바생이 수락하면 확정돼요.', style: AppTextStyles.body2,
+            ),
           ),
           Flexible(
             child: ProposeWorkConfirmationSheet(
@@ -444,10 +455,11 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
               defaultStartTime: group.startTime,
               defaultEndTime: group.endTime,
               weekdays: group.weekdays,
+              jobType: group.jobType,
               onPropose: (_) {
-                ScaffoldMessenger.of(
-                  context,
-                ).showSnackBar(const SnackBar(content: Text('근무 제안을 보냈어요. 알바생이 수락하면 확정돼요.')));
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('근무 제안을 보냈어요. 알바생이 수락하면 확정돼요.')),
+                );
                 _fetch();
               },
             ),
@@ -698,7 +710,11 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
       final body = jsonDecode(res.body) as Map<String, dynamic>;
       if (res.statusCode == 409) {
         // 고른 사람 모두 대화가 끝났거나 막힌 방 — 서버 문구를 그대로
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(body['message']?.toString() ?? Msg.messageSendFailed)));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(body['message']?.toString() ?? Msg.messageSendFailed),
+          ),
+        );
         return;
       }
       if (res.statusCode != 200) {
@@ -776,7 +792,9 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
                             }),
                             icon: const Icon(Icons.arrow_back_rounded, size: 18),
                             label: const Text('사람별로 보기'),
-                            style: TextButton.styleFrom(foregroundColor: AppColors.textSecondary),
+                            style: TextButton.styleFrom(
+                            foregroundColor: AppColors.textSecondary,
+                          ),
                           ),
                           _buildSummaryRow(),
                           const SizedBox(height: 12),
@@ -797,7 +815,9 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
                   loading: _bulkSending,
                   onPressed:
                       selectedCount > 0
-                          ? () => _showBulkMessageSheet(_groups.firstWhere((g) => g.jobId == _selectingJob))
+                          ? () => _showBulkMessageSheet(
+                        _groups.firstWhere((g) => g.jobId == _selectingJob),
+                      )
                           : null,
                 ),
               )
@@ -820,15 +840,23 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
 
   Widget _buildPeopleView() {
     final all = _people;
-    final today = DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day);
+    final today = DateTime(
+      DateTime.now().year, DateTime.now().month, DateTime.now().day,
+    );
     final reply = all.where((p) => p.$1.needsReply).toList()
       ..sort((x, y) => y.$1.appliedAt.compareTo(x.$1.appliedAt));
     final toConfirm = all
-        .where((p) => !p.$1.needsReply && (p.$1.stage == 'pending' || p.$1.stage == 'proposed') && p.$2.jobStatus == 'active')
+        .where(
+              (p) => !p.$1.needsReply && (p.$1.stage == 'pending' || p.$1.stage == 'proposed') && p.$2.jobStatus == 'active',
+            )
         .toList()
-      ..sort((x, y) => y.$1.safeActivityScore.compareTo(x.$1.safeActivityScore));
+      ..sort(
+            (x, y) => y.$1.safeActivityScore.compareTo(x.$1.safeActivityScore),
+          );
     final scheduled = all.where((p) => p.$1.stage == 'confirmed').toList();
-    final done = all.where((p) => p.$1.stage == 'completed' || p.$1.stage == 'no_show').toList();
+    final done = all
+        .where((p) => p.$1.stage == 'completed' || p.$1.stage == 'no_show')
+        .toList();
     // 오늘·내일 출근 — 확정된 사람 중 공고 근무일이 오늘이나 내일
     final soon = scheduled.where((p) {
       final d = _ymd(p.$2.startDate);
@@ -849,12 +877,17 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
         ),
         selectedColor: AppColors.primary,
         backgroundColor: AppColors.bgCard,
-        side: BorderSide(color: _peopleTab == key ? AppColors.primary : AppColors.border),
+        side: BorderSide(
+          color: _peopleTab == key ? AppColors.primary : AppColors.border,
+        ),
         shape: const StadiumBorder(),
       ),
     );
 
-    Widget section(String title, List<(ApplicantModel, JobApplicantGroup)> list, {bool accent = false}) {
+    Widget section(
+      String title, List<(ApplicantModel, JobApplicantGroup)> list, {
+      bool accent = false,
+    }) {
       if (list.isEmpty) return const SizedBox.shrink();
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -862,15 +895,21 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 20, 4, 8),
             child: Text.rich(
-              TextSpan(children: [
+              TextSpan(
+                children: [
                 TextSpan(text: '$title '),
-                TextSpan(text: '${list.length}', style: const TextStyle(color: AppColors.primary)),
-              ]),
+                TextSpan(
+                    text: '${list.length}', style: const TextStyle(color: AppColors.primary),
+                  ),
+                ],
+              ),
               style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700),
             ),
           ),
           Container(
-            decoration: BoxDecoration(color: AppColors.bgCard, borderRadius: BorderRadius.circular(AppRadius.lg)),
+            decoration: BoxDecoration(
+              color: AppColors.bgCard, borderRadius: BorderRadius.circular(AppRadius.lg),
+            ),
             clipBehavior: Clip.antiAlias,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -882,10 +921,18 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
                     child: Align(
                       alignment: Alignment.centerLeft,
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                        decoration: BoxDecoration(color: AppColors.bgMuted, borderRadius: BorderRadius.circular(AppRadius.xs)),
-                        child: Text(g.jobTitle, maxLines: 1, overflow: TextOverflow.ellipsis,
-                            style: AppTextStyles.body2.copyWith(fontSize: AppFontSize.meta)),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7, vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.bgMuted, borderRadius: BorderRadius.circular(AppRadius.xs),
+                        ),
+                        child: Text(
+                          g.jobTitle, maxLines: 1, overflow: TextOverflow.ellipsis,
+                            style: AppTextStyles.body2.copyWith(
+                            fontSize: AppFontSize.meta,
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -924,7 +971,9 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
               ActionChip(
                 label: const Text('공고별로'),
                 onPressed: () => setState(() => _view = 'jobs'),
-                labelStyle: AppTextStyles.body2.copyWith(fontSize: AppFontSize.button, color: AppColors.textSecondary),
+                labelStyle: AppTextStyles.body2.copyWith(
+                  fontSize: AppFontSize.button, color: AppColors.textSecondary,
+                ),
                 backgroundColor: AppColors.bgCard,
                 side: const BorderSide(color: AppColors.border),
                 shape: const StadiumBorder(),
@@ -939,16 +988,26 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
           Container(
             margin: const EdgeInsets.only(top: 16),
             padding: const EdgeInsets.fromLTRB(16, 14, 8, 6),
-            decoration: BoxDecoration(color: AppColors.primaryLight, borderRadius: BorderRadius.circular(AppRadius.lg)),
+            decoration: BoxDecoration(
+              color: AppColors.primaryLight, borderRadius: BorderRadius.circular(AppRadius.lg),
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('오늘·내일 근무', style: AppTextStyles.body2.copyWith(fontWeight: FontWeight.w700, color: AppColors.primaryDark)),
+                Text(
+                  '오늘·내일 근무', style: AppTextStyles.body2.copyWith(
+                    fontWeight: FontWeight.w700, color: AppColors.primaryDark,
+                  ),
+                ),
                 for (final (a, g) in soon)
                   ListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: Text('${a.workerName} · ${g.jobTitle}', maxLines: 1, overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700)),
+                    title: Text(
+                      '${a.workerName} · ${g.jobTitle}', maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.body1.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                     subtitle: Text(
                       [
                         _ymd(g.startDate) == today ? '오늘' : '내일',
@@ -957,7 +1016,9 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
                       ].join(' '),
                       style: AppTextStyles.body2,
                     ),
-                    trailing: TextButton(onPressed: () => _goToChat(a, g), child: const Text('채팅')),
+                    trailing: TextButton(
+                      onPressed: () => _goToChat(a, g), child: const Text('채팅'),
+                    ),
                   ),
               ],
             ),
@@ -985,12 +1046,16 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
           Center(
             child: TextButton(
               onPressed: widget.onGoHome,
-              style: TextButton.styleFrom(foregroundColor: AppColors.textSecondary),
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.textSecondary,
+              ),
               child: const Text('공고별 지원·조회 숫자 보기 ›'),
             ),
           )
         else
-          Text('공고별 지원·조회 숫자는 홈에서 봐요', textAlign: TextAlign.center, style: AppTextStyles.body2),
+          Text(
+            '공고별 지원·조회 숫자는 홈에서 봐요', textAlign: TextAlign.center, style: AppTextStyles.body2,
+          ),
       ],
     );
   }
@@ -998,24 +1063,36 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
   List<Widget> _ariCardLinks() {
     // 아직 정할 사람만(확정·끝난 사람 빼고, 진행 중 공고) — 위 '할 일 N'의 '쓸지 정해 주세요'와 같은 기준
     int undecided(JobApplicantGroup g) =>
-        g.jobStatus != 'active' ? 0 : g.activeApplicants.where((a) => a.stage == 'pending' || a.stage == 'proposed').length;
+        g.jobStatus != 'active' ? 0 : g.activeApplicants
+              .where((a) => a.stage == 'pending' || a.stage == 'proposed')
+              .length;
     final groups = _groups.where((g) => undecided(g) > 0).toList();
     if (groups.isEmpty) return const [];
     return [
       Container(
         margin: const EdgeInsets.only(top: 16),
         padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
-        decoration: BoxDecoration(color: AppColors.bgSoft, borderRadius: BorderRadius.circular(AppRadius.lg)),
+        decoration: BoxDecoration(
+          color: AppColors.bgSoft, borderRadius: BorderRadius.circular(AppRadius.lg),
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('아리가 정리한 지원자', style: AppTextStyles.body2.copyWith(fontWeight: FontWeight.w700)),
+            Text(
+              '아리가 정리한 지원자', style: AppTextStyles.body2.copyWith(fontWeight: FontWeight.w700),
+            ),
             for (final g in groups)
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                title: Text(g.jobTitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTextStyles.body1),
-                subtitle: Text('지원자 ${undecided(g)}명', style: AppTextStyles.body2),
-                trailing: const Icon(Icons.chevron_right_rounded, color: AppColors.textTertiary),
+                title: Text(
+                  g.jobTitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTextStyles.body1,
+                ),
+                subtitle: Text(
+                  '지원자 ${undecided(g)}명', style: AppTextStyles.body2,
+                ),
+                trailing: const Icon(
+                  Icons.chevron_right_rounded, color: AppColors.textTertiary,
+                ),
                 onTap: () => _openAriCards(g),
               ),
           ],
@@ -1027,14 +1104,20 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
   // ─── 필터·정렬 ─────────────────────────────────────────────────
   // 요약 숫자 한 줄이던 것 → 누를 수 있는 상태 칩. '답장할 차례'가 사장님이 제일 먼저 볼 것
   Widget _buildSummaryRow() {
-    final all = [for (final g in _groups) ...g.applicants.where((a) => !a.isCanceled)];
+    final all = [
+      for (final g in _groups) ...g.applicants.where((a) => !a.isCanceled),
+    ];
     int count(bool Function(ApplicantModel) f) => all.where(f).length;
     final chips = <(String, String, int)>[
       ('all', '전체', all.length),
       ('reply', '답장할 차례', count((a) => a.needsReply)),
-      ('pending', '채용 전', count((a) => a.stage == 'pending' || a.stage == 'proposed')),
+      (
+        'pending', '채용 전', count((a) => a.stage == 'pending' || a.stage == 'proposed'),
+      ),
       ('confirmed', '출근 확정', count((a) => a.stage == 'confirmed')),
-      ('completed', '끝남', count((a) => a.stage == 'completed' || a.stage == 'no_show')),
+      (
+        'completed', '끝남', count((a) => a.stage == 'completed' || a.stage == 'no_show'),
+      ),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1060,7 +1143,9 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
                     ),
                     selectedColor: AppColors.primary,
                     backgroundColor: AppColors.bgCard,
-                    side: BorderSide(color: _filter == key ? AppColors.primary : AppColors.border),
+                    side: BorderSide(
+                      color: _filter == key ? AppColors.primary : AppColors.border,
+                    ),
                     shape: const StadiumBorder(),
                   ),
                 ),
@@ -1073,7 +1158,9 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
             onPressed: () => setState(() => _sortByScore = !_sortByScore),
             icon: const Icon(Icons.swap_vert_rounded, size: 18),
             label: Text(_sortByScore ? '신뢰도 높은 순' : '답장할 차례 먼저'),
-            style: TextButton.styleFrom(foregroundColor: AppColors.textSecondary),
+            style: TextButton.styleFrom(
+              foregroundColor: AppColors.textSecondary,
+            ),
           ),
         ),
       ],
@@ -1103,10 +1190,14 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
               padding: const EdgeInsets.fromLTRB(16, 4, 8, 12),
               child: Row(
                 children: [
-                  const Expanded(child: Text('아직 지원자가 없어요', style: AppTextStyles.body2)),
+                  const Expanded(
+                    child: Text('아직 지원자가 없어요', style: AppTextStyles.body2),
+                  ),
                   // 일주 매니저: 전에 함께 일한 알바생을 이 공고로 다시 부른다
                   TextButton(
-                    onPressed: () => Navigator.pushNamed(context, '/regulars', arguments: group.jobId),
+                    onPressed: () => Navigator.pushNamed(
+                      context, '/regulars', arguments: group.jobId,
+                    ),
                     child: const Text('단골 다시 부르기'),
                   ),
                 ],
@@ -1114,17 +1205,23 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
             )
           else ...[
             for (final (i, a) in showList.indexed)
-              _buildApplicantRow(a, group, isLast: i == showList.length - 1 && !hasMore),
+              _buildApplicantRow(
+                a, group, isLast: i == showList.length - 1 && !hasMore,
+              ),
             if (hasMore)
               InkWell(
                 onTap: () => setState(() => _expanded[group.jobId] = !isExpanded),
-                borderRadius: const BorderRadius.vertical(bottom: Radius.circular(AppRadius.lg)),
+                borderRadius: const BorderRadius.vertical(
+                  bottom: Radius.circular(AppRadius.lg),
+                ),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   child: Center(
                     child: Text(
                       isExpanded ? '접기' : '${visible.length - _applicantsPreview}명 더보기',
-                      style: AppTextStyles.body2.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.w600),
+                      style: AppTextStyles.body2.copyWith(
+                        color: AppColors.textPrimary, fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ),
@@ -1158,7 +1255,9 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
               children: [
                 Row(
                   children: [
-                    if (closed) ...[const JobSignalBadge(label: '마감'), const SizedBox(width: 6)],
+                    if (closed) ...[
+                      const JobSignalBadge(label: '마감'), const SizedBox(width: 6),
+                    ],
                     Flexible(
                       child: Text(
                         group.jobTitle,
@@ -1223,7 +1322,9 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
                   applicant.workerName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w600, color: AppColors.textSecondary),
+                  style: AppTextStyles.body1.copyWith(
+                    fontWeight: FontWeight.w600, color: AppColors.textSecondary,
+                  ),
                 ),
                 const SizedBox(height: 2),
                 Text(subtitle, style: AppTextStyles.body2),
@@ -1254,8 +1355,12 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
     ].join(' · ');
     // 상태 배지는 진행된 단계만. '처리 필요'는 거의 모든 행에 붙어 정보가 없었다(Everyone-Has-It)
     final status = switch (applicant.stage) {
-      'completed' => const JobSignalBadge(label: '근무 완료', signal: JobSignal.trust),
-      'confirmed' => const JobSignalBadge(label: '출근 확정', signal: JobSignal.trust),
+      'completed' => const JobSignalBadge(
+        label: '근무 완료', signal: JobSignal.trust,
+      ),
+      'confirmed' => const JobSignalBadge(
+        label: '출근 확정', signal: JobSignal.trust,
+      ),
       'proposed' => const JobSignalBadge(label: '제안 보냄'),
       'no_show' => const JobSignalBadge(label: '노쇼'),
       _ => null,
@@ -1303,7 +1408,9 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
                           applicant.workerName,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+                          style: AppTextStyles.body1.copyWith(
+                            fontWeight: FontWeight.w700, color: AppColors.textPrimary,
+                          ),
                         ),
                       ),
                       if (status != null) ...[const SizedBox(width: 4), status],
@@ -1314,7 +1421,9 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
                   if (!selecting) ...[
                     ApplicantActions(
                       onPropose: canPropose ? () {
-                        ClientTrackingService.instance.track('work_promise_nudge_tap', properties: {'surface': 'applicant_row'});
+                        ClientTrackingService.instance.track(
+                                'work_promise_nudge_tap', properties: {'surface': 'applicant_row'},
+                              );
                         _proposeFromRow(applicant, group);
                       } : null,
                       chatLabel: applicant.unreadCount > 0 ? '답장 ${applicant.unreadCount}' : '채팅',
@@ -1334,7 +1443,11 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
                             TextSpan(
                               style: AppTextStyles.body2,
                               children: [
-                                TextSpan(text: aiLine.$1, style: const TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.w600)),
+                                TextSpan(
+                                  text: aiLine.$1, style: const TextStyle(
+                                    color: AppColors.textPrimary, fontWeight: FontWeight.w600,
+                                  ),
+                                ),
                                 if (aiLine.$2.isNotEmpty) TextSpan(text: ' · ${aiLine.$2}'),
                               ],
                             ),
@@ -1358,11 +1471,15 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
                                 TextSpan(
                                   style: AppTextStyles.body2,
                                   children: [
-                                    TextSpan(text: visiblePhone ?? applicant.workerPhoneMasked),
+                                    TextSpan(
+                                      text: visiblePhone ?? applicant.workerPhoneMasked,
+                                    ),
                                     const TextSpan(text: '  '),
                                     TextSpan(
                                       text: phoneLoading ? '확인 중' : visiblePhone != null ? '복사' : '번호 보기',
-                                      style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.w600),
+                                      style: const TextStyle(
+                                        color: AppColors.primary, fontWeight: FontWeight.w600,
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -1525,7 +1642,9 @@ class ApplicantActions extends StatelessWidget {
   final VoidCallback? onPropose;
   final VoidCallback onChat;
   final String chatLabel;
-  const ApplicantActions({super.key, this.onPropose, required this.onChat, required this.chatLabel});
+  const ApplicantActions({
+    super.key, this.onPropose, required this.onChat, required this.chatLabel,
+  });
 
   @override
   // 카드 안 버튼은 높이 40 — 주 행동은 파랑 채움, 채팅은 회색 채움. 파란 글자 버튼이 흩어져 있던 것(12-06 갤럭시)
@@ -1536,8 +1655,12 @@ class ApplicantActions extends StatelessWidget {
       runSpacing: 8,
       children: [
         if (onPropose != null)
-          FilledButton(style: appSmallButton, onPressed: onPropose, child: const Text('채용 제안하기')),
-        OutlinedButton(style: appSmallButton, onPressed: onChat, child: Text(chatLabel)),
+          FilledButton(
+            style: appSmallButton, onPressed: onPropose, child: const Text('채용 제안하기'),
+          ),
+        OutlinedButton(
+          style: appSmallButton, onPressed: onChat, child: Text(chatLabel),
+        ),
       ],
     ),
   );
