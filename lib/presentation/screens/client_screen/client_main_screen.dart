@@ -582,6 +582,7 @@ class _ClientMainScreenState extends State<ClientMainScreen>
           ? Scaffold(
               appBar: AlbailjuAppBar(
                 title: '출퇴근',
+                brand: true, // 다른 탭(지원자·채팅·마이)과 같은 탭 제목 모양(12-06 갤럭시)
                 actions: [
                   AlbailjuPostJobCta(
                     label: '공고',

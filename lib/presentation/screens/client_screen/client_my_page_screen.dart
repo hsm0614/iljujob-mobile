@@ -454,7 +454,7 @@ class _ClientMyPageScreenState extends State<ClientMyPageScreen> {
               elevation: 0,
               toolbarHeight: 52,
               titleSpacing: 20,
-              title: Text('마이', style: AppTextStyles.tabTitle.copyWith(color: AppColors.textPrimary)),
+              title: Text('마이', style: AppTextStyles.tabTitle), // 탭 제목은 한 모양 — 이 탭만 검정이었다(12-06 갤럭시)
             ),
             SliverList.list(
               children: [
