@@ -40,6 +40,41 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
+  testWidgets('공용 시트는 닫기 아이콘 없이 내용 높이로 열리고 배경은 30%다', (t) async {
+    final ctx = await _host(t);
+    Future<double> heightWith(double height) async {
+      final closed = showAppSheet(ctx, title: '확인', child: SizedBox(height: height));
+      await t.pumpAndSettle();
+      final frame = find.byType(AppSheetFrame);
+      final route = ModalRoute.of(t.element(frame))! as ModalBottomSheetRoute;
+      expect(route.barrierColor, const Color(0x4D000000));
+      expect(find.byTooltip('닫기'), findsNothing);
+      expect(find.byIcon(Icons.close_rounded), findsNothing);
+      final size = t.getSize(frame);
+      expect(size.height, lessThanOrEqualTo(667 * .85));
+      await t.tapAt(const Offset(8, 8));
+      await t.pumpAndSettle();
+      expect(await closed, isFalse);
+      return size.height;
+    }
+
+    final short = await heightWith(20);
+    expect(await heightWith(80), closeTo(short + 60, .01));
+    expect(await heightWith(1000), closeTo(667 * .85, .01));
+
+    showModalBottomSheet<void>(
+      context: ctx,
+      builder: (_) => const AppSheetFrame(title: '목록', body: AppSheetTile(title: '직원')),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('목록'), findsOneWidget);
+    expect(find.byTooltip('닫기'), findsNothing);
+    expect(find.byIcon(Icons.close_rounded), findsNothing);
+    await t.drag(find.text('목록'), const Offset(0, 300));
+    await t.pumpAndSettle();
+    expect(find.byType(AppSheetFrame), findsNothing);
+  });
+
   testWidgets('확인 시트: 긴 설명 + child, 확인 = true', (t) async {
     final ctx = await _host(t);
     late Future<bool> r;
