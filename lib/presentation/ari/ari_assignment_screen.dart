@@ -524,7 +524,7 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
 
   /// 사장님 [기록이 맞아요] = 근무 끝(서버 completed, 12-06 §0 '[확인] 하나')
   Future<void> _confirm() => _run(() async {
-    final res = await AriService.confirm(widget.id, (_rec['version'] as num).toInt());
+    final res = await AriService.confirm(widget.id, _rec);
     return res['completed'] == true ? '근무를 마쳤어요.' : '확인했어요.';
   });
 

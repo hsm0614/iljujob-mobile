@@ -113,15 +113,17 @@ class AriService {
 
   static Future<Map<String, dynamic>> setBreak(int id, String answer, [int? minutes]) =>
       _call('POST', '/assignments/$id/break', {'answer': answer, if (minutes != null) 'minutes': minutes});
-  /// [기록이 맞아요]. 화면을 연 뒤 기록이 바뀌었으면(쉰 시간 답·GPS 출근 등) 서버가 STALE_VERSION —
-  /// 첫 탭이 실패하던 것(12-06 대표 시험): 새 판 번호를 받아 한 번만 다시 보낸다
-  static Future<Map<String, dynamic>> confirm(int id, int version) async {
+  /// [기록이 맞아요]. 화면을 연 뒤 판 번호만 바뀌고 출근·퇴근·쉰 시간은 그대로면(예: 알림 표시) 한 번 다시 보낸다.
+  /// 시간이 바뀌었으면 다시 보내지 않는다 — 사장님이 못 본 기록을 승인하면 안 된다(12-06 점검). 화면이 새로 받아 다시 묻는다
+  static Future<Map<String, dynamic>> confirm(int id, Map shown) async {
     try {
-      return await _call('POST', '/assignments/$id/confirm', {'version': version});
+      return await _call('POST', '/assignments/$id/confirm', {'version': shown['version']});
     } on AriException catch (e) {
       if (e.code != 'STALE_VERSION') rethrow;
-      final fresh = ((await detail(id))['record'] as Map?)?['version'];
-      return _call('POST', '/assignments/$id/confirm', {'version': fresh});
+      final fresh = ((await detail(id))['record'] as Map?) ?? const {};
+      final same = ['in_at', 'out_at', 'break_min'].every((k) => '${fresh[k]}' == '${shown[k]}');
+      if (!same) rethrow;
+      return _call('POST', '/assignments/$id/confirm', {'version': fresh['version']});
     }
   }
   static Future<Map<String, dynamic>> correct(int id, Map<String, dynamic> body) =>
