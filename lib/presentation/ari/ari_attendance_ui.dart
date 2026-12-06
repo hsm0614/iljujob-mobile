@@ -14,7 +14,7 @@ Widget ariButtonTheme(BuildContext context, Widget child) => OutlinedButtonTheme
 
 Iterable<Map> ariAttendanceTodos(Map? data) =>
     (data?['todos'] as List? ?? const []).whereType<Map>().where(
-      (row) => const {'checkin_request', 'missing_out', 'not_in', 'same_device'}.contains(row['kind']),
+      (row) => const {'checkin_request', 'correction', 'disputed', 'missing_out', 'not_in', 'same_device'}.contains(row['kind']),
     );
 
 // 채팅이나 출퇴근에서 요청을 처리하면 오늘 건수를 서버에서 다시 읽는다.

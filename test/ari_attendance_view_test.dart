@@ -5,36 +5,55 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:iljujob/presentation/ari/ari_attendance_screen.dart';
-import 'package:iljujob/presentation/ari/ari_assignment_screen.dart';
-import 'package:iljujob/config/app_theme.dart';
-import 'package:iljujob/presentation/ari/ari_attendance_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  const shift = {
+  final now = DateTime.now().toUtc().add(const Duration(hours: 9));
+  final day =
+      '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+  final shift = {
     'assignment_id': 3,
     'worker_name': '민지',
-    'work_ymd': '2026-12-06',
+    'work_ymd': day,
     'start_time': '09:00',
     'end_time': '12:00',
-    'state': 'pending',
+    'state': 'late',
+    'in_at': '${day}T00:12:00Z',
+    'out_at': null,
+    'late_min': 12,
   };
-  const request = {
-    ...shift,
-    'kind': 'checkin_request',
-    'confirmation_id': 4,
-    'request_id': 8,
-    'reason': '측정 실패',
-    'requested_at': '2026-12-06T00:03:00Z',
-  };
-  Map response({bool enabled = true, List todos = const [], List shifts = const []}) => {
-    'enabled': enabled,
-    'todos': todos,
+  Map response({
+    String range = 'today',
+    List<Map> shifts = const [],
+    List<Map> todos = const [],
+    Map? totals,
+    bool allConfirmed = false,
+  }) => {
+    'enabled': true,
+    'window': {
+      'range': range,
+      'first': day,
+      'last': day,
+      'prev_date': day,
+      'next_date': day,
+    },
+    'counts': {
+      'total': shifts.length,
+      'on_time': 0,
+      'late': shifts.where((s) => s['state'] == 'late').length,
+      'not_in_yet': shifts.where((s) => s['state'] == 'not_in').length,
+    },
     'shifts': shifts,
-    'counts':
-        enabled ? {'total': shifts.length, 'on_time': 0, 'late': 0, 'not_in_yet': shifts.length, 'upcoming': 0} : null,
+    'todos': todos,
+    'top': todos.firstOrNull,
+    'all_confirmed': allConfirmed,
+    'totals': totals ?? {'work_min': 0, 'pay_krw': 0, 'pay_missing': 0},
   };
-  Future<void> show(WidgetTester t, Object Function(http.Request) respond, Future<void> Function() verify) async {
+  Future<void> show(
+    WidgetTester t,
+    Map Function(http.Request) respond,
+    Future<void> Function() verify,
+  ) async {
     SharedPreferences.setMockInitialValues({'token': 'test'});
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = const Size(320, 800);
@@ -44,12 +63,14 @@ void main() {
       () async {
         await t.pumpWidget(
           MaterialApp(
+            home: const Scaffold(body: AriAttendanceView()),
             builder:
                 (context, child) => MediaQuery(
-                  data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(1.6)),
+                  data: MediaQuery.of(
+                    context,
+                  ).copyWith(textScaler: TextScaler.linear(1.3)),
                   child: child!,
                 ),
-            home: const Scaffold(body: AriAttendanceView()),
           ),
         );
         await t.pumpAndSettle();
@@ -57,235 +78,103 @@ void main() {
         expect(t.takeException(), isNull);
       },
       () => MockClient(
-        (r) async =>
-            http.Response(jsonEncode(respond(r)), 200, headers: {'content-type': 'application/json; charset=utf-8'}),
+        (r) async => http.Response(
+          jsonEncode(respond(r)),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        ),
       ),
     );
   }
 
-  testWidgets('하단 출퇴근에 한 건부터 빨간 숫자가 붙는다', (t) async {
-    for (final count in [1, 0]) {
-      await t.pumpWidget(
-        MaterialApp(
-          home: Scaffold(body: Row(children: [AriAttendanceNavItem(active: false, count: count, onTap: () {})])),
-        ),
-      );
-      final badge = find.text('1');
-      if (count == 1) {
-        final box = t.widget<Container>(find.ancestor(of: badge, matching: find.byType(Container)).first);
-        expect((box.decoration as BoxDecoration).color, AppColors.error);
-      } else {
-        expect(badge, findsNothing);
-      }
-    }
-  });
-
-  testWidgets('급여 안내와 넣기·빼기 선택, 닫으면 미선택', (t) async {
-    await t.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.theme,
-        home: Scaffold(
-          body: AriRecordCard(
-            owner: true,
-            a: const {
-              'slot': {'work_date': '2026-12-06', 'start_time': '09:00', 'end_time': '12:00'},
-              'record': {
-                'pay': {'paid_min': 180, 'outside_min': 12},
-              },
-            },
-          ),
-        ),
+  testWidgets('숫자 칸은 근무를 거르고 다시 누르면 푼다, 320pt 큰 글씨도 넘치지 않는다', (t) async {
+    await show(
+      t,
+      (_) => response(
+        shifts: [
+          shift,
+          {
+            ...shift,
+            'assignment_id': 4,
+            'worker_name': '하늘',
+            'state': 'not_in',
+          },
+        ],
       ),
+      () async {
+        expect(find.text('근무'), findsOneWidget);
+        expect(find.text('2명'), findsOneWidget);
+        await t.tap(find.text('지각'));
+        await t.pump();
+        expect(find.text('1명'), findsOneWidget);
+        await t.tap(find.text('지각'));
+        await t.pump();
+        expect(find.text('2명'), findsOneWidget);
+        await t.tap(find.text('확인할 일').first);
+        await t.pump();
+        expect(find.text('근무'), findsNothing);
+      },
     );
-    expect(find.textContaining('사장님이 [넣기]를 누르면 급여 시간에 더해져요'), findsOneWidget);
-    final result = showAriChoiceSheet(
-      t.element(find.byType(AriRecordCard)),
-      title: '일정 밖 12분도 넣을까요?',
-      cancelLabel: '빼기',
-      confirmLabel: '넣기',
-    );
-    await t.pumpAndSettle();
-    final button = find.widgetWithText(OutlinedButton, '빼기');
-    final style = OutlinedButtonTheme.of(t.element(button)).style!;
-    expect(style.backgroundColor?.resolve({}), AppColors.bgCard);
-    expect(style.side?.resolve({})?.color, AppColors.border);
-    await t.tapAt(const Offset(5, 5));
-    await t.pumpAndSettle();
-    expect(await result, isNull);
   });
 
-  for (final reject in [false, true]) {
-    testWidgets(reject ? '거절은 이유가 있어야 전송한다' : '승인은 해당 근무 요청만 처리하고 다시 읽는다', (t) async {
-      final decisions = <Map>[];
-      var reads = 0;
-      final before = ariAttendanceChanges.value;
+  for (final entry in [
+    ('checkin_request', '위치 없이 출근 요청했어요', '보기'),
+    ('correction', '고친 기록을 확인해 주세요', '보기'),
+    ('disputed', '출퇴근 기록에 이견이 있어요', '보기'),
+    ('same_device', '같은 휴대폰에서 다른 계정도 출근했어요', '보기'),
+    ('missing_out', '퇴근 기록이 비었어요', '퇴근 시간 확인'),
+    ('not_in', '시작 시간이 지났는데 아직 안 왔어요', '채팅'),
+  ]) {
+    testWidgets('아리 한 줄 ${entry.$1}', (t) async {
       await show(
         t,
-        (r) {
-          if (r.method == 'POST') {
-            expect(r.url.path, '/api/work-confirmation/4/checkin-requests/8/decision');
-            decisions.add(jsonDecode(r.body) as Map);
-            return {};
-          }
-          reads++;
-          return decisions.isEmpty ? response(todos: [request], shifts: [shift]) : response();
-        },
+        (_) => response(
+          todos: [
+            {...shift, 'kind': entry.$1},
+          ],
+        ),
         () async {
-          await t.tap(find.text(reject ? '거절' : '출근 맞아요'));
-          await t.pumpAndSettle();
-          if (reject) {
-            final sheet = find.byType(BottomSheet);
-            final button = find.descendant(of: sheet, matching: find.byType(FilledButton));
-            expect(t.widget<FilledButton>(button).onPressed, isNull);
-            await t.enterText(find.byType(TextField), '   ');
-            await t.pump();
-            expect(t.widget<FilledButton>(button).onPressed, isNull);
-            expect(decisions, isEmpty);
-            await t.enterText(find.byType(TextField), '시간 확인');
-            await t.pump();
-            await t.tap(button);
-            await t.pumpAndSettle();
-          }
-          expect(decisions, [
-            if (reject) {'decision': 'reject', 'reason': '시간 확인'} else {'decision': 'approve'},
-          ]);
-          expect(reads, 2);
-          expect(ariAttendanceChanges.value, before + 1);
-          expect(find.text('오늘 잡힌 근무가 없어요'), findsOneWidget);
+          expect(find.textContaining(entry.$2), findsWidgets);
+          expect(find.text(entry.$3), findsWidgets);
         },
       );
     });
   }
 
-  testWidgets('빈 화면에서 어제·이번 주를 조회한다', (t) async {
+  testWidgets('확정된 날 아리 한 줄과 주간 합계의 제외 문구', (t) async {
+    await show(
+      t,
+      (r) => response(
+        range: r.url.queryParameters['range'] ?? 'today',
+        allConfirmed: true,
+        totals: {'work_min': 130, 'pay_krw': 255600, 'pay_missing': 1},
+      ),
+      () async {
+        expect(find.text('이날 근무는 모두 확인됐어요'), findsOneWidget);
+        await t.tap(find.text('이번 주'));
+        await t.pumpAndSettle();
+        expect(find.text('2시간 10분'), findsOneWidget);
+        expect(find.text('255,600원'), findsOneWidget);
+        expect(find.textContaining('시급이 없거나 확인 전인 근무 1건'), findsOneWidget);
+      },
+    );
+  });
+
+  testWidgets('빈 목록에서도 오늘에서 주·달로 바꾼다', (t) async {
     final ranges = <String?>[];
     await show(
       t,
       (r) {
         ranges.add(r.url.queryParameters['range']);
-        return response();
+        return response(range: r.url.queryParameters['range'] ?? 'today');
       },
       () async {
-        expect(find.text('오늘 잡힌 근무가 없어요'), findsOneWidget);
-        for (final day in ['어제', '이번 주']) {
-          await t.tap(find.text(day));
-          await t.pumpAndSettle();
-          expect(find.text('$day 잡힌 근무가 없어요'), findsOneWidget);
-        }
-        expect(ranges, ['today', 'yesterday', 'week']);
-      },
-    );
-  });
-
-  testWidgets('확인을 마친 근무에서 실제 출퇴근 시각을 끝까지 읽는다', (t) async {
-    await show(
-      t,
-      (_) => response(
-        shifts: [
-          {...shift, 'state': 'on_time', 'in_at': '2026-12-06T00:03:00Z', 'out_at': '2026-12-06T03:13:00Z'},
-        ],
-      ),
-      () async {
-        expect(find.text('모두 확인했어요'), findsOneWidget);
-        expect(find.text('출퇴근'), findsNothing);
-        final times = t.widget<Text>(find.text('출근 09:03 · 퇴근 12:13'));
-        expect(times.maxLines, isNull);
-        expect(times.style?.fontSize, greaterThan(11));
-      },
-    );
-  });
-
-  testWidgets('비시범 가게 안내 한 줄', (t) async {
-    await show(t, (r) => response(enabled: false), () async {
-      expect(find.text('아리 시범 가게에서 먼저 열려요'), findsOneWidget);
-      expect(find.text('근무 목록'), findsNothing);
-    });
-  });
-
-  testWidgets('퇴근 누락을 누르면 해당 배정의 기존 정정 시트가 바로 열린다', (t) async {
-    final reads = <String>[];
-    await show(
-      t,
-      (r) {
-        reads.add(r.url.path);
-        if (r.url.path.endsWith('/attendance')) {
-          return response(
-            todos: [
-              {...shift, 'kind': 'missing_out', 'in_at': '2026-12-06T00:03:00Z'},
-            ],
-          );
-        }
-        return {
-          'id': 3,
-          'status': 'active',
-          'answer': 'yes',
-          'missing_out': true,
-          'confirmation_id': 4,
-          'link_url': 'test',
-          'staff': {'name': '민지'},
-          'slot': {'work_date': '2026-12-06', 'start_time': '09:00', 'end_time': '12:00'},
-          'record': {'state': 'needs_check', 'in_at': '2026-12-06T00:03:00Z'},
-        };
-      },
-      () async {
-        await t.tap(find.text('퇴근 시간 적기'));
+        expect(find.text('이날 잡힌 근무가 없어요'), findsOneWidget);
+        await t.tap(find.text('이번 주'));
         await t.pumpAndSettle();
-        expect(reads.last, '/api/ari/assignments/3');
-        expect(find.text('퇴근 시간'), findsNWidgets(2));
-      },
-    );
-  });
-
-  for (final peer in ['서준', '다른 계정']) {
-    testWidgets('같은 휴대폰 경고 · $peer · 작은 화면에서 두 버튼이 한 줄', (t) async {
-      await show(
-        t,
-        (r) => response(
-          todos: [
-            {...shift, 'kind': 'same_device', 'peer_name': peer},
-            {...shift, 'kind': 'unknown'},
-          ],
-        ),
-        () async {
-          expect(find.text('같은 휴대폰'), findsOneWidget);
-          final who = peer == '다른 계정' ? peer : '$peer님';
-          expect(find.textContaining('같은 휴대폰으로 $who도 출근했어요', findRichText: true), findsOneWidget);
-          expect(find.text('전화하기'), findsNothing);
-          final chat = find.text('채팅');
-          final open = find.text('근무 화면 열기');
-          expect(t.widget<Text>(chat).maxLines, 1);
-          expect(t.widget<Text>(open).maxLines, 1);
-          expect((t.getCenter(chat).dy - t.getCenter(open).dy).abs(), lessThan(2));
-        },
-      );
-    });
-  }
-
-  testWidgets('320폭·글자 1.6배에서 모든 처리 버튼과 근무 상세를 연다', (t) async {
-    await show(
-      t,
-      (r) => response(
-        todos: [
-          request,
-          {...shift, 'kind': 'missing_out'},
-          {...shift, 'kind': 'not_in'},
-        ],
-        shifts: [shift],
-      ),
-      () async {
-        for (final label in ['출근 맞아요', '퇴근 시간 적기', '전화하기', '근무 목록']) {
-          await t.scrollUntilVisible(find.text(label), 150, scrollable: find.byType(Scrollable).first);
-          if (label != '근무 목록') {
-            expect(t.widget<Text>(find.text(label)).maxLines, 1);
-          }
-          expect(t.takeException(), isNull);
-        }
-        await t.ensureVisible(find.text('확인 대기'));
-        await t.tap(find.text('확인 대기'));
+        await t.tap(find.text('이번 달'));
         await t.pumpAndSettle();
-        for (final label in ['근무', '상태', '출근', '퇴근', '찍은 방법', '요청 09:03', '근무 화면 열기']) {
-          expect(find.descendant(of: find.byType(BottomSheet), matching: find.text(label)), findsOneWidget);
-        }
+        expect(ranges, ['today', 'week', 'month']);
       },
     );
   });

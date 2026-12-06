@@ -54,8 +54,8 @@ class AriService {
     } catch (_) {}
   }
 
-  static Future<Map<String, dynamic>> attendance(String range) =>
-      _call('GET', '/attendance?range=${Uri.encodeQueryComponent(range)}');
+  static Future<Map<String, dynamic>> attendance(String range, {String? date}) =>
+      _call('GET', '/attendance?range=${Uri.encodeQueryComponent(range)}${date == null ? '' : '&date=${Uri.encodeQueryComponent(date)}'}');
 
   /// 홈 맨 위 아리 한 줄과 오늘 근무 집계. 옛 서버는 line만 보낸다.
   static Future<Map<String, dynamic>> homeLine() => _call('GET', '/home-line');
