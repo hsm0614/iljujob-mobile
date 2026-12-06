@@ -247,14 +247,15 @@ class _EditClientProfileScreenState extends State<EditClientProfileScreen> {
   void _showCertificatePickerOptions() {
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
       useSafeArea: true,
       builder:
-          (_) => SafeArea(
-            top: false,
-            child: Column(
+          (_) => AppSheetFrame(
+            title: '사업자등록증 업로드',
+            bodyPadding: const EdgeInsets.only(top: 4, bottom: 30),
+            body: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const AppSheetHeader('사업자등록증 업로드'),
                 AppSheetTile(
                   icon: Icons.photo_camera_outlined,
                   title: '카메라로 촬영',
@@ -279,7 +280,6 @@ class _EditClientProfileScreenState extends State<EditClientProfileScreen> {
                     _pickCertificateFromFile();
                   },
                 ),
-                const SizedBox(height: 12),
               ],
             ),
           ),

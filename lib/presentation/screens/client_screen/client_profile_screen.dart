@@ -184,13 +184,14 @@ class _ClientProfileScreenState extends State<ClientProfileScreen> {
   void _showMoreSheet() {
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
       builder:
-          (ctx) => SafeArea(
-            top: false,
-            child: Column(
+          (ctx) => AppSheetFrame(
+            title: '더보기',
+            bodyPadding: const EdgeInsets.only(top: 4, bottom: 30),
+            body: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const AppSheetHeader('더보기'),
                 AppSheetTile(
                   title: '신고하기',
                   onTap: () {
@@ -206,7 +207,6 @@ class _ClientProfileScreenState extends State<ClientProfileScreen> {
                     _toggleBlockStatus();
                   },
                 ),
-                const SizedBox(height: 12),
               ],
             ),
           ),

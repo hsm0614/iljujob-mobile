@@ -120,57 +120,46 @@ class _AddExperienceScreenState extends State<AddExperienceScreen> {
 
     await showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
       builder: (_) {
-        return SafeArea(
-          top: false,
-          child: SizedBox(
-            height: 320,
-            child: Column(
-              children: [
-                const AppSheetHeader('일한 연도 선택'),
-                Expanded(
-                  child: ListWheelScrollView.useDelegate(
-                    controller: controller,
-                    itemExtent: 44,
-                    physics: const FixedExtentScrollPhysics(),
-                    onSelectedItemChanged: (i) => temp = yearOptions[i],
-                    childDelegate: ListWheelChildBuilderDelegate(
-                      builder: (context, index) {
-                        if (index < 0 || index >= yearOptions.length)
-                          return null;
-                        final y = yearOptions[index];
-                        final selected = y == temp;
-                        return Center(
-                          child: Text(
-                            y,
-                            style: TextStyle(
-                              fontSize: selected ? AppFontSize.titleLg : AppFontSize.buttonLg,
-                              fontWeight:
-                                  selected ? FontWeight.w800 : FontWeight.w500,
-                              color: selected ? kBrand : AppColors.textPrimary,
-                            ),
-                          ),
-                        );
-                      },
-                      childCount: yearOptions.length,
+        return AppSheetFrame(
+          title: '일한 연도 선택',
+          body: SizedBox(
+            height: 232,
+            child: ListWheelScrollView.useDelegate(
+              controller: controller,
+              itemExtent: 44,
+              physics: const FixedExtentScrollPhysics(),
+              onSelectedItemChanged: (i) => temp = yearOptions[i],
+              childDelegate: ListWheelChildBuilderDelegate(
+                builder: (context, index) {
+                  if (index < 0 || index >= yearOptions.length) return null;
+                  final y = yearOptions[index];
+                  final selected = y == temp;
+                  return Center(
+                    child: Text(
+                      y,
+                      style: TextStyle(
+                        fontSize: selected ? AppFontSize.titleLg : AppFontSize.buttonLg,
+                        fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+                        color: selected ? kBrand : AppColors.textPrimary,
+                      ),
                     ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-                  child: AppSheetFrame.actions(
-                    cancelLabel: '취소',
-                    onCancel: () => Navigator.pop(context),
-                    confirmLabel: '선택',
-                    onConfirm: () {
-                      HapticFeedback.selectionClick();
-                      setState(() => selectedYear = temp);
-                      Navigator.pop(context);
-                    },
-                  ),
-                ),
-              ],
+                  );
+                },
+                childCount: yearOptions.length,
+              ),
             ),
+          ),
+          bottom: AppSheetFrame.actions(
+            cancelLabel: '취소',
+            onCancel: () => Navigator.pop(context),
+            confirmLabel: '선택',
+            onConfirm: () {
+              HapticFeedback.selectionClick();
+              setState(() => selectedYear = temp);
+              Navigator.pop(context);
+            },
           ),
         );
       },

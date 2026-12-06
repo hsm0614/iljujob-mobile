@@ -407,14 +407,15 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
   void _showCardActions(Job job) {
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
       builder:
-          (sheetContext) => SafeArea(
-            top: false,
-            child: Column(
+          (sheetContext) => AppSheetFrame(
+            title: job.title,
+            bodyPadding: const EdgeInsets.only(top: 4, bottom: 30),
+            body: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                AppSheetHeader(job.title),
                 AppSheetTile(
                   title: '목록에서 숨기기',
                   subtitle: '이 기기에서만 안 보여요',
@@ -432,7 +433,6 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
                       _confirmCancel(job);
                     },
                   ),
-                const SizedBox(height: 12),
               ],
             ),
           ),

@@ -64,13 +64,14 @@ class _InquiryScreenState extends State<InquiryScreen>
     }
     final src = await showModalBottomSheet<ImageSource>(
       context: context,
+      isScrollControlled: true,
       builder:
-          (_) => SafeArea(
-            top: false,
-            child: Column(
+          (_) => AppSheetFrame(
+            title: '사진 첨부',
+            bodyPadding: const EdgeInsets.only(top: 4, bottom: 30),
+            body: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const AppSheetHeader('사진 첨부'),
                 AppSheetTile(
                   icon: Icons.photo_library_outlined,
                   title: '앨범에서 선택',
@@ -81,7 +82,6 @@ class _InquiryScreenState extends State<InquiryScreen>
                   title: '카메라로 촬영',
                   onTap: () => Navigator.pop(context, ImageSource.camera),
                 ),
-                const SizedBox(height: 12),
               ],
             ),
           ),
