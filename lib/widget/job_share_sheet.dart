@@ -146,67 +146,64 @@ Future<void> showJobShareSheet(BuildContext context, Job job, {required String f
         ),
       );
 
-      return SafeArea(
-        top: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.only(bottom: 14),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const AppSheetHeader('공고 퍼뜨리기'),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Text('아는 사람이 보내 준 공고는 더 많이 지원해요.', style: AppTextStyles.body2),
-              ),
-              const SizedBox(height: 16),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: _Preview(job: job),
-              ),
-              const SizedBox(height: 14),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: SizedBox(
-                  height: 54,
-                  child: FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: _kakao,
-                      foregroundColor: _kakaoInk,
-                      textStyle: const TextStyle(fontSize: AppFontSize.buttonLg, fontWeight: FontWeight.w700),
+      return AppSheetFrame(
+        title: '공고 퍼뜨리기',
+        bodyPadding: const EdgeInsets.only(top: 4, bottom: 30),
+        body: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Text('아는 사람이 보내 준 공고는 더 많이 지원해요.', style: AppTextStyles.body2),
+            ),
+            const SizedBox(height: 16),
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: _Preview(job: job)),
+            const SizedBox(height: 14),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: SizedBox(
+                height: 54,
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _kakao,
+                    foregroundColor: _kakaoInk,
+                    textStyle: const TextStyle(
+                      fontSize: AppFontSize.buttonLg,
+                      fontWeight: FontWeight.w700,
                     ),
-                    onPressed: () => tap('kakao', kakao),
-                    icon: const Icon(Icons.chat_bubble_rounded, size: 22),
-                    label: const Text('카카오톡으로 보내기'),
                   ),
+                  onPressed: () => tap('kakao', kakao),
+                  icon: const Icon(Icons.chat_bubble_rounded, size: 22),
+                  label: const Text('카카오톡으로 보내기'),
                 ),
               ),
-              const SizedBox(height: 10),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Row(
-                  children: [
-                    small(Icons.sms_outlined, '문자', 'sms', sms),
-                    const SizedBox(width: 8),
-                    small(Icons.link_rounded, '링크 복사', 'copy', copy),
-                    const SizedBox(width: 8),
-                    small(Icons.storefront_outlined, '당근 글 복사', 'daangn', daangn),
-                  ],
-                ),
+            ),
+            const SizedBox(height: 10),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Row(
+                children: [
+                  small(Icons.sms_outlined, '문자', 'sms', sms),
+                  const SizedBox(width: 8),
+                  small(Icons.link_rounded, '링크 복사', 'copy', copy),
+                  const SizedBox(width: 8),
+                  small(Icons.storefront_outlined, '당근 글 복사', 'daangn', daangn),
+                ],
               ),
-              const SizedBox(height: 10),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Row(
-                  children: [
-                    paper(false, '스토리 카드', '인스타에 올릴 이미지'),
-                    const SizedBox(width: 8),
-                    paper(true, 'QR 포스터', '뽑아서 가게 앞에'),
-                  ],
-                ),
+            ),
+            const SizedBox(height: 10),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Row(
+                children: [
+                  paper(false, '스토리 카드', '인스타에 올릴 이미지'),
+                  const SizedBox(width: 8),
+                  paper(true, 'QR 포스터', '뽑아서 가게 앞에'),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       );
     },
