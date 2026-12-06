@@ -901,34 +901,15 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
   }
 
   Widget _buildAiReplyBanner(ChatRoomController ctrl) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(20, 2, 8, 2),
-      decoration: const BoxDecoration(
-        color: AppColors.bgMuted,
-        border: Border(bottom: BorderSide(color: AppColors.borderSub)),
-      ),
-      child: Row(
-        children: [
-          const Iljui(size: 18), // 아리 = 일주이
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(
-              'AI가 대신 응대 중 · 직접 답하면 AI는 멈춰요',
-              style: AppTextStyles.caption.copyWith(fontSize: AppFontSize.meta, fontWeight: FontWeight.w600),
-            ),
-          ),
-          TextButton(
-            onPressed: () async {
-              final ok = await ctrl.stopAiReply();
-              if (!ok && mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('잠시 후 다시 시도해 주세요.')));
-              }
-            },
-            child: const Text('AI 멈추기'),
-          ),
-        ],
-      ),
+    if (!ctrl.isClient) return const AriChatBand(isClient: false);
+    return AriChatBand(
+      isClient: true,
+      onStop: () async {
+        final ok = await ctrl.stopAiReply();
+        if (!ok && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('잠시 후 다시 시도해 주세요.')));
+        }
+      },
     );
   }
 
@@ -955,7 +936,7 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
       if (open.isNotEmpty) {
         return _statusStrip(
           Icons.event_available_rounded,
-          '채용 제안이 왔어요 · 아래 카드에서 답해 주세요',
+          '채용 제안이 왔어요 · 아래 근무 카드에서 답해 주세요',
           AppColors.badgeUrgent,
         );
       }
@@ -1302,7 +1283,8 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
               if (ctrl.peerReachable == false)
                 _buildPeerUnreachableBanner(ctrl),
 
-              if (ctrl.isClient && ctrl.aiActive) _buildAiReplyBanner(ctrl),
+              // 사장님: 아리가 묻는 중·정리 끝(사장님 답 전). 알바생: 아리가 묻는 중일 때만
+              if (ctrl.isClient ? ctrl.aiActive : ctrl.aiAsking) _buildAiReplyBanner(ctrl),
 
               // 긴급호출 수락/거절 배너 (알바생 전용)
               _buildUrgentCallBanner(ctrl),

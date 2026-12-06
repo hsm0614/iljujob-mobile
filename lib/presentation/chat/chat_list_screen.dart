@@ -21,6 +21,13 @@ import 'package:iljujob/widget/ad_banner_widget.dart';
 import 'package:iljujob/widget/safe_snackbar.dart';
 import '../../config/messages.dart';
 
+/// 채팅 목록 미리보기 한 줄. 마지막 말이 아리(bot)면 '아리: ' — 사람 말과 구분(12-06 대표)
+String chatPreviewText(String lastMessage, String senderType, {bool isMine = false}) {
+  if (lastMessage.isEmpty) return '대화가 시작되지 않았어요';
+  if (senderType == 'bot') return '아리: $lastMessage';
+  return '${isMine ? '나: ' : ''}$lastMessage';
+}
+
 class ChatListScreen extends StatefulWidget {
   final VoidCallback? onMessagesRead;
 
@@ -614,10 +621,7 @@ class _ChatListScreenState extends State<ChatListScreen>
     final roomId = int.tryParse(chat['id']?.toString() ?? '');
     final isLeaving = roomId != null && _leavingRoomIds.contains(roomId);
 
-    final previewText =
-        lastMessage.isEmpty
-            ? '대화가 시작되지 않았어요'
-            : '${isMine ? '나: ' : ''}$lastMessage';
+    final previewText = chatPreviewText(lastMessage, '$lastSenderType', isMine: isMine);
 
     return Slidable(
       key: ValueKey('room_${chat['id']}'),

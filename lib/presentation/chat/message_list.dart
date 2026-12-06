@@ -2,7 +2,8 @@
 //
 // 채팅방 메시지 목록 렌더링 전담 위젯.
 // - ChatMessageList   : 날짜별 그룹핑 + 메시지 버블 렌더링
-// - _BotMessageBubble : 일주봇 시스템 메시지
+// - _BotMessageBubble : 아리(자동 안내) 메시지 — 가운데 연파랑 카드
+// - PinnedWorkCard    : 채팅 맨 위 고정 근무 카드 한 장
 // - _HireNudgeBubble  : 채용 확정 유도 버블
 
 import 'package:iljujob/widget/app_ui.dart';
@@ -116,34 +117,10 @@ class ChatMessageList extends StatelessWidget {
     final dated = <_Dated>[for (final m in messages) _Dated(m, _messageDate(m))]
       ..sort((a, b) => a.date.compareTo(b.date));
 
-    // 출근확정 카드도 대화의 일부다. 예전엔 메시지를 다 그린 뒤 맨 끝에 붙여서,
-    // 카드가 제안된 뒤 오간 메시지가 전부 카드 '위'로 올라갔다. 카드는 크고
-    // 맨 아래에 고정돼 있으니 스크롤을 내려도 최신 메시지가 화면 밖으로 밀렸다.
-    // ("출근확정카드 위로 채팅이 올라가서 안 보인다" 제보의 원인)
-    // proposedAt 기준으로 제자리에 끼워넣는다. 시각을 모르는 카드만 맨 뒤로.
-    // 여러 날 제안(같은 group_id)은 카드 하나로, 첫 날 자리에. 묶음 안에선 거절한 날도 보인다(모두 거절이면 숨김).
-    // 사장님에겐 알바생이 거절한 제안도 '거절됨'(회색)으로 남는다 — 사라지면 무슨 일이 있었는지 모른다
+    // 근무 카드는 메시지 사이에 흩지 않고 채팅 맨 위에 한 장만 고정한다(12-06 대표 "구분이 안 돼").
+    // 여러 날 제안(같은 group_id)은 한 묶음. 사장님에겐 알바생이 거절한 제안도 '거절됨'(회색)으로 남는다.
     bool shown(WorkConfirmation c) => c.status != 'cancelled' || (userType == 'client' && c.isDeclinedProposal);
     final groups = groupWorkConfirmations(workConfirmations).where((g) => g.any(shown)).toList();
-    final groupOf = {for (final g in groups) if (g.length > 1) g.first.id: g};
-    final confirms =
-        [for (final g in groups) g.first]
-          ..sort((a, b) {
-            final x = a.proposedAt, y = b.proposedAt;
-            if (x == null && y == null) return 0;
-            if (x == null) return 1;
-            if (y == null) return -1;
-            return x.compareTo(y);
-          });
-
-    // 메시지와 카드를 한 줄기 타임라인으로 합친다. 시각을 모르는 카드(구버전
-    // 응답)는 순서를 보장할 수 없으니 맨 뒤로 보낸다.
-    final undated = confirms.where((c) => c.proposedAt == null).toList();
-    final timeline = <_Entry>[
-      for (final d in dated) _Entry(d.date, msg: d.msg),
-      for (final c in confirms)
-        if (c.proposedAt != null) _Entry(c.proposedAt!, confirm: c),
-    ]..sort((a, b) => a.at.compareTo(b.at));
 
     // 위젯이 아니라 "무엇을 그릴지"만 나열한다. 실제 위젯은 ListView.builder 가
     // 화면에 보이는 것만 만든다 — 예전엔 전체를 Column 에 즉시 생성해서
@@ -152,31 +129,23 @@ class ChatMessageList extends StatelessWidget {
     String? curKey;
     String? prevSender;
 
-    for (final e in timeline) {
-      final key = _dateKey(e.at);
+    for (final e in dated) {
+      final key = _dateKey(e.date);
       if (key != curKey) {
         rows.add(_Row.divider(key));
         curKey = key;
         prevSender = null;
       }
-      if (e.confirm != null) {
-        rows.add(_Row.confirm(e.confirm!, groupOf[e.confirm!.id]));
-        prevSender = null; // 카드가 끼면 말풍선 묶음이 끊긴다
-        continue;
-      }
-      final msg = e.msg!;
+      final msg = e.msg;
       final sender = msg['sender']?.toString() ?? '';
       if (sender == 'bot' || sender == 'system') {
         rows.add(_Row.bot(msg['message']?.toString() ?? ''));
       } else {
-        rows.add(_Row.message(msg, e.at, sender == prevSender));
+        rows.add(_Row.message(msg, e.date, sender == prevSender));
       }
       prevSender = sender;
     }
 
-    for (final c in undated) {
-      rows.add(_Row.confirm(c, groupOf[c.id]));
-    }
     if (showHireNudge && onConfirmHire != null) rows.add(const _Row.nudge());
 
     // reverse: true — 새 메시지가 아래에 붙고, 위로 과거를 읽어도 위치가 밀리지
@@ -191,7 +160,7 @@ class ChatMessageList extends StatelessWidget {
     final keys = [for (var i = 0; i < ordered.length; i++) _rowKey(ordered[i], i)];
     final keyIndex = {for (var i = 0; i < keys.length; i++) keys[i]: i};
 
-    return ListView.builder(
+    final list = ListView.builder(
       controller: scrollController,
       reverse: true,
       findChildIndexCallback: (k) => k is ValueKey<String> ? keyIndex[k.value] : null,
@@ -214,12 +183,67 @@ class ChatMessageList extends StatelessWidget {
         );
       },
     );
+    final pinned = pinnedWorkGroup(groups);
+    if (pinned == null) return list;
+    return Column(
+      children: [
+        PinnedWorkCard(
+          group: pinned,
+          userType: userType,
+          checkedIn: checkedIn,
+          onOpen: (context) => _openWorkSheet(context, pinned, groups),
+        ),
+        Expanded(child: list),
+      ],
+    );
   }
+
+  /// 근무 카드 전체(지금 것 먼저, 지난 것 아래) — 고정 카드를 누르면 연다. 무언가 누르면 시트부터 닫는다
+  Future<void> _openWorkSheet(
+    BuildContext context,
+    List<WorkConfirmation> pinned,
+    List<List<WorkConfirmation>> groups,
+  ) => showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (ctx) {
+      void close() {
+        final r = ModalRoute.of(ctx);
+        if (r == null || !r.isActive) return;
+        r.isCurrent ? Navigator.pop(ctx) : Navigator.of(ctx).removeRoute(r);
+      }
+      final ordered = [pinned, ...groups.reversed.where((g) => !identical(g, pinned))];
+      return SingleChildScrollView(
+        padding: const EdgeInsets.only(bottom: 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 4, 20, 4),
+              child: Text('근무', style: AppTextStyles.h2),
+            ),
+            for (final g in ordered)
+              g.length > 1
+                  ? WorkConfirmationGroupCard(
+                    items: g,
+                    userType: userType,
+                    onAccept: userType == 'worker' ? (c) { close(); onAcceptWorkConfirmation?.call(c); } : null,
+                    onReject: userType == 'worker' ? (c) { close(); onRejectWorkConfirmation?.call(c); } : null,
+                    onAcceptAll: userType == 'worker' ? (o) { close(); onAcceptAllWorkConfirmations?.call(o); } : null,
+                    checkedIn: checkedIn,
+                    cardFor: (c, closeDay) => _card(c, () { closeDay(); close(); }),
+                  )
+                  : _card(g.first, close),
+          ],
+        ),
+      );
+    },
+  );
 
   static String _rowKey(_Row r, int i) => switch (r.kind) {
     _RowKind.message =>
       'm:${r.msg!['clientTempId'] ?? r.msg!['id'] ?? r.msg!['createdAtMs'] ?? i}',
-    _RowKind.confirm => 'c:${r.confirm!.id}',
     _RowKind.divider => 'd:${r.text}',
     _RowKind.bot => 'b:${r.text.hashCode}:$i',
     _RowKind.nudge => 'n',
@@ -244,20 +268,6 @@ class ChatMessageList extends StatelessWidget {
           onProfileTap: onProfileTap,
           onRetry: onRetryMessage == null ? null : () => onRetryMessage!(msg),
         );
-      case _RowKind.confirm:
-        final group = row.group;
-        if (group != null) {
-          return WorkConfirmationGroupCard(
-            items: group,
-            userType: userType,
-            onAccept: userType == 'worker' ? onAcceptWorkConfirmation : null,
-            onReject: userType == 'worker' ? onRejectWorkConfirmation : null,
-            onAcceptAll: userType == 'worker' ? onAcceptAllWorkConfirmations : null,
-            checkedIn: checkedIn,
-            cardFor: (c, close) => _card(c, close),
-          );
-        }
-        return _card(row.confirm!);
       case _RowKind.nudge:
         return _HireNudgeBubble(onConfirmHire: onConfirmHire!);
     }
@@ -292,6 +302,100 @@ class ChatMessageList extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────
+// 채팅 맨 위 고정 근무 카드
+// ─────────────────────────────────────────────
+
+bool _live(WorkConfirmation c) => c.progressStep >= 1 && c.progressStep <= 3;
+
+/// 고정할 묶음 하나: 진행 중(제안·확정·출근)인 것 중 가장 최근, 없으면 가장 최근 것. 없으면 null
+List<WorkConfirmation>? pinnedWorkGroup(List<List<WorkConfirmation>> groups) {
+  if (groups.isEmpty) return null;
+  DateTime at(List<WorkConfirmation> g) => g.first.proposedAt ?? DateTime(0);
+  final live = groups.where((g) => g.any(_live)).toList();
+  final pool = live.isNotEmpty ? live : groups;
+  return pool.reduce((a, b) => at(b).isBefore(at(a)) ? a : b);
+}
+
+/// 한 줄 요약 카드. 누르면 근무 카드 전체를 시트로 연다
+class PinnedWorkCard extends StatelessWidget {
+  final List<WorkConfirmation> group;
+  final String userType;
+  final bool checkedIn;
+  final void Function(BuildContext context) onOpen;
+
+  const PinnedWorkCard({
+    super.key,
+    required this.group,
+    required this.userType,
+    required this.onOpen,
+    this.checkedIn = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = group.firstWhere(_live, orElse: () => group.last);
+    final arrived = isArrived(c, checkedIn: checkedIn);
+    final label = arrived ? '출근함' : workConfirmationLabel(c);
+    final faded = c.isExpiredProposal || c.isDeclinedProposal || c.progressStep < 0;
+    String day(String raw) {
+      final d = DateTime.tryParse(raw.split('T').first);
+      return d == null ? raw : DateFormat('M월 d일(E)', 'ko_KR').format(d);
+    }
+    String hm(String t) => t.length >= 5 ? t.substring(0, 5) : t;
+    final when = group.length > 1 ? '${day(c.workDate)} 외 ${group.length - 1}일' : day(c.workDate);
+    // 알바생이 답할 제안이 있으면 버튼으로 — 누를 게 있다는 게 보여야 한다
+    final needsAnswer = userType == 'worker' && group.any((x) => x.status == 'proposed' && !x.isExpiredProposal);
+    return Material(
+      color: AppColors.bgCard,
+      child: InkWell(
+        onTap: () => onOpen(context),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(16, 10, 10, 10),
+          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.border, width: 0.7))),
+          child: Row(
+            children: [
+              Icon(Icons.event_available_rounded, size: 20, color: faded ? AppColors.textTertiary : AppColors.textPrimary),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '근무 · $when',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.body2.copyWith(fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${hm(c.startTime)}~${hm(c.endTime)} · $label',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.caption.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: faded ? AppColors.textTertiary : AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (needsAnswer)
+                ElevatedButton(
+                  onPressed: () => onOpen(context),
+                  style: ElevatedButton.styleFrom(minimumSize: const Size(0, 36), padding: const EdgeInsets.symmetric(horizontal: 14)),
+                  child: const Text('답하기'),
+                )
+              else
+                const Icon(Icons.chevron_right_rounded, size: 22, color: AppColors.textTertiary),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────
 // 목록 항목 — 위젯이 아니라 "무엇을 그릴지"만 담는다
 // ─────────────────────────────────────────────
 
@@ -301,16 +405,7 @@ class _Dated {
   const _Dated(this.msg, this.date);
 }
 
-/// 메시지와 출근확정 카드를 한 줄기로 세우기 위한 타임라인 항목.
-/// 둘 중 하나만 채워진다.
-class _Entry {
-  final DateTime at;
-  final Map<String, dynamic>? msg;
-  final WorkConfirmation? confirm;
-  const _Entry(this.at, {this.msg, this.confirm});
-}
-
-enum _RowKind { divider, bot, message, confirm, nudge }
+enum _RowKind { divider, bot, message, nudge }
 
 class _Row {
   final _RowKind kind;
@@ -318,8 +413,6 @@ class _Row {
   final Map<String, dynamic>? msg;
   final DateTime? when;
   final bool prevSame;
-  final WorkConfirmation? confirm;
-  final List<WorkConfirmation>? group; // 여러 날 제안 묶음(2일 이상)
 
   const _Row._(
     this.kind, {
@@ -327,16 +420,12 @@ class _Row {
     this.msg,
     this.when,
     this.prevSame = false,
-    this.confirm,
-    this.group,
   });
 
   const _Row.divider(String label) : this._(_RowKind.divider, text: label);
   const _Row.bot(String message) : this._(_RowKind.bot, text: message);
   const _Row.message(Map<String, dynamic> m, DateTime w, bool prev)
     : this._(_RowKind.message, msg: m, when: w, prevSame: prev);
-  const _Row.confirm(WorkConfirmation c, [List<WorkConfirmation>? g])
-    : this._(_RowKind.confirm, confirm: c, group: g);
   const _Row.nudge() : this._(_RowKind.nudge);
 }
 
@@ -657,34 +746,34 @@ class _BotMessageBubbleState extends State<_BotMessageBubble> {
       child: Center(
         child: Container(
           constraints: const BoxConstraints(maxWidth: 300),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          // 안내 메시지는 누를 수 없다 — 파랑 대신 회색 면 (2026-10)
+          padding: const EdgeInsets.fromLTRB(12, 9, 12, 10),
+          // 아리 말은 말풍선이 아니라 가운데 연파랑 카드 — 사장님·알바생 말과 한눈에 갈리게(12-06 대표 "구분이 안 돼")
           decoration: BoxDecoration(
-            color: AppColors.bgMuted,
-            borderRadius: BorderRadius.circular(AppRadius.lg),
+            color: AppColors.primaryLight,
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            border: Border.all(color: AppColors.primaryMid),
           ),
           // 안내문은 '• 시간: …' 목록이 많다 — 가운데 정렬이면 글머리표가 줄마다 들쭉날쭉해진다(11-15)
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // 일주봇(로봇) → 아리(일주이 얼굴): 사장님 홈의 아리와 같은 도우미(12-05 대표)
               const Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Iljui(size: 18),
                   SizedBox(width: 5),
                   Text(
-                    '아리',
+                    '아리 · 자동 안내',
                     style: TextStyle(
-                      fontSize: AppFontSize.meta,
+                      fontSize: AppFontSize.caption,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.textPrimary,
+                      color: AppColors.textSecondary,
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 5),
               GestureDetector(
                 onTap: widget.fold ? () => setState(() => _open = !_open) : null,
                 child: Text(
@@ -692,8 +781,8 @@ class _BotMessageBubbleState extends State<_BotMessageBubble> {
                   maxLines: widget.fold && !_open ? 2 : null,
                   overflow: widget.fold && !_open ? TextOverflow.ellipsis : null,
                   style: const TextStyle(
-                    fontSize: AppFontSize.body2,
-                    color: AppColors.textSecondary,
+                    fontSize: AppFontSize.meta,
+                    color: AppColors.textPrimary,
                     height: 1.5,
                   ),
                 ),
@@ -703,7 +792,7 @@ class _BotMessageBubbleState extends State<_BotMessageBubble> {
                   onTap: () => setState(() => _open = true),
                   child: const Padding(
                     padding: EdgeInsets.only(top: 4),
-                    child: Text('더 보기', style: TextStyle(fontSize: AppFontSize.body2, color: AppColors.textPrimary, fontWeight: FontWeight.w600)),
+                    child: Text('더 보기', style: TextStyle(fontSize: AppFontSize.meta, color: AppColors.textPrimary, fontWeight: FontWeight.w600)),
                   ),
                 ),
               // 서명 끝난 근로계약서 — 일주봇이 양쪽 채팅방에 올린 PDF(교부)

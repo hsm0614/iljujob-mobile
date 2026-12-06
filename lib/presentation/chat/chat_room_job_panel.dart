@@ -477,7 +477,7 @@ class _WorkerActions extends StatelessWidget {
       icon = Icons.event_available_rounded;
     } else if (proposalWaiting) {
       // 제안이 와 있는데 '조건을 맞춰 보세요'로 남아 답할 게 있다는 게 안 보였다(11-15)
-      line = '채용 제안이 왔어요 · 아래 카드에서 답해 주세요';
+      line = '채용 제안이 왔어요 · 아래 근무 카드에서 답해 주세요';
       icon = Icons.mark_email_unread_outlined;
     } else {
       line = '채팅으로 근무 조건을 맞춰 보세요';

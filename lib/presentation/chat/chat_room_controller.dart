@@ -109,6 +109,8 @@ class ChatRoomController extends ChangeNotifier {
 
   // AI 응대가 이 방에서 아직 답하는 중(사장님 화면에 '멈추기'). 사장님이 보내면 서버가 멈춘다.
   bool aiActive = false;
+  // 아리가 아직 묻는 중(알바생 화면 띠). 정리가 끝나면(complete) 알바생에겐 띠를 내린다
+  bool aiAsking = false;
 
   Future<bool> stopAiReply() async {
     try {
@@ -708,6 +710,7 @@ class ChatRoomController extends ChangeNotifier {
       }
 
       aiActive = const {'asking', 'complete'}.contains(decoded['aiStatus']);
+      aiAsking = decoded['aiStatus'] == 'asking';
       status = s;
       initiator = ini;
       isConfirmed = confirmed;

@@ -4,12 +4,14 @@
 // - CancelApplicationDialog   : 지원 취소 확인 다이얼로그
 // - ChatImageBubble           : 채팅 이미지 버블 (Hero 전환 포함)
 // - AlbailjuChatAppBarTitle   : 앱바 타이틀 (상태 칩 + 이름 + 공고명)
+// - AriChatBand               : 아리가 응대 중일 때 방 맨 위 띠
 
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:iljujob/presentation/chat/chat_image_screen.dart';
 import '../../config/app_theme.dart';
 import '../../widget/app_motion.dart';
+import '../../widget/app_ui.dart' show Iljui, keepWords;
 
 // ─────────────────────────────────────────────
 // 지원 취소 확인 다이얼로그
@@ -261,6 +263,48 @@ class AlbailjuChatAppBarTitle extends StatelessWidget {
             style: AppTextStyles.caption.copyWith(color: AppColors.textBody),
           ),
       ],
+    );
+  }
+}
+// ─────────────────────────────────────────────
+// 아리 응대 중 띠 — 아리 카드와 같은 연파랑(12-06 대표 "아리 채팅과 사장님·알바생 채팅이 구분이 안 돼")
+// ─────────────────────────────────────────────
+
+class AriChatBand extends StatelessWidget {
+  final bool isClient;
+  /// 사장님만: [멈추기]
+  final VoidCallback? onStop;
+  const AriChatBand({super.key, required this.isClient, this.onStop});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      constraints: const BoxConstraints(minHeight: 40),
+      padding: EdgeInsets.fromLTRB(16, 6, onStop == null ? 16 : 4, 6),
+      decoration: const BoxDecoration(
+        color: AppColors.primaryLight,
+        border: Border(bottom: BorderSide(color: AppColors.primaryMid)),
+      ),
+      child: Row(
+        children: [
+          const Iljui(size: 20),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              keepWords(isClient
+                  ? '아리가 대신 묻고 있어요 · 사장님이 쓰시면 아리는 멈춰요'
+                  : '아리(자동 안내)가 먼저 몇 가지 여쭤봐요'),
+              style: AppTextStyles.caption.copyWith(
+                fontSize: AppFontSize.meta,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textPrimary,
+              ),
+            ),
+          ),
+          if (onStop != null) TextButton(onPressed: onStop, child: const Text('멈추기')),
+        ],
+      ),
     );
   }
 }
