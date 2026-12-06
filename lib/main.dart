@@ -5,6 +5,7 @@ import 'dart:io';
 import 'dart:ui' show DartPluginRegistrant;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:app_links/app_links.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -912,6 +913,9 @@ Widget _determineStartScreen({
 // ============================================================
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // 갤럭시 아래 버튼 줄까지 앱이 그린다 — 검은 띠 없이 (app_theme.dart AppTheme.systemUi)
+  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  SystemChrome.setSystemUIOverlayStyle(AppTheme.systemUi);
   unawaited(AppsFlyerAttributionService.initialize());
   AcquisitionService.capturePlayInstallReferrer();
   unawaited(InstallTracker.report());

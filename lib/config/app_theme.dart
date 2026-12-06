@@ -5,6 +5,7 @@
 // 화면에서는 AppColors.primary 등으로 참조
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:iljujob/widget/sheet_recede.dart';
 
 // ─────────────────────────────────────────────────────────
@@ -306,6 +307,19 @@ class AppDecorations {
 class AppTheme {
   AppTheme._();
 
+  /// 상태 바·아래 내비게이션 바(갤럭시 세 버튼 줄). 앱바 기본값(SystemUiOverlayStyle.dark)은
+  /// 내비 아이콘을 흰색으로 두어 안드로이드가 그 뒤에 검은 띠를 깔았다 — 앱 바닥이 잘려 보이던 원인(12-06 갤럭시).
+  /// 투명 + 진한 아이콘이면 흰 하단 탭·고정 버튼 띠가 화면 끝까지 이어진다. 아이폰은 상태 바 값만 쓴다.
+  static const systemUi = SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: Brightness.dark,
+    statusBarBrightness: Brightness.light,
+    systemNavigationBarColor: Colors.transparent,
+    systemNavigationBarDividerColor: Colors.transparent,
+    systemNavigationBarIconBrightness: Brightness.dark,
+    systemNavigationBarContrastEnforced: false,
+  );
+
   static final ButtonStyle _primaryButtonStyle = ElevatedButton.styleFrom(
     backgroundColor: AppColors.primary,
     foregroundColor: Colors.white,
@@ -351,6 +365,13 @@ class AppTheme {
           error: AppColors.error,
           onPrimary: Colors.white,
           onSurface: AppColors.textPrimary,
+          // M3 기본은 팝업·날짜 고르기·드롭다운·다이얼로그 바탕을 파랑 섞인 연보라로 칠한다(안드로이드 기본 앱 느낌).
+          // 우리 표면은 흰색 하나(12-06 갤럭시)
+          surfaceTint: Colors.transparent,
+          surfaceContainerLowest: AppColors.bgCard,
+          surfaceContainerLow: AppColors.bgCard,
+          surfaceContainer: AppColors.bgCard,
+          surfaceContainerHigh: AppColors.bgCard,
         ),
         scaffoldBackgroundColor: AppColors.bgPage,
         // AppBar
@@ -362,6 +383,7 @@ class AppTheme {
           scrolledUnderElevation: 0,
           toolbarHeight: 52,
           centerTitle: false,
+          systemOverlayStyle: systemUi,
           titleTextStyle: TextStyle(
             fontSize: 17,
             fontWeight: FontWeight.w700,
@@ -483,7 +505,17 @@ class AppTheme {
             ),
           ),
         ),
-        // Divider
+        // Divider — dividerColor는 Material 부품(펼침 줄·표 등)이 따로 쓰는 값이라 같이 옅게
+        dividerColor: AppColors.borderSub,
+        // 펼침 줄: 펼치면 위아래에 진한 줄을 긋고 화살표·글자를 파랗게 바꾸는 게 기본이었다(12-06 갤럭시 지원자 카드)
+        expansionTileTheme: const ExpansionTileThemeData(
+          shape: Border(),
+          collapsedShape: Border(),
+          iconColor: AppColors.textTertiary,
+          collapsedIconColor: AppColors.textTertiary,
+          textColor: AppColors.textSecondary,
+          collapsedTextColor: AppColors.textSecondary,
+        ),
         dividerTheme: const DividerThemeData(
           color: AppColors.borderSub,
           thickness: 1,
