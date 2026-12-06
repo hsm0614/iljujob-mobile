@@ -15,6 +15,7 @@ import '../../config/api_headers.dart';
 import '../../config/constants.dart';
 import '../../utils/store_review.dart';
 import '../../data/services/ai_api.dart';
+import '../../data/services/install_tracker.dart';
 import '../../data/services/authenticated_http_client.dart';
 import '../../data/services/work_confirmation_service.dart';
 import 'chat_room_helpers.dart';
@@ -1126,10 +1127,13 @@ class ChatRoomController extends ChangeNotifier {
       }
       if (_disposed) return null;
 
+      final installId = await InstallTracker.existingId();
+      if (_disposed) return null;
       final resp = await AuthenticatedHttpClient.postJson(
         Uri.parse('$baseUrl/api/attendance/checkin'),
         body: {
           'jobId': jobId,
+          if (installId != null) 'install_id': installId,
           if (work != null) 'confirmation_id': work.id,
           'lat': position.latitude,
           'lng': position.longitude,

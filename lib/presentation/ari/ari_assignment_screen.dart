@@ -543,8 +543,22 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
   /// 사장님 [기록이 맞아요] = 근무 끝(서버 completed, 12-06 §0 '[확인] 하나'). 채팅에서 왔으면 바로 채팅으로(평가 줄)
   Future<void> _confirm() async {
     var done = false;
+    // 일정 밖 시간(일찍 옴·늦게 감)은 사장님이 넣어야 급여 시간에 더한다(시프티 기본 규칙, 12-06 대표)
+    final pay = _rec['pay'] as Map?;
+    final outside = (pay?['outside_min'] as num?)?.toInt() ?? 0;
+    bool? include;
+    if (outside > 0) {
+      include = await showAppSheet(
+        context,
+        title: '일정 밖 ${ariWorkTime(outside)}도 넣을까요?',
+        message: '일정보다 일찍 오거나 늦게까지 일한 시간이에요. 빼면 일정 안 ${ariWorkTime(pay?['scheduled_min'])}만 급여 시간으로 남아요.',
+        cancelLabel: '빼기',
+        confirmLabel: '넣기',
+      );
+      if (!mounted) return;
+    }
     await _run(() async {
-      final res = await AriService.confirm(widget.id, _rec);
+      final res = await AriService.confirm(widget.id, _rec, includeOutside: include);
       done = res['completed'] == true;
       return done ? '근무를 마쳤어요.' : '확인했어요.';
     });
@@ -771,6 +785,17 @@ class AriRecordCard extends StatelessWidget {
         row('출근', hm(r['in_at'])),
         row('퇴근', hm(r['out_at'])),
         row('쉰 시간', r['break_min'] == null ? null : ariBreak(r['break_min'])),
+        if (r['pay'] is Map) ...[
+          row('급여 시간', ariWorkTime(r['pay']['paid_min'])),
+          if ((r['pay']['outside_min'] ?? 0) > 0 && r['pay']['outside_ok'] != true)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+              child: Text(
+                '일정 밖 ${ariWorkTime(r['pay']['outside_min'])}은 ${r['pay']['outside_ok'] == false ? '빼고 계산했어요' : '사장님이 확인하면 더해져요'}',
+                style: sub,
+              ),
+            ),
+        ],
         if (oc != null)
           Container(
             margin: const EdgeInsets.fromLTRB(20, 8, 20, 4),

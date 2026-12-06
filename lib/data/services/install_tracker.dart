@@ -13,6 +13,15 @@ import 'authenticated_http_client.dart';
 class InstallTracker {
   static const _key = 'install_id_v1';
 
+  static Future<String?> existingId() async {
+    if (kIsWeb) return null;
+    try {
+      return (await SharedPreferences.getInstance()).getString(_key);
+    } catch (_) {
+      return null;
+    }
+  }
+
   static Future<void> report() async {
     if (kIsWeb) return;
     try {

@@ -171,6 +171,25 @@ void main() {
     );
   });
 
+  for (final peer in ['서준', '다른 계정']) {
+    testWidgets('같은 휴대폰 경고 · $peer · 작은 화면에서 두 버튼이 한 줄', (t) async {
+      await show(t, (r) => response(todos: [
+        {...shift, 'kind': 'same_device', 'peer_name': peer},
+        {...shift, 'kind': 'unknown'},
+      ]), () async {
+        expect(find.text('같은 휴대폰'), findsOneWidget);
+        final who = peer == '다른 계정' ? peer : '$peer님';
+        expect(find.textContaining('같은 휴대폰으로 $who도 출근했어요', findRichText: true), findsOneWidget);
+        expect(find.text('전화하기'), findsNothing);
+        final chat = find.text('채팅');
+        final open = find.text('근무 화면 열기');
+        expect(t.widget<Text>(chat).maxLines, 1);
+        expect(t.widget<Text>(open).maxLines, 1);
+        expect((t.getCenter(chat).dy - t.getCenter(open).dy).abs(), lessThan(2));
+      });
+    });
+  }
+
   testWidgets('320폭·글자 1.6배에서 모든 처리 버튼과 근무 상세를 연다', (t) async {
     await show(
       t,

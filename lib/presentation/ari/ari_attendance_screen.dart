@@ -228,6 +228,18 @@ class _AriAttendanceViewState extends State<AriAttendanceView> {
         AppColors.error,
         AppColors.errorLight,
       ),
+      'same_device' => (
+        '같은 휴대폰',
+        r['peer_name'] == '다른 계정'
+            ? '같은 휴대폰으로 다른 계정도 출근했어요'
+            : '같은 휴대폰으로 ${r['peer_name']}님도 출근했어요',
+        '채팅',
+        'chat',
+        '근무 화면 열기',
+        'open',
+        AppColors.badgeUrgent,
+        AppColors.warningLight,
+      ),
       _ => (
         '미출근',
         '시작 시간이 지났는데 출근 기록이 없어요',
@@ -336,7 +348,9 @@ class _AriAttendanceViewState extends State<AriAttendanceView> {
   Widget build(BuildContext context) {
     final data = _data;
     final date = DateTime.parse(ariTodayYmd());
-    final todos = (data?['todos'] as List? ?? []).whereType<Map>();
+    final todos = (data?['todos'] as List? ?? []).whereType<Map>().where(
+      (r) => const {'checkin_request', 'missing_out', 'not_in', 'same_device'}.contains(r['kind']),
+    );
     final shifts = (data?['shifts'] as List? ?? []).whereType<Map>();
     final disabled = data?['enabled'] == false && _error == null;
     return ColoredBox(

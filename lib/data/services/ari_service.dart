@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 import '../../config/constants.dart';
 import '../../utils/chat_stage.dart' show inShiftWindow;
 import 'authenticated_http_client.dart';
+import 'install_tracker.dart';
 
 /// 아리 첫 묶음(#419) — 서버 /api/ari. 계약: backend docs/superpowers/plans/2026-12-04-ari-bundle1-api.md
 /// 절대시각(*_at)은 ISO UTC로 오고 화면엔 KST. 근무일·시간 문자열은 그대로. 보낼 때는 KST 'YYYY-MM-DD HH:mm'.
@@ -145,8 +146,10 @@ class AriService {
     String? qr,
     String? at,
   }) async {
+    final installId = await InstallTracker.existingId();
     Map<String, dynamic> body() => {
       'kind': kind,
+      if (installId != null) 'install_id': installId,
       'request_id': const Uuid().v4(),
       if (method != null) 'method': method,
       if (qr != null) 'qr': qr,
@@ -174,10 +177,11 @@ class AriService {
 
   /// [기록이 맞아요]. 화면을 연 뒤 판 번호만 바뀌고 출근·퇴근·쉰 시간은 그대로면(예: 알림 표시) 한 번 다시 보낸다.
   /// 시간이 바뀌었으면 다시 보내지 않는다 — 사장님이 못 본 기록을 승인하면 안 된다(12-06 점검). 화면이 새로 받아 다시 묻는다
-  static Future<Map<String, dynamic>> confirm(int id, Map shown) async {
+  static Future<Map<String, dynamic>> confirm(int id, Map shown, {bool? includeOutside}) async {
     try {
       return await _call('POST', '/assignments/$id/confirm', {
         'version': shown['version'],
+        if (includeOutside != null) 'include_outside': includeOutside,
       });
     } on AriException catch (e) {
       if (e.code != 'STALE_VERSION') rethrow;
@@ -190,6 +194,7 @@ class AriService {
       if (!same) rethrow;
       return _call('POST', '/assignments/$id/confirm', {
         'version': fresh['version'],
+        if (includeOutside != null) 'include_outside': includeOutside,
       });
     }
   }
@@ -370,6 +375,12 @@ String ariMinutes(int m) {
       : r == 0
       ? '$h시간'
       : '$h시간 $r분';
+}
+
+/// 급여 시간 'N시간 M분'
+String ariWorkTime(Object? min) {
+  final m = (min as num?)?.toInt() ?? 0;
+  return [if (m ~/ 60 > 0) '${m ~/ 60}시간', if (m % 60 > 0 || m == 0) '${m % 60}분'].join(' ');
 }
 
 String ariBreak(Object? min) =>
