@@ -12,6 +12,7 @@ import 'package:iljujob/utils/pay_display.dart';
 import 'package:iljujob/utils/chat_stage.dart';
 import 'package:iljujob/config/app_theme.dart';
 import 'chat_room_helpers.dart';
+import 'package:iljujob/widget/app_ui.dart' show keepWords;
 
 // ─────────────────────────────────────────────
 // 공고 요약 패널
@@ -353,7 +354,7 @@ class _ClientActions extends StatelessWidget {
           Icon(icon, size: 16, color: AppColors.textSecondary),
           const SizedBox(width: 6),
         ],
-        Expanded(child: Text(line, style: AppTextStyles.body2)),
+        Expanded(child: Text(keepWords(line), style: AppTextStyles.body2)),
         if (label != null) ...[
           const SizedBox(width: 12),
           ElevatedButton(

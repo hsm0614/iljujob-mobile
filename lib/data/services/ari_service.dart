@@ -345,8 +345,8 @@ List<AriFact> ariFacts(Map facts) {
 
 const ariCardStatusLabel = {
   'held': '대기로 둠',
-  'proposed': '제안 보냄',
-  'hired': '채용',
+  'proposed': '답 기다리는 중',
+  'hired': '확정',
   'completed': '근무 완료',
   'closed': '마감 알림 보냄',
 };

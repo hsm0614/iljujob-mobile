@@ -84,7 +84,7 @@ void main() {
       expect(find.text('추천 이유 · 지난 출근 5번 모두 왔어요'), findsOneWidget);
 
       await t.pumpWidget(host(AriApplicantCard(card: card(status: 'hired'), onHire: () {}, onHold: (_) {})));
-      expect(find.text('채용 · 아리 확인 끝'), findsOneWidget); // 상태 꼬리표
+      expect(find.text('확정 · 아리 확인 끝'), findsOneWidget); // 상태 꼬리표
       expect(find.widgetWithText(ElevatedButton, '이 사람 쓸게요'), findsNothing);
       expect(find.text('대기로 두기'), findsNothing);
     });

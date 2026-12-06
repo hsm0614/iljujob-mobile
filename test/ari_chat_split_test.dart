@@ -1,19 +1,29 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:iljujob/config/app_theme.dart';
 import 'package:iljujob/data/services/work_confirmation_service.dart';
+import 'package:iljujob/presentation/ari/ari_hiring_screens.dart';
+import 'package:iljujob/presentation/ari/ari_owner_screens.dart';
+import 'package:iljujob/presentation/chat/chat_room_job_panel.dart';
+import 'package:iljujob/presentation/screens/client_screen/applicant_management_screen.dart'
+    show JobApplicantGroup;
 import 'package:iljujob/presentation/chat/chat_list_screen.dart';
 import 'package:iljujob/presentation/chat/chat_room_components.dart';
 import 'package:iljujob/presentation/chat/message_list.dart';
 import 'package:iljujob/presentation/chat/work_confirmation_card.dart';
 import 'package:iljujob/widget/app_ui.dart' show keepWords;
+import 'package:shared_preferences/shared_preferences.dart';
 
 // 아리 정리 1(12-06 대표 "아리 채팅과 사장님·알바생 채팅이 구분이 안 돼"):
 // 아리 말은 가운데 연파랑 카드 · 응대 중 띠 · 근무 카드는 맨 위 한 장 · 목록 '아리: '.
+// 아리 정리 2(말 줄이기): 사장님 [이 사람 쓸게요] · 확인 카드 [보내기] · '근무' · 꼬리표 '답 기다리는 중/답해 주세요/확정'.
 // 캡처: ARI_CAPTURE=1 flutter test test/ari_chat_split_test.dart --update-goldens (test/captures/에 생김, 커밋 안 함)
 final _capture = Platform.environment['ARI_CAPTURE'] == '1';
 
@@ -112,6 +122,13 @@ void main() {
         style: f(t.elevatedButtonTheme.style),
       ),
       textButtonTheme: TextButtonThemeData(style: f(t.textButtonTheme.style)),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: f(t.outlinedButtonTheme.style),
+      ),
+      appBarTheme: t.appBarTheme.copyWith(
+        titleTextStyle: (t.appBarTheme.titleTextStyle ?? const TextStyle())
+            .copyWith(fontFamily: 'NotoSansKR'),
+      ),
     );
   }
 
@@ -120,6 +137,7 @@ void main() {
     List<Map<String, dynamic>> msgs, {
     List<WorkConfirmation> confirms = const [],
     bool band = false,
+    bool panel = false,
     double width = 320,
   }) => MaterialApp(
     theme: theme(),
@@ -130,6 +148,24 @@ void main() {
         backgroundColor: AppColors.bgCard,
         body: Column(
           children: [
+            if (panel)
+              ChatRoomJobPanel(
+                jobSource: const {
+                  'title': '홀서빙 (주말)',
+                  'pay': '70000',
+                  'pay_type': '일급',
+                  'start_date': '2099-01-03',
+                  'start_time': '14:30',
+                  'end_time': '18:30',
+                },
+                userType: userType,
+                isConfirmed: false,
+                isCompleted: false,
+                status: 'active',
+                workConfirmationStatus:
+                    confirms.isEmpty ? null : confirms.last.status,
+                onProposeWorkConfirmation: () {},
+              ),
             if (band)
               AriChatBand(
                 isClient: userType == 'client',
@@ -160,8 +196,8 @@ void main() {
     await t.pumpAndSettle();
   }
 
-  Future<void> shot(WidgetTester t, String name) async {
-    await t.binding.setSurfaceSize(const Size(320, 568));
+  Future<void> shot(WidgetTester t, String name, {double h = 568}) async {
+    await t.binding.setSurfaceSize(Size(320, h));
     addTearDown(() => t.binding.setSurfaceSize(null));
     await settle(t);
     await expectLater(
@@ -169,6 +205,59 @@ void main() {
       matchesGoldenFile('captures/$name.png'),
     );
   }
+
+  group('말 줄이기', () {
+    test('꼬리표: 사장님 답 기다리는 중 · 알바생 답해 주세요 · 확정 · 출근함 · 끝남', () {
+      expect(workPlainLabel(wc(1, 'proposed'), worker: false), '답 기다리는 중');
+      expect(workPlainLabel(wc(1, 'proposed'), worker: true), '답해 주세요');
+      expect(
+        workPlainLabel(wc(1, 'day_before_confirmed'), worker: false),
+        '확정',
+      );
+      expect(
+        workPlainLabel(wc(1, 'accepted'), worker: true, arrived: true),
+        '출근함',
+      );
+      expect(workPlainLabel(wc(1, 'completed'), worker: false), '끝남');
+      expect(
+        workPlainLabel(wc(1, 'proposed', date: '2020-01-01'), worker: false),
+        '지난 제안',
+      );
+      expect(workPlainLabel(wc(1, 'cancelled'), worker: false), '거절됨');
+      expect(ariClosingTitle(active: 2), '다른 지원자 2명에게 마감 알리기');
+    });
+
+    testWidgets('사장님 카드는 근무·답 기다리는 중, 알바생 카드는 그대로 근무 약속', (t) async {
+      Widget host(String u) => MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: SizedBox(
+              width: 320,
+              child: WorkConfirmationCard(
+                confirm: wc(1, 'proposed'),
+                userType: u,
+              ),
+            ),
+          ),
+        ),
+      );
+      await t.pumpWidget(host('client'));
+      expect(find.text('근무'), findsOneWidget);
+      expect(find.text('답 기다리는 중'), findsOneWidget);
+      expect(find.text('근무 약속'), findsNothing);
+      await t.pumpWidget(host('worker'));
+      expect(find.text('근무 약속'), findsOneWidget);
+    });
+
+    testWidgets('채팅 위 줄: 사장님 [이 사람 쓸게요] (320pt)', (t) async {
+      await t.binding.setSurfaceSize(const Size(320, 568));
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      await t.pumpWidget(room('client', asking, panel: true));
+      expect(find.widgetWithText(ElevatedButton, '이 사람 쓸게요'), findsOneWidget);
+      expect(find.textContaining('채용 제안'), findsNothing);
+      expect(t.takeException(), isNull);
+    });
+  });
 
   group('목록 미리보기', () {
     test('아리 말이면 아리:, 내 말이면 나:, 시스템 안내는 그대로', () {
@@ -350,6 +439,224 @@ void main() {
         ),
       );
       await shot(t, '5_chat_list_preview');
+    });
+
+    // ── 2단계: 말 줄이기 ── 가짜 서버(아래 fake) 응답으로 실제 화면을 띄운다
+    Future<http.Response> fake(
+      http.Request r,
+      Map<String, Object> routes,
+    ) async {
+      final hit =
+          routes.entries.where((e) => r.url.path.endsWith(e.key)).firstOrNull;
+      return http.Response.bytes(
+        utf8.encode(jsonEncode(hit?.value ?? {})),
+        hit == null ? 404 : 200,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      );
+    }
+
+    Map<String, dynamic> card(
+      int id,
+      String name, {
+      String status = 'waiting',
+      String? reason,
+      String? exp,
+    }) => {
+      'worker_id': id,
+      'name': name,
+      'chat_room_id': 100 + id,
+      'applied_at': '2026-12-06T04:0$id:00.000Z',
+      'status': status,
+      'ai_status': 'complete',
+      'facts': {
+        'available': {
+          'value': '1/3(토) 가능',
+          'as_of': '2026-12-06T04:10:00.000Z',
+        },
+        if (exp != null)
+          'experience': {'value': exp, 'as_of': '2026-12-06T04:11:00.000Z'},
+        'distance_km': {'value': 1.8},
+      },
+      'reason': reason,
+    };
+    final group = JobApplicantGroup(
+      jobId: 3,
+      jobTitle: '홀서빙 (주말)',
+      jobStatus: 'active',
+      applicants: const [],
+      pay: 70000,
+      payType: '일급',
+      startDate: '2099-01-03',
+      startTime: '14:30',
+      endTime: '18:30',
+      location: '서울 마포구 일주로 1',
+    );
+    const ai = {'source': 'pilot', 'intro': {}, 'asks': [], 'missing': []};
+
+    Future<void> applicants(
+      WidgetTester t,
+      String name,
+      List cards,
+      Map closing,
+    ) async {
+      SharedPreferences.setMockInitialValues({'ari_ai_intro_seen_v1': true});
+      await http.runWithClient(
+        () async {
+          await t.pumpWidget(
+            MaterialApp(
+              theme: theme(),
+              debugShowCheckedModeBanner: false,
+              home: AriApplicantsScreen(group: group),
+            ),
+          );
+          await t.pump();
+          await t.pump();
+        },
+        () => MockClient(
+          (r) => fake(r, {
+            '/jobs/3/applicants': {'cards': cards},
+            '/jobs/3/closing': closing,
+            '/jobs/3/ai-reply': ai,
+          }),
+        ),
+      );
+      await shot(t, name, h: 700);
+    }
+
+    testWidgets('6 사장님 지원자 화면', (t) async {
+      await applicants(
+        t,
+        '6_owner_applicants',
+        [
+          card(1, '김알바', reason: '가능 날짜가 맞고 카페 경험이 있어요', exp: '카페 6개월'),
+          card(2, '박알바'),
+        ],
+        {'ready': false, 'recipients': []},
+      );
+    });
+    testWidgets('6b 사장님 지원자 화면 — 확정 뒤 마감 알리기', (t) async {
+      await applicants(
+        t,
+        '6b_owner_applicants_after',
+        [
+          card(
+            1,
+            '김알바',
+            status: 'hired',
+            reason: '가능 날짜가 맞고 카페 경험이 있어요',
+            exp: '카페 6개월',
+          ),
+          card(2, '박알바'),
+        ],
+        {
+          'ready': true,
+          'recipients': [
+            {'worker_id': 2, 'name': '박알바'},
+          ],
+          'draft': '이번 모집은 마감됐어요.',
+        },
+      );
+    });
+    testWidgets('7 [이 사람 쓸게요] 확인 카드', (t) async {
+      SharedPreferences.setMockInitialValues({});
+      await http.runWithClient(() async {
+        await t.pumpWidget(
+          MaterialApp(
+            theme: theme(),
+            debugShowCheckedModeBanner: false,
+            home: Scaffold(
+              backgroundColor: AppColors.bgCard,
+              body: SafeArea(
+                child: ProposeWorkConfirmationSheet(
+                  chatRoomId: 101,
+                  jobId: 3,
+                  workerId: 1,
+                  jobLocation: group.location,
+                  defaultWage: 70000,
+                  payType: '일급',
+                  defaultDate: '2099-01-03',
+                  defaultStartTime: '14:30',
+                  defaultEndTime: '18:30',
+                  onPropose: (_) {},
+                ),
+              ),
+            ),
+          ),
+        );
+        await t.pump();
+      }, () => MockClient((r) => fake(r, const {})));
+      await shot(t, '7_owner_confirm_sheet', h: 900);
+    });
+    testWidgets('8 근무 메뉴', (t) async {
+      SharedPreferences.setMockInitialValues({});
+      final slot = {
+        'id': 1,
+        'work_date': '2099-01-03',
+        'start_time': '14:30',
+        'end_time': '18:30',
+        'place': null,
+        'assignments': [
+          {
+            'id': 12,
+            'status': 'active',
+            'answer': 'yes',
+            'replaces_id': null,
+            'company_name': '카페 일주',
+            'slot': {
+              'work_date': '2099-01-03',
+              'start_time': '14:30',
+              'end_time': '18:30',
+            },
+            'staff': {'id': 3, 'name': '김알바', 'has_app': true},
+            'record': {
+              'in_at': null,
+              'out_at': null,
+              'break_min': null,
+              'version': 1,
+              'state': 'before',
+              'next': null,
+            },
+            'open_correction': null,
+          },
+        ],
+      };
+      await http.runWithClient(
+        () async {
+          await t.pumpWidget(
+            MaterialApp(
+              theme: theme(),
+              debugShowCheckedModeBanner: false,
+              home: const AriTodayScreen(),
+            ),
+          );
+          await t.pump();
+          await t.pump();
+        },
+        () => MockClient(
+          (r) => fake(r, {
+            '/ari/slots': {
+              'slots': [slot],
+            },
+            '/ari/today': {'enabled': true, 'items': []},
+          }),
+        ),
+      );
+      await shot(t, '8_owner_work_menu');
+    });
+    testWidgets('9 사장님 방 — 채팅 위 [이 사람 쓸게요]', (t) async {
+      await t.pumpWidget(room('client', afterOwner, panel: true));
+      await shot(t, '9_owner_room_hire_button');
+    });
+    testWidgets('10 사장님 방 — 고정 근무 카드 확정', (t) async {
+      await t.pumpWidget(
+        room(
+          'client',
+          afterOwner,
+          panel: true,
+          confirms: [wc(2, 'accepted', proposedAt: '2026-12-06 05:30:00')],
+        ),
+      );
+      await shot(t, '10_owner_pinned_confirmed');
     });
   });
 }
