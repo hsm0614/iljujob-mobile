@@ -2572,6 +2572,8 @@ class _HomeMainScreenState extends State<HomeMainScreen>
         _formatDate(job.startDate!) == _formatDate(job.endDate!)
             ? dayWord(job.startDate!, DateTime.now()) ?? _formatDate(job.startDate!) // 하루짜리는 '오늘'·'내일'·'10.19' 한 번만
             : '${dayWord(job.startDate!, DateTime.now()) ?? _formatDate(job.startDate!)} ~ ${_formatDate(job.endDate!)}',
+      // 날짜·요일 둘 다 없으면 시간만 덩그러니 남아 언제인지 비교가 안 됐다(재채점 12-06)
+      if (job.startDate == null && formatWeekdays(job.weekdays, short: true) == null) '날짜 협의',
       // 시간 미입력 공고는 "~"만 노출되던 문제 — 값 있을 때만 표시
       if (job.workingHours.replaceAll('~', '').trim().isNotEmpty)
         job.workingHours,
@@ -3101,7 +3103,8 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                     AnimatedSwitcher(
                       duration: const Duration(milliseconds: 200),
                       child: Text(
-                        isAvailableToday ? '근처 사장님에게 내가 보여요 · 일 끝나면 꺼 두세요' : '켜면 사장님이 긴급 호출·지도에서 나를 먼저 찾아요',
+                        // keepWords: '두세\n요'처럼 한 글자만 다음 줄로 넘어가던 것(재채점 12-06). 긴급 호출은 판매 종료(V4)
+                        keepWords(isAvailableToday ? '근처 사장님에게 내가 보여요 · 일 끝나면 꺼 두세요' : '켜면 근처 사장님이 지도에서 나를 먼저 찾아요'),
                         key: ValueKey(isAvailableToday),
                         style: AppTextStyles.body2.copyWith(color: AppColors.textBody),
                       ),

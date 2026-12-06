@@ -85,7 +85,9 @@ class _AriLine extends StatelessWidget {
 /// 사장님 홈 맨 위 '아리 첫 줄' — 오늘 해결할 일 하나. 공고가 없어도 보인다.
 class AriFirstLine extends StatefulWidget {
   final EdgeInsets margin;
-  const AriFirstLine({super.key, this.margin = const EdgeInsets.fromLTRB(16, 8, 16, 4)});
+  /// 위에 더 급한 카드(공개 일정 고치기)가 있으면 '확인할 일이 없어요'는 숨긴다 — 바로 위 경고와 말이 엇갈렸다(재채점 12-06)
+  final bool hideWhenEmpty;
+  const AriFirstLine({super.key, this.margin = const EdgeInsets.fromLTRB(16, 8, 16, 4), this.hideWhenEmpty = false});
   @override
   State<AriFirstLine> createState() => _AriFirstLineState();
 }
@@ -118,6 +120,7 @@ class _AriFirstLineState extends State<AriFirstLine> {
     final t = _t;
     if (t == null) return const SizedBox.shrink();
     final item = t['item'] as Map?;
+    if (item == null && widget.hideWhenEmpty) return const SizedBox.shrink();
     final count = (t['count'] as num?)?.toInt() ?? 0;
     return _AriLine(
       label: count > 1 ? '아리 · 확인할 일 $count건' : '아리',

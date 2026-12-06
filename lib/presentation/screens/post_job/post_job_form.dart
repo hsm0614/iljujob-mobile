@@ -112,6 +112,8 @@ class _PostJobFormState extends State<PostJobForm>
     with TickerProviderStateMixin {
   bool _altOpen = false; // 제목 단계 '사진·카톡으로 맡기기' 펼침
   bool _catGridOpen = false; // 업종을 고른 뒤 [업종 바꾸기]로 격자 다시 펼침
+  bool get _catPicked =>
+      _q == 1 && !_catGridOpen && (_majorCat.isNotEmpty || majorOfCategory(_category).isNotEmpty);
   int _q = 0;
   bool _submitted = false;
   final String _attemptId = const Uuid().v4();
@@ -1806,7 +1808,11 @@ class _PostJobFormState extends State<PostJobForm>
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           // 몇 단계째인지는 위 진행바 하나로 — 'N / 7'까지 쓰면 같은 말을 두 번 한다
-                          Text(_qHeads[_q], style: _headStyle),
+                          // 업종을 고르고 격자를 접으면 질문은 '세부 직종' — 제목이 '어떤 업종인가요?'에 머물러 있었다(재채점 12-06)
+                          Text(
+                            _catPicked ? '어떤 일을 맡기실 건가요?' : _qHeads[_q],
+                            style: _headStyle,
+                          ),
                           if (_qSubs[_q].isNotEmpty) ...[
                             const SizedBox(height: 8),
                             _subText(_qSubs[_q]),

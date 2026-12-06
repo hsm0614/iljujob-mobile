@@ -260,8 +260,8 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
         const SizedBox(height: 4),
         TossStats([
           st.instantRemaining == -1 || (cfg?.unlimitedInstant ?? false)
-              ? TossStat.text('즉시 게시', '무제한')
-              : remain('즉시 게시', st.instantRemaining, cfg?.instantCredits, '회'),
+              ? TossStat.text('바로 공개', '무제한')
+              : remain('바로 공개', st.instantRemaining, cfg?.instantCredits, '회'),
           remain('먼저 연락', st.directMonthlyRemaining, cfg?.directMonthly, '명'),
           remain('지도 알림', st.pushMonthlyRemaining, cfg?.pushMonthly, '회'),
         ]),

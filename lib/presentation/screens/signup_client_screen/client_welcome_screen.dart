@@ -83,7 +83,7 @@ class _ClientWelcomeScreenState extends State<ClientWelcomeScreen>
                   for (final t in const [
                     '매달 무료로 공고를 올릴 수 있어요',
                     '지원이 오면 채팅으로 바로 이어져요',
-                    '급할 땐 즉시 게시로 바로 공개해요',
+                    '급할 땐 바로 공개로 지금 올려요',
                   ])
                     Padding(
                       padding: const EdgeInsets.only(bottom: 12),

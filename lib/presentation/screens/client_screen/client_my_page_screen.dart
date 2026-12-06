@@ -333,7 +333,7 @@ class _ClientMyPageScreenState extends State<ClientMyPageScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('소개받은 사장님이 가입하고 추천인에 내 번호를 넣은 뒤 첫 공고를 올리면, 두 분 모두 즉시 게시 이용권 1장(8,900원 상당)을 받아요. 한 달에 10명까지.',
+              Text('소개받은 사장님이 가입하고 추천인에 내 번호를 넣은 뒤 첫 공고를 올리면, 두 분 모두 바로 공개 이용권 1장(8,900원 상당)을 받아요. 한 달에 10명까지.',
                   style: AppTextStyles.body1.copyWith(color: AppColors.textSecondary)),
               const SizedBox(height: 16),
               ElevatedButton(
@@ -341,7 +341,7 @@ class _ClientMyPageScreenState extends State<ClientMyPageScreen> {
                     ? null
                     : () async {
                         await Clipboard.setData(ClipboardData(
-                            text: '알바일주에서 단기 알바 구하고 있어요. 가입할 때 추천인에 제 번호 $myPhone 를 넣고 공고를 올리면 우리 둘 다 즉시 게시 이용권 1장을 받아요. https://albailju.co.kr/app?src=owner_referral'));
+                            text: '알바일주에서 단기 알바 구하고 있어요. 가입할 때 추천인에 제 번호 $myPhone 를 넣고 공고를 올리면 우리 둘 다 바로 공개 이용권 1장을 받아요. https://albailju.co.kr/app?src=owner_referral'));
                         setSheet(() => notice = '복사했어요. 카톡·문자에 붙여 넣어 보내 주세요.');
                       },
                 child: const Text('소개 문구 복사'),
@@ -512,7 +512,7 @@ class _ClientMyPageScreenState extends State<ClientMyPageScreen> {
                   TossRow(
                     icon: AppColorIcon.referral,
                     label: '사장님 소개하기',
-                    trailing: tossValue('즉시 게시 1장씩', color: AppColors.primary),
+                    trailing: tossValue('바로 공개 1장씩', color: AppColors.primary),
                     onTap: _openReferralSheet,
                   ),
                 ]),

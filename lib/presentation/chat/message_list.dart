@@ -56,6 +56,9 @@ class ChatMessageList extends StatelessWidget {
   /// 전송 실패 메시지 탭 → 재전송
   final void Function(Map<String, dynamic> msg)? onRetryMessage;
 
+  /// 근무가 끝난 방 — 마지막 아리 안내('내일 첫 출근 안내')도 접는다. 지난 지시가 가장 크게 남아 있었다(재채점 12-06)
+  final bool foldAllBots;
+
   const ChatMessageList({
     super.key,
     required this.messages,
@@ -76,6 +79,7 @@ class ChatMessageList extends StatelessWidget {
     this.inputOverlayHeight = 112,
     this.checkedIn = false,
     this.onRetryMessage,
+    this.foldAllBots = false,
   });
 
   // ── 날짜 키 계산
@@ -204,7 +208,7 @@ class ChatMessageList extends StatelessWidget {
       itemCount: ordered.length,
       itemBuilder: (context, i) {
         final row = ordered[i];
-        final child = _buildRow(row, foldBot: row.kind == _RowKind.bot && i != lastBot);
+        final child = _buildRow(row, foldBot: row.kind == _RowKind.bot && (foldAllBots || i != lastBot));
         // 방금 오간 메시지만 아래에서 톡 올라온다 — 채팅방을 열 때 쌓인 과거 메시지는 그대로
         final fresh = row.kind == _RowKind.message &&
             DateTime.now().difference(row.when!).abs() < const Duration(seconds: 8);

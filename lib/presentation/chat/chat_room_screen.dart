@@ -1344,6 +1344,10 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
                                     onConfirmHire:
                                         () => _showProposeSheet(ctrl),
                                     workConfirmations: ctrl.workConfirmations,
+                                    foldAllBots: ctrl.isCompleted ||
+                                        ctrl.status != 'active' ||
+                                        // 패널 '근무가 끝났어요'와 같은 기준
+                                        isWorkDatePast('${ctrl.jobSource['end_date'] ?? ctrl.jobSource['start_date'] ?? ''}'),
                                     onAcceptWorkConfirmation:
                                         (confirm) async {
                                           // 사장님이 서명한 근로계약서가 있으면 [수락하기] → 본인인증 → 수락과 함께 알바생 서명

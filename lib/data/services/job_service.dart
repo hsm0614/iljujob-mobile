@@ -604,7 +604,7 @@ class JobService {
       throw const NoPassException();
     }
     if (resp.statusCode != 200) {
-      throw Exception('즉시 게시 실패: ${resp.body}');
+      throw Exception('바로 공개 실패: ${resp.body}');
     }
   }
 

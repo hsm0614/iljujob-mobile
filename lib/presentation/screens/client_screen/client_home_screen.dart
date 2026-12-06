@@ -600,7 +600,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
                 check('24시간 동안 목록 맨 위에 고정돼요'),
                 check('근처 활동 알바생 10명에게 직접 메시지를 보내요'),
                 check('아무도 답하지 않으면 이용권을 돌려드려요'),
-                const Text('즉시 게시 이용권은 공개를 앞당겨 주고, 목록 순서는 바꾸지 않아요.', style: AppTextStyles.caption),
+                const Text('바로 공개 이용권은 공개를 앞당겨 주고, 목록 순서는 바꾸지 않아요.', style: AppTextStyles.caption),
               ],
             ],
         ),
@@ -1334,7 +1334,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
         isClosed
             ? ('같은 조건으로 다시 올리기', 'repost')
             : reserved && !job.isPaid
-            ? ('지금 바로 공개 · 즉시 게시 이용권 1개', 'publish-now')
+            ? ('지금 바로 공개 · 이용권 1개 사용', 'publish-now')
             : reserved
             ? ('예약 공고 바로 공개', 'publish-now')
             : job.isUrgent
@@ -1478,10 +1478,10 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     if (job.isPaid) {
       try {
         await JobService.publishNow(jobId);
-        _toast('공고가 즉시 게시되었습니다.');
+        _toast('공고를 바로 공개했어요.');
         _loadMyJobs();
       } catch (_) {
-        _toast('즉시 게시에 실패했습니다.');
+        _toast('바로 공개하지 못했어요. 다시 시도해 주세요.');
       }
       return;
     }
@@ -1555,7 +1555,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
 
     try {
       await JobService.publishNow(jobId, passType: selectedPassType);
-      _toast('공고가 즉시 게시되었습니다.');
+      _toast('공고를 바로 공개했어요.');
       _loadMyJobs();
     } on NoPassException {
       if (!mounted) return;
@@ -1595,7 +1595,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
             ),
       );
     } catch (_) {
-      _toast('즉시 게시에 실패했습니다.');
+      _toast('바로 공개하지 못했어요. 다시 시도해 주세요.');
     }
   }
 
@@ -2089,7 +2089,12 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
         child: CustomScrollView(
           slivers: [
             SliverToBoxAdapter(child: _buildFixFirst()),
-            SliverToBoxAdapter(child: AriFirstLine(key: ValueKey(_ariTick))), // 아리 첫 줄(#419)
+            SliverToBoxAdapter(
+              child: AriFirstLine(
+                key: ValueKey(_ariTick),
+                hideWhenEmpty: myJobs.any((j) => _isLive(j) && _publishTooLate(j)),
+              ),
+            ), // 아리 첫 줄(#419)
             SliverToBoxAdapter(child: _buildWhatsNew()),
             SliverToBoxAdapter(child: _buildFilterHeader()),
             SliverToBoxAdapter(child: _buildSearchBar()),
