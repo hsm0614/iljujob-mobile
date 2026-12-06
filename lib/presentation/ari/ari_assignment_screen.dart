@@ -500,7 +500,7 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
     // 공고로 채용한 근무: 채용·계약·노쇼는 채팅의 근무 약속이 원본(묶음 2a) — 서버가 방을 알려 줄 때만
     if (a['chat_room_id'] != null) {
       out
-        ..add(_outline('채팅에서 근무 약속 보기', _openWorkChat))
+        ..add(_outline('채팅 보기', _openWorkChat))
         ..add(_gap);
     }
     if (a['status'] == 'active' && a['answer'] == 'no' && a['replaces_id'] == null) {
@@ -536,7 +536,8 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
           ..add(_gap);
       }
     }
-    if (staff['has_app'] != true) {
+    // 공고로 뽑은 알바생(근무 약속에 붙음)은 앱으로 지원한 사람 — 링크 안내는 직원 근무표만(12-06 시험)
+    if (staff['has_app'] != true && a['confirmation_id'] == null) {
       out
         ..add(_note('앱이 없는 분이에요. 링크로 갈게요·못 가요, 출퇴근, 고치기를 해요.'))
         ..add(_outline('링크 보내기', () => _share(a['link_url'] as String?)))
@@ -699,7 +700,12 @@ class AriRecordCard extends StatelessWidget {
       action: Padding(
         padding: const EdgeInsets.only(right: 12),
         // 사장님 꼬리표는 '확정 → 출근함'(12-06 아리 정리). 알바생 말은 그대로
-        child: TossBadge((owner ? const {'before': '확정', 'working': '출근함'}[state] : null) ?? ariStateLabel[state] ?? state, tone: tone),
+        child: TossBadge(
+          (owner ? const {'before': '확정', 'working': '출근함', 'needs_check': '끝남', 'waiting': '끝남', 'confirmed': '끝남'}[state] : null) ??
+              ariStateLabel[state] ??
+              state,
+          tone: tone,
+        ),
       ),
       children: [
         Padding(
@@ -715,7 +721,7 @@ class AriRecordCard extends StatelessWidget {
         row('쉰 시간', ariBreak(r['break_min'])),
         if (agreed != null && (agreed > 0 || pending > 0))
           row('일한 시간', pending > 0 ? '${ariMinutes(agreed)} 일치 · ${ariMinutes(pending)} 확인 중' : ariMinutes(agreed)),
-        if (next != null) row('확인', next),
+        if (next != null && !owner) row('확인', next), // 사장님은 [기록이 맞아요] 버튼이 곧 이 말
         if (oc != null)
           Container(
             margin: const EdgeInsets.fromLTRB(20, 6, 20, 8),

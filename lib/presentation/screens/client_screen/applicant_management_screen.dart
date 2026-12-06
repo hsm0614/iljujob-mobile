@@ -243,6 +243,9 @@ const int _applicantsPreview = 3;
 
 // ─── 화면 ────────────────────────────────────────────────────────
 
+/// 홈 아리 한 줄 [보기](지원자 정리됨) → 지원자 탭으로 넘기며 이 공고의 지원자 카드를 바로 연다(12-06 시험: 탭에 '할 일 0'만 보여 엇갈렸다)
+final ariOpenApplicantsJob = ValueNotifier<int?>(null);
+
 class ApplicantManagementScreen extends StatefulWidget {
   final VoidCallback? onGoHome; // 빈 화면 [내 공고 보기] → 홈 탭
   const ApplicantManagementScreen({super.key, this.onGoHome});
@@ -278,6 +281,7 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
       'client_applicant_management',
     );
     _fetch();
+    ariOpenApplicantsJob.addListener(_openAriFromHome);
     // 아리 시범 가게면 공고별 지원자 카드 길을 연다(아니면 서버가 꺼짐 → 안 보임)
     AriService.today().then((t) {
       if (!mounted || t['enabled'] != true) return;
@@ -296,6 +300,22 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
     if (!_ariPilot || _ariIntroTried || g == null) return;
     _ariIntroTried = true;
     maybeShowAriAiIntro(context, g.jobId);
+  }
+
+  @override
+  void dispose() {
+    ariOpenApplicantsJob.removeListener(_openAriFromHome);
+    super.dispose();
+  }
+
+  // 목록이 아직 안 왔으면 기다렸다가(_fetch 끝에서 다시 부름) 연다. 목록에 없는 공고면 잊는다
+  void _openAriFromHome({bool loaded = false}) {
+    final id = ariOpenApplicantsJob.value;
+    if (id == null || !mounted) return;
+    final g = _groups.where((g) => g.jobId == id).firstOrNull;
+    if (g == null && !loaded && _loading) return;
+    ariOpenApplicantsJob.value = null;
+    if (g != null) _openAriCards(g);
   }
 
   void _openAriCards(JobApplicantGroup g) => Navigator.push(
@@ -338,6 +358,7 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
         _selectedByJob.clear();
         _selectingJob = null;
       });
+      _openAriFromHome(loaded: true);
       if (groups.any((g) => g.applicants.any((a) => !a.isCanceled))) {
         Future.delayed(const Duration(seconds: 2), maybeRequestStoreReview);
       }
@@ -904,7 +925,7 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('곧 출근해요', style: AppTextStyles.body2.copyWith(fontWeight: FontWeight.w700, color: AppColors.primaryDark)),
+                Text('오늘·내일 근무', style: AppTextStyles.body2.copyWith(fontWeight: FontWeight.w700, color: AppColors.primaryDark)),
                 for (final (a, g) in soon)
                   ListTile(
                     contentPadding: EdgeInsets.zero,
@@ -914,6 +935,7 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
                       [
                         _ymd(g.startDate) == today ? '오늘' : '내일',
                         if ((g.startTime ?? '').isNotEmpty) g.startTime!,
+                        if (a.workStatus == 'checked_in') '· 출근함',
                       ].join(' '),
                       style: AppTextStyles.body2,
                     ),
@@ -922,7 +944,8 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
               ],
             ),
           ),
-        if (empty)
+        // 아리 지원자 줄이 떠 있으면 '할 일이 없어요'는 말이 엇갈린다(12-06 시험)
+        if (empty && !(_ariPilot && _peopleTab == 'todo' && _groups.any((g) => g.activeApplicants.isNotEmpty)))
           Padding(
             padding: const EdgeInsets.only(top: 48),
             child: Text(

@@ -35,6 +35,8 @@ class ChatRoomJobPanel extends StatelessWidget {
   final VoidCallback? onMarkCompleted;
   /// 시범 가게(아리 배정이 붙은 근무): 사장님 [완료 처리] 대신 [확인] → 출퇴근 기록 화면(12-06 §0 '근무 끝나면 [확인] 하나')
   final VoidCallback? onConfirmRecord;
+  /// 이 방의 근무가 이미 끝났다(끝난 근무 약속만 있고 열린 것 없음) — [완료 처리] 대신 [이 사람 쓸게요]로 새 근무(12-06 시험: 끝난 방에서 제안을 보내려다 [완료 처리]를 눌렀다)
+  final bool workDone;
   final VoidCallback? onProposeWorkConfirmation;
 
   // 워커 액션 콜백
@@ -68,6 +70,7 @@ class ChatRoomJobPanel extends StatelessWidget {
     // 클라이언트
     this.onMarkCompleted,
     this.onConfirmRecord,
+    this.workDone = false,
     this.onProposeWorkConfirmation,
     this.onEvaluate,
     // 워커
@@ -232,6 +235,7 @@ class ChatRoomJobPanel extends StatelessWidget {
                 status: status,
                 onMarkCompleted: onMarkCompleted,
                 onConfirmRecord: onConfirmRecord,
+                workDone: workDone,
                 onProposeWorkConfirmation: onProposeWorkConfirmation,
                 onEvaluate: onEvaluate,
               )
@@ -277,6 +281,8 @@ class _ClientActions extends StatelessWidget {
   final VoidCallback? onMarkCompleted;
   /// 시범 가게(아리 배정이 붙은 근무): 사장님 [완료 처리] 대신 [확인] → 출퇴근 기록 화면(12-06 §0 '근무 끝나면 [확인] 하나')
   final VoidCallback? onConfirmRecord;
+  /// 이 방의 근무가 이미 끝났다(끝난 근무 약속만 있고 열린 것 없음) — [완료 처리] 대신 [이 사람 쓸게요]로 새 근무(12-06 시험: 끝난 방에서 제안을 보내려다 [완료 처리]를 눌렀다)
+  final bool workDone;
   final VoidCallback? onProposeWorkConfirmation;
   final ValueChanged<bool>? onEvaluate;
 
@@ -288,6 +294,7 @@ class _ClientActions extends StatelessWidget {
     required this.status,
     this.onMarkCompleted,
     this.onConfirmRecord,
+    this.workDone = false,
     this.onProposeWorkConfirmation,
     this.onEvaluate,
   });
@@ -339,13 +346,17 @@ class _ClientActions extends StatelessWidget {
     if (isCompleted) {
       line = '근무 완료';
       icon = Icons.check_circle_rounded;
+    } else if (workDone && !isCheckedIn && isActive) {
+      line = '지난 근무는 끝났어요 · 또 쓰려면 눌러 주세요';
+      label = '이 사람 쓸게요';
+      onTap = onProposeWorkConfirmation;
     } else if ((isConfirmed || isCheckedIn) && onConfirmRecord != null) {
       line = isCheckedIn ? '출근했어요 · 끝나면 출퇴근 시간을 확인해 주세요' : '근무가 끝나면 출퇴근 시간을 확인해 주세요';
       label = '확인';
       onTap = onConfirmRecord;
     } else if (isConfirmed || isCheckedIn) {
-      line = isCheckedIn ? '출근 확인됐어요 · 끝나면 완료 처리해 주세요' : '근무가 끝나면 완료 처리해 주세요';
-      label = '완료 처리';
+      line = isCheckedIn ? '출근 확인됐어요 · 끝나면 눌러 주세요' : '근무가 끝나면 눌러 주세요';
+      label = '근무 끝났어요';
       onTap = onMarkCompleted;
     } else if (isWorkAccepted) {
       line = '확정됐어요 · 근무일에 알림이 가요';

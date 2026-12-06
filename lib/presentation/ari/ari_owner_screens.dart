@@ -10,6 +10,7 @@ import '../../data/services/ari_service.dart';
 import '../../widget/app_toss.dart';
 import '../../widget/app_ui.dart';
 import '../../widget/picker_sheets.dart';
+import '../screens/client_screen/applicant_management_screen.dart' show ariOpenApplicantsJob;
 import 'ari_assignment_screen.dart';
 
 // 아리 첫 묶음(#419) — 사장님 홈 첫 줄 · 오늘 근무 · QR · 직원/근무 넣기 · 대신 갈 사람, 알바생 홈 한 줄.
@@ -135,6 +136,7 @@ class _AriFirstLineState extends State<AriFirstLine> {
     final roomId = (action['roomId'] as num?)?.toInt();
     switch (action['type']) {
       case 'applicants' when widget.onOpenApplicants != null:
+        ariOpenApplicantsJob.value = (action['jobId'] as num?)?.toInt();
         widget.onOpenApplicants!();
         return;
       case 'room' when roomId != null:

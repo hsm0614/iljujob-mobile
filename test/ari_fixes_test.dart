@@ -95,11 +95,32 @@ void main() {
         ),
       );
       await t.pumpWidget(panel(confirm: () => opened = true));
-      expect(find.text('완료 처리'), findsNothing);
+      expect(find.text('근무 끝났어요'), findsNothing);
       await t.tap(find.text('확인'));
       expect(opened, isTrue);
-      await t.pumpWidget(panel()); // 아리 배정이 없는 가게는 예전 그대로
-      expect(find.text('완료 처리'), findsOneWidget);
+      await t.pumpWidget(panel()); // 아리 배정이 없는 가게는 [근무 끝났어요](누르면 한 번 묻는다)
+      expect(find.text('근무 끝났어요'), findsOneWidget);
+    });
+
+    testWidgets('근무가 이미 끝난 방: [완료 처리] 대신 [이 사람 쓸게요](12-06 시험)', (t) async {
+      var proposed = false;
+      await t.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: ChatRoomJobPanel(
+            jobSource: {'title': '편의점', 'start_date': today, 'start_time': '22:00', 'end_time': '06:00'},
+            userType: 'client',
+            isConfirmed: true,
+            isCompleted: false,
+            status: 'active',
+            workDone: true,
+            onMarkCompleted: () {},
+            onProposeWorkConfirmation: () => proposed = true,
+          ),
+        ),
+      ));
+      expect(find.text('근무 끝났어요'), findsNothing);
+      await t.tap(find.text('이 사람 쓸게요'));
+      expect(proposed, isTrue);
     });
 
     testWidgets('오늘 확정 근무가 없으면(서버 NO_WORK_TODAY) [출근 확인]이 없다(12-06 §4)', (t) async {

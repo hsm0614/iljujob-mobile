@@ -1242,10 +1242,23 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
                     workConfirmationStatus: ctrl.openWorkConfirmation?.status,
                     status: ctrl.status,
                     onProposeWorkConfirmation: () => _showProposeSheet(ctrl),
-                    onMarkCompleted: ctrl.markJobAsCompleted,
+                    // '완료 처리'가 뭘 하는지 몰랐다(12-06 대표) — 누르기 전에 한 번 알려 준다
+                    onMarkCompleted: () async {
+                      final ok = await showAppSheet(
+                        context,
+                        title: '근무가 끝났나요?',
+                        message: '끝났다고 표시하면 알바생 출근 기록에 1번이 남고, 서로 후기를 남길 수 있어요. 새 근무를 보내려는 거면 취소해 주세요.',
+                        cancelLabel: '취소',
+                        confirmLabel: '끝났어요',
+                      );
+                      if (ok) await ctrl.markJobAsCompleted();
+                    },
+                    workDone: ctrl.openWorkConfirmation == null && ctrl.workConfirmations.any((c) => c.status == 'completed'),
                     onConfirmRecord: switch (ctrl.workConfirmations.where((c) => c.ariAssignmentId != null).firstOrNull?.ariAssignmentId) {
                       final id? when ctrl.userType == 'client' => () async {
                         await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => AriAssignmentScreen(id: id)));
+                        // [맞아요]로 끝났으면 위 줄도 '근무 완료'로 — 방 정보(is_completed)까지 다시 받는다(12-06 시험)
+                        await ctrl.fetchChatRoomDetail();
                         await ctrl.fetchWorkConfirmations();
                         await ctrl.fetchWorkState();
                       },
