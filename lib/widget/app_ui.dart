@@ -521,7 +521,12 @@ class AppSheetFrame extends StatelessWidget {
           Expanded(
             child: SizedBox(
               height: 52,
-              child: OutlinedButton(onPressed: onCancel, child: Text(cancelLabel)),
+              // 좁은 폭에서 '직원 넣기'가 두 줄로 깨졌다(12-06 점검) — 한 줄로
+              child: OutlinedButton(
+                style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 12)),
+                onPressed: onCancel,
+                child: Text(cancelLabel, maxLines: 1, softWrap: false, overflow: TextOverflow.fade),
+              ),
             ),
           ),
           const SizedBox(width: 8),

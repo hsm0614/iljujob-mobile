@@ -548,7 +548,7 @@ String workPlainLabel(WorkConfirmation c, {required bool worker, bool arrived = 
 String workStatusHint(WorkConfirmation c, String userType, {bool arrived = false, DateTime? now}) {
   final client = userType == 'client';
   final today = isWorkDateToday(c.workDate, now: now);
-  if (arrived) return client ? '알바생이 출근했어요. 근무 완료 처리만 남았어요.' : '출근 확인 완료. 근무 완료 처리만 남았어요.';
+  if (arrived) return client ? '알바생이 출근했어요. 근무가 끝나면 확인해 주세요.' : '출근 확인 완료. 근무 완료 처리만 남았어요.';
   return switch (c.status) {
     'proposed' when client => '알바생이 [할게요]를 누르면 근무가 확정돼요.',
     'proposed' => '[할게요]를 누르면 근무가 확정돼요.',
@@ -559,6 +559,7 @@ String workStatusHint(WorkConfirmation c, String userType, {bool arrived = false
     'day_before_confirmed' when today => '출근하겠다고 답했어요. 오늘 근무예요.',
     'day_before_confirmed' => '내일 출근 확인 완료. 당일 시작 3시간 전에 한 번 더 물어봐요.',
     'day_of_confirmed' => '출발 확인 완료.',
+    'checked_in' when client => '알바생이 출근했어요. 근무가 끝나면 확인해 주세요.',
     'checked_in' => '출근 확인 완료. 근무 완료 처리만 남았어요.',
     'completed' => '근무가 끝났어요.',
     _ => '출근 확정이 진행 중이에요.',
@@ -575,7 +576,8 @@ String proposalPayText({
   final fmt = NumberFormat('#,###');
   final h = workHours == workHours.roundToDouble() ? workHours.toInt().toString() : workHours.toStringAsFixed(1);
   final pay = (workHours * wage).round();
-  final head = '실근로 $h시간(휴게 $breakMinutes분)';
+  // '실근로·휴게'는 사장님 말이 아니었다(12-06 점검) — 쉬는 시간이 있을 때만 말한다
+  final head = breakMinutes > 0 ? '쉬는 시간 $breakMinutes분 빼고 $h시간' : '$h시간';
   if (days <= 1) return '$head · 총 ${fmt.format(pay)}원';
   return '$head · 하루 ${fmt.format(pay)}원\n$days일 합계 ${fmt.format(pay * days)}원';
 }
@@ -753,7 +755,7 @@ class _ProposeWorkConfirmationSheetState
       final workH = (span - legalBreakMinutes(span)) / 60.0;
       final hourly = ((pay / workH) / 10).ceil() * 10;
       _wageCtrl.text = NumberFormat('#,###').format(hourly);
-      _wageNote = '일급 ${NumberFormat('#,###').format(pay)}원 ÷ 실근로 ${_fmtHours(workH)}시간(휴게 ${legalBreakMinutes(span)}분 뺌)으로 계산했어요';
+      _wageNote = '일급 ${NumberFormat('#,###').format(pay)}원을 ${_fmtHours(workH)}시간으로 나눈 시급이에요';
     }
     _loadProfile();
   }

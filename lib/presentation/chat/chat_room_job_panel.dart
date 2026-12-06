@@ -691,7 +691,7 @@ class ChatRoomWaitingBanner extends StatelessWidget {
           SizedBox(width: 8),
           Expanded(
             child: Text(
-              '구직자의 수락을 기다리는 중입니다.\n수락되면 바로 채팅이 가능해요.',
+              '알바생이 대화를 수락하면\n바로 채팅할 수 있어요.',
               style: TextStyle(fontSize: AppFontSize.meta, color: AppColors.warningDark),
             ),
           ),

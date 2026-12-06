@@ -56,10 +56,10 @@ void main() {
   });
 
   test('제안 금액: 하루면 총, 여러 날이면 하루 + 합계 줄', () {
-    expect(proposalPayText(workHours: 5.5, breakMinutes: 30, wage: 10000), '실근로 5.5시간(휴게 30분) · 총 55,000원');
+    expect(proposalPayText(workHours: 5.5, breakMinutes: 30, wage: 10000), '쉬는 시간 30분 빼고 5.5시간 · 총 55,000원');
     expect(
       proposalPayText(workHours: 5.5, breakMinutes: 30, wage: 10000, days: 3),
-      '실근로 5.5시간(휴게 30분) · 하루 55,000원\n3일 합계 165,000원',
+      '쉬는 시간 30분 빼고 5.5시간 · 하루 55,000원\n3일 합계 165,000원',
     );
   });
 

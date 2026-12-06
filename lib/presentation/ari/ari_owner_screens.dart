@@ -322,7 +322,7 @@ class _AriTodayScreenState extends State<AriTodayScreen> {
           TextButton.icon(
             onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const AriQrScreen())),
             icon: const Icon(Icons.qr_code_2_rounded),
-            label: const Text('QR'),
+            label: const Text('출근 QR'),
           ),
           const SizedBox(width: 8),
         ],
