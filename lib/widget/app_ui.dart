@@ -103,36 +103,33 @@ class AppPrimaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // 모양은 테마(_primaryButtonStyle) 하나에서 — 여기서 다시 정하지 않는다
-    const ButtonStyle? style = null;
-
     final onPressed = loading ? null : this.onPressed;
+    // 나란히 놓는 작은 행동 버튼(44)은 기존 한 줄 표시를 유지한다.
+    final compact = height < kMinInteractiveDimension;
+    final style = ElevatedButton.styleFrom(
+      minimumSize: Size(0, height),
+      padding: EdgeInsets.symmetric(horizontal: 20, vertical: compact ? 0 : 8),
+    );
+    final text = compact ? oneLine(label) : Text(label, textAlign: TextAlign.center);
     final button = SizedBox(
       width: double.infinity,
-      height: height,
-      child:
-          icon == null || loading
-              ? ElevatedButton(
-                onPressed: onPressed,
-                style: style,
-                child:
-                    loading
-                        ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                        : oneLine(label),
-              )
-              : ElevatedButton.icon(
-                onPressed: onPressed,
-                icon: Icon(icon, size: 18),
-                label: oneLine(label),
-                style: style,
-              ),
+      child: icon == null || loading
+          ? ElevatedButton(
+              onPressed: onPressed,
+              style: style,
+              child: loading
+                  ? const SizedBox.square(
+                      dimension: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    )
+                  : text,
+            )
+          : ElevatedButton.icon(
+              onPressed: onPressed,
+              style: style,
+              icon: Icon(icon, size: 18),
+              label: text,
+            ),
     );
     return onPressed == null ? button : AppPressScale(child: button);
   }

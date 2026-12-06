@@ -6,14 +6,13 @@ import 'package:http/http.dart' as http;
 import 'dart:convert';
 
 import '../../../config/constants.dart'; // baseUrl
-import '../../../data/services/ai_api.dart'; // fetchMySubscription()
+import '../../../data/services/ai_api.dart';
 import '../../../data/services/authenticated_http_client.dart';
 import '../../../data/services/screen_analytics_service.dart';
 import '../../../config/app_theme.dart';
 import '../../../config/messages.dart';
 import '../../../widget/dev_account_switch.dart';
 import '../../../widget/app_ui.dart';
-import '../../../widget/app_motion.dart';
 import '../../../widget/app_color_icons.dart';
 import '../../../widget/app_toss.dart';
 import '../../../data/services/billing_service.dart';
@@ -34,12 +33,12 @@ class _ClientMyPageScreenState extends State<ClientMyPageScreen> {
   String logoUrl = '';
 
   // ===== Subscription =====
-  bool _subLoading = true;
+  bool _subLoading = false;
   SubscriptionStatus? _sub;
 
   // ===== 이용권 (/api/pass/remain — 즉시게시 -1 = 프로 무제한) =====
-  bool _passLoading = true;
-  int _instant = 0;
+  bool _passLoading = false;
+  int? _instant;
   int _instant7 = 0;
   int _urgent = 0;
 
@@ -86,32 +85,53 @@ class _ClientMyPageScreenState extends State<ClientMyPageScreen> {
   }
 
   Future<void> _loadPasses() async {
+    if (_passLoading) return;
+    setState(() {
+      _passLoading = true;
+      _instant = null;
+    });
     try {
       final res = await AuthenticatedHttpClient.get(
         Uri.parse('$baseUrl/api/pass/remain'),
       ).timeout(const Duration(seconds: 8));
-      if (res.statusCode == 200) {
-        final d = jsonDecode(res.body);
-        _instant = int.tryParse('${d['instant'] ?? d['remaining'] ?? 0}') ?? 0;
-        _instant7 = int.tryParse('${d['instant7'] ?? 0}') ?? 0;
-        _urgent = int.tryParse('${d['urgent'] ?? 0}') ?? 0;
-      }
-    } catch (_) {}
-    if (mounted) setState(() => _passLoading = false);
+      if (res.statusCode != 200) return;
+      final data = jsonDecode(res.body);
+      final instant = int.parse('${data['instant'] ?? data['remaining']}');
+      final instant7 = int.parse('${data['instant7'] ?? 0}');
+      final urgent = int.parse('${data['urgent'] ?? 0}');
+      if (!mounted || data['ok'] == false) return;
+      _instant = instant;
+      _instant7 = instant7;
+      _urgent = urgent;
+    } catch (_) {
+      // 수량을 모르면 구매 수량 대신 다시 확인할 수 있게 한다.
+    } finally {
+      if (mounted) setState(() => _passLoading = false);
+    }
   }
 
   Future<void> _loadSubscription() async {
+    if (_subLoading) return;
+    setState(() {
+      _subLoading = true;
+      _sub = null;
+    });
     try {
-      final api = AiApi(baseUrl);
-      final s = await api.fetchMySubscription();
-      if (!mounted) return;
-      setState(() {
-        _sub = s;
-        _subLoading = false;
-      });
+      final res = await AuthenticatedHttpClient.get(
+        Uri.parse('$baseUrl/api/subscription/status'),
+      ).timeout(const Duration(seconds: 8));
+      if (res.statusCode != 200) return;
+      final data = jsonDecode(res.body);
+      if (!mounted || data['active'] is! bool || data['ok'] == false) return;
+      _sub = SubscriptionStatus(
+        active: data['active'],
+        plan: data['plan']?.toString(),
+        expiresAt: DateTime.tryParse('${data['expiresAt']}'),
+      );
     } catch (_) {
-      if (!mounted) return;
-      setState(() => _subLoading = false);
+      // 조회 실패와 미구독을 구분한다.
+    } finally {
+      if (mounted) setState(() => _subLoading = false);
     }
   }
 
@@ -396,11 +416,17 @@ class _ClientMyPageScreenState extends State<ClientMyPageScreen> {
     if (mounted) _refreshAll();
   }
 
-  Widget _passValue(int n) => _passLoading
-      ? const Text('-', style: tossValueStyle)
-      : n < 0
+  Widget _retryRow(String message, VoidCallback retry) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+    child: Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [Text(message), TextButton(onPressed: retry, child: const Text('다시 확인', style: TextStyle(fontFamily: 'NotoSansKR')))],
+    ),
+  );
+
+  Widget _passValue(int n) => n < 0
       ? const Text('무제한', style: tossValueStyle)
-      : AppCountUp(value: n, suffix: '개', style: tossValueStyle);
+      : Text('${n}개', style: tossValueStyle);
 
   // 토스형 (#719, 대표 12-02 시안 A): 회색 바탕 + 흰 카드 묶음, 줄 = 색 아이콘 · 제목 · 오른쪽 굵은 값.
   // 회색 설명 줄은 두지 않는다 — 설명 대신 오른쪽 값(이용권 'N개', 구독 가격, 소개 혜택).
@@ -461,12 +487,18 @@ class _ClientMyPageScreenState extends State<ClientMyPageScreen> {
                   ),
                   const Divider(height: 1, thickness: 1, indent: 20, endIndent: 20, color: AppColors.bgPage),
                   const SizedBox(height: 4),
-                  TossRow(icon: AppColorIcon.instant, label: '바로 공개 이용권', trailing: _passValue(_instant), onTap: _openPurchasePass),
-                  if (_instant7 > 0)
-                    TossRow(icon: AppColorIcon.instant, label: '바로 공개 7일권', trailing: _passValue(_instant7), onTap: _openPurchasePass),
-                  // 긴급 호출은 판매가 끝났다(12-05) — 가진 사람만 보인다
-                  if (_urgent != 0)
-                    TossRow(icon: AppColorIcon.urgent, label: '긴급 호출 이용권', trailing: _passValue(_urgent), onTap: _openPurchasePass),
+                  if (_passLoading)
+                    const SizedBox(height: 52)
+                  else if (_instant == null)
+                    _retryRow('남은 이용권을 확인하지 못했어요', _loadPasses)
+                  else ...[
+                    TossRow(icon: AppColorIcon.instant, label: '바로 공개 이용권', trailing: _passValue(_instant!), onTap: _openPurchasePass),
+                    if (_instant7 > 0)
+                      TossRow(icon: AppColorIcon.instant, label: '바로 공개 7일권', trailing: _passValue(_instant7), onTap: _openPurchasePass),
+                    // 긴급 호출은 판매가 끝났다(12-05) — 가진 사람만 보인다
+                    if (_urgent != 0)
+                      TossRow(icon: AppColorIcon.urgent, label: '긴급 호출 이용권', trailing: _passValue(_urgent), onTap: _openPurchasePass),
+                  ],
                   Padding(
                     padding: const EdgeInsets.fromLTRB(20, 4, 20, 18),
                     child: SizedBox(
@@ -476,7 +508,7 @@ class _ClientMyPageScreenState extends State<ClientMyPageScreen> {
                         style: FilledButton.styleFrom(
                           backgroundColor: AppColors.bgMuted,
                           foregroundColor: AppColors.textPrimary,
-                          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                          textStyle: const TextStyle(fontFamily: 'NotoSansKR', fontSize: 15, fontWeight: FontWeight.w700),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md)),
                         ),
                         child: const Text('이용권 사기'),
@@ -498,17 +530,36 @@ class _ClientMyPageScreenState extends State<ClientMyPageScreen> {
                   ),
                 ]),
                 TossCard(title: '혜택', children: [
-                  TossRow(
-                    icon: AppColorIcon.subscribe,
-                    label: subActive ? '구독 관리' : '구독하기',
-                    trailing: subActive
-                        ? (_subLoading || _subLine() == null ? null : tossValue(_subLine()!))
-                        : TossBlueChip(_lowestSubPrice()),
-                    onTap: () async {
-                      await Navigator.pushNamed(context, subActive ? '/subscription/manage' : '/subscribe', arguments: 'mypage');
-                      if (mounted) _refreshAll();
-                    },
-                  ),
+                  if (_subLoading)
+                    const SizedBox(height: 52)
+                  else if (_sub == null)
+                    _retryRow('구독 상태를 확인하지 못했어요', _loadSubscription)
+                  else
+                    InkWell(
+                      onTap: () async {
+                        await Navigator.pushNamed(context, subActive ? '/subscription/manage' : '/subscribe', arguments: 'mypage');
+                        if (mounted) _refreshAll();
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                        child: Row(children: [
+                          AppColorIcon.subscribe,
+                          const SizedBox(width: 14),
+                          Expanded(child: Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 8,
+                            runSpacing: 4,
+                            children: [
+                              Text(subActive ? '구독 관리' : '구독하기',
+                                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
+                              if (subActive) tossValue(_subLine()!)
+                              else IntrinsicWidth(child: TossBlueChip(_lowestSubPrice())),
+                            ],
+                          )),
+                        ]),
+                      ),
+                    ),
                   TossRow(
                     icon: AppColorIcon.referral,
                     label: '사장님 소개하기',
