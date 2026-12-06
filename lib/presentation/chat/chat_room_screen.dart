@@ -34,6 +34,7 @@ import 'chat_room_helpers.dart';
 import 'work_confirmation_card.dart';
 import '../ari/ari_assignment_screen.dart';
 import '../../data/services/work_confirmation_service.dart';
+import '../../utils/chat_stage.dart' show inShiftWindow, isPoliteKo;
 import '../screens/worker_calendar_screen.dart';
 
 class ChatRoomScreen extends StatelessWidget {
@@ -132,7 +133,8 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
         .timeout(const Duration(seconds: 10))
         .then((res) {
           if (!mounted || res.statusCode != 200 || _suggestedFor != last['id']) return;
-          final list = (jsonDecode(res.body)['suggestions'] as List?)?.whereType<String>().toList() ?? [];
+          // AI가 가끔 반말로 만든다(12-06 대표) — 존댓말(…요·…니다·…까)로 끝나는 것만 칩으로
+          final list = (jsonDecode(res.body)['suggestions'] as List?)?.whereType<String>().where(isPoliteKo).toList() ?? [];
           setState(() => _suggestions = list);
         })
         .catchError((_) {});
@@ -250,7 +252,7 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
 
       ctrl.onOpenAriAssignment = (id) {
         if (!mounted) return;
-        Navigator.push(context, MaterialPageRoute<void>(builder: (_) => AriAssignmentScreen(id: id)));
+        Navigator.push(context, MaterialPageRoute<void>(builder: (_) => AriAssignmentScreen(id: id, fromChat: true)));
       };
 
       ctrl.init();
@@ -273,6 +275,7 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
   /// 목록이 reverse: true 라 "맨 아래"는 offset 0 이다.
   /// 최신 메시지가 바닥에 붙어 있으므로 첫 진입엔 스크롤할 것도 없다.
   static const _nearBottomPx = 120.0;
+  static const _liveWork = {'accepted', 'scheduled', 'day_before_confirmed', 'day_of_confirmed', 'checked_in'};
 
   void _scrollToBottom({bool force = false}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1100,10 +1103,17 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
                                     // 입력창 실제 높이(빠른 답장·여러 줄 포함) — 112 고정이면 마지막 메시지를 가렸다(교차 검토 #10)
                                     inputOverlayHeight: _inputOverlayH,
                                   );
-    // 시범 가게(아리 배정) 근무 번호 — 사장님 [확인]·알바생 [퇴근했어요]
-    final ariConf = ctrl.workConfirmations.where((c) => c.ariAssignmentId != null).firstOrNull; // 최신 순
-    final ariId = ariConf?.ariAssignmentId;
-    final clockedOut = _clockedOut || ariConf?.ariOutAt != null;
+    // 시범 가게(아리 배정) 근무 번호 — 사장님 [확인]은 최신 것
+    final ariId = ctrl.workConfirmations.where((c) => c.ariAssignmentId != null).firstOrNull?.ariAssignmentId; // 최신 순
+    // 알바생 [퇴근했어요] 대상: 아직 퇴근 안 한 살아 있는 근무 중 출근한 것, 없으면 지금 시간 창(시작 2시간 전~끝)인 것(§7-15)
+    final outable = ctrl.workConfirmations.where(
+      (c) => c.ariAssignmentId != null && c.ariOutAt == null && _liveWork.contains(c.status),
+    );
+    final outConf =
+        outable.where((c) => c.status == 'checked_in').firstOrNull ??
+        outable.where((c) => inShiftWindow(c.workDate, startTime: c.startTime, endTime: c.endTime)).firstOrNull;
+    // 출근은 GPS든 카드든 — 어느 쪽이든 출근했으면 [퇴근했어요]
+    final outId = (ctrl.checkedIn || outConf?.status == 'checked_in') && !_clockedOut ? outConf?.ariAssignmentId : null;
 
     // PopScope: 결과 전달하면서 iOS 엣지 스와이프 뒤로가기 유지
     return PopScope(
@@ -1224,7 +1234,8 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
                     workDone: ctrl.openWorkConfirmation == null && ctrl.workConfirmations.any((c) => c.status == 'completed'),
                     onConfirmRecord: switch (ariId) {
                       final id? when ctrl.userType == 'client' => () async {
-                        await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => AriAssignmentScreen(id: id)));
+                        // [기록이 맞아요]로 끝나면 이 화면으로 바로 돌아온다 → 아래 '또 부르고 싶으세요?'가 바로 보인다
+                        await Navigator.push(context, MaterialPageRoute<bool>(builder: (_) => AriAssignmentScreen(id: id, fromChat: true)));
                         // [맞아요]로 끝났으면 위 줄도 '근무 완료'로 — 방 정보(is_completed)까지 다시 받는다(12-06 시험)
                         await ctrl.fetchChatRoomDetail();
                         await ctrl.fetchWorkConfirmations();
@@ -1240,12 +1251,12 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
                     hasWorkSession: ctrl.hasWorkSession,
                     canCancel: ctrl.canCancel,
                     checkedIn: ctrl.checkedIn,
-                    noWorkToday: ctrl.noWorkToday,
+                    checkinBlock: ctrl.checkinBlock,
                     checkinLoading: ctrl.checkinLoading,
                     hasReviewed: ctrl.hasReviewed,
                     workerWorkConfirmed: ctrl.workerWorkConfirmed,
-                    onClockOut: switch (ariId) {
-                      final id? when !ctrl.isClient && !clockedOut => () async {
+                    onClockOut: switch (outId) {
+                      final id? when !ctrl.isClient => () async {
                         if (!await showAriClockOut(context, id) || !mounted) return;
                         setState(() => _clockedOut = true);
                         await ctrl.fetchChatRoomDetail();

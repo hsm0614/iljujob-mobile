@@ -233,6 +233,18 @@ String ariAt(Map slot, String hm) {
   return '${ariYmd(best)} $hm';
 }
 
+/// 쉰 시간을 물을 근무인가 — 예정 4시간 미만이면 법정 휴게가 없어 묻지 않는다(12-06). 시간을 못 읽으면 묻는다
+bool ariNeedsBreak(Map slot) {
+  int? m(Object? t) {
+    final p = '${t ?? ''}'.split(':');
+    final h = int.tryParse(p.first), mm = p.length > 1 ? int.tryParse(p[1]) : null;
+    return h == null || mm == null ? null : h * 60 + mm;
+  }
+  final s = m(slot['start_time']), e = m(slot['end_time']);
+  if (s == null || e == null) return true;
+  return (e > s ? e - s : e - s + 1440) >= 240; // 밤샘(끝 ≤ 시작)은 다음 날 끝
+}
+
 String ariMinutes(int m) {
   final h = m ~/ 60, r = m % 60;
   return h == 0
@@ -296,7 +308,7 @@ List<AriStep> ariWorkerSteps(Map a, List punches, {DateTime? nowUtc}) {
     return steps;
   }
   if (!myIn && r['in_at'] == null) steps.add(AriStep.askStart);
-  if (r['break_min'] == null) steps.add(AriStep.askBreak);
+  if (r['break_min'] == null && ariNeedsBreak(slot)) steps.add(AriStep.askBreak);
   steps.add(AriStep.review);
   return steps;
 }

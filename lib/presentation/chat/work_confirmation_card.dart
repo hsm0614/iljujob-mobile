@@ -42,10 +42,11 @@ class WorkConfirmationCard extends StatelessWidget {
     this.checkedIn = false,
   });
 
-  // 수락된 약속(채팅 채용 확정으로 자동 생성된 것 포함)에 계약서가 없을 때 — #576
+  // 수락된 약속(채팅 채용 확정으로 자동 생성된 것 포함)에 계약서가 없을 때 — #576.
+  // 출근(checked_in)한 뒤에도 끝날 때까지 서명·보내기(§7-5: 출근하면 서명 버튼이 사라졌다). 출근 중이면 밤샘 자정 넘어도
   bool get _contractOpen =>
-      !isWorkDatePast(confirm.workDate) &&
-      ['accepted', 'scheduled', 'day_before_confirmed', 'day_of_confirmed'].contains(confirm.status);
+      (confirm.status == 'checked_in' || !isWorkDatePast(confirm.workDate)) &&
+      ['accepted', 'scheduled', 'day_before_confirmed', 'day_of_confirmed', 'checked_in'].contains(confirm.status);
 
   Future<void> _sign(BuildContext context) async {
     final impUid = await verifyIdentityForSigning(context);
@@ -108,7 +109,7 @@ class WorkConfirmationCard extends StatelessWidget {
         userType == 'worker' && onWorkerStatus != null && !arrived ? _workerNext() : null;
     // 시범 가게(아리): 출발·도착은 채팅 위 [출근 확인] → [퇴근했어요] 한 길 — 카드에는 '갈게요'(전날 확인)·'못 가요'만 남긴다
     final ariPunch = ariId != null && (workerNext?.$2 == 'day_of_confirmed' || workerNext?.$2 == 'checked_in');
-    void openAri() => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => AriAssignmentScreen(id: ariId!)));
+    void openAri() => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => AriAssignmentScreen(id: ariId!, fromChat: true)));
     final showAriLink = ariId != null && !ariPunch && !isProposed && !expiredProposal && confirm.status != 'cancelled';
 
     return Container(
@@ -199,16 +200,18 @@ class WorkConfirmationCard extends StatelessWidget {
                 children: [
                   Expanded(
                     child: OutlinedButton(
+                      style: appSmallButton,
                       onPressed: onReject,
-                      child: const Text('어려워요', maxLines: 1),
+                      child: oneLine('어려워요'),
                     ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     flex: 2,
                     child: ElevatedButton(
+                      style: appSmallButton,
                       onPressed: onAccept,
-                      child: Text(confirm.contractStatus == 'client_signed' ? '동의하고 할게요' : '할게요', maxLines: 1),
+                      child: oneLine(confirm.contractStatus == 'client_signed' ? '동의하고 할게요' : '할게요'),
                     ),
                   ),
                 ],
@@ -236,7 +239,7 @@ class WorkConfirmationCard extends StatelessWidget {
               const SizedBox(height: 12),
               SizedBox(
                 width: double.infinity,
-                child: OutlinedButton(onPressed: openAri, child: const Text('출퇴근 기록 보기')),
+                child: OutlinedButton(style: appSmallButton, onPressed: openAri, child: oneLine('출퇴근 기록 보기')),
               ),
             ],
 
@@ -247,7 +250,7 @@ class WorkConfirmationCard extends StatelessWidget {
               TextButton.icon(
                 onPressed: () => openLaborContract(context, confirm.id),
                 icon: const Icon(Icons.description_outlined, size: 16),
-                label: Text(confirm.contractStatus == 'signed' ? '근로계약서 보기 · 서명 완료' : '근로계약서 보기 · 알바생 서명 전'),
+                label: oneLine(confirm.contractStatus == 'signed' ? '근로계약서 보기 · 서명 완료' : '근로계약서 보기 · 알바생 서명 전'),
               ),
             ],
 
@@ -257,9 +260,10 @@ class WorkConfirmationCard extends StatelessWidget {
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton.icon(
+                  style: appSmallButton,
                   onPressed: () => showSendContractSheet(context, confirm, onDone: onChanged),
                   icon: const Icon(Icons.description_outlined, size: 18),
-                  label: const Text('계약서 보내기'),
+                  label: oneLine('계약서 보내기'),
                 ),
               ),
             ],
@@ -273,7 +277,7 @@ class WorkConfirmationCard extends StatelessWidget {
               const SizedBox(height: 8),
               SizedBox(
                 width: double.infinity,
-                child: ElevatedButton(onPressed: () => _sign(context), child: const Text('본인인증하고 서명하기')),
+                child: ElevatedButton(style: appSmallButton, onPressed: () => _sign(context), child: oneLine('본인인증하고 서명하기')),
               ),
             ],
 
@@ -284,8 +288,9 @@ class WorkConfirmationCard extends StatelessWidget {
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton(
+                  style: appSmallButton,
                   onPressed: () => Navigator.pushNamed(context, '/vacancy-recovery', arguments: confirm.id),
-                  child: Text(confirm.status == 'cancelled' ? '대체 후보 찾기' : '답이 없나요? 대체 후보 보기'),
+                  child: oneLine(confirm.status == 'cancelled' ? '대체 후보 찾기' : '답이 없나요? 대체 후보 보기'),
                 ),
               ),
             ],
@@ -297,8 +302,9 @@ class WorkConfirmationCard extends StatelessWidget {
                 children: [
                   Expanded(
                     child: OutlinedButton(
+                      style: appSmallButton,
                       onPressed: () => onWorkerStatus!('cancelled'),
-                      child: const Text('못 가요'),
+                      child: oneLine('못 가요'),
                     ),
                   ),
                   // 시범 가게 당일: 출퇴근은 채팅 위 [출근 확인]에서만 — 여기엔 [못 가요]만
@@ -307,8 +313,9 @@ class WorkConfirmationCard extends StatelessWidget {
                     Expanded(
                       flex: 2,
                       child: ElevatedButton(
+                        style: appSmallButton,
                         onPressed: () => onWorkerStatus!(workerNext.$2),
-                        child: Text(workerNext.$1),
+                        child: oneLine(workerNext.$1),
                       ),
                     ),
                   ],
@@ -323,7 +330,7 @@ class WorkConfirmationCard extends StatelessWidget {
                 child: TextButton.icon(
                   onPressed: () => launchUrl(Uri.parse(confirm.calendarUrl!), mode: LaunchMode.externalApplication),
                   icon: const Icon(Icons.event_outlined, size: 18),
-                  label: const Text('캘린더에 추가'),
+                  label: oneLine('캘린더에 추가'),
                 ),
               ),
 
@@ -337,9 +344,8 @@ class WorkConfirmationCard extends StatelessWidget {
                 child: OutlinedButton.icon(
                   onPressed: onNoShow,
                   icon: const Icon(Icons.person_off_rounded, size: 15),
-                  label: const Text(
-                    '노쇼 신고'),
-                  style: OutlinedButton.styleFrom(foregroundColor: AppColors.error),
+                  label: oneLine('노쇼 신고'),
+                  style: OutlinedButton.styleFrom(foregroundColor: AppColors.error).merge(appSmallButton),
                 ),
               ),
               const SizedBox(height: 6),
@@ -1613,9 +1619,9 @@ class WorkConfirmationGroupCard extends StatelessWidget {
                       ),
                     ),
                     if (worker && _open(c)) ...[
-                      OutlinedButton(style: smallOutline, onPressed: onReject == null ? null : () => onReject!(c), child: const Text('어려워요')),
+                      OutlinedButton(style: smallOutline, onPressed: onReject == null ? null : () => onReject!(c), child: oneLine('어려워요')),
                       const SizedBox(width: 6),
-                      ElevatedButton(style: small, onPressed: onAccept == null ? null : () => onAccept!(c), child: const Text('할게요')),
+                      ElevatedButton(style: small, onPressed: onAccept == null ? null : () => onAccept!(c), child: oneLine('할게요')),
                     ] else
                       const Icon(Icons.chevron_right_rounded, color: AppColors.textTertiary),
                   ],
@@ -1627,7 +1633,7 @@ class WorkConfirmationGroupCard extends StatelessWidget {
               const SizedBox(height: 12),
               SizedBox(
                 width: double.infinity,
-                child: ElevatedButton(onPressed: () => onAcceptAll!(open), child: Text('모두 할게요 (${open.length}일)')),
+                child: ElevatedButton(style: appSmallButton, onPressed: () => onAcceptAll!(open), child: oneLine('모두 할게요 (${open.length}일)')),
               ),
             ],
             const SizedBox(height: 8),

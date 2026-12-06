@@ -75,6 +75,15 @@ class JobSignalBadge extends StatelessWidget {
 /// 단어 결합자(U+2060)를 넣어 띄어쓰기에서만 꺾이게 한다. 두 줄 넘게 갈 수 있는 짧은 설명 문구에 쓴다.
 String keepWords(String s) => s.split(' ').map((w) => w.characters.join('\u2060')).join(' ');
 
+/// 버튼 글자는 한 줄 — 좁은 안드로이드·큰 글씨에서 두 줄로 깨지지 않게 넘치면 줄여서 맞춘다(12-06 대표)
+Widget oneLine(String label) => FittedBox(fit: BoxFit.scaleDown, child: Text(label, maxLines: 1, softWrap: false));
+
+/// 채팅 안 작은 버튼(높이 40) — 맨 위 근무 카드·채팅 위 줄·근무 카드가 같이 쓴다
+const appSmallButton = ButtonStyle(
+  minimumSize: WidgetStatePropertyAll(Size(0, 40)),
+  padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 14)),
+);
+
 class AppPrimaryButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final String label;
@@ -116,12 +125,12 @@ class AppPrimaryButton extends StatelessWidget {
                             color: Colors.white,
                           ),
                         )
-                        : Text(label),
+                        : oneLine(label),
               )
               : ElevatedButton.icon(
                 onPressed: onPressed,
                 icon: Icon(icon, size: 18),
-                label: Text(label),
+                label: oneLine(label),
                 style: style,
               ),
     );
@@ -539,7 +548,7 @@ class AppSheetFrame extends StatelessWidget {
                 child: FilledButton(
                   style: FilledButton.styleFrom(backgroundColor: AppColors.error),
                   onPressed: loading ? null : onConfirm,
-                  child: Text(confirmLabel),
+                  child: oneLine(confirmLabel),
                 ),
               )
               : AppPrimaryButton(label: confirmLabel, onPressed: onConfirm, loading: loading),

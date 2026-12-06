@@ -387,9 +387,14 @@ class PinnedWorkCard extends StatelessWidget {
     final open = group.where((x) => x.status == 'proposed' && !x.isExpiredProposal).toList();
     final answer = userType == 'worker' && open.isNotEmpty && (onAccept != null || onAcceptAll != null);
     final total = answer ? proposalTotalText(open) : '';
-    final small = ButtonStyle(
-      minimumSize: const WidgetStatePropertyAll(Size(0, 40)),
-      padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 14)),
+    // 계약서가 붙은 제안 — [할게요]가 곧 서명 동의다. 카드에서 바로 눌러도 알게(§7-15)
+    final contract = answer && onAcceptAll == null && open.any((x) => x.contractStatus == 'client_signed');
+    const small = appSmallButton;
+    final totalText = Text(
+      total,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: AppTextStyles.body2.copyWith(fontWeight: FontWeight.w700, color: AppColors.textPrimary),
     );
     return Material(
       color: AppColors.bgCard,
@@ -434,25 +439,38 @@ class PinnedWorkCard extends StatelessWidget {
                 ),
               ),
             ),
-            if (answer)
+            if (contract)
+              // 버튼이 길어져(동의하고 할게요) 총액이 밀리지 않게 — 총액·안내 한 줄씩, 버튼은 아래 한 줄
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (total.isNotEmpty) totalText,
+                    Text(keepWords('근로계약서가 함께 왔어요 · 누르면 본인인증 후 서명해요'), style: AppTextStyles.caption),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(child: OutlinedButton(style: small, onPressed: onReject, child: oneLine('어려워요'))),
+                        const SizedBox(width: 6),
+                        Expanded(flex: 2, child: ElevatedButton(style: small, onPressed: onAccept, child: oneLine('동의하고 할게요'))),
+                      ],
+                    ),
+                  ],
+                ),
+              )
+            else if (answer)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
                 child: Row(
                   children: [
-                    Expanded(
-                      child: Text(
-                        total,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.body2.copyWith(fontWeight: FontWeight.w700, color: AppColors.textPrimary),
-                      ),
-                    ),
+                    Expanded(child: totalText),
                     if (onAcceptAll != null)
-                      ElevatedButton(style: small, onPressed: onAcceptAll, child: Text('모두 할게요 (${open.length}일)'))
+                      ElevatedButton(style: small, onPressed: onAcceptAll, child: oneLine('모두 할게요 (${open.length}일)'))
                     else ...[
-                      OutlinedButton(style: small, onPressed: onReject, child: const Text('어려워요')),
+                      OutlinedButton(style: small, onPressed: onReject, child: oneLine('어려워요')),
                       const SizedBox(width: 6),
-                      ElevatedButton(style: small, onPressed: onAccept, child: const Text('할게요')),
+                      ElevatedButton(style: small, onPressed: onAccept, child: oneLine('할게요')),
                     ],
                   ],
                 ),

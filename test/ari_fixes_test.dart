@@ -210,8 +210,8 @@ void main() {
       expect(proposed, isTrue);
     });
 
-    testWidgets('오늘 확정 근무가 없으면(서버 NO_WORK_TODAY) [출근 확인]이 없다(12-06 §4)', (t) async {
-      Widget panel({required bool noWork}) => MaterialApp(
+    testWidgets('서버가 출근을 막으면(can_checkin=false) [출근 확인] 없이 이유 한 줄(12-06 §4·§7-7)', (t) async {
+      Widget panel({String? block}) => MaterialApp(
         home: Scaffold(
           body: ChatRoomJobPanel(
             jobSource: {'title': '홀', 'start_date': '2099-01-01', 'start_time': '09:00', 'end_time': '18:00'},
@@ -219,15 +219,23 @@ void main() {
             isConfirmed: true,
             isCompleted: false,
             status: 'active',
-            noWorkToday: noWork,
+            checkinBlock: block,
             onCheckin: () {},
           ),
         ),
       );
-      await t.pumpWidget(panel(noWork: false));
+      await t.pumpWidget(panel());
       expect(find.text('출근 확인'), findsOneWidget);
-      await t.pumpWidget(panel(noWork: true));
-      expect(find.text('출근 확인'), findsNothing);
+      for (final (reason, line) in const [
+        ('NO_WORK_TODAY', '오늘 근무가 없어요'),
+        ('TOO_EARLY', '근무 2시간 전부터 출근할 수 있어요'),
+        ('ENDED', '근무 시간이 지났어요'),
+        ('SOMETHING_NEW', '지금은 출근할 수 없어요'),
+      ]) {
+        await t.pumpWidget(panel(block: reason));
+        expect(find.text('출근 확인'), findsNothing);
+        expect(find.text(line), findsOneWidget);
+      }
     });
   });
 

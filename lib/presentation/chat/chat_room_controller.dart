@@ -88,8 +88,9 @@ class ChatRoomController extends ChangeNotifier {
 
   bool checkinLoading = false;
   bool checkedIn = false;
-  /// 서버 checkin-status can_checkin=false·NO_WORK_TODAY(12-06 §4). 필드 없는 옛 서버면 false(예전처럼)
-  bool noWorkToday = false;
+  /// 서버 checkin-status can_checkin=false면 그 이유(NO_WORK_TODAY·TOO_EARLY·ENDED·모르는 것은 '') — [출근 확인] 숨김(12-06 §4·§7-7).
+  /// null이면 출근 가능(필드 없는 옛 서버 포함)
+  String? checkinBlock;
   int? checkinDistanceM;
   int? checkinRadiusM;
 
@@ -1056,9 +1057,9 @@ class ChatRoomController extends ChangeNotifier {
       if (resp.statusCode != 200) return;
       final data = jsonDecode(resp.body);
       if (data is! Map) return;
-      final noWork = data['can_checkin'] == false && data['reason'] == 'NO_WORK_TODAY';
-      if (noWork != noWorkToday) {
-        noWorkToday = noWork;
+      final block = data['can_checkin'] == false ? '${data['reason'] ?? ''}' : null;
+      if (block != checkinBlock) {
+        checkinBlock = block;
         _notify();
       }
       if (checkedInFromStatus(data)) {
@@ -1214,9 +1215,11 @@ class ChatRoomController extends ChangeNotifier {
         'CLAIM_ALREADY_EXISTS': '환급 요청이 진행 중이라 출근 확인을 할 수 없어요.',
         'JOB_NOT_ACTIVE': '진행 중인 공고가 아닙니다.',
         'NO_WORK_TODAY': '오늘 확정된 근무가 없어요. 근무일에 눌러 주세요.',
+        'TOO_EARLY': '근무 2시간 전부터 출근할 수 있어요.',
+        'ENDED': '근무 시간이 지났어요.',
       };
-      if (msg == 'NO_WORK_TODAY') {
-        noWorkToday = true;
+      if (const {'NO_WORK_TODAY', 'TOO_EARLY', 'ENDED'}.contains(msg)) {
+        checkinBlock = msg;
         _notify();
       }
       onShowSnackbar?.call(errMap[msg] ?? '출근 확인 실패: $msg');
