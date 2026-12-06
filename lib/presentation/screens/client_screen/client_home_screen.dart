@@ -1994,9 +1994,21 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     );
   }
 
+  /// 시범 가게는 하단 두 번째 칸이 '출퇴근'이라 공고 지도를 홈 위로 옮긴다(12-06 대표 안 A)
+  Widget _mapButton() => ValueListenableBuilder<bool>(
+        valueListenable: AriService.attendanceTab,
+        builder: (context, att, _) => att
+            ? IconButton(
+                tooltip: '공고 지도',
+                icon: const Icon(Icons.location_on_outlined),
+                onPressed: () => Navigator.pushNamed(context, '/worker_map'),
+              )
+            : const SizedBox.shrink(),
+      );
+
   Widget _buildEmptyHome() => Scaffold(
     backgroundColor: AppColors.bgCard,
-    appBar: const AlbailjuAppBar(titleWidget: AlbailjuLockup(), brand: true),
+    appBar: AlbailjuAppBar(titleWidget: const AlbailjuLockup(), brand: true, actions: [_mapButton(), const SizedBox(width: 4)]),
     body: DefaultTextStyle.merge(
       style: const TextStyle(letterSpacing: -0.3),
       child: RefreshIndicator(
@@ -2059,6 +2071,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
         titleWidget: const AlbailjuLockup(),
         brand: true,
         actions: [
+          _mapButton(),
           FilledButton.icon(
             // 시안 3번: 공고 올리기·채용 홍보 중 고르고 들어간다 (기본은 공고 올리기)
             onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const PostChooseScreen()))

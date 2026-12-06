@@ -20,7 +20,8 @@ class AriAssignmentScreen extends StatefulWidget {
   final String? qrKind;
   /// 채팅 [확인]에서 열었다 — 사장님 [기록이 맞아요]로 근무가 끝나면 채팅으로 바로 돌아간다(평가 줄이 거기 있다)
   final bool fromChat;
-  const AriAssignmentScreen({super.key, required this.id, this.qr, this.qrKind, this.fromChat = false});
+  final bool editMissingOut;
+  const AriAssignmentScreen({super.key, required this.id, this.qr, this.qrKind, this.fromChat = false, this.editMissingOut = false});
 
   @override
   State<AriAssignmentScreen> createState() => _AriAssignmentScreenState();
@@ -69,6 +70,10 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
   void initState() {
     super.initState();
     _load().then((_) {
+      if (!mounted) return;
+      if (widget.editMissingOut && _owner && _a?['missing_out'] == true && _a?['open_correction'] == null) {
+        _correct();
+      }
       if (widget.qr != null && _a != null) _punch(widget.qrKind ?? 'in', method: 'qr', qr: widget.qr);
     });
   }

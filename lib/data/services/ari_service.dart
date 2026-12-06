@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart' show ValueNotifier;
 
 import 'package:uuid/uuid.dart';
 
@@ -9,7 +10,11 @@ import 'authenticated_http_client.dart';
 /// 아리 첫 묶음(#419) — 서버 /api/ari. 계약: backend docs/superpowers/plans/2026-12-04-ari-bundle1-api.md
 /// 절대시각(*_at)은 ISO UTC로 오고 화면엔 KST. 근무일·시간 문자열은 그대로. 보낼 때는 KST 'YYYY-MM-DD HH:mm'.
 class AriService {
-  static Future<Map<String, dynamic>> _call(String method, String path, [Map<String, dynamic>? body]) async {
+  static Future<Map<String, dynamic>> _call(
+    String method,
+    String path, [
+    Map<String, dynamic>? body,
+  ]) async {
     final uri = Uri.parse('$baseUrl/api/ari$path');
     final r =
         method == 'GET'
@@ -23,22 +28,42 @@ class AriService {
     }
     if (r.statusCode >= 300) {
       final code = m['code']?.toString();
-      throw AriException(_friendly[code] ?? m['message']?.toString() ?? '잠시 후 다시 해 주세요.', code);
+      throw AriException(
+        _friendly[code] ?? m['message']?.toString() ?? '잠시 후 다시 해 주세요.',
+        code,
+      );
     }
     return m;
   }
 
   static List<Map<String, dynamic>> _list(Object? v) =>
-      ((v as List?) ?? const []).whereType<Map>().map((e) => e.cast<String, dynamic>()).toList();
+      ((v as List?) ?? const [])
+          .whereType<Map>()
+          .map((e) => e.cast<String, dynamic>())
+          .toList();
 
   // ── 사장님 ──
   static Future<Map<String, dynamic>> today() => _call('GET', '/today');
+
+  /// 사장님 하단 두 번째 칸을 '출퇴근'으로 쓰는지(시범 가게). 켜지면 공고 지도는 홈 위 버튼으로 간다
+  static final attendanceTab = ValueNotifier<bool>(false);
+  static Future<void> checkAttendanceTab() async {
+    try {
+      attendanceTab.value = (await attendance('today'))['enabled'] == true;
+    } catch (_) {}
+  }
+
+  static Future<Map<String, dynamic>> attendance(String range) =>
+      _call('GET', '/attendance?range=${Uri.encodeQueryComponent(range)}');
+
   /// 홈 맨 위 아리 한 줄과 오늘 근무 집계. 옛 서버는 line만 보낸다.
   static Future<Map<String, dynamic>> homeLine() => _call('GET', '/home-line');
-  static Future<List<Map<String, dynamic>>> staff() async => _list((await _call('GET', '/staff'))['staff']);
+  static Future<List<Map<String, dynamic>>> staff() async =>
+      _list((await _call('GET', '/staff'))['staff']);
   static Future<Map<String, dynamic>> addStaff(String name, String phone) =>
       _call('POST', '/staff', {'name': name, 'phone': phone});
-  static Future<List<Map<String, dynamic>>> slots() async => _list((await _call('GET', '/slots'))['slots']);
+  static Future<List<Map<String, dynamic>>> slots() async =>
+      _list((await _call('GET', '/slots'))['slots']);
   static Future<Map<String, dynamic>> createSlot({
     required String workDate,
     required String start,
@@ -55,45 +80,71 @@ class AriService {
   static Future<Map<String, dynamic>> qr() => _call('GET', '/qr');
   static Future<List<Map<String, dynamic>>> candidates(int id) async =>
       _list((await _call('GET', '/assignments/$id/candidates'))['candidates']);
-  static Future<List<Map<String, dynamic>>> replace(int id, List<int> staffIds, List<int> workerIds) async => _list(
-    (await _call('POST', '/assignments/$id/replace', {'staff_ids': staffIds, 'worker_ids': workerIds}))['offers'],
+  static Future<List<Map<String, dynamic>>> replace(
+    int id,
+    List<int> staffIds,
+    List<int> workerIds,
+  ) async => _list(
+    (await _call('POST', '/assignments/$id/replace', {
+      'staff_ids': staffIds,
+      'worker_ids': workerIds,
+    }))['offers'],
   );
 
   // ── 공통 ──
-  static Future<Map<String, dynamic>> detail(int id) => _call('GET', '/assignments/$id');
+  static Future<Map<String, dynamic>> detail(int id) =>
+      _call('GET', '/assignments/$id');
 
   /// 공고 근무(confirmation_id)의 채팅방 — 서버가 chat_room_id를 주면 그것, 아니면 알바생 본인으로 공고 방을 찾는다
   static Future<int?> workChatRoom(Map a, {int? workerId}) async {
     final direct = int.tryParse('${a['chat_room_id'] ?? ''}');
     final jobId = (a['slot'] as Map?)?['job_id'];
     if (direct != null || jobId == null || workerId == null) return direct;
-    final r = await AuthenticatedHttpClient.get(Uri.parse('$baseUrl/api/chat/get-room?jobId=$jobId&workerId=$workerId'));
+    final r = await AuthenticatedHttpClient.get(
+      Uri.parse('$baseUrl/api/chat/get-room?jobId=$jobId&workerId=$workerId'),
+    );
     if (r.statusCode != 200) return null;
     return int.tryParse('${(jsonDecode(r.body) as Map)['chatRoomId'] ?? ''}');
   }
+
   /// 채팅방 머리(상대 이름·가게 이름)용 jobInfo — 푸시로 여는 길과 같은 /api/chat/detail. 실패하면 빈 맵
   static Future<Map<String, dynamic>> chatJobInfo(int roomId) async {
     try {
-      final r = await AuthenticatedHttpClient.get(Uri.parse('$baseUrl/api/chat/detail/$roomId'));
+      final r = await AuthenticatedHttpClient.get(
+        Uri.parse('$baseUrl/api/chat/detail/$roomId'),
+      );
       if (r.statusCode != 200) return {};
       final body = jsonDecode(utf8.decode(r.bodyBytes));
-      return body is Map ? Map<String, dynamic>.from((body['jobInfo'] ?? body) as Map) : {};
+      return body is Map
+          ? Map<String, dynamic>.from((body['jobInfo'] ?? body) as Map)
+          : {};
     } catch (_) {
       return {};
     }
   }
-  static Future<List<Map<String, dynamic>>> me() async => _list((await _call('GET', '/me'))['assignments']);
+
+  static Future<List<Map<String, dynamic>>> me() async =>
+      _list((await _call('GET', '/me'))['assignments']);
 
   /// [reason]은 선택. 지금 서버는 저장하지 않고 받기만 한다
-  static Future<Map<String, dynamic>> answer(int id, bool yes, {String? reason}) => _call(
-    'POST',
-    '/assignments/$id/answer',
-    {'answer': yes ? 'yes' : 'no', if (reason != null && reason.isNotEmpty) 'reason': reason},
-  );
+  static Future<Map<String, dynamic>> answer(
+    int id,
+    bool yes, {
+    String? reason,
+  }) => _call('POST', '/assignments/$id/answer', {
+    'answer': yes ? 'yes' : 'no',
+    if (reason != null && reason.isNotEmpty) 'reason': reason,
+  });
 
   /// 출근·퇴근. request_id는 누를 때마다 새로, 통신 오류로 다시 보낼 때는 같은 값(서버가 한 번만 남긴다).
   /// REQUEST_ID_REUSED(다른 근무에 쓴 값과 겹침)면 새 값으로 한 번 더.
-  static Future<Map<String, dynamic>> punch(int id, String kind, {String? method, String? qr, String? at}) async {
+  static Future<Map<String, dynamic>> punch(
+    int id,
+    String kind, {
+    String? method,
+    String? qr,
+    String? at,
+  }) async {
     Map<String, dynamic> body() => {
       'kind': kind,
       'request_id': const Uuid().v4(),
@@ -112,34 +163,63 @@ class AriService {
     }
   }
 
-  static Future<Map<String, dynamic>> setBreak(int id, String answer, [int? minutes]) =>
-      _call('POST', '/assignments/$id/break', {'answer': answer, if (minutes != null) 'minutes': minutes});
+  static Future<Map<String, dynamic>> setBreak(
+    int id,
+    String answer, [
+    int? minutes,
+  ]) => _call('POST', '/assignments/$id/break', {
+    'answer': answer,
+    if (minutes != null) 'minutes': minutes,
+  });
+
   /// [기록이 맞아요]. 화면을 연 뒤 판 번호만 바뀌고 출근·퇴근·쉰 시간은 그대로면(예: 알림 표시) 한 번 다시 보낸다.
   /// 시간이 바뀌었으면 다시 보내지 않는다 — 사장님이 못 본 기록을 승인하면 안 된다(12-06 점검). 화면이 새로 받아 다시 묻는다
   static Future<Map<String, dynamic>> confirm(int id, Map shown) async {
     try {
-      return await _call('POST', '/assignments/$id/confirm', {'version': shown['version']});
+      return await _call('POST', '/assignments/$id/confirm', {
+        'version': shown['version'],
+      });
     } on AriException catch (e) {
       if (e.code != 'STALE_VERSION') rethrow;
       final fresh = ((await detail(id))['record'] as Map?) ?? const {};
-      final same = ['in_at', 'out_at', 'break_min'].every((k) => '${fresh[k]}' == '${shown[k]}');
+      final same = [
+        'in_at',
+        'out_at',
+        'break_min',
+      ].every((k) => '${fresh[k]}' == '${shown[k]}');
       if (!same) rethrow;
-      return _call('POST', '/assignments/$id/confirm', {'version': fresh['version']});
+      return _call('POST', '/assignments/$id/confirm', {
+        'version': fresh['version'],
+      });
     }
   }
-  static Future<Map<String, dynamic>> correct(int id, Map<String, dynamic> body) =>
-      _call('POST', '/assignments/$id/corrections', body);
-  static Future<Map<String, dynamic>> answerCorrection(int correctionId, bool agree) =>
-      _call('POST', '/corrections/$correctionId/answer', {'answer': agree ? 'agree' : 'disagree'});
+
+  static Future<Map<String, dynamic>> correct(
+    int id,
+    Map<String, dynamic> body,
+  ) => _call('POST', '/assignments/$id/corrections', body);
+  static Future<Map<String, dynamic>> answerCorrection(
+    int correctionId,
+    bool agree,
+  ) => _call('POST', '/corrections/$correctionId/answer', {
+    'answer': agree ? 'agree' : 'disagree',
+  });
 
   // ── 묶음 2b 비서다운 채용(사장님 쪽은 시범 가게만, 아니면 ARI_OFF). 계약: 2026-12-05-ari-bundle2b-api.md ──
-  static Future<Map<String, dynamic>> aiReplyInfo(int jobId) => _call('GET', '/jobs/$jobId/ai-reply');
+  static Future<Map<String, dynamic>> aiReplyInfo(int jobId) =>
+      _call('GET', '/jobs/$jobId/ai-reply');
 
   /// AI 응대 켜기·끄기 — 지금 공고 API 그대로. 켤 때 묻는 것은 시범 기본값과 같다(날짜·경험)
   static Future<void> setAiReply(int jobId, bool on) async {
     final r = await AuthenticatedHttpClient.patchJson(
       Uri.parse('$baseUrl/api/job/$jobId/ai-reply'),
-      body: on ? {'enabled': true, 'checks': ['date', 'experience']} : {'enabled': false},
+      body:
+          on
+              ? {
+                'enabled': true,
+                'checks': ['date', 'experience'],
+              }
+              : {'enabled': false},
     );
     if (r.statusCode < 300) return;
     Map m = const {};
@@ -147,18 +227,32 @@ class AriService {
       m = jsonDecode(r.body) as Map;
     } catch (_) {}
     final code = m['code']?.toString();
-    throw AriException(_friendly[code] ?? m['message']?.toString() ?? '설정을 바꾸지 못했어요.', code);
+    throw AriException(
+      _friendly[code] ?? m['message']?.toString() ?? '설정을 바꾸지 못했어요.',
+      code,
+    );
   }
 
   /// 지원자 카드 — 지원 순서 그대로(앱에서도 정렬하지 않는다)
   static Future<List<Map<String, dynamic>>> applicantCards(int jobId) async =>
       _list((await _call('GET', '/jobs/$jobId/applicants'))['cards']);
-  static Future<Map<String, dynamic>> hold(int jobId, int workerId, bool hold) =>
-      _call('POST', '/jobs/$jobId/applicants/$workerId/hold', {'hold': hold});
-  static Future<Map<String, dynamic>> closing(int jobId) => _call('GET', '/jobs/$jobId/closing');
+  static Future<Map<String, dynamic>> hold(
+    int jobId,
+    int workerId,
+    bool hold,
+  ) => _call('POST', '/jobs/$jobId/applicants/$workerId/hold', {'hold': hold});
+  static Future<Map<String, dynamic>> closing(int jobId) =>
+      _call('GET', '/jobs/$jobId/closing');
+
   /// 시트에서 체크한 사람에게만(include). 시트를 연 뒤 새로 온 지원자는 서버가 skipped NOT_IN_LIST 로 돌려준다
-  static Future<Map<String, dynamic>> sendClosing(int jobId, {required List<int> include, String? message}) =>
-      _call('POST', '/jobs/$jobId/closing', {'include': include, if (message != null) 'message': message});
+  static Future<Map<String, dynamic>> sendClosing(
+    int jobId, {
+    required List<int> include,
+    String? message,
+  }) => _call('POST', '/jobs/$jobId/closing', {
+    'include': include,
+    if (message != null) 'message': message,
+  });
 
   // 알바생: 24시간 무응답 안내의 다른 공고 3개
   static Future<List<Map<String, dynamic>>> alternatives(int jobId) async =>
@@ -204,8 +298,10 @@ String ariHm(Object? iso) {
   return d == null ? '—' : '${_two(d.hour)}:${_two(d.minute)}';
 }
 
-String ariYmd(DateTime kst) => '${kst.year}-${_two(kst.month)}-${_two(kst.day)}';
-String ariTodayYmd([DateTime? nowUtc]) => ariYmd((nowUtc ?? DateTime.now()).toUtc().add(_kst));
+String ariYmd(DateTime kst) =>
+    '${kst.year}-${_two(kst.month)}-${_two(kst.day)}';
+String ariTodayYmd([DateTime? nowUtc]) =>
+    ariYmd((nowUtc ?? DateTime.now()).toUtc().add(_kst));
 
 /// '12월 5일(금)'
 String ariDay(String ymd) {
@@ -213,14 +309,20 @@ String ariDay(String ymd) {
   return d == null ? ymd : '${d.month}월 ${d.day}일(${'월화수목금토일'[d.weekday - 1]})';
 }
 
-String ariWhen(Map slot) => '${ariDay('${slot['work_date']}')} ${slot['start_time']}~${slot['end_time']}';
+String ariWhen(Map slot) =>
+    '${ariDay('${slot['work_date']}')} ${slot['start_time']}~${slot['end_time']}';
 
 /// 'HH:mm' → 보낼 KST 'YYYY-MM-DD HH:mm'. 근무 시간대(시작~끝, 끝이 이르면 다음 날)에 가장 가까운 날짜로 본다
 /// — 서버 링크 규칙과 같다. 22:00~02:00 근무의 '01:00'은 다음 날, 09:00~15:00의 '15:05'는 그날.
 String ariAt(Map slot, String hm) {
   final wd = DateTime.parse('${slot['work_date']}');
-  DateTime at(DateTime d, String t) =>
-      DateTime(d.year, d.month, d.day, int.parse(t.substring(0, 2)), int.parse(t.substring(3, 5)));
+  DateTime at(DateTime d, String t) => DateTime(
+    d.year,
+    d.month,
+    d.day,
+    int.parse(t.substring(0, 2)),
+    int.parse(t.substring(3, 5)),
+  );
   final start = at(wd, '${slot['start_time']}');
   var end = at(wd, '${slot['end_time']}');
   if (!end.isAfter(start)) end = end.add(const Duration(days: 1));
@@ -230,7 +332,9 @@ String ariAt(Map slot, String hm) {
           : c.isAfter(end)
           ? c.difference(end).inMinutes
           : 0;
-  final best = [-1, 0, 1].map((n) => at(wd.add(Duration(days: n)), hm)).reduce((a, b) => gap(b) < gap(a) ? b : a);
+  final best = [-1, 0, 1]
+      .map((n) => at(wd.add(Duration(days: n)), hm))
+      .reduce((a, b) => gap(b) < gap(a) ? b : a);
   return '${ariYmd(best)} $hm';
 }
 
@@ -249,9 +353,11 @@ String ariClockOutMessage(Map response) {
 bool ariNeedsBreak(Map slot) {
   int? m(Object? t) {
     final p = '${t ?? ''}'.split(':');
-    final h = int.tryParse(p.first), mm = p.length > 1 ? int.tryParse(p[1]) : null;
+    final h = int.tryParse(p.first),
+        mm = p.length > 1 ? int.tryParse(p[1]) : null;
     return h == null || mm == null ? null : h * 60 + mm;
   }
+
   final s = m(slot['start_time']), e = m(slot['end_time']);
   if (s == null || e == null) return true;
   return (e > s ? e - s : e - s + 1440) >= 240; // 밤샘(끝 ≤ 시작)은 다음 날 끝
@@ -274,6 +380,7 @@ String ariBreak(Object? min) =>
         : ariMinutes((min as num).toInt());
 
 const ariAnswerLabel = {'pending': '답 기다리는 중', 'yes': '갈게요', 'no': '못 가요'};
+
 /// 사장님·알바생 같은 꼬리표 '확정 → 출근함 → 끝남'(12-06 대표). 기록 확인은 사장님 [기록이 맞아요] 하나
 const ariStateLabel = {
   'before': '확정',
@@ -289,39 +396,64 @@ const ariStateLabel = {
 };
 
 /// 사장님 QR에 그리는 값. 알바생이 휴대폰 카메라로 찍으면 albailju://ari/punch 로 앱이 열린다(스캐너 패키지 없이).
-String ariQrData(String code) => 'albailju://ari/punch?qr=${Uri.encodeQueryComponent(code)}';
+String ariQrData(String code) =>
+    'albailju://ari/punch?qr=${Uri.encodeQueryComponent(code)}';
 
 // ── 알바생 근무 한 건에서 지금 보여 줄 단계 ──
-enum AriStep { closed, declined, answer, cancel, punchIn, punchOut, askStart, askBreak, review }
+enum AriStep {
+  closed,
+  declined,
+  answer,
+  cancel,
+  punchIn,
+  punchOut,
+  askStart,
+  askBreak,
+  review,
+}
 
 /// 출근을 놓쳐도 [퇴근]은 늘 보인다 → 퇴근 뒤 "몇 시부터"(출근 기록이 비었을 때) → 쉰 시간(미응답이면) → 확인·고치기.
 /// 실시간 출근은 시작 2시간 전부터 종료 전까지, 퇴근은 시작부터.
 List<AriStep> ariWorkerSteps(Map a, List punches, {DateTime? nowUtc}) {
   if (a['status'] != 'active') return const [AriStep.closed];
   if (a['answer'] == 'no') return const [AriStep.declined];
-  if (a['open_correction']?['by_side'] == 'owner') return const [AriStep.review];
+  if (a['open_correction']?['by_side'] == 'owner')
+    return const [AriStep.review];
   final mine = punches.whereType<Map>().where((p) => p['side'] == 'worker');
   final myIn = mine.any((p) => p['kind'] == 'in');
   final myOut = mine.any((p) => p['kind'] == 'out');
   final r = (a['record'] as Map?) ?? const {};
   final slot = (a['slot'] as Map?) ?? const {};
   final steps = <AriStep>[];
-  final start = DateTime.parse('${slot['work_date']}T${slot['start_time']}:00Z').subtract(_kst);
+  final start = DateTime.parse(
+    '${slot['work_date']}T${slot['start_time']}:00Z',
+  ).subtract(_kst);
   final now = nowUtc ?? DateTime.now().toUtc();
   if (a['answer'] == 'pending' && !myIn && !myOut) steps.add(AriStep.answer);
   // 원래 직원은 '갈게요' 뒤에도 시작 전이면 [못 가게 됐어요]. 대타로 수락한 사람은 못 바꾼다(ACCEPTED_LOCKED)
-  if (a['answer'] == 'yes' && a['replaces_id'] == null && !myIn && !myOut && now.isBefore(start)) {
+  if (a['answer'] == 'yes' &&
+      a['replaces_id'] == null &&
+      !myIn &&
+      !myOut &&
+      now.isBefore(start)) {
     steps.add(AriStep.cancel);
   }
   if (!myOut) {
-    if (!myIn && inShiftWindow(slot['work_date'], startTime: slot['start_time'], endTime: slot['end_time'], now: now)) {
+    if (!myIn &&
+        inShiftWindow(
+          slot['work_date'],
+          startTime: slot['start_time'],
+          endTime: slot['end_time'],
+          now: now,
+        )) {
       steps.add(AriStep.punchIn);
     }
     if (!now.isBefore(start)) steps.add(AriStep.punchOut);
     return steps;
   }
   if (!myIn && r['in_at'] == null) steps.add(AriStep.askStart);
-  if (r['break_min'] == null && ariNeedsBreak(slot)) steps.add(AriStep.askBreak);
+  if (r['break_min'] == null && ariNeedsBreak(slot))
+    steps.add(AriStep.askBreak);
   steps.add(AriStep.review);
   return steps;
 }
@@ -347,7 +479,9 @@ String _factValue(String key, Map f) {
   }
   if (key == 'attendance') {
     final total = (f['total'] as num?)?.toInt() ?? 0;
-    return total == 0 ? '' : '$total번 중 ${(f['attended'] as num?)?.toInt() ?? 0}번 왔어요';
+    return total == 0
+        ? ''
+        : '$total번 중 ${(f['attended'] as num?)?.toInt() ?? 0}번 왔어요';
   }
   return '${f['value'] ?? ''}'.trim();
 }
@@ -361,7 +495,9 @@ String ariAsOf(Object? raw) {
     return d == null ? '확인 시점 모름' : '${d.month}/${d.day} 근무 기준';
   }
   final k = ariKst(s);
-  return k == null ? '확인 시점 모름' : '${k.month}/${k.day} ${_two(k.hour)}:${_two(k.minute)} 확인';
+  return k == null
+      ? '확인 시점 모름'
+      : '${k.month}/${k.day} ${_two(k.hour)}:${_two(k.minute)} 확인';
 }
 
 List<AriFact> ariFacts(Map facts) {

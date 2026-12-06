@@ -21,7 +21,10 @@ import '../../../data/services/authenticated_http_client.dart';
 import 'worker_map_screen.dart';
 import '../../../data/services/ai_api.dart';
 import 'applicant_management_screen.dart';
+import '../../ari/ari_attendance_screen.dart';
+import '../../../data/services/ari_service.dart';
 import 'package:iljujob/widget/app_ui.dart';
+import 'package:iljujob/presentation/widgets/albailju_common.dart';
 import 'package:iljujob/main.dart' show openPendingAiTrial;
 
 class ClientMainScreen extends StatefulWidget {
@@ -58,6 +61,8 @@ class _ClientMainScreenState extends State<ClientMainScreen>
     _cachedScreens = _buildScreens();
 
     _initialize();
+    AriService.attendanceTab.addListener(_onAttendanceTab);
+    AriService.checkAttendanceTab(); // 시범 가게면 두 번째 칸이 '출퇴근'(12-06 대표 안 A)
     // 끝나지 않은 App Store 거래·늦은 PortOne 결제를 어느 화면에 있든 검증·지급한다(수신기는 앱에 하나)
     PlanCheckout.ensureListening();
     _startUnreadTimer();
@@ -86,6 +91,7 @@ class _ClientMainScreenState extends State<ClientMainScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    AriService.attendanceTab.removeListener(_onAttendanceTab);
     _unreadTimer?.cancel();
     socket?.disconnect();
     super.dispose();
@@ -260,7 +266,10 @@ class _ClientMainScreenState extends State<ClientMainScreen>
                   padding: EdgeInsets.symmetric(horizontal: 16),
                   child: Text(
                     '한정 이벤트 진행 중',
-                    style: TextStyle(fontSize: AppFontSize.titleLg, fontWeight: FontWeight.w800),
+                    style: TextStyle(
+                      fontSize: AppFontSize.titleLg,
+                      fontWeight: FontWeight.w800,
+                    ),
                     textAlign: TextAlign.center,
                   ),
                 ),
@@ -269,7 +278,10 @@ class _ClientMainScreenState extends State<ClientMainScreen>
                   padding: EdgeInsets.symmetric(horizontal: 16),
                   child: Text(
                     '지금 참여하면 보너스 혜택을 드려요.',
-                    style: TextStyle(fontSize: AppFontSize.button, color: AppColors.textSecondary),
+                    style: TextStyle(
+                      fontSize: AppFontSize.button,
+                      color: AppColors.textSecondary,
+                    ),
                     textAlign: TextAlign.center,
                   ),
                 ),
@@ -335,7 +347,6 @@ class _ClientMainScreenState extends State<ClientMainScreen>
     // 앱이 켜져 있을 때 오는 푸시는 main.dart 가 한 번만 띄운다(탭하면 열 화면 정보 포함).
     // 여기서도 띄우면 같은 id 로 덮어써 탭해도 아무 데도 안 갔다.
   }
-
 
   Future<void> _initSocket() async {
     try {
@@ -438,6 +449,12 @@ class _ClientMainScreenState extends State<ClientMainScreen>
     }
   }
 
+  final Widget _attendance = const AriAttendanceView();
+  bool get _att => AriService.attendanceTab.value;
+  void _onAttendanceTab() {
+    if (mounted) setState(() {});
+  }
+
   List<Widget> _buildScreens() {
     return [
       ApplicantManagementScreen(onGoHome: () => _onItemTapped(2)),
@@ -478,12 +495,19 @@ class _ClientMainScreenState extends State<ClientMainScreen>
                 activeIcon: Icons.people_alt_rounded,
                 label: '지원자',
               ),
-              _navItem(
-                index: 1,
-                icon: Icons.location_on_outlined,
-                activeIcon: Icons.location_on_rounded,
-                label: '공고 지도',
-              ),
+              _att
+                  ? _navItem(
+                    index: 1,
+                    icon: Icons.schedule_outlined,
+                    activeIcon: Icons.schedule_rounded,
+                    label: '출퇴근',
+                  )
+                  : _navItem(
+                    index: 1,
+                    icon: Icons.location_on_outlined,
+                    activeIcon: Icons.location_on_rounded,
+                    label: '공고 지도',
+                  ),
               _navItem(
                 index: 2,
                 icon: Icons.home_outlined,
@@ -536,7 +560,13 @@ class _ClientMainScreenState extends State<ClientMainScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: _cachedScreens[_selectedIndex],
+      body:
+          _selectedIndex == 1 && _att
+              ? Scaffold(
+                appBar: const AlbailjuAppBar(title: '출퇴근'),
+                body: _attendance,
+              )
+              : _cachedScreens[_selectedIndex],
       bottomNavigationBar: _buildBottomNav(),
     );
   }
