@@ -32,6 +32,15 @@ void main() {
   });
 
   group('출근 확인 뒤', () {
+    test('확정 근무 안내는 다가오는 첫날과 시간을 쓴다', () {
+      final first = wc('accepted', date: '2099-12-07');
+      final later = wc('accepted', date: '2099-12-09');
+      expect(nextAcceptedWork([later, first], now: DateTime(2099, 12, 6))?.workDate, '2099-12-07');
+      expect(upcomingWorkLine(first), contains('12월 7일'));
+      expect(upcomingWorkLine(first), contains('17:00 · 도착하면 여기서 [출근 확인]'));
+      expect(nextAcceptedWork([later, first], now: DateTime(2099, 12, 9))?.workDate, '2099-12-09');
+      expect(nextAcceptedWork([first], now: DateTime(2099, 12, 7))?.workDate, '2099-12-07');
+    });
     test('오늘 확정 근무 + GPS 출근 → 출근함, 다른 날·제안은 아님', () {
       expect(isArrived(wc('accepted'), checkedIn: true), isTrue);
       expect(isArrived(wc('accepted')), isFalse);
@@ -191,7 +200,7 @@ void main() {
       expect(find.text(keepWords('알바생이 아직 답하지 않았어요')), findsOneWidget);
     });
 
-    testWidgets('근무가 이미 끝난 방: [완료 처리] 대신 [이 사람 쓸게요](12-06 시험)', (t) async {
+    testWidgets('근무가 이미 끝난 방: [완료 처리] 대신 [채용 제안하기](12-06 시험)', (t) async {
       var proposed = false;
       await t.pumpWidget(MaterialApp(
         home: Scaffold(
@@ -208,7 +217,7 @@ void main() {
         ),
       ));
       expect(find.text('근무 끝났어요'), findsNothing);
-      await t.tap(find.text('이 사람 쓸게요'));
+      await t.tap(find.text('채용 제안하기'));
       expect(proposed, isTrue);
     });
 
