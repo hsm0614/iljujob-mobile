@@ -862,9 +862,9 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
     }
 
     final body = switch (_peopleTab) {
-      'scheduled' => [section('출근 예정', scheduled)],
+      'scheduled' => [section('확정', scheduled)],
       'done' => [section('함께 일한 사람', done)],
-      _ => [section('답장해 주세요', reply), section('확정만 남았어요', toConfirm)],
+      _ => [section('답장해 주세요', reply), section('쓸지 정해 주세요', toConfirm)],
     };
     final empty = switch (_peopleTab) {
       'scheduled' => scheduled.isEmpty,
@@ -880,7 +880,7 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
           child: Row(
             children: [
               chip('todo', '할 일 ${reply.length + toConfirm.length}'),
-              chip('scheduled', '출근 예정 ${scheduled.length}'),
+              chip('scheduled', '확정 ${scheduled.length}'),
               chip('done', '함께 일한 사람'),
               ActionChip(
                 label: const Text('공고별로'),

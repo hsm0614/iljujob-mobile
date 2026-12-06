@@ -317,7 +317,7 @@ class _AriApplicantsScreenState extends State<AriApplicantsScreen> {
   }
 }
 
-/// 지원자 한 명: 이름·상태 · 사실 칸(확인 시점, 빈 칸 '자료 부족') · 추천 이유 한 줄 · [채팅] [대기로 두기] · [이 사람 쓸게요]
+/// 지원자 한 명: 이름·상태 · 확인된 사실 칸만(빈 칸·확인 시각은 안 보임, 12-06 대표) · 추천 이유 있을 때만 · [채팅] [대기로 두기] · [이 사람 쓸게요]
 class AriApplicantCard extends StatelessWidget {
   final Map<String, dynamic> card;
   final VoidCallback? onHire;
@@ -362,7 +362,7 @@ class AriApplicantCard extends StatelessWidget {
             Text(tags.join(' · '), style: AppTextStyles.captionBold.copyWith(color: AppColors.textSecondary)),
           ],
           const SizedBox(height: 10),
-          for (final f in ariFacts((card['facts'] as Map?) ?? const {}))
+          for (final f in ariFacts((card['facts'] as Map?) ?? const {}).where((f) => f.value != null))
             Padding(
               padding: const EdgeInsets.only(bottom: 4),
               child: Row(
@@ -373,14 +373,9 @@ class AriApplicantCard extends StatelessWidget {
                     child: Text.rich(
                       TextSpan(children: [
                         TextSpan(
-                          text: f.value ?? '자료 부족',
-                          style: TextStyle(
-                            fontWeight: f.value == null ? FontWeight.w400 : FontWeight.w600,
-                            color: f.value == null ? AppColors.textTertiary : AppColors.textPrimary,
-                          ),
+                          text: f.value,
+                          style: const TextStyle(fontWeight: FontWeight.w600, color: AppColors.textPrimary),
                         ),
-                        if (f.asOf.isNotEmpty)
-                          TextSpan(text: '  ${f.asOf}', style: AppTextStyles.caption),
                         if (f.masked)
                           const TextSpan(text: '  개인 정보라 가렸어요', style: AppTextStyles.caption),
                       ]),
@@ -390,13 +385,15 @@ class AriApplicantCard extends StatelessWidget {
                 ],
               ),
             ),
-          const SizedBox(height: 6),
-          Text(
-            '추천 이유 · ${reason.isEmpty ? '자료 부족' : reason}',
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: AppTextStyles.body2.copyWith(color: reason.isEmpty ? AppColors.textTertiary : AppColors.textSecondary),
-          ),
+          if (reason.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              '추천 이유 · $reason',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: AppTextStyles.body2.copyWith(color: AppColors.textSecondary),
+            ),
+          ],
           const SizedBox(height: 8),
           Row(
             children: [

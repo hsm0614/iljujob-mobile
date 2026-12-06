@@ -334,7 +334,7 @@ class _ClientActions extends StatelessWidget {
       label = '완료 처리';
       onTap = onMarkCompleted;
     } else if (isWorkAccepted) {
-      line = '출근 확정됐어요 · 근무일에 알림이 가요';
+      line = '확정됐어요 · 근무일에 알림이 가요';
       icon = Icons.event_available_rounded;
     } else if (isWaitingWorker || hasOpenConfirmation) {
       line = '알바생 수락을 기다리고 있어요';

@@ -22,6 +22,7 @@ class _AriLine extends StatelessWidget {
   final String? body;
   final VoidCallback onTap;
   final VoidCallback? onAll; // 할 일이 떠 있을 때도 근무 화면으로 갈 길
+  final String? button; // 오른쪽 작은 버튼 글자([보기]·[확인]). 없으면 꺾쇠
   final EdgeInsets margin;
   const _AriLine({
     required this.label,
@@ -29,6 +30,7 @@ class _AriLine extends StatelessWidget {
     this.body,
     required this.onTap,
     this.onAll,
+    this.button,
     this.margin = const EdgeInsets.fromLTRB(16, 8, 16, 4),
   });
 
@@ -67,13 +69,23 @@ class _AriLine extends StatelessWidget {
                         onTap: onAll,
                         child: Padding(
                           padding: const EdgeInsets.only(top: 8, bottom: 2),
-                          child: Text('근무·출퇴근 전체 보기', style: AppTextStyles.captionBold.copyWith(color: AppColors.primary)),
+                          child: Text('근무 전체 보기', style: AppTextStyles.captionBold.copyWith(color: AppColors.primary)),
                         ),
                       ),
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right_rounded, size: 22, color: AppColors.textTertiary),
+              if (button == null)
+                const Icon(Icons.chevron_right_rounded, size: 22, color: AppColors.textTertiary)
+              else
+                Padding(
+                  padding: const EdgeInsets.only(left: 8, right: 6),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(AppRadius.full)),
+                    child: Text(button!, style: AppTextStyles.captionBold.copyWith(color: Colors.white)),
+                  ),
+                ),
             ],
           ),
         ),
@@ -82,16 +94,26 @@ class _AriLine extends StatelessWidget {
   );
 }
 
-/// 사장님 홈 맨 위 '아리 첫 줄' — 오늘 해결할 일 하나. 공고가 없어도 보인다.
+/// 사장님 홈 맨 위 '아리 한 줄' — 지금 가장 급한 일 하나와 버튼 하나(서버 GET /api/ari/home-line, 12-06 아리 정리 §4-1).
+/// 시범 가게가 아니면 line:null → 안 보인다.
 class AriFirstLine extends StatefulWidget {
   final EdgeInsets margin;
-  const AriFirstLine({super.key, this.margin = const EdgeInsets.fromLTRB(16, 8, 16, 4)});
+  /// 위에 더 급한 카드(공개 일정 고치기)가 있으면 '챙길 일 없어요'는 숨긴다 — 바로 위 경고와 말이 엇갈렸다(재채점 12-06)
+  final bool hideWhenEmpty;
+  /// [보기]가 지원자일 때 — 지원자 탭으로 넘긴다(홈은 탭 안에 있어서 새 화면 대신 탭 바꾸기)
+  final VoidCallback? onOpenApplicants;
+  const AriFirstLine({
+    super.key,
+    this.margin = const EdgeInsets.fromLTRB(16, 8, 16, 4),
+    this.hideWhenEmpty = false,
+    this.onOpenApplicants,
+  });
   @override
   State<AriFirstLine> createState() => _AriFirstLineState();
 }
 
 class _AriFirstLineState extends State<AriFirstLine> {
-  Map<String, dynamic>? _t;
+  Map<String, dynamic>? _line;
 
   @override
   void initState() {
@@ -101,30 +123,51 @@ class _AriFirstLineState extends State<AriFirstLine> {
 
   Future<void> _load() async {
     try {
-      final t = await AriService.today();
-      if (mounted) setState(() => _t = t['enabled'] == true ? t : null);
+      final l = await AriService.homeLine();
+      if (mounted) setState(() => _line = l);
     } catch (_) {
-      if (mounted) setState(() => _t = null); // 꺼짐·준비 중·통신 오류 = 안 보임
+      if (mounted) setState(() => _line = null); // 꺼짐·통신 오류 = 안 보임
     }
   }
 
-  Future<void> _open(Map? item) async {
-    await openAriItem(context, item);
+  Future<void> _open(Map action) async {
+    final id = (action['assignmentId'] as num?)?.toInt();
+    final roomId = (action['roomId'] as num?)?.toInt();
+    switch (action['type']) {
+      case 'applicants' when widget.onOpenApplicants != null:
+        widget.onOpenApplicants!();
+        return;
+      case 'room' when roomId != null:
+        final info = await AriService.chatJobInfo(roomId);
+        if (!mounted) return;
+        await Navigator.of(context, rootNavigator: true).pushNamed(
+          '/chat-room',
+          arguments: <String, dynamic>{
+            'chatRoomId': roomId,
+            'jobInfo': {'id': action['jobId'], ...info},
+          },
+        );
+      case 'assignment' || 'confirm_end' when id != null:
+        await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => AriAssignmentScreen(id: id)));
+      default:
+        await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const AriTodayScreen()));
+    }
     _load();
   }
 
   @override
   Widget build(BuildContext context) {
-    final t = _t;
-    if (t == null) return const SizedBox.shrink();
-    final item = t['item'] as Map?;
-    final count = (t['count'] as num?)?.toInt() ?? 0;
+    final l = _line;
+    if (l == null) return const SizedBox.shrink();
+    final action = (l['action'] as Map?) ?? const {};
+    final none = action['type'] == null || action['type'] == 'none';
+    if (none && widget.hideWhenEmpty) return const SizedBox.shrink();
     return _AriLine(
-      label: count > 1 ? '아리 · 확인할 일 $count건' : '아리',
-      title: item == null ? '오늘 확인할 일이 없어요' : '${item['title']}',
-      body: item == null ? '근무와 출퇴근 기록을 볼 수 있어요.' : item['body'] as String?,
-      onTap: () => _open(item),
-      onAll: item == null ? null : () => _open(null),
+      label: '아리',
+      title: '${l['text']}',
+      button: l['button'] as String?,
+      onTap: () => _open(action),
+      onAll: none ? null : () => _open(const {}),
       margin: widget.margin,
     );
   }

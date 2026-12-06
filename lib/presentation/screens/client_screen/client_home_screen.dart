@@ -2009,7 +2009,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
         children: [
           // 아리 첫 줄(#419) — 공고가 없어도. 시범 가게가 아니면 안 보인다
-          AriFirstLine(key: ValueKey(_ariTick), margin: const EdgeInsets.only(bottom: 16)),
+          AriFirstLine(key: ValueKey(_ariTick), margin: const EdgeInsets.only(bottom: 16), onOpenApplicants: widget.onOpenApplicants),
           Text(
             '${companyName.isEmpty ? '' : '$companyName '}사장님,\n오늘 사람이 필요하세요?',
             style: AppTextStyles.h1.copyWith(fontWeight: FontWeight.w700, height: 1.4),
@@ -2089,7 +2089,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
         child: CustomScrollView(
           slivers: [
             SliverToBoxAdapter(child: _buildFixFirst()),
-            SliverToBoxAdapter(child: AriFirstLine(key: ValueKey(_ariTick))), // 아리 첫 줄(#419)
+            SliverToBoxAdapter(child: AriFirstLine(key: ValueKey(_ariTick), onOpenApplicants: widget.onOpenApplicants)), // 아리 한 줄(#419·12-06 home-line)
             SliverToBoxAdapter(child: _buildWhatsNew()),
             SliverToBoxAdapter(child: _buildFilterHeader()),
             SliverToBoxAdapter(child: _buildSearchBar()),

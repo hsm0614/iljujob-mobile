@@ -57,7 +57,7 @@ void main() {
       'reason': reason,
     };
 
-    testWidgets('빈 사실·이유는 자료 부족, 순위 표시 없음, [채용]·[대기로 두기]', (t) async {
+    testWidgets('빈 사실·이유·확인 시각은 안 보임(12-06), 순위 표시 없음, [이 사람 쓸게요]·[대기로 두기]', (t) async {
       var hired = false;
       bool? held;
       await t.pumpWidget(host(AriApplicantCard(
@@ -67,8 +67,11 @@ void main() {
         onChat: () {},
       ), width: 320));
       expect(find.text('김알바'), findsOneWidget);
-      expect(find.textContaining('자료 부족'), findsWidgets);
-      expect(find.text('추천 이유 · 자료 부족'), findsOneWidget);
+      expect(find.textContaining('12/6 종일'), findsOneWidget); // 확인된 사실은 보임
+      expect(find.text('경험'), findsNothing); // 빈 칸은 숨김
+      expect(find.textContaining('자료 부족'), findsNothing);
+      expect(find.textContaining('추천 이유'), findsNothing);
+      expect(find.textContaining('15:20 확인'), findsNothing); // 사실 옆 확인 시각 없음
       expect(find.textContaining('아리 확인 끝'), findsOneWidget);
       expect(find.textContaining('위'), findsNothing); // '1위' 같은 순위 없음
       await t.tap(find.text('이 사람 쓸게요'));

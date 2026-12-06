@@ -22,6 +22,12 @@ void main() {
     expect(w({'work': 'day_of_confirmed', 'date': '2026-10-28'}), '출근 예정');
     expect(w({'work': 'accepted', 'date': '2026-10-27'}), '근무일 지남');
     expect(w({'app': 'confirmed'}), '채용 확정');
+    // 사장님 꼬리표 넷(12-06 아리 정리): 답 기다리는 중 → 확정 → 출근함 → 끝남
+    expect(w({'work': 'proposed', 'date': '2026-10-30', 'worker': false}), '답 기다리는 중');
+    expect(w({'work': 'day_of_confirmed', 'date': '2026-10-28', 'worker': false}), '확정');
+    expect(w({'work': 'checked_in', 'date': '2026-10-28', 'worker': false}), '출근함');
+    expect(w({'work': 'completed', 'date': '2026-10-28', 'worker': false}), '끝남');
+    expect(w({'app': 'confirmed', 'worker': false}), '확정');
     expect(w({'app': 'applied'}), isNull);
     expect(isWorkDatePast('2026-10-27T15:00:00.000Z', now: now), isTrue);
   });

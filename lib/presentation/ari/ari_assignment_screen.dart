@@ -697,7 +697,8 @@ class AriRecordCard extends StatelessWidget {
       title: owner ? '${staff['name'] ?? ''}' : '${a['company_name'] ?? ''}',
       action: Padding(
         padding: const EdgeInsets.only(right: 12),
-        child: TossBadge(ariStateLabel[state] ?? state, tone: tone),
+        // 사장님 꼬리표는 '확정 → 출근함'(12-06 아리 정리). 알바생 말은 그대로
+        child: TossBadge((owner ? const {'before': '확정', 'working': '출근함'}[state] : null) ?? ariStateLabel[state] ?? state, tone: tone),
       ),
       children: [
         Padding(

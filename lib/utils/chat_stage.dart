@@ -69,13 +69,14 @@ ChatStage? chatStageOf({
     case 'scheduled':
     case 'day_before_confirmed':
     case 'day_of_confirmed':
+      // 사장님 꼬리표는 '답 기다리는 중 → 확정 → 출근함 → 끝남' 넷으로(12-06 아리 정리). 알바생 말은 그대로
       return past
           ? const ChatStage('근무일 지남', plain)
-          : const ChatStage('출근 예정', ok);
+          : ChatStage(isWorker ? '출근 예정' : '확정', ok);
     case 'checked_in':
       return const ChatStage('출근함', ok);
     case 'completed':
-      return const ChatStage('근무 완료', ok);
+      return ChatStage(isWorker ? '근무 완료' : '끝남', ok);
     case 'no_show':
       return const ChatStage('노쇼', AppColors.error);
   }
@@ -83,7 +84,7 @@ ChatStage? chatStageOf({
   if (applicationStatus == 'cancelled') {
     return const ChatStage('지원 취소', plain);
   }
-  if (applicationStatus == 'completed') return const ChatStage('근무 완료', ok);
+  if (applicationStatus == 'completed') return ChatStage(isWorker ? '근무 완료' : '끝남', ok);
 
   if (isUrgent) {
     switch (urgentStatus) {
@@ -102,6 +103,6 @@ ChatStage? chatStageOf({
     }
   }
 
-  if (applicationStatus == 'confirmed') return const ChatStage('채용 확정', ok);
+  if (applicationStatus == 'confirmed') return ChatStage(isWorker ? '채용 확정' : '확정', ok);
   return null;
 }
