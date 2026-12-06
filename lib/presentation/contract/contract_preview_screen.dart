@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:iljujob/widget/app_ui.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../config/app_theme.dart';
@@ -416,18 +417,32 @@ class _ContractPreviewScreenState extends State<ContractPreviewScreen> {
   Future<void> _rescan() async {
     final src = await showModalBottomSheet<ImageSource>(
       context: context,
-      showDragHandle: true,
-      builder: (c) => Padding(
-        padding: EdgeInsets.fromLTRB(20, 0, 20, MediaQuery.of(c).padding.bottom + 16),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('사업자등록증 사진', style: AppTextStyles.h2),
-          const SizedBox(height: 4),
-          const Text('사진을 올리면 AI가 읽어서 사업주 칸을 채워요.', style: AppTextStyles.body2),
-          const SizedBox(height: 16),
-          SizedBox(width: double.infinity, child: ElevatedButton(onPressed: () => Navigator.pop(c, ImageSource.camera), child: const Text('사진 찍기'))),
-          const SizedBox(height: 8),
-          SizedBox(width: double.infinity, child: OutlinedButton(onPressed: () => Navigator.pop(c, ImageSource.gallery), child: const Text('앨범에서 고르기'))),
-        ]),
+      isScrollControlled: true,
+      builder: (c) => AppSheetFrame(
+        title: '사업자등록증 사진',
+        closeButton: false,
+        subtitle: '사진을 올리면 AI가 읽어서 사업주 칸을 채워요.',
+        body: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: () => Navigator.pop(c, ImageSource.camera),
+                child: const Text('사진 찍기'),
+              ),
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton(
+                onPressed: () => Navigator.pop(c, ImageSource.gallery),
+                child: const Text('앨범에서 고르기'),
+              ),
+            ),
+          ],
+        ),
       ),
     );
     if (src == null || !mounted) return;
@@ -679,9 +694,8 @@ class _ContractPreviewScreenState extends State<ContractPreviewScreen> {
       onVerticalDragEnd: _dragEnd,
       child: SizedBox(
         height: _headH,
-        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Container(width: 40, height: 5, decoration: BoxDecoration(color: const Color(0xFFD1D5DB), borderRadius: BorderRadius.circular(3))),
-          const SizedBox(height: 10),
+        child: Column(children: [
+          const AppSheetHandle(),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20),
             child: Text.rich(

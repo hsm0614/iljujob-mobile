@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:iljujob/widget/app_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:iljujob/config/constants.dart';
 import '../../data/services/contract_service.dart';
-import '../../config/app_theme.dart';
 import '../screens/webview_screen.dart';
 
 /// 계약서 열기 — 교부 링크(브라우저에서 열람·인쇄·PDF 저장)
@@ -22,7 +22,7 @@ Future<void> openLaborContract(BuildContext context, int confirmId) async {
 Future<bool> askSignContract(BuildContext context) async =>
     await showModalBottomSheet<bool>(
       context: context,
-      showDragHandle: true,
+      isScrollControlled: true,
       useSafeArea: true,
       builder: (_) => const SignContractSheet(),
     ) ??
@@ -31,21 +31,18 @@ Future<bool> askSignContract(BuildContext context) async =>
 class SignContractSheet extends StatelessWidget {
   const SignContractSheet({super.key});
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: EdgeInsets.fromLTRB(20, 0, 20, MediaQuery.of(context).padding.bottom + 12),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('근로계약서에 서명해요', style: AppTextStyles.h2),
-            const SizedBox(height: 4),
-            const Text('본인인증하면 내 이름과 서명 기록이 계약서에 들어가요.', style: AppTextStyles.body2),
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(onPressed: () => Navigator.pop(context, true), child: const Text('본인인증하고 서명하기')),
-            ),
-          ],
+  Widget build(BuildContext context) => AppSheetFrame(
+        title: '근로계약서에 서명해요',
+        closeButton: false,
+        subtitle: '본인인증하면 내 이름과 서명 기록이 계약서에 들어가요.',
+        body: const SizedBox.shrink(),
+        bottom: SizedBox(
+          height: 48,
+          width: double.infinity,
+          child: ElevatedButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('본인인증하고 서명하기'),
+          ),
         ),
       );
 }
