@@ -1962,6 +1962,7 @@ Future<DateTime?> showKoWheelDatePickerSheet(
 
   return showModalBottomSheet<DateTime>(
     context: context,
+    isScrollControlled: true,
     builder: (ctx) {
       DateTime temp = clamp(DateTime(year, month, day));
 
@@ -2012,11 +2013,7 @@ Future<DateTime?> showKoWheelDatePickerSheet(
         );
       }
 
-      return SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-          child: StatefulBuilder(
+      return StatefulBuilder(
             builder: (ctx, setLocal) {
               void syncTemp() {
                 final last = daysInMonth(year, month);
@@ -2026,11 +2023,12 @@ Future<DateTime?> showKoWheelDatePickerSheet(
                 temp = clamp(DateTime(year, month, day));
               }
 
-              return Column(
+              return AppSheetFrame(
+                title: title,
+                bodyPadding: const EdgeInsets.fromLTRB(20, 6, 20, 8),
+                body: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  AppSheetHeader(title, padding: const EdgeInsets.only(bottom: 4)),
-                  const SizedBox(height: 10),
                   // 선택된 날짜 미리보기
                   Container(
                     width: double.infinity,
@@ -2159,18 +2157,16 @@ Future<DateTime?> showKoWheelDatePickerSheet(
                       ],
                     ),
                   ),
-                  const SizedBox(height: 16),
-                  AppSheetFrame.actions(
+                ],
+                ),
+                bottom: AppSheetFrame.actions(
                     cancelLabel: '취소',
                     onCancel: () => Navigator.pop(ctx),
                     confirmLabel: '완료',
                     onConfirm: () => Navigator.pop(ctx, temp),
                   ),
-                ],
               );
             },
-          ),
-        ),
       );
     },
   );
