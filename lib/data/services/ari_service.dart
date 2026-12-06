@@ -70,11 +70,13 @@ class AriService {
     required String start,
     required String end,
     int? staffId,
+    int? hourlyWage,
   }) => _call('POST', '/slots', {
     'work_date': workDate,
     'start_time': start,
     'end_time': end,
     if (staffId != null) 'staff_id': staffId,
+    if (hourlyWage != null) 'hourly_wage': hourlyWage,
   });
   static Future<Map<String, dynamic>> assign(int slotId, int staffId) =>
       _call('POST', '/slots/$slotId/assign', {'staff_id': staffId});

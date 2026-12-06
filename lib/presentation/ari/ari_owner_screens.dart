@@ -600,6 +600,7 @@ Future<Map<String, dynamic>?> showAriAddStaffSheet(BuildContext context) {
 
 /// 근무 한 칸 넣기(날짜·시작·끝, 공고 없음) + 직원(선택)
 Future<void> showAriAddSlotSheet(BuildContext context, {int? staffId}) async {
+  final wageController = TextEditingController();
   final staff = await AriService.staff().catchError((_) => <Map<String, dynamic>>[]);
   if (!context.mounted) return;
   final kstNow = DateTime.now().toUtc().add(const Duration(hours: 9));
@@ -642,6 +643,19 @@ Future<void> showAriAddSlotSheet(BuildContext context, {int? staffId}) async {
                         if (r != null) set(() => (start, end) = r);
                       },
                     ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                      child: TextField(
+                        controller: wageController,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                        decoration: const InputDecoration(labelText: '시급 (원, 선택)'),
+                      ),
+                    ),
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(20, 4, 20, 8),
+                      child: Text('시급을 적으면 출퇴근 탭에서 인건비를 계산해 드려요.', style: AppTextStyles.body2),
+                    ),
                     const Padding(
                       padding: EdgeInsets.fromLTRB(20, 8, 20, 6),
                       child: Text('누가 일하나요?', style: AppTextStyles.body2),
@@ -682,6 +696,11 @@ Future<void> showAriAddSlotSheet(BuildContext context, {int? staffId}) async {
                   confirmLabel: '넣기',
                   loading: busy,
                   onConfirm: () async {
+                    final wage = wageController.text.isEmpty ? null : int.tryParse(wageController.text);
+                    if (wage != null && (wage < 1000 || wage > 1000000)) {
+                      set(() => err = '시급은 1,000~1,000,000원으로 적어 주세요.');
+                      return;
+                    }
                     set(() => (busy = true, err = null));
                     try {
                       final r = await AriService.createSlot(
@@ -689,6 +708,7 @@ Future<void> showAriAddSlotSheet(BuildContext context, {int? staffId}) async {
                         start: hm(start),
                         end: hm(end),
                         staffId: pick,
+                        hourlyWage: wage,
                       );
                       if (ctx.mounted) Navigator.pop(ctx, r);
                     } catch (e) {
@@ -699,7 +719,11 @@ Future<void> showAriAddSlotSheet(BuildContext context, {int? staffId}) async {
               ),
         ),
   );
+  wageController.dispose();
   if (done == null || !context.mounted) return;
+  if (done['wage_warning'] == 'below_min_wage') {
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('최저시급(10,320원)보다 낮아요. 확인해 주세요.')));
+  }
   final s = staff.where((s) => s['id'] == pick).firstOrNull;
   if (s == null) {
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('근무를 넣었어요. 일할 사람은 근무 화면에서 골라요.')));
