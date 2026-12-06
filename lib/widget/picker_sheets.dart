@@ -17,16 +17,6 @@ const _blue = AppColors.primary;
 const _text = AppColors.textPrimary;
 
 
-// 머리는 공용 AppSheetHeader, 손잡이·모서리는 테마(#719)
-Widget _confirmButton(BuildContext ctx, {required VoidCallback? onPressed}) =>
-    SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-        child: AppPrimaryButton(label: '선택 완료', onPressed: onPressed),
-      ),
-    );
-
 /// 날짜 선택 바텀시트. 취소하면 null.
 Future<DateTime?> pickDateSheet(
   BuildContext context, {
@@ -46,65 +36,54 @@ Future<DateTime?> pickDateSheet(
     builder:
         (ctx) => StatefulBuilder(
           builder:
-              (ctx, set) => Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AppSheetHeader(title),
-                  const SizedBox(height: 4),
-                  TableCalendar(
-                    locale: 'ko_KR',
-                    // 토요일까지 빨강이던 것 — 한국 달력처럼 일요일만
-                    weekendDays: const [DateTime.sunday],
-                    daysOfWeekStyle: const DaysOfWeekStyle(
-                      weekendStyle: TextStyle(color: AppColors.urgentCall),
-                    ),
-                    focusedDay: focused,
-                    firstDay: firstDate,
-                    lastDay: lastDate,
-                    selectedDayPredicate: (d) => isSameDay(d, selected),
-                    onDaySelected:
-                        (d, f) => set(() {
-                          selected = DateTime(d.year, d.month, d.day);
-                          focused = d;
-                        }),
-                    onPageChanged: (f) => set(() => focused = f),
-                    calendarStyle: const CalendarStyle(
-                      todayDecoration: BoxDecoration(
-                        color: AppColors.primaryLight,
-                        shape: BoxShape.circle,
+              (ctx, set) => AppSheetFrame(
+                title: title,
+                bodyPadding: const EdgeInsets.fromLTRB(0, 4, 0, 8),
+                body: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const SizedBox(height: 4),
+                    TableCalendar(
+                      locale: 'ko_KR',
+                      // 토요일까지 빨강이던 것 — 한국 달력처럼 일요일만
+                      weekendDays: const [DateTime.sunday],
+                      daysOfWeekStyle: const DaysOfWeekStyle(
+                        weekendStyle: TextStyle(color: AppColors.urgentCall),
                       ),
-                      todayTextStyle: TextStyle(
-                        color: _blue,
-                        fontWeight: FontWeight.w700,
+                      focusedDay: focused,
+                      firstDay: firstDate,
+                      lastDay: lastDate,
+                      selectedDayPredicate: (d) => isSameDay(d, selected),
+                      onDaySelected:
+                          (d, f) => set(() {
+                            selected = DateTime(d.year, d.month, d.day);
+                            focused = d;
+                          }),
+                      onPageChanged: (f) => set(() => focused = f),
+                      calendarStyle: const CalendarStyle(
+                        todayDecoration: BoxDecoration(color: AppColors.primaryLight, shape: BoxShape.circle),
+                        todayTextStyle: TextStyle(color: _blue, fontWeight: FontWeight.w700),
+                        selectedDecoration: BoxDecoration(color: _blue, shape: BoxShape.circle),
+                        selectedTextStyle: TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+                        weekendTextStyle: TextStyle(color: AppColors.urgentCall),
                       ),
-                      selectedDecoration: BoxDecoration(
-                        color: _blue,
-                        shape: BoxShape.circle,
-                      ),
-                      selectedTextStyle: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w700,
-                      ),
-                      weekendTextStyle: TextStyle(color: AppColors.urgentCall),
-                    ),
-                    headerStyle: const HeaderStyle(
-                      formatButtonVisible: false,
-                      titleCentered: true,
-                      titleTextStyle: TextStyle(
-                        fontSize: AppFontSize.body1,
-                        fontWeight: FontWeight.w700,
-                        color: _text,
+                      headerStyle: const HeaderStyle(
+                        formatButtonVisible: false,
+                        titleCentered: true,
+                        titleTextStyle: TextStyle(
+                          fontSize: AppFontSize.body1,
+                          fontWeight: FontWeight.w700,
+                          color: _text,
+                        ),
                       ),
                     ),
-                  ),
-                  _confirmButton(
-                    ctx,
-                    onPressed:
-                        selected == null
-                            ? null
-                            : () => Navigator.pop(ctx, selected),
-                  ),
-                ],
+                  ],
+                ),
+                bottom: AppPrimaryButton(
+                  height: 48,
+                  label: '선택 완료',
+                  onPressed: selected == null ? null : () => Navigator.pop(ctx, selected),
+                ),
               ),
         ),
   );
@@ -133,48 +112,56 @@ Future<List<DateTime>?> pickDatesSheet(
     builder:
         (ctx) => StatefulBuilder(
           builder:
-              (ctx, set) => Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AppSheetHeader(title),
-                  Text(
-                    '${picked.length}/$max일 · 날짜를 누르면 넣고 빼요',
-                    style: const TextStyle(fontSize: AppFontSize.body2, color: AppColors.textSecondary),
-                  ),
-                  TableCalendar(
-                    locale: 'ko_KR',
-                    weekendDays: const [DateTime.sunday],
-                    daysOfWeekStyle: const DaysOfWeekStyle(
-                      weekendStyle: TextStyle(color: AppColors.urgentCall),
+              (ctx, set) => AppSheetFrame(
+                title: title,
+                bodyPadding: const EdgeInsets.fromLTRB(0, 4, 0, 8),
+                body: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      '${picked.length}/$max일 · 날짜를 누르면 넣고 빼요',
+                      style: const TextStyle(fontSize: AppFontSize.body2, color: AppColors.textSecondary),
                     ),
-                    focusedDay: focused,
-                    firstDay: firstDate,
-                    lastDay: lastDate,
-                    selectedDayPredicate: (d) => picked.contains(day(d)),
-                    onDaySelected:
-                        (d, f) => set(() {
-                          focused = d;
-                          if (!picked.remove(day(d)) && picked.length < max) picked.add(day(d));
-                        }),
-                    onPageChanged: (f) => set(() => focused = f),
-                    calendarStyle: const CalendarStyle(
-                      todayDecoration: BoxDecoration(color: AppColors.primaryLight, shape: BoxShape.circle),
-                      todayTextStyle: TextStyle(color: _blue, fontWeight: FontWeight.w700),
-                      selectedDecoration: BoxDecoration(color: _blue, shape: BoxShape.circle),
-                      selectedTextStyle: TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
-                      weekendTextStyle: TextStyle(color: AppColors.urgentCall),
+                    TableCalendar(
+                      locale: 'ko_KR',
+                      weekendDays: const [DateTime.sunday],
+                      daysOfWeekStyle: const DaysOfWeekStyle(
+                        weekendStyle: TextStyle(color: AppColors.urgentCall),
+                      ),
+                      focusedDay: focused,
+                      firstDay: firstDate,
+                      lastDay: lastDate,
+                      selectedDayPredicate: (d) => picked.contains(day(d)),
+                      onDaySelected:
+                          (d, f) => set(() {
+                            focused = d;
+                            if (!picked.remove(day(d)) && picked.length < max) picked.add(day(d));
+                          }),
+                      onPageChanged: (f) => set(() => focused = f),
+                      calendarStyle: const CalendarStyle(
+                        todayDecoration: BoxDecoration(color: AppColors.primaryLight, shape: BoxShape.circle),
+                        todayTextStyle: TextStyle(color: _blue, fontWeight: FontWeight.w700),
+                        selectedDecoration: BoxDecoration(color: _blue, shape: BoxShape.circle),
+                        selectedTextStyle: TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+                        weekendTextStyle: TextStyle(color: AppColors.urgentCall),
+                      ),
+                      headerStyle: const HeaderStyle(
+                        formatButtonVisible: false,
+                        titleCentered: true,
+                        titleTextStyle: TextStyle(
+                          fontSize: AppFontSize.body1,
+                          fontWeight: FontWeight.w700,
+                          color: _text,
+                        ),
+                      ),
                     ),
-                    headerStyle: const HeaderStyle(
-                      formatButtonVisible: false,
-                      titleCentered: true,
-                      titleTextStyle: TextStyle(fontSize: AppFontSize.body1, fontWeight: FontWeight.w700, color: _text),
-                    ),
-                  ),
-                  _confirmButton(
-                    ctx,
-                    onPressed: picked.isEmpty ? null : () => Navigator.pop(ctx, picked.toList()..sort()),
-                  ),
-                ],
+                  ],
+                ),
+                bottom: AppPrimaryButton(
+                  height: 48,
+                  label: '선택 완료',
+                  onPressed: picked.isEmpty ? null : () => Navigator.pop(ctx, picked.toList()..sort()),
+                ),
               ),
         ),
   );
@@ -207,27 +194,24 @@ Future<TimeOfDay?> pickTimeSheet(
     builder:
         (ctx) => StatefulBuilder(
           builder:
-              (ctx, set) => Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AppSheetHeader(title),
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    height: 200,
-                    child: KoTimeWheel(
-                      hour: picked.hour,
-                      minute: picked.minute,
-                      onTimeChange:
-                          (dt) => set(
-                            () => picked = align10(TimeOfDay.fromDateTime(dt)),
-                          ),
+              (ctx, set) => AppSheetFrame(
+                title: title,
+                bodyPadding: const EdgeInsets.fromLTRB(0, 4, 0, 8),
+                body: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      height: 200,
+                      child: KoTimeWheel(
+                        hour: picked.hour,
+                        minute: picked.minute,
+                        onTimeChange: (dt) => set(() => picked = align10(TimeOfDay.fromDateTime(dt))),
+                      ),
                     ),
-                  ),
-                  _confirmButton(
-                    ctx,
-                    onPressed: () => Navigator.pop(ctx, picked),
-                  ),
-                ],
+                  ],
+                ),
+                bottom: AppPrimaryButton(height: 48, label: '선택 완료', onPressed: () => Navigator.pop(ctx, picked)),
               ),
         ),
   );
@@ -267,7 +251,7 @@ Future<(TimeOfDay, TimeOfDay)?> pickTimeRangeSheet(
   return showModalBottomSheet<(TimeOfDay, TimeOfDay)>(
     context: context,
     isScrollControlled: true,
-    enableDrag: false, // 휠을 돌리다 시트가 내려가지 않게 — 닫기는 X
+    enableDrag: false, // 휠을 돌리다 시트가 내려가지 않게
     useSafeArea: true,
     builder:
         (ctx) => StatefulBuilder(
@@ -276,6 +260,7 @@ Future<(TimeOfDay, TimeOfDay)?> pickTimeRangeSheet(
                 heightFactor: 0.85,
                 child: Column(
                   children: [
+                    const AppSheetHandle(),
                     const AppSheetHeader('근무 시간 설정'),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
@@ -299,7 +284,6 @@ Future<(TimeOfDay, TimeOfDay)?> pickTimeRangeSheet(
                         ),
                       ),
                     ),
-                    const Divider(height: 1),
                     Expanded(
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),

@@ -1,6 +1,7 @@
 // 바텀시트 공통 틀(#719) — 작은 폰·키보드에서 넘침 없이 뜨고, 버튼이 값을 그대로 돌려주는지.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:iljujob/config/app_theme.dart';
 import 'package:iljujob/widget/app_ui.dart';
 import 'package:iljujob/widget/picker_sheets.dart';
@@ -95,6 +96,36 @@ void main() {
     expect(t.takeException(), isNull);
     await t.tap(find.text('보내기'));
     expect(sent, isTrue);
+  });
+
+  testWidgets('작은 화면의 여러 날짜 선택은 정렬된 날짜를, 바깥 닫기는 null을 돌려준다', (t) async {
+    await initializeDateFormatting('ko_KR');
+    final ctx = await _host(t, size: const Size(320, 568));
+    final first = DateTime(2026, 12, 1);
+    final last = DateTime(2026, 12, 31);
+    final selected = pickDatesSheet(ctx, firstDate: first, lastDate: last, initial: [last, first]);
+    await t.pumpAndSettle();
+    expect(find.byType(AppSheetHandle), findsOneWidget);
+    expect(t.takeException(), isNull);
+    await t.tap(find.text('선택 완료'));
+    await t.pumpAndSettle();
+    expect(await selected, [first, last]);
+
+    final dismissed = pickDateSheet(ctx, firstDate: first, lastDate: last);
+    await t.pumpAndSettle();
+    await t.tapAt(const Offset(8, 8));
+    await t.pumpAndSettle();
+    expect(await dismissed, isNull);
+  });
+
+  testWidgets('단일 시간 선택은 확인한 시각을 10분 단위로 돌려준다', (t) async {
+    final ctx = await _host(t);
+    final selected = pickTimeSheet(ctx, initial: const TimeOfDay(hour: 10, minute: 58));
+    await t.pumpAndSettle();
+    expect(find.byType(AppSheetHandle), findsOneWidget);
+    await t.tap(find.text('선택 완료'));
+    await t.pumpAndSettle();
+    expect(await selected, const TimeOfDay(hour: 11, minute: 0));
   });
 
   testWidgets('근무 시간 시트: 확인 = (시작, 종료)', (t) async {
