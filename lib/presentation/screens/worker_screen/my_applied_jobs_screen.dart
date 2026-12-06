@@ -994,10 +994,12 @@ class CompanyMetaLine extends StatelessWidget {
       )..layout();
       final companyMax = (c.maxWidth - tp.width - 1).clamp(0.0, c.maxWidth);
       tp.dispose();
-      // 회사 칸이 거의 0이면 줄이 ' · '로 시작했다 — 그땐 두 줄까지 그대로 잇는다
+      // 회사 칸이 거의 없으면 회사 한 줄(말줄임) + 날짜·급여 한 줄 — 이어 쓰면 긴 회사 이름이 급여를 밀어냈다(320pt 시험)
       if (companyMax < 48) {
-        return Text.rich(TextSpan(children: [TextSpan(text: company), restSpan]),
-            maxLines: 2, overflow: TextOverflow.ellipsis, style: _style);
+        return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(company, maxLines: 1, overflow: TextOverflow.ellipsis, style: _style),
+          Text.rich(TextSpan(children: rest), maxLines: 1, overflow: TextOverflow.ellipsis, style: _style),
+        ]);
       }
       return Row(children: [
         ConstrainedBox(
