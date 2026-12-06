@@ -744,8 +744,9 @@ class _BotMessageBubbleState extends State<_BotMessageBubble> {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
       child: Center(
+        // 글 길이와 상관없이 한 너비 — 짧은 말은 좁고 긴 말은 넓어서 들쭉날쭉했다(12-06 대표)
         child: Container(
-          constraints: const BoxConstraints(maxWidth: 300),
+          width: double.infinity,
           padding: const EdgeInsets.fromLTRB(12, 9, 12, 10),
           // 아리 말은 말풍선이 아니라 가운데 연파랑 카드 — 사장님·알바생 말과 한눈에 갈리게(12-06 대표 "구분이 안 돼")
           decoration: BoxDecoration(
