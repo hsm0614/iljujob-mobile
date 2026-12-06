@@ -6,7 +6,6 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:iljujob/widget/sheet_recede.dart';
 
 // ─────────────────────────────────────────────────────────
 // 색상 토큰
@@ -347,9 +346,8 @@ class AppTheme {
         // 화면 전환: 안드로이드도 iOS처럼 오른쪽에서 밀려 들어온다 (기본은 확대·페이드라 플랫폼마다 달랐다)
         pageTransitionsTheme: const PageTransitionsTheme(
           builders: {
-            // 바텀시트가 열리면 아래 화면이 살짝 물러난다 (widget/sheet_recede.dart)
-            TargetPlatform.android: RecedePageTransitionsBuilder(),
-            TargetPlatform.iOS: RecedePageTransitionsBuilder(),
+            TargetPlatform.android: CupertinoPageTransitionsBuilder(),
+            TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
           },
         ),
         useMaterial3: true,
@@ -494,20 +492,15 @@ class AppTheme {
           // M3는 꺼짐 원이 작다(16) — 투명 아이콘을 주면 켜짐과 같은 크기(24)로 그린다
           thumbIcon: const WidgetStatePropertyAll(Icon(Icons.circle, color: Colors.transparent)),
         ),
-        // 시트 표준(11-15): 70개 시트가 손잡이(직접 그림 28·기본 4·없음)·모서리(16/20/24)가 제각각이었다.
-        // 손잡이 하나 + 상단 24px(DESIGN.md). 호출부에서 shape·바탕·손잡이를 다시 주지 않는다 — 틀은 app_ui.dart AppSheetFrame·showAppSheet(#719)
         bottomSheetTheme: const BottomSheetThemeData(
           backgroundColor: AppColors.bgCard,
           surfaceTintColor: Colors.transparent,
-          showDragHandle: true,
-          dragHandleColor: AppColors.textDisabled,
-          dragHandleSize: Size(36, 4),
-          clipBehavior: Clip.antiAlias,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.vertical(
-              top: Radius.circular(AppRadius.xxl),
-            ),
-          ),
+          modalBarrierColor: Color(0x4D000000),
+          showDragHandle: false,
+          elevation: 0,
+          modalElevation: 0,
+          clipBehavior: Clip.none,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
         ),
         // Divider — dividerColor는 Material 부품(펼침 줄·표 등)이 따로 쓰는 값이라 같이 옅게
         dividerColor: AppColors.borderSub,
