@@ -548,14 +548,15 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
     final outside = (pay?['outside_min'] as num?)?.toInt() ?? 0;
     bool? include;
     if (outside > 0) {
-      include = await showAppSheet(
+      include = await showAppChoiceSheet(
         context,
         title: '일정 밖 ${ariWorkTime(outside)}도 넣을까요?',
         message: '일정보다 일찍 오거나 늦게까지 일한 시간이에요. 빼면 일정 안 ${ariWorkTime(pay?['scheduled_min'])}만 급여 시간으로 남아요.',
         cancelLabel: '빼기',
         confirmLabel: '넣기',
       );
-      if (!mounted) return;
+      // 바깥 누르기·뒤로 가기 = 답 안 함 → 확정하지 않고 기록 화면에 남는다(돈이 걸린 선택, 12-06 디자인 검토)
+      if (!mounted || include == null) return;
     }
     await _run(() async {
       final res = await AriService.confirm(widget.id, _rec, includeOutside: include);

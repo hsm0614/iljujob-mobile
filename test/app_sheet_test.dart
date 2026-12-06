@@ -87,4 +87,18 @@ void main() {
     ));
     expect(find.byIcon(Icons.check_rounded), findsOneWidget);
   });
+
+  testWidgets('선택 시트: 빼기 = false, 바깥 누르기 = null(급여 넣기/빼기를 닫기로 정하지 않음)', (t) async {
+    final ctx = await _host(t);
+    var r = showAppChoiceSheet(ctx, title: '일정 밖 12분도 넣을까요?', cancelLabel: '빼기', confirmLabel: '넣기');
+    await t.pumpAndSettle();
+    await t.tap(find.text('빼기'));
+    await t.pumpAndSettle();
+    expect(await r, isFalse);
+    r = showAppChoiceSheet(ctx, title: '일정 밖 12분도 넣을까요?', cancelLabel: '빼기', confirmLabel: '넣기');
+    await t.pumpAndSettle();
+    await t.tapAt(const Offset(10, 10));
+    await t.pumpAndSettle();
+    expect(await r, isNull);
+  });
 }

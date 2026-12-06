@@ -694,8 +694,30 @@ Future<bool> showAppSheet(
   String confirmLabel = '확인',
   String? cancelLabel,
   bool destructive = false,
-}) async {
-  final ok = await showModalBottomSheet<bool>(
+}) async =>
+    await showAppChoiceSheet(
+      context,
+      title: title,
+      message: message,
+      child: child,
+      confirmLabel: confirmLabel,
+      cancelLabel: cancelLabel,
+      destructive: destructive,
+    ) ==
+    true;
+
+/// [showAppSheet]와 같지만 두 버튼이 모두 답일 때(넣기/빼기 등) 쓴다.
+/// 확인 true · 취소 버튼 false · 바깥 누르기·뒤로 가기 null(아무 답도 안 함).
+Future<bool?> showAppChoiceSheet(
+  BuildContext context, {
+  required String title,
+  String? message,
+  Widget? child,
+  String confirmLabel = '확인',
+  String? cancelLabel,
+  bool destructive = false,
+}) {
+  return showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
     builder:
@@ -714,7 +736,6 @@ Future<bool> showAppSheet(
           ),
         ),
   );
-  return ok == true;
 }
 
 /// 신고 바텀시트 (공고·알바생·사장님 공용). 사유를 고르기 전엔 버튼이 꺼져 있다.
