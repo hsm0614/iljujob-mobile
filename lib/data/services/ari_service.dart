@@ -127,6 +127,8 @@ class AriService {
   static Future<List<Map<String, dynamic>>> me() async =>
       _list((await _call('GET', '/me'))['assignments']);
 
+  static Future<Map<String, dynamic>> meSummary() => _call('GET', '/me');
+
   /// [reason]은 선택. 지금 서버는 저장하지 않고 받기만 한다
   static Future<Map<String, dynamic>> answer(
     int id,
