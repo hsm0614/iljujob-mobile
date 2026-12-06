@@ -37,6 +37,9 @@ class ContractService {
   static Future<Map<String, dynamic>> preview(Map<String, dynamic> body) async {
     final r = await AuthenticatedHttpClient.postJson(Uri.parse('$baseUrl/api/contracts/preview'), body: body);
     final b = jsonDecode(r.body) as Map<String, dynamic>;
+    if (r.statusCode == 400 && b['code'] == 'CONTRACT_INVALID') {
+      throw ContractProblems(b['message']?.toString() ?? '계약서를 만들 수 없어요', [for (final p in (b['problems'] as List? ?? const [])) '$p']);
+    }
     if (r.statusCode != 200) throw Exception(b['message'] ?? '미리보기를 만들지 못했어요');
     return b;
   }
@@ -54,8 +57,11 @@ class ContractService {
       _post('$baseUrl/api/contracts/confirm/$confirmId', {...terms, if (identityImpUid != null) 'identityImpUid': identityImpUid});
 
   /// 알바생: 수락한 뒤에 받은 계약서 서명 (제안과 함께 온 계약서는 [수락하기]가 서명)
-  static Future<void> sign(int confirmId, {required String identityImpUid}) =>
-      _post('$baseUrl/api/contracts/confirm/$confirmId/sign', {'identityImpUid': identityImpUid});
+  static Future<void> sign(int confirmId, {required String identityImpUid, String? workerAddress}) =>
+      _post('$baseUrl/api/contracts/confirm/$confirmId/sign', {
+        'identityImpUid': identityImpUid,
+        if (workerAddress != null && workerAddress.isNotEmpty) 'workerAddress': workerAddress,
+      });
 
   static Future<void> _post(String url, Map<String, dynamic> body) async {
     final r = await AuthenticatedHttpClient.postJson(Uri.parse(url), body: body);
@@ -73,4 +79,13 @@ class ContractService {
     if (r.statusCode != 200) return null;
     return ((jsonDecode(r.body) as Map)['contract'] as Map?)?.cast<String, dynamic>();
   }
+}
+
+/// 서버가 계약서를 만들 수 없다고 한 이유(`CONTRACT_INVALID`) — 칸 아래 빨간 글씨로 보인다
+class ContractProblems implements Exception {
+  final String message;
+  final List<String> problems;
+  ContractProblems(this.message, this.problems);
+  @override
+  String toString() => message;
 }

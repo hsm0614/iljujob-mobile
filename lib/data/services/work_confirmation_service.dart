@@ -126,17 +126,17 @@ class WorkConfirmationService {
     required int jobId,
     required int workerId,
     String? workDate,
-    List<String>? workDates, // 여러 날(2일 이상, 최대 14일) — 계약서는 같이 못 보낸다(CONTRACT_MULTI_DAY)
+    List<String>? workDates, // 여러 날(2일 이상, 최대 14일)
     String? startTime,
     String? endTime,
     int? hourlyWage,
     String? location,
     bool contract = false,
-    Map<String, dynamic>? contractTerms, // 사장님이 미리보기에서 고친 업무 내용·휴게시간
+    Map<String, dynamic>? contractTerms, // 사장님이 미리보기에서 고친 칸(`contract`) — 없으면 기본값
     String? identityImpUid, // 첫 계약만 필요 — 없으면 서버가 지난 본인인증으로 서명(없으면 NEED_IDENTITY)
   }) async {
     final multi = workDates != null && workDates.length > 1;
-    final withContract = contract && !multi;
+    final withContract = contract;
     final resp = await AuthenticatedHttpClient.postJson(
       Uri.parse('$baseUrl/api/work-confirmation'),
       body: {
@@ -148,8 +148,7 @@ class WorkConfirmationService {
         if (endTime != null) 'endTime': endTime,
         if (hourlyWage != null && hourlyWage > 0) 'hourlyWage': hourlyWage,
         if (location != null && location.isNotEmpty) 'location': location,
-        if (withContract) 'contract': true,
-        if (withContract) ...?contractTerms,
+        if (withContract) 'contract': contractTerms != null && contractTerms.isNotEmpty ? contractTerms : true,
         if (withContract && identityImpUid != null) 'identityImpUid': identityImpUid,
       },
     );
@@ -177,6 +176,7 @@ class WorkConfirmationService {
     String actorType = 'worker',
     bool signContract = false,
     String? identityImpUid, // 근로계약서 서명 직전 본인인증(다날)
+    String? workerAddress, // 알바생 주소(선택, 서명할 때만)
   }) async {
     final resp = await AuthenticatedHttpClient.patchJson(
       Uri.parse('$baseUrl/api/work-confirmation/$confirmId/status'),
@@ -185,6 +185,7 @@ class WorkConfirmationService {
         'actorType': actorType,
         if (signContract) 'signContract': true,
         if (identityImpUid != null) 'identityImpUid': identityImpUid,
+        if (signContract && workerAddress != null && workerAddress.isNotEmpty) 'workerAddress': workerAddress,
       },
     );
     if (resp.statusCode != 200) {
@@ -236,7 +237,6 @@ String? friendlyWorkError(String? code, [Map b = const {}]) => switch (code) {
   'ALREADY_CHECKED_IN' => '출근 기록이 있어서 노쇼로 처리할 수 없어요. 기록이 틀렸으면 출퇴근 기록에서 고쳐 주세요.',
   'USE_PROPOSAL' => '이 기능은 바뀌었어요. [이 사람 쓸게요]로 보내 주세요.',
   'BAD_WORK_DATES' => '${b['message'] ?? '날짜를 다시 골라 주세요.'}',
-  'CONTRACT_MULTI_DAY' => '여러 날 제안에는 계약서를 같이 보낼 수 없어요. 수락 뒤 날짜별로 보내 주세요.',
   _ => null,
 };
 

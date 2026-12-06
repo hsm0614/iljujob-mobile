@@ -796,6 +796,7 @@ class ChatRoomController extends ChangeNotifier {
     String nextStatus, {
     bool signContract = false,
     String? identityImpUid,
+    String? workerAddress,
   }) async {
     if (_disposed || workLoading) return;
     workLoading = true;
@@ -807,6 +808,7 @@ class ChatRoomController extends ChangeNotifier {
         actorType: userType,
         signContract: signContract,
         identityImpUid: identityImpUid,
+        workerAddress: workerAddress,
       );
       await fetchWorkConfirmations();
       await fetchWorkState();

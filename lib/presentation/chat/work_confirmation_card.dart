@@ -11,6 +11,7 @@ import '../../config/app_theme.dart';
 import '../../data/services/work_confirmation_service.dart';
 import '../../data/services/contract_service.dart';
 import '../contract/contract_sheets.dart';
+import '../contract/contract_preview_screen.dart';
 import '../ari/ari_assignment_screen.dart';
 import '../../utils/condition_guard.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -48,11 +49,13 @@ class WorkConfirmationCard extends StatelessWidget {
       ['accepted', 'scheduled', 'day_before_confirmed', 'day_of_confirmed'].contains(confirm.status);
 
   Future<void> _sign(BuildContext context) async {
+    final addr = await askWorkerAddress(context);
+    if (addr == null || !context.mounted) return;
     final impUid = await verifyIdentityForSigning(context);
     if (impUid == null || !context.mounted) return;
     final m = ScaffoldMessenger.of(context);
     try {
-      await ContractService.sign(confirm.id, identityImpUid: impUid);
+      await ContractService.sign(confirm.id, identityImpUid: impUid, workerAddress: addr);
       m.showSnackBar(const SnackBar(content: Text('근로계약서에 서명했어요.')));
       onChanged?.call();
     } catch (e) {
@@ -675,9 +678,7 @@ class _ProposeWorkConfirmationSheetState
   bool _hasCertificate = false;
   bool _scanning = false;
   final _addr = TextEditingController();
-  final _dutyCtrl = TextEditingController(); // 계약서 업무 내용 — 비우면 공고 분야·제목
-  int? _breakMinutes; // 계약서 휴게시간 — null이면 공고 값 또는 법정 최소
-  int? _minBreak; // 미리보기에서 받은 법정 최소
+  Map<String, dynamic> _contract = const {}; // 미리보기에서 고친 칸(`contract`) — 비면 서버 기본값
   bool _previewing = false;
   String _payMode = _payModes.first;
   String _payWeekday = '금';
@@ -801,7 +802,6 @@ class _ProposeWorkConfirmationSheetState
     _rep.dispose();
     _biz.dispose();
     _addr.dispose();
-    _dutyCtrl.dispose();
     super.dispose();
   }
 
@@ -835,7 +835,7 @@ class _ProposeWorkConfirmationSheetState
   }
 
   // 계약서와 같은 기준: 고른 휴게시간, 없으면 법정 최소
-  int _breakFor(double spanH) => _breakMinutes ?? legalBreakMinutes((spanH * 60).round());
+  int _breakFor(double spanH) => legalBreakMinutes((spanH * 60).round());
   double _workHours(double spanH) => ((spanH * 60).round() - _breakFor(spanH)) / 60.0;
 
   static String _fmtHours(double h) =>
@@ -846,10 +846,7 @@ class _ProposeWorkConfirmationSheetState
   static String _hm(TimeOfDay t) =>
       '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}:00';
   String? get _location => widget.jobLocation?.trim();
-  Map<String, dynamic> get _contractTerms => {
-        if (_dutyCtrl.text.trim().isNotEmpty) 'contractDuty': _dutyCtrl.text.trim(),
-        if (_breakMinutes != null) 'contractBreakMinutes': _breakMinutes,
-      };
+  Map<String, dynamic> get _contractTerms => _contract.isEmpty ? const {} : {'contract': _contract};
 
   Future<void> _saveProfileIfEditing() async {
     if (!_contractOn || !_profileEditing) return;
@@ -863,6 +860,17 @@ class _ProposeWorkConfirmationSheetState
     });
   }
 
+  Map<String, dynamic> _previewBody(Map<String, dynamic> contract) => {
+        'jobId': widget.jobId,
+        'workerId': widget.workerId,
+        'workDate': DateFormat('yyyy-MM-dd').format(_date!),
+        'startTime': _hm(_startTime!),
+        'endTime': _hm(_endTime!),
+        'hourlyWage': _wage ?? 0,
+        'location': _location,
+        'contract': contract.isEmpty ? true : {..._contract, ...contract},
+      };
+
   // 보내기 전에 실제 계약서를 본다 — 서버가 제안과 같은 규칙으로 만든다(저장·서명 없음)
   Future<void> _preview() async {
     if (!_canSubmit) return;
@@ -872,25 +880,19 @@ class _ProposeWorkConfirmationSheetState
     });
     try {
       await _saveProfileIfEditing();
-      final r = await ContractService.preview({
-        'jobId': widget.jobId,
-        'workerId': widget.workerId,
-        'workDate': DateFormat('yyyy-MM-dd').format(_date!),
-        'startTime': _hm(_startTime!),
-        'endTime': _hm(_endTime!),
-        'hourlyWage': _wage ?? 0,
-        'location': _location,
-        ..._contractTerms,
-      });
+      final r = await ContractService.preview(_previewBody(const {}));
       if (!mounted) return;
       setState(() {
         _previewing = false;
-        if (_dutyCtrl.text.trim().isEmpty) _dutyCtrl.text = r['duty']?.toString() ?? '';
-        _minBreak = (r['minBreakMinutes'] as num?)?.toInt();
-        _breakMinutes ??= (r['breakMinutes'] as num?)?.toInt();
         if (_profileEditing) _profileEditing = false; // 저장됐다
       });
-      await showContractPreview(context, r['html'].toString());
+      final edited = await Navigator.of(context).push<Map<String, dynamic>>(
+        MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (_) => ContractPreviewScreen(initial: r, fetch: (c) => ContractService.preview(_previewBody(c))),
+        ),
+      );
+      if (edited != null && mounted) setState(() => _contract = edited);
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -1108,25 +1110,6 @@ class _ProposeWorkConfirmationSheetState
               else
                 _profileForm(),
               const SizedBox(height: 12),
-              _FieldLabel('업무 내용'),
-              const SizedBox(height: 6),
-              TextField(
-                controller: _dutyCtrl,
-                maxLength: 100,
-                decoration: _inputDeco('비우면 공고 분야·제목으로 들어가요').copyWith(counterText: ''),
-              ),
-              const SizedBox(height: 12),
-              _FieldLabel(_minBreak == null ? '휴게시간' : '휴게시간 (법정 최소 $_minBreak분)'),
-              const SizedBox(height: 6),
-              _Choices(
-                options: const ['자동', '30분', '60분', '90분'],
-                value: _breakMinutes == null ? '자동' : '$_breakMinutes분',
-                onChanged: (o) => setState(() => _breakMinutes = o == '자동' ? null : int.parse(o.replaceAll('분', ''))),
-              ),
-              const SizedBox(height: 4),
-              const Text('자동은 공고의 휴게시간, 없으면 법정 최소(4시간 근무 30분·8시간 근무 60분)예요.',
-                  style: AppTextStyles.caption),
-              const SizedBox(height: 12),
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton.icon(
@@ -1134,7 +1117,7 @@ class _ProposeWorkConfirmationSheetState
                   icon: _previewing
                       ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
                       : const Icon(Icons.visibility_outlined, size: 18),
-                  label: const Text('계약서 미리보기'),
+                  label: Text(_contract.isEmpty ? '계약서 미리보기·칸 고치기' : '계약서 다시 보기 (고친 칸 있음)'),
                 ),
               ),
             ],

@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:iljujob/config/constants.dart';
 import '../../data/services/contract_service.dart';
+import '../../config/app_theme.dart';
 import '../screens/webview_screen.dart';
 
 /// 계약서 열기 — 교부 링크(브라우저에서 열람·인쇄·PDF 저장)
@@ -18,22 +18,54 @@ Future<void> openLaborContract(BuildContext context, int confirmId) async {
   await launchUrl(Uri.parse(url), mode: LaunchMode.inAppBrowserView);
 }
 
-/// 사장님: 보내기 전 계약서 미리보기(서버가 만든 실제 계약서 화면). 닫고 시트에서 고친다
-Future<void> showContractPreview(BuildContext context, String html) => Navigator.of(context).push(
-      MaterialPageRoute(
-        fullscreenDialog: true,
-        builder: (ctx) => Scaffold(
-          appBar: AppBar(title: const Text('계약서 미리보기')),
-          body: InAppWebView(initialData: InAppWebViewInitialData(data: html, mimeType: 'text/html', encoding: 'utf-8')),
-          bottomNavigationBar: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-              child: ElevatedButton(onPressed: () => Navigator.pop(ctx), child: const Text('닫고 계속 고치기')),
-            ),
-          ),
-        ),
-      ),
+/// 알바생: 서명 전에 주소(선택)를 받는다. 비워도 된다. 닫으면 null(서명 안 함), 아니면 적은 주소('' 가능)
+Future<String?> askWorkerAddress(BuildContext context) => showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => const WorkerAddressSheet(),
     );
+
+class WorkerAddressSheet extends StatefulWidget {
+  const WorkerAddressSheet({super.key});
+  @override
+  State<WorkerAddressSheet> createState() => _WorkerAddressSheetState();
+}
+
+class _WorkerAddressSheetState extends State<WorkerAddressSheet> {
+  final _c = TextEditingController();
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: EdgeInsets.fromLTRB(20, 0, 20, MediaQuery.of(context).viewInsets.bottom + MediaQuery.of(context).padding.bottom + 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('근로계약서에 서명해요', style: AppTextStyles.h2),
+            const SizedBox(height: 4),
+            const Text('계약서에 내 주소를 적을 수 있어요. 안 적어도 괜찮아요.', style: AppTextStyles.body2),
+            const SizedBox(height: 16),
+            TextField(
+              key: const ValueKey('workerAddress'),
+              controller: _c,
+              maxLength: 100,
+              decoration: const InputDecoration(labelText: '주소 (선택)', hintText: '예: 서울 마포구 ○○로 1', counterText: ''),
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(onPressed: () => Navigator.pop(context, _c.text.trim()), child: const Text('본인인증하고 서명하기')),
+            ),
+          ],
+        ),
+      );
+}
 
 /// 일주봇 메시지 [PDF 저장] — 로그인한 당사자에게 10분짜리 링크를 받아 폰 브라우저로 내려받는다
 /// (iOS: 파일 앱 '다운로드', 안드로이드: 다운로드 폴더). 새 패키지 없이 브라우저 다운로드를 쓴다
