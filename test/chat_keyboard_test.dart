@@ -18,6 +18,29 @@ class FixtureChat extends ChatRoomController {
 void main() {
   setUpAll(() => initializeDateFormatting('ko_KR'));
   for (final role in ['worker', 'client']) {
+    testWidgets('320pt $role 첨부 버튼 선택지', (t) async {
+      SharedPreferences.setMockInitialValues({});
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(320, 640);
+      addTearDown(t.view.reset);
+      final chat = FixtureChat()
+        ..userType = role
+        ..isLoading = false
+        ..isLoadingJobInfo = false
+        ..status = 'active';
+      addTearDown(chat.dispose);
+      await t.pumpWidget(MaterialApp(home: ChangeNotifierProvider<ChatRoomController>.value(
+        value: chat, child: ChatRoomView(jobInfo: chat.jobInfo),
+      )));
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('첨부하기'));
+      await t.pumpAndSettle();
+      expect(find.text('사진 보내기'), findsOneWidget);
+      expect(find.text('내 번호 보내기'), role == 'client' ? findsOneWidget : findsNothing);
+      expect(t.takeException(), isNull);
+    });
+  }
+  for (final role in ['worker', 'client']) {
     testWidgets('320×640 $role 채팅에서 키보드 260 위에 마지막 메시지와 입력창이 함께 보인다', (t) async {
       SharedPreferences.setMockInitialValues({});
       t.view.devicePixelRatio = 1;

@@ -146,8 +146,10 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     final last = _lastTalk(ctrl);
     if (ctrl.isClient) {
       if (last?['sender'] != 'worker') return const SizedBox.shrink();
-      WidgetsBinding.instance.addPostFrameCallback((_) => _maybeFetchSuggestions(ctrl));
-      // 바로 보내지 않고 입력창에 넣는다 — 고쳐서 보낼 수 있게. [이 사람 쓸게요]는 공고 줄 한 곳에만(12-06 대표)
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _maybeFetchSuggestions(ctrl),
+      );
+      // 바로 보내지 않고 입력창에 넣는다 — 고쳐서 보낼 수 있게. [채용 제안하기]는 공고 줄 한 곳에만(12-06 대표)
       return _chipRow([for (final s in _suggestions) (s, () => _fillInput(s))]);
     }
     // 알바생: 아리가 묻고 아직 답 안 했으면 빠른 답(12-06 대표). 무엇이든 보내면 사라진다
@@ -1275,6 +1277,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
                     hasPendingWorkConfirmation: ctrl.hasPendingWorkConfirmation,
                     workConfirmationStatus: ctrl.openWorkConfirmation?.status,
                     openWork: ctrl.openWorkConfirmation,
+                    workConfirmations: ctrl.workConfirmations,
                     status: ctrl.status,
                     onOpenWork: ctrl.isClient && messageList.hasWork ? () => messageList.openWorkSheet(context) : null,
                     onProposeWorkConfirmation: () => _showProposeSheet(ctrl),
@@ -1459,107 +1462,148 @@ class _ChatRoomViewState extends State<ChatRoomView> {
                                 ),
                               ),
                             ),
-                            padding: EdgeInsets.only(
-                              left: 8,
-                              right: 8,
-                              top: 6,
-                              bottom: MediaQuery.of(context).padding.bottom + 6,
-                            ),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                _buildQuickReplies(ctrl),
-                                Row(
-                              children: [
-                                Expanded(
-                                  child: Container(
-                                    decoration: BoxDecoration(
-                                      color: AppColors.bgMuted,
-                                      borderRadius: BorderRadius.circular(24),
-                                    ),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                    ),
-                                    child: TextField(
-                                      controller: _messageController,
-                                      focusNode: _inputFocusNode,
-                                      enabled: ctrl.inputEnabled,
-                                      minLines: 1,
-                                      maxLines: 5,
-                                      keyboardType: TextInputType.multiline,
-                                      textInputAction: TextInputAction.newline,
-                                      onTapOutside:
-                                          (_) =>
-                                              FocusScope.of(context).unfocus(),
-                                      decoration: InputDecoration(
-                                        filled: false,
-                                        border: InputBorder.none,
-                                        enabledBorder: InputBorder.none,
-                                        focusedBorder: InputBorder.none,
-                                        disabledBorder: InputBorder.none,
-                                        // 왜 못 보내는지는 공고 줄·취소 띠가 말한다 — 여기서 또 하지 않는다
-                                        hintText: ctrl.inputEnabled ? '메시지 보내기' : '지금은 메시지를 보낼 수 없어요',
-                                        hintStyle: const TextStyle(
-                                          fontSize: AppFontSize.button,
-                                          color: AppColors.textTertiary,
+                              padding: EdgeInsets.only(
+                                left: 8,
+                                right: 8,
+                                top: 6,
+                                bottom:
+                                    MediaQuery.of(context).padding.bottom + 6,
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  _buildQuickReplies(ctrl),
+                                  Row(
+                                    children: [
+                                      IconButton(
+                                        tooltip: '첨부하기',
+                                        constraints: const BoxConstraints(
+                                          minWidth: 44,
+                                          minHeight: 44,
+                                        ),
+                                        icon: const Icon(Icons.add_rounded),
+                                        color: ctrl.inputEnabled
+                                            ? AppColors.textSecondary
+                                            : AppColors.textDisabled,
+                                        onPressed: ctrl.inputEnabled
+                                            ? () async {
+                                                _inputFocusNode.unfocus();
+                                                final photo =
+                                                    await showAppChoiceSheet(
+                                                      context,
+                                                      title: '무엇을 보낼까요?',
+                                                      child: Row(
+                                                        mainAxisAlignment:
+                                                            MainAxisAlignment
+                                                                .spaceAround,
+                                                        children: [
+                                                          const Icon(
+                                                            Icons
+                                                                .image_outlined,
+                                                            color: AppColors
+                                                                .textSecondary,
+                                                          ),
+                                                          if (ctrl.userType ==
+                                                              'client')
+                                                            const Icon(
+                                                              Icons
+                                                                  .phone_outlined,
+                                                              color: AppColors
+                                                                  .textSecondary,
+                                                            ),
+                                                        ],
+                                                      ),
+                                                      confirmLabel: '사진 보내기',
+                                                      cancelLabel:
+                                                          ctrl.userType ==
+                                                              'client'
+                                                          ? '내 번호 보내기'
+                                                          : null,
+                                                    );
+                                                if (!mounted || photo == null)
+                                                  return;
+                                                if (photo) {
+                                                  _pickAndSendImage(ctrl);
+                                                } else {
+                                                  _sharePhone(ctrl);
+                                                }
+                                              }
+                                            : null,
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Expanded(
+                                        child: Container(
+                                          decoration: BoxDecoration(
+                                            color: AppColors.bgMuted,
+                                            borderRadius: BorderRadius.circular(
+                                              24,
+                                            ),
+                                          ),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                          ),
+                                          child: TextField(
+                                            controller: _messageController,
+                                            focusNode: _inputFocusNode,
+                                            enabled: ctrl.inputEnabled,
+                                            minLines: 1,
+                                            maxLines: 5,
+                                            keyboardType:
+                                                TextInputType.multiline,
+                                            textInputAction:
+                                                TextInputAction.newline,
+                                            onTapOutside: (_) => FocusScope.of(
+                                              context,
+                                            ).unfocus(),
+                                            decoration: InputDecoration(
+                                              filled: false,
+                                              border: InputBorder.none,
+                                              enabledBorder: InputBorder.none,
+                                              focusedBorder: InputBorder.none,
+                                              disabledBorder: InputBorder.none,
+                                              // 왜 못 보내는지는 공고 줄·취소 띠가 말한다 — 여기서 또 하지 않는다
+                                              hintText: ctrl.inputEnabled
+                                                  ? '메시지 보내기'
+                                                  : '지금은 메시지를 보낼 수 없어요',
+                                              hintStyle: const TextStyle(
+                                                fontSize: AppFontSize.button,
+                                                color: AppColors.textTertiary,
+                                              ),
+                                            ),
+                                          ),
                                         ),
                                       ),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 4),
-                                if (ctrl.userType == 'client')
-                                  IconButton(
-                                    tooltip: '내 번호 보내기',
-                                    icon: const Icon(Icons.phone_outlined),
-                                    color: ctrl.inputEnabled ? AppColors.textSecondary : AppColors.textDisabled,
-                                    onPressed: ctrl.inputEnabled ? () => _sharePhone(ctrl) : null,
-                                  ),
-                                IconButton(
-                                  tooltip: '사진 첨부',
-                                  icon: const Icon(Icons.image),
-                                  color:
-                                      ctrl.inputEnabled
-                                          ? AppColors.textSecondary
-                                          : AppColors.textDisabled,
-                                  onPressed:
-                                      ctrl.inputEnabled
-                                          ? () => _pickAndSendImage(ctrl)
-                                          : null,
-                                ),
-                                const SizedBox(width: 2),
-                                Material(
-                                  color:
-                                      ctrl.inputEnabled
-                                          ? AppColors.primary
-                                          : AppColors.textDisabled,
-                                  shape: const CircleBorder(),
-                                  child: InkWell(
-                                    customBorder: const CircleBorder(),
-                                    onTap:
-                                        ctrl.inputEnabled
-                                            ? () => _sendMessage(ctrl)
-                                            : null,
-                                    child: const SizedBox(
-                                      width: 44,
-                                      height: 44,
-                                      child: Icon(
-                                        Icons.send_rounded,
-                                        size: 20,
-                                        color: Colors.white,
+                                      const SizedBox(width: 4),
+                                      Material(
+                                        color: ctrl.inputEnabled
+                                            ? AppColors.primary
+                                            : AppColors.textDisabled,
+                                        shape: const CircleBorder(),
+                                        child: InkWell(
+                                          customBorder: const CircleBorder(),
+                                          onTap: ctrl.inputEnabled
+                                              ? () => _sendMessage(ctrl)
+                                              : null,
+                                          child: const SizedBox(
+                                            width: 44,
+                                            height: 44,
+                                            child: Icon(
+                                              Icons.send_rounded,
+                                              size: 20,
+                                              color: Colors.white,
+                                            ),
+                                          ),
+                                        ),
                                       ),
-                                    ),
+                                    ],
                                   ),
-                                ),
-                              ],
-                            ),
                               ],
                             ),
                           ),
                         ),
                       ),
-                      ),
+                    ),
                     ),
                   ],
                 ),
