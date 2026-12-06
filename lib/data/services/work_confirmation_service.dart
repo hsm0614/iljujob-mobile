@@ -176,7 +176,6 @@ class WorkConfirmationService {
     String actorType = 'worker',
     bool signContract = false,
     String? identityImpUid, // 근로계약서 서명 직전 본인인증(다날)
-    String? workerAddress, // 알바생 주소(선택, 서명할 때만)
   }) async {
     final resp = await AuthenticatedHttpClient.patchJson(
       Uri.parse('$baseUrl/api/work-confirmation/$confirmId/status'),
@@ -185,7 +184,6 @@ class WorkConfirmationService {
         'actorType': actorType,
         if (signContract) 'signContract': true,
         if (identityImpUid != null) 'identityImpUid': identityImpUid,
-        if (signContract && workerAddress != null && workerAddress.isNotEmpty) 'workerAddress': workerAddress,
       },
     );
     if (resp.statusCode != 200) {

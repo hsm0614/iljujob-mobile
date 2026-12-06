@@ -49,13 +49,12 @@ class WorkConfirmationCard extends StatelessWidget {
       ['accepted', 'scheduled', 'day_before_confirmed', 'day_of_confirmed'].contains(confirm.status);
 
   Future<void> _sign(BuildContext context) async {
-    final addr = await askWorkerAddress(context);
-    if (addr == null || !context.mounted) return;
+    if (!await askSignContract(context) || !context.mounted) return;
     final impUid = await verifyIdentityForSigning(context);
     if (impUid == null || !context.mounted) return;
     final m = ScaffoldMessenger.of(context);
     try {
-      await ContractService.sign(confirm.id, identityImpUid: impUid, workerAddress: addr);
+      await ContractService.sign(confirm.id, identityImpUid: impUid);
       m.showSnackBar(const SnackBar(content: Text('근로계약서에 서명했어요.')));
       onChanged?.call();
     } catch (e) {

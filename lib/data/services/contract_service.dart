@@ -57,11 +57,8 @@ class ContractService {
       _post('$baseUrl/api/contracts/confirm/$confirmId', {...terms, if (identityImpUid != null) 'identityImpUid': identityImpUid});
 
   /// 알바생: 수락한 뒤에 받은 계약서 서명 (제안과 함께 온 계약서는 [수락하기]가 서명)
-  static Future<void> sign(int confirmId, {required String identityImpUid, String? workerAddress}) =>
-      _post('$baseUrl/api/contracts/confirm/$confirmId/sign', {
-        'identityImpUid': identityImpUid,
-        if (workerAddress != null && workerAddress.isNotEmpty) 'workerAddress': workerAddress,
-      });
+  static Future<void> sign(int confirmId, {required String identityImpUid}) =>
+      _post('$baseUrl/api/contracts/confirm/$confirmId/sign', {'identityImpUid': identityImpUid});
 
   static Future<void> _post(String url, Map<String, dynamic> body) async {
     final r = await AuthenticatedHttpClient.postJson(Uri.parse(url), body: body);

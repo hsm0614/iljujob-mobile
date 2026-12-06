@@ -18,49 +18,32 @@ Future<void> openLaborContract(BuildContext context, int confirmId) async {
   await launchUrl(Uri.parse(url), mode: LaunchMode.inAppBrowserView);
 }
 
-/// 알바생: 서명 전에 주소(선택)를 받는다. 비워도 된다. 닫으면 null(서명 안 함), 아니면 적은 주소('' 가능)
-Future<String?> askWorkerAddress(BuildContext context) => showModalBottomSheet<String>(
+/// 알바생: 서명 시트(손잡이 있음, 끌어 내리면 닫힘). 버튼을 누르면 true — 이어서 본인인증
+Future<bool> askSignContract(BuildContext context) async =>
+    await showModalBottomSheet<bool>(
       context: context,
-      isScrollControlled: true,
+      showDragHandle: true,
       useSafeArea: true,
-      builder: (_) => const WorkerAddressSheet(),
-    );
+      builder: (_) => const SignContractSheet(),
+    ) ??
+    false;
 
-class WorkerAddressSheet extends StatefulWidget {
-  const WorkerAddressSheet({super.key});
-  @override
-  State<WorkerAddressSheet> createState() => _WorkerAddressSheetState();
-}
-
-class _WorkerAddressSheetState extends State<WorkerAddressSheet> {
-  final _c = TextEditingController();
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
+class SignContractSheet extends StatelessWidget {
+  const SignContractSheet({super.key});
   @override
   Widget build(BuildContext context) => Padding(
-        padding: EdgeInsets.fromLTRB(20, 0, 20, MediaQuery.of(context).viewInsets.bottom + MediaQuery.of(context).padding.bottom + 12),
+        padding: EdgeInsets.fromLTRB(20, 0, 20, MediaQuery.of(context).padding.bottom + 12),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text('근로계약서에 서명해요', style: AppTextStyles.h2),
             const SizedBox(height: 4),
-            const Text('계약서에 내 주소를 적을 수 있어요. 안 적어도 괜찮아요.', style: AppTextStyles.body2),
-            const SizedBox(height: 16),
-            TextField(
-              key: const ValueKey('workerAddress'),
-              controller: _c,
-              maxLength: 100,
-              decoration: const InputDecoration(labelText: '주소 (선택)', hintText: '예: 서울 마포구 ○○로 1', counterText: ''),
-            ),
+            const Text('본인인증하면 내 이름과 서명 기록이 계약서에 들어가요.', style: AppTextStyles.body2),
             const SizedBox(height: 16),
             SizedBox(
               width: double.infinity,
-              child: ElevatedButton(onPressed: () => Navigator.pop(context, _c.text.trim()), child: const Text('본인인증하고 서명하기')),
+              child: ElevatedButton(onPressed: () => Navigator.pop(context, true), child: const Text('본인인증하고 서명하기')),
             ),
           ],
         ),

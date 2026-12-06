@@ -1062,15 +1062,14 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
                                         (confirm) async {
                                           // 사장님이 서명한 근로계약서가 있으면 [수락하기] → 본인인증 → 수락과 함께 알바생 서명
                                           if (confirm.contractStatus == 'client_signed') {
-                                            final addr = await askWorkerAddress(context);
-                                            if (addr == null || !context.mounted) return;
+                                            if (!await askSignContract(context) || !context.mounted) return;
                                             final impUid = await verifyIdentityForSigning(context);
                                             if (impUid == null) {
                                               ctrl.onShowSnackbar?.call('본인인증을 마쳐야 수락과 서명이 돼요.');
                                               return;
                                             }
                                             await ctrl.respondToWorkConfirmation(confirm, 'accepted',
-                                                signContract: true, identityImpUid: impUid, workerAddress: addr);
+                                                signContract: true, identityImpUid: impUid);
                                             return;
                                           }
                                           await ctrl.respondToWorkConfirmation(confirm, 'accepted');
