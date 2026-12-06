@@ -137,7 +137,15 @@ class ChatMessageList extends StatelessWidget {
       final msg = e.msg;
       final sender = msg['sender']?.toString() ?? '';
       if (sender == 'bot' || sender == 'system') {
-        rows.add(_Row.bot(msg['message']?.toString() ?? ''));
+        final hasTime =
+            msg['createdAtMs'] != null ||
+            msg['createdAt'] != null ||
+            msg['timestamp'] != null ||
+            msg['created_at'] != null ||
+            msg['sent_at'] != null;
+        rows.add(
+          _Row.bot(msg['message']?.toString() ?? '', hasTime ? e.date : null),
+        );
       } else {
         rows.add(_Row.message(msg, e.date, sender == prevSender));
       }
@@ -279,7 +287,11 @@ class ChatMessageList extends StatelessWidget {
       case _RowKind.divider:
         return _DateDivider(label: row.text!);
       case _RowKind.bot:
-        return _BotMessageBubble(message: row.text!, fold: foldBot);
+        return _BotMessageBubble(
+          message: row.text!,
+          when: row.when,
+          fold: foldBot,
+        );
       case _RowKind.message:
         final msg = row.msg!;
         final sender = msg['sender']?.toString() ?? '';
@@ -539,7 +551,8 @@ class _Row {
   });
 
   const _Row.divider(String label) : this._(_RowKind.divider, text: label);
-  const _Row.bot(String message) : this._(_RowKind.bot, text: message);
+  const _Row.bot(String message, DateTime? when)
+    : this._(_RowKind.bot, text: message, when: when);
   const _Row.message(Map<String, dynamic> m, DateTime w, bool prev)
     : this._(_RowKind.message, msg: m, when: w, prevSame: prev);
   const _Row.ariFold(List<_Row> rows) : this._(_RowKind.ariFold, folded: rows);
@@ -847,8 +860,13 @@ class _MessageBubble extends StatelessWidget {
 
 class _BotMessageBubble extends StatefulWidget {
   final String message;
+  final DateTime? when;
   final bool fold; // 지난 안내 — 두 줄만, 누르면 펼침
-  const _BotMessageBubble({required this.message, this.fold = false});
+  const _BotMessageBubble({
+    required this.message,
+    this.when,
+    this.fold = false,
+  });
 
   @override
   State<_BotMessageBubble> createState() => _BotMessageBubbleState();
@@ -892,19 +910,27 @@ class _BotMessageBubbleState extends State<_BotMessageBubble> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Row(
-                mainAxisSize: MainAxisSize.min,
+              Row(
                 children: [
-                  Iljui(size: 18),
-                  SizedBox(width: 5),
-                  Text(
-                    '아리 · 자동 안내',
+                  const Iljui(size: 18),
+                  const SizedBox(width: 5),
+                  const Text(
+                    '아리',
                     style: TextStyle(
                       fontSize: AppFontSize.caption,
                       fontWeight: FontWeight.w700,
                       color: AppColors.textSecondary,
                     ),
                   ),
+                  const Spacer(),
+                  if (widget.when != null)
+                    Text(
+                      DateFormat('a h:mm', 'ko_KR').format(widget.when!),
+                      style: const TextStyle(
+                        fontSize: AppFontSize.caption,
+                        color: AppColors.textTertiary,
+                      ),
+                    ),
                 ],
               ),
               const SizedBox(height: 5),

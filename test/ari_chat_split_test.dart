@@ -23,7 +23,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 // 아리 정리 1(12-06 대표 "아리 채팅과 사장님·알바생 채팅이 구분이 안 돼"):
 // 아리 말은 가운데 연파랑 카드 · 응대 중 띠 · 근무 카드는 맨 위 한 장 · 목록 '아리: '.
-// 아리 정리 2(말 줄이기): 사장님 [이 사람 쓸게요] · 확인 카드 [보내기] · '근무' · 꼬리표 '답 기다리는 중/답해 주세요/확정'.
+// 아리 정리 2(말 줄이기): 사장님 [채용 제안하기] · 확인 카드 [보내기] · '근무' · 꼬리표 '답 기다리는 중/답해 주세요/확정'.
 // 캡처: ARI_CAPTURE=1 flutter test test/ari_chat_split_test.dart --update-goldens (test/captures/에 생김, 커밋 안 함)
 final _capture = Platform.environment['ARI_CAPTURE'] == '1';
 
@@ -247,12 +247,12 @@ void main() {
       expect(find.text('답해 주세요'), findsOneWidget);
     });
 
-    testWidgets('채팅 위 줄: 사장님 [이 사람 쓸게요] (320pt)', (t) async {
+    testWidgets('채팅 위 줄: 사장님 [채용 제안하기] (320pt)', (t) async {
       await t.binding.setSurfaceSize(const Size(320, 568));
       addTearDown(() => t.binding.setSurfaceSize(null));
       await t.pumpWidget(room('client', asking, panel: true));
-      expect(find.widgetWithText(ElevatedButton, '이 사람 쓸게요'), findsOneWidget);
-      expect(find.textContaining('채용 제안'), findsNothing);
+      expect(find.widgetWithText(ElevatedButton, '채용 제안하기'), findsOneWidget);
+      expect(find.text('채용 제안'), findsNothing);
       expect(t.takeException(), isNull);
     });
   });
@@ -300,6 +300,16 @@ void main() {
   });
 
   group('채팅방 (320pt)', () {
+    testWidgets('아리 카드에 다른 말풍선 형식의 보낸 시각', (t) async {
+      await t.binding.setSurfaceSize(const Size(320, 568));
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      await t.pumpWidget(room('worker', [
+        {'sender': 'bot', 'message': '근무 안내', 'createdAtMs': DateTime(2026, 12, 6, 21, 1).millisecondsSinceEpoch},
+      ]));
+      expect(find.text('아리'), findsOneWidget);
+      expect(find.text('오후 9:01'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    });
     testWidgets('아리 말은 이름표 카드, 사장님은 고정 카드 없이 공고 줄로 근무 시트(메시지 사이엔 없음)', (t) async {
       await t.binding.setSurfaceSize(const Size(320, 568));
       addTearDown(() => t.binding.setSurfaceSize(null));
@@ -319,11 +329,11 @@ void main() {
       );
       await t.pump();
       // 사장님이 말한 뒤엔 아리가 먼저 묻던 구간을 한 줄로 접는다(12-06 대표 "난잡해") — 누르면 펼친다
-      expect(find.text('아리 · 자동 안내'), findsNothing);
+      expect(find.text('아리'), findsNothing);
       expect(find.text('카페에서 6개월 했어요'), findsNothing);
       await t.tap(find.text('아리가 먼저 물어봤어요 · 펼치기'));
       await t.pump();
-      expect(find.text('아리 · 자동 안내'), findsWidgets);
+      expect(find.text('아리'), findsWidgets);
       expect(find.text('카페에서 6개월 했어요'), findsOneWidget);
       expect(find.byType(PinnedWorkCard), findsNothing); // 사장님은 띠 하나 줄이기(12-06 대표)
       expect(find.byType(WorkConfirmationCard), findsNothing);
@@ -618,7 +628,7 @@ void main() {
         },
       );
     });
-    testWidgets('7 [이 사람 쓸게요] 확인 카드', (t) async {
+    testWidgets('7 [채용 제안하기] 확인 카드', (t) async {
       SharedPreferences.setMockInitialValues({});
       await http.runWithClient(() async {
         await t.pumpWidget(
@@ -704,7 +714,7 @@ void main() {
       );
       await shot(t, '8_owner_work_menu');
     });
-    testWidgets('9 사장님 방 — 채팅 위 [이 사람 쓸게요]', (t) async {
+    testWidgets('9 사장님 방 — 채팅 위 [채용 제안하기]', (t) async {
       await t.pumpWidget(room('client', afterOwner, panel: true));
       await shot(t, '9_owner_room_hire_button');
     });
