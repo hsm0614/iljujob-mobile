@@ -531,6 +531,7 @@ class _RecommendSheetState extends State<_RecommendSheet> {
       child: CustomScrollView(
         controller: widget.scrollController,
         slivers: [
+          const SliverToBoxAdapter(child: AppSheetHandle()),
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 8, 4),
@@ -553,11 +554,6 @@ class _RecommendSheetState extends State<_RecommendSheet> {
                     tooltip: '새로고침',
                     onPressed: () => setState(() => _reloadTick++),
                     icon: const Icon(Icons.refresh_rounded),
-                  ),
-                  IconButton(
-                    tooltip: '닫기',
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close_rounded),
                   ),
                 ],
               ),
