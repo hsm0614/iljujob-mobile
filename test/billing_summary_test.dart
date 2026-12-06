@@ -1,4 +1,10 @@
 // 가격 V4(12-05): 요약 응답 해석 · 게시 시트 상태(1a·1b·2a·2b)와 처음 골라 둘 것 · 44,500 비교 줄 조건
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:iljujob/presentation/screens/plan_hub_screen.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iljujob/data/models/subscription_product_config.dart';
 import 'package:iljujob/data/services/billing_service.dart';
@@ -21,6 +27,22 @@ void main() {
       ],
     },
   };
+
+  testWidgets('결제 화면에서 복원과 문의 메일을 구분한다', (t) async {
+    SharedPreferences.setMockInitialValues({'accessToken': 't', 'userId': 1});
+    final client = MockClient((req) async => http.Response(
+      jsonEncode(req.url.path.endsWith('/billing/summary') ? summaryJson : {'active': false}),
+      200, headers: {'content-type': 'application/json; charset=utf-8'},
+    ));
+    await http.runWithClient(() async {
+      await t.pumpWidget(const MaterialApp(home: PlanHubScreen()));
+      await t.pumpAndSettle();
+      final mail = find.text('결제 문의 메일 보내기');
+      await t.scrollUntilVisible(mail, 300);
+      expect(mail, findsOneWidget);
+      expect(find.text('결제 내역·문의'), findsNothing);
+    }, () => client);
+  });
 
   test('요약 응답 — 판매 상품·무료 소진·44,500 비교 줄', () {
     final s = BillingSummary.fromJson(summaryJson);

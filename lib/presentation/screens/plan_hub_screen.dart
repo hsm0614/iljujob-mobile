@@ -366,7 +366,7 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
       TossRow(icon: AppColorIcon.restore, label: Platform.isIOS ? '구매 복원' : '결제 상태 다시 확인', onTap: _restore),
       TossRow(
         icon: AppColorIcon.mail,
-        label: '결제 내역·문의',
+        label: '결제 문의 메일 보내기',
         onTap: () => launchUrl(Uri(
           scheme: 'mailto',
           path: 'support@albailju.co.kr',

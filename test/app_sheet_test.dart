@@ -23,6 +23,23 @@ Future<BuildContext> _host(WidgetTester t, {Size size = const Size(375, 667), do
 }
 
 void main() {
+  testWidgets('좁은 주 버튼은 큰 글씨 그대로 줄을 바꾸고 높이가 늘어난다', (t) async {
+    await t.pumpWidget(MaterialApp(
+      theme: AppTheme.theme,
+      home: Builder(builder: (context) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.3)),
+        child: Scaffold(body: Center(child: SizedBox(
+          width: 170,
+          child: AppPrimaryButton(label: '이용권 결제하기', icon: Icons.payment, onPressed: () {}),
+        ))),
+      )),
+    ));
+    final button = find.byWidgetPredicate((widget) => widget is ElevatedButton);
+    expect(find.descendant(of: button, matching: find.byType(FittedBox)), findsNothing);
+    expect(t.getSize(button).height, greaterThan(52));
+    expect(t.takeException(), isNull);
+  });
+
   testWidgets('확인 시트: 긴 설명 + child, 확인 = true', (t) async {
     final ctx = await _host(t);
     late Future<bool> r;

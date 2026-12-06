@@ -1010,6 +1010,15 @@ class MyApp extends StatefulWidget {
 
   const MyApp({super.key, required this.startScreen, required this.upgrader});
 
+  // ponytail: 작은 화면의 고정 높이 영역을 고려해 시스템 글자 크기는 1.3배까지 적용한다.
+  static Widget applyTextScale(BuildContext context, Widget? child) {
+    final media = MediaQuery.of(context);
+    return MediaQuery(
+      data: media.copyWith(textScaler: media.textScaler.clamp(maxScaleFactor: 1.3)),
+      child: child ?? const SizedBox.shrink(),
+    );
+  }
+
   @override
   State<MyApp> createState() => _MyAppState();
 }
@@ -1066,19 +1075,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       ],
       theme: AppTheme.theme,
       themeMode: ThemeMode.light, // 시스템 다크를 따라가지 않는다
-      // 시스템 '글자 크게'를 1.15배로 제한한다. 앱 전반이 고정 height 를 쓰고 있어
-      // (1,000곳 이상) 더 키우면 버튼·카드가 넘친다. 1.3이던 걸 낮춤(2026-10) —
-      // 갤럭시는 기본 글자 크기가 한두 단계 커서 캘린더·홈 카드가 줄바꿈되며 깨졌다.
-      // ponytail: 저시력 사용자는 1.15배까지만 커짐. 화면별 유연 레이아웃이 되면 다시 올릴 것.
-      builder: (context, child) {
-        final mq = MediaQuery.of(context);
-        return MediaQuery(
-          data: mq.copyWith(
-            textScaler: mq.textScaler.clamp(maxScaleFactor: 1.15),
-          ),
-          child: child ?? const SizedBox.shrink(),
-        );
-      },
+      builder: MyApp.applyTextScale,
       navigatorObservers: [
         SheetRecedeObserver(),
         // 이름 없는 화면('(not set)' 11,807회)과 탭 바탕 '/'(11,073회)는 세지 않는다 — 28일 기록의 절반이 이름 없이 쌓여

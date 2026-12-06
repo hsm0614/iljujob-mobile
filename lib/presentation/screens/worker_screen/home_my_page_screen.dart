@@ -16,7 +16,6 @@ import '../../../config/app_theme.dart';
 import '../../../widget/dev_account_switch.dart';
 import '../../../config/messages.dart';
 import '../../../widget/app_ui.dart';
-import '../../../widget/app_motion.dart';
 import '../../../widget/app_color_icons.dart';
 import '../../../widget/app_toss.dart';
 
@@ -42,7 +41,8 @@ class _WorkerMyPageScreenState extends State<WorkerMyPageScreen> {
 
   // ===== Settlement Summary =====
   bool _loadingSettle = true;
-  int _settledAmount = 0; // 정산 완료
+  int _settlementRequest = 0;
+  int? _settledAmount; // 정산 완료
   int _pendingAmount = 0; // 정산 예정
   int? _completedCount; // 누적 근무 완료 수 — 옛 서버 응답엔 없다(null이면 칸을 뺀다)
 
@@ -111,14 +111,14 @@ class _WorkerMyPageScreenState extends State<WorkerMyPageScreen> {
     return '';
   }
 
-  int _pickFirstInt(Map<String, dynamic> data, List<String> keys) {
+  int? _pickFirstInt(Map<String, dynamic> data, List<String> keys) {
     for (final k in keys) {
       final raw = data[k];
       if (raw == null) continue;
-      final n = int.tryParse(raw.toString().replaceAll(RegExp(r'[^0-9-]'), ''));
+      final n = int.tryParse(raw.toString().replaceAll(',', ''));
       if (n != null) return n;
     }
-    return 0;
+    return null;
   }
 
   // =========================
@@ -231,7 +231,12 @@ class _WorkerMyPageScreenState extends State<WorkerMyPageScreen> {
 
   Future<void> _refreshSettlementSummary() async {
     if (!mounted) return;
-    setState(() => _loadingSettle = true);
+    final request = ++_settlementRequest;
+    setState(() {
+      _loadingSettle = true;
+      _settledAmount = null;
+      _completedCount = null;
+    });
 
     http.Response? res;
     try {
@@ -279,7 +284,7 @@ class _WorkerMyPageScreenState extends State<WorkerMyPageScreen> {
         'scheduled',
       ]);
 
-      if (!mounted) return;
+      if (!mounted || request != _settlementRequest || settled == null || pending == null) return;
       setState(() {
         _settledAmount = settled;
         _pendingAmount = pending;
@@ -290,8 +295,7 @@ class _WorkerMyPageScreenState extends State<WorkerMyPageScreen> {
     } catch (e) {
       debugPrint('❌ settlement-summary error: $e');
     } finally {
-      if (!mounted) return;
-      setState(() => _loadingSettle = false); // ✅ 무조건 종료
+      if (mounted && request == _settlementRequest) setState(() => _loadingSettle = false);
     }
   }
 
@@ -488,33 +492,49 @@ class _WorkerMyPageScreenState extends State<WorkerMyPageScreen> {
                   ],
                 ]),
                 TossCard(
-                  title: '${DateTime.now().month}월에 일한 금액',
+                  title: '${DateTime.now().month}월 정산 완료',
                   action: widget.onGoCalendar == null ? null : TossHeaderLink('캘린더', onTap: widget.onGoCalendar),
                   children: [
                     Padding(
                       padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
                       child: _loadingSettle
-                          ? const Text('-', style: _bigMoney)
-                          : AppCountUp(value: _settledAmount, style: _bigMoney),
+                          ? const SizedBox(height: 48)
+                          : _settledAmount == null
+                          ? Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+                              const Text('불러오지 못했어요'),
+                              TextButton(onPressed: _refreshSettlementSummary, child: const Text('다시 확인', style: TextStyle(fontFamily: 'NotoSansKR'))),
+                            ])
+                          : Text('${money.format(_settledAmount)}원', style: _bigMoney),
                     ),
                     // 돈 숫자 칸에 신뢰도 점수가 섞여 '150점'과 'S 최고 신뢰'의 관계가 안 보였다 → 돈은 돈끼리,
                     // 신뢰도는 점수·등급·다음 등급을 한 줄로(12-05 디자인 점수)
-                    TossStats([
-                      TossStat.text('일할 예정', _loadingSettle ? '-' : '${money.format(_pendingAmount)}원'),
+                    if (_settledAmount != null) TossStats([
+                      TossStat.text('정산 예정', '${money.format(_pendingAmount)}원'),
                       // 서버가 안 주면(옛 응답) 이 칸은 뺀다
                       if (_completedCount case final n?) TossStat.text('일한 횟수', '$n회'),
                     ]),
                     const SizedBox(height: 4),
-                    TossRow(
-                      icon: AppColorIcon.trust,
-                      label: _loadingScore ? '신뢰도' : '신뢰도 $_totalScore점',
-                      trailing: _loadingScore
-                          ? null
-                          : Row(mainAxisSize: MainAxisSize.min, children: [
-                              Flexible(child: TossBadge(gradeBadge, tone: TossBadgeTone.blue)),
-                              if (next != null) ...[const SizedBox(width: 6), tossValue('$next까지 ${to - _totalScore}점')],
-                            ]),
+                    InkWell(
                       onTap: _loadingScore ? null : _showScoreSheet,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                        child: Row(children: [
+                          AppColorIcon.trust,
+                          const SizedBox(width: 14),
+                          Expanded(child: Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(_loadingScore ? '신뢰도' : '신뢰도 $_totalScore점'),
+                              if (!_loadingScore) ...[
+                                IntrinsicWidth(child: TossBadge(gradeBadge, tone: TossBadgeTone.blue)),
+                                if (next != null) tossValue('$next까지 ${to - _totalScore}점'),
+                              ],
+                            ],
+                          )),
+                        ]),
+                      ),
                     ),
                   ],
                 ),
