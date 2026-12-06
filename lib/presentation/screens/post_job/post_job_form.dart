@@ -4488,7 +4488,7 @@ class _PublishSheetState extends State<_PublishSheet> {
       final instant = option(
         value: 'instant',
         title: exhausted ? '바로 공개 한 번' : '바로 공개',
-        lines: const ['지금 바로 공개 · 근무일까지 노출'],
+        lines: const ['지금 바로 공개 · 첫 24시간 맨 위 · 근무일까지 노출'],
         price: _passCountFailed
             ? '확인 실패'
             : _unlimitedInstant

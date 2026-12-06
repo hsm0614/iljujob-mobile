@@ -120,7 +120,7 @@ List<String> subscriptionBenefitLabels(
   if (entitlementVersion == 'v4') {
     return switch (plan) {
       'many' => const ['무료 게시 횟수 제한 없음 · 12시간 뒤 공개 · 3일 노출'],
-      'fast' => const ['바로 공개 횟수 제한 없음 · 근무일까지 노출'],
+      'fast' => const ['바로 공개 횟수 제한 없음 · 첫 24시간 맨 위 · 근무일까지 노출'],
       _ => const [],
     };
   }
