@@ -11,6 +11,7 @@ import 'package:iljujob/presentation/chat/chat_room_controller.dart';
 import 'package:iljujob/presentation/chat/checkin_request_sheet.dart';
 import 'package:iljujob/presentation/chat/work_confirmation_card.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:iljujob/widget/app_ui.dart' show keepWords;
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _Location extends GeolocatorPlatform {
@@ -148,7 +149,7 @@ void main() {
         await t.tap(find.text('출근 확인'));
         await t.pumpAndSettle();
         expect(find.text('사장님께 출근 확인을 요청할까요?'), findsOneWidget);
-        expect(find.text('다시 확인'), findsOneWidget);
+        expect(find.text('위치 다시 확인'), findsOneWidget);
         expect(find.text('설정 열기'), findsOneWidget);
         await t.tap(find.text('출근 요청'));
         await t.pumpAndSettle();
@@ -160,6 +161,7 @@ void main() {
       fail = false;
       await request();
       expect(find.text('09:03에 출근 요청했어요 · 사장님 확인을 기다려요'), findsOneWidget);
+      expect(find.textContaining('도착하면 출근'), findsNothing);
       expect(keys[0], keys[1]);
       state = 'rejected';
       await ctrl.fetchWorkConfirmations();
@@ -171,6 +173,15 @@ void main() {
       expect(keys.length, 3);
       expect(keys.last, isNot(keys.first));
     }, () => client);
+  });
+
+  testWidgets('승인된 요청은 실제 출근 시각과 확인한 사람만 안내한다', (t) async {
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: WorkConfirmationCard(
+      confirm: WorkConfirmation.fromJson({...row('approved'), 'status': 'checked_in'}), userType: 'worker',
+    ))));
+    expect(find.text('사장님이 09:03 출근을 확인했어요'), findsOneWidget);
+    expect(find.textContaining('도착하면 출근'), findsNothing);
+    expect(find.text('다시 요청'), findsNothing);
   });
 
   testWidgets('비시범 사장님 카드 승인과 거절 이유 필수', (t) async {
@@ -199,6 +210,8 @@ void main() {
         await t.pumpAndSettle();
         final submit = find.widgetWithText(FilledButton, '거절');
         expect(t.widget<FilledButton>(submit).onPressed, isNull);
+        expect(find.text('출근 요청 거절'), findsOneWidget);
+        expect(find.text(keepWords('적은 이유는 알바생에게 보여요')), findsOneWidget);
         expect(t.widget<TextField>(find.byType(TextField)).maxLength, 200);
         await t.enterText(find.byType(TextField), '  아직 도착 전이에요  ');
         await t.pump();

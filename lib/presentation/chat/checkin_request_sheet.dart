@@ -3,6 +3,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:iljujob/widget/app_ui.dart';
 import '../../data/services/work_confirmation_service.dart';
 import 'chat_room_controller.dart';
+import '../ari/ari_attendance_ui.dart';
 
 enum _Action { measure, request, settings }
 
@@ -40,12 +41,23 @@ Future<void> runChatCheckin(
                     ),
                 ],
               ),
-              bottom: AppSheetFrame.actions(
-                cancelLabel: '다시 확인',
-                onCancel: () => Navigator.pop(sheet, _Action.measure),
-                confirmLabel: '출근 요청',
-                onConfirm: () => Navigator.pop(sheet, _Action.request),
-              ),
+              bottom: Row(children: [
+                Expanded(
+                  child: SizedBox(
+                    height: 52,
+                    child: OutlinedButton(
+                      style: ariSecondaryStyle.copyWith(padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 4))),
+                      onPressed: () => Navigator.pop(sheet, _Action.measure),
+                      child: oneLine('위치 다시 확인'),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(flex: 2, child: AppPrimaryButton(
+                  label: '출근 요청',
+                  onPressed: () => Navigator.pop(sheet, _Action.request),
+                )),
+              ]),
             ),
       );
       if (!context.mounted || action == null) return;
@@ -70,7 +82,8 @@ Future<String?> showRejectCheckin(BuildContext context) {
         (sheet) => StatefulBuilder(
           builder:
               (context, setState) => AppSheetFrame(
-                title: '출근 요청을 거절할까요?',
+                title: '출근 요청 거절',
+                subtitle: '적은 이유는 알바생에게 보여요',
                 body: TextField(
                   autofocus: true,
                   maxLength: 200,

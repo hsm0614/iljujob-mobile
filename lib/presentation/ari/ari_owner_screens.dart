@@ -12,6 +12,7 @@ import '../../widget/app_ui.dart';
 import '../../widget/picker_sheets.dart';
 import '../screens/client_screen/applicant_management_screen.dart' show ariOpenApplicantsJob;
 import 'ari_assignment_screen.dart';
+import 'ari_attendance_ui.dart';
 
 // 아리 첫 묶음(#419) — 사장님 홈 첫 줄 · 오늘 근무 · QR · 직원/근무 넣기 · 대신 갈 사람, 알바생 홈 한 줄.
 // 시범 가게가 아니면 서버가 꺼짐(enabled:false·403)을 주고, 그때는 아무것도 그리지 않는다.
@@ -21,7 +22,7 @@ class _AriLine extends StatelessWidget {
   final String label;
   final String title;
   final String? body;
-  final List<String> summary;
+  final List<List<String>> summary;
   final VoidCallback onTap;
   final VoidCallback? onAll; // 할 일이 떠 있을 때도 근무 화면으로 갈 길
   final String? button; // 오른쪽 작은 버튼 글자([보기]·[확인]). 없으면 꺾쇠
@@ -51,8 +52,8 @@ class _AriLine extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final text in summary)
-                Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTextStyles.body2),
+              for (final row in summary)
+                Wrap(spacing: 12, children: [for (final item in row) Text(item, style: AppTextStyles.body2)]),
               if (summary.isNotEmpty) const SizedBox(height: 6),
               _actionRow(),
             ],
@@ -176,16 +177,21 @@ class _AriFirstLineState extends State<AriFirstLine> {
     final action = (l['action'] as Map?) ?? const {};
     final none = action['type'] == null || action['type'] == 'none';
     final counts = _response?['counts'] as Map?;
-    final summary = <String>[];
+    final summary = <List<String>>[];
     if (counts != null && (counts['total'] as int? ?? 0) > 0) {
       final upcoming = counts['upcoming'] as int? ?? 0;
-      summary.add('오늘 근무 ${counts['total']} · 출근 ${counts['on_time']} · 지각 ${counts['late']} · 미출근 ${counts['not_in_yet']}'
-          '${upcoming > 0 ? ' · 예정 $upcoming' : ''}');
+      summary.add([
+        '오늘 근무 ${counts['total']}',
+        '출근 ${counts['on_time']}',
+        '지각 ${counts['late']}',
+        '미출근 ${counts['not_in_yet']}',
+        if (upcoming > 0) '예정 $upcoming',
+      ]);
       final alerts = [
         if ((counts['missing_out'] as int? ?? 0) > 0) '퇴근 누락 ${counts['missing_out']}',
         if ((counts['pending_checkin'] as int? ?? 0) > 0) '출근 요청 대기 ${counts['pending_checkin']}',
       ];
-      if (alerts.isNotEmpty) summary.add(alerts.join(' · '));
+      if (alerts.isNotEmpty) summary.add(alerts);
     }
     if (none && widget.hideWhenEmpty && summary.isEmpty) return const SizedBox.shrink();
     return _AriLine(
@@ -226,6 +232,8 @@ class AriWorkerLine extends StatefulWidget {
 }
 
 class _AriWorkerLineState extends State<AriWorkerLine> {
+  int _generation = 0;
+  bool _loadFailed = false;
   Map<String, dynamic>? _a;
 
   @override
@@ -235,6 +243,7 @@ class _AriWorkerLineState extends State<AriWorkerLine> {
   }
 
   Future<void> _load() async {
+    final generation = ++_generation;
     try {
       final yesterday = ariTodayYmd(DateTime.now().toUtc().subtract(const Duration(days: 1)));
       final open =
@@ -248,14 +257,19 @@ class _AriWorkerLineState extends State<AriWorkerLine> {
               .toList();
       // 사장님 확인만 남은 근무보다 내가 답·출근할 근무를 먼저 보여 준다
       final a = open.where((a) => (a['record'] as Map)['next'] != 'owner').firstOrNull ?? open.firstOrNull;
-      if (mounted) setState(() => _a = a);
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _a = a;
+        _loadFailed = false;
+      });
     } catch (_) {
-      if (mounted) setState(() => _a = null);
+      if (mounted && generation == _generation) setState(() => _loadFailed = true);
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    if (_loadFailed) return _AriLine(label: '내 근무', title: '근무를 불러오지 못했어요', button: '다시 불러오기', onTap: _load);
     final a = _a;
     if (a == null) return const SizedBox.shrink();
     final r = a['record'] as Map;
@@ -355,12 +369,12 @@ class _AriTodayScreenState extends State<AriTodayScreen> {
         ],
       ),
       bottomNavigationBar: AppBottomBar(
-        child: AppSheetFrame.actions(
+        child: ariButtonTheme(context, AppSheetFrame.actions(
           cancelLabel: '직원 넣기',
           onCancel: () => _go(() async => showAriAddStaffSheet(context)),
           confirmLabel: '근무 넣기',
           onConfirm: () => _go(() => showAriAddSlotSheet(context)),
-        ),
+        )),
       ),
       body:
           slots == null
@@ -491,14 +505,14 @@ Future<void> _afterAssign(BuildContext context, Map staff, String? link) async {
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('넣었어요. 아리가 앱으로 "오실 수 있어요?" 물어봐요. 당일 근무는 바로, 아니면 전날 저녁에요.')));
     return;
   }
-  final send = await showAppSheet(
+  final send = await showAriChoiceSheet(
     context,
     title: '${staff['name']} 님께 링크를 보내 주세요',
     message: '앱이 없는 분이에요. 카톡이나 문자로 링크를 보내면 거기서 갈게요·못 가요, 출근·퇴근을 남겨요.',
     cancelLabel: '나중에',
     confirmLabel: '링크 보내기',
   );
-  if (send && context.mounted) await shareAriLink(context, link, '${staff['name']} 님, 근무 확인 링크예요.');
+  if (send == true && context.mounted) await shareAriLink(context, link, '${staff['name']} 님, 근무 확인 링크예요.');
 }
 
 Future<void> shareAriLink(BuildContext context, String link, String lead) async {

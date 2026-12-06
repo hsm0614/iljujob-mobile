@@ -8,6 +8,7 @@ import '../../config/app_theme.dart';
 import '../../data/services/ari_service.dart';
 import '../../widget/app_toss.dart';
 import '../../widget/app_ui.dart';
+import 'ari_attendance_ui.dart';
 import 'ari_owner_screens.dart' show AriReplaceScreen, shareAriLink;
 
 /// 아리 근무 한 건(#419) — 사장님·알바생 같은 화면. 사장님 응답에만 link_url이 있어 그걸로 쪽을 가린다.
@@ -72,7 +73,7 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
     _load().then((_) {
       if (!mounted) return;
       if (widget.editMissingOut && _owner && _a?['missing_out'] == true && _a?['open_correction'] == null) {
-        _correct();
+        _correct(missingOut: true);
       }
       if (widget.qr != null && _a != null) _punch(widget.qrKind ?? 'in', method: 'qr', qr: widget.qr);
     });
@@ -194,12 +195,12 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
               maxLength: 100,
               decoration: const InputDecoration(labelText: '이유(선택)', hintText: '예) 몸이 안 좋아요'),
             ),
-            bottom: AppSheetFrame.actions(
+            bottom: ariButtonTheme(ctx, AppSheetFrame.actions(
               cancelLabel: '닫기',
               onCancel: () => Navigator.pop(ctx, false),
               confirmLabel: '못 가요',
               onConfirm: () => Navigator.pop(ctx, true),
-            ),
+            )),
           ),
     );
     if (ok != true || !mounted) return;
@@ -212,14 +213,14 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
   Future<void> _answer(bool yes) async {
     if (_fromJob) return _openWorkChat();
     if (!yes) {
-      final ok = await showAppSheet(
+      final ok = await showAriChoiceSheet(
         context,
         title: '못 간다고 할까요?',
         message: '사장님께 알려요. 결근으로 남지 않아요.',
         cancelLabel: '닫기',
         confirmLabel: '못 가요',
       );
-      if (!ok) return;
+      if (ok != true) return;
     }
     await _run(() async {
       final r = await AriService.answer(widget.id, yes);
@@ -244,8 +245,8 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
     if (link != null) await shareAriLink(context, link, '${_a?['company_name']} · ${ariWhen(_slot)} 근무 확인 링크예요.');
   }
 
-  Future<void> _correct() async {
-    final body = await _correctSheet();
+  Future<void> _correct({bool missingOut = false}) async {
+    final body = await _correctSheet(missingOut);
     if (body == null || !mounted) return;
     String? link;
     await _run(() async {
@@ -254,18 +255,18 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
       return '고쳤어요. 상대가 [맞아요] 하면 반영돼요.';
     });
     if (link != null && mounted) {
-      final send = await showAppSheet(
+      final send = await showAriChoiceSheet(
         context,
         title: '링크를 보내 주세요',
         message: '앱이 없는 분이라 링크로 확인해요.',
         cancelLabel: '나중에',
         confirmLabel: '링크 보내기',
       );
-      if (send) await _share(link);
+      if (send == true) await _share(link);
     }
   }
 
-  Future<Map<String, dynamic>?> _correctSheet() {
+  Future<Map<String, dynamic>?> _correctSheet(bool missingOut) {
     final origIn = _rec['in_at'] == null ? null : ariHm(_rec['in_at']);
     final origOut = _rec['out_at'] == null ? null : ariHm(_rec['out_at']);
     final origBreak = _rec['break_min'] == null ? '' : '${_rec['break_min']}';
@@ -282,22 +283,21 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
                 label: label,
                 trailing: tossValue(v ?? '비어 있어요', color: v == null ? AppColors.textTertiary : AppColors.textPrimary),
                 onTap: () async {
-                  final hm = await _pickHm(ctx, title: '$label 시각', initial: v);
+                  final hm = await _pickHm(ctx, title: missingOut ? '퇴근 시간' : '$label 시각', initial: v);
                   if (hm != null) set(() => on(hm));
                 },
               );
               return AppSheetFrame(
-                title: '기록 고치기',
+                title: missingOut ? '퇴근 시간' : '기록 고치기',
                 subtitle: '상대가 [맞아요] 하면 반영돼요.', // 처음 찍힌 기록은 그대로 남는다
                 bodyPadding: const EdgeInsets.fromLTRB(0, 0, 0, 16),
                 body: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    timeRow('출근', inHm, (v) => inHm = v),
-                    timeRow('퇴근', outHm, (v) => outHm = v),
-                    const SizedBox(height: 8),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                    if (!missingOut) timeRow('출근', inHm, (v) => inHm = v),
+                    timeRow(missingOut ? '퇴근 시간' : '퇴근', outHm, (v) => outHm = v),
+                    if (!missingOut) Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
                       child: TextField(
                         controller: breakCtl,
                         keyboardType: TextInputType.number,
@@ -305,9 +305,8 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
                         decoration: const InputDecoration(labelText: '쉰 시간(분)', hintText: '못 쉬었으면 0'),
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                    if (!missingOut) Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
                       child: TextField(
                         controller: reasonCtl,
                         maxLength: 300,
@@ -318,16 +317,16 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
                   ],
                 ),
                 bottom: AppSheetFrame.actions(
-                  confirmLabel: '고치기',
+                  confirmLabel: missingOut ? '확인 요청' : '고치기',
                   onConfirm:
-                      reasonCtl.text.trim().isEmpty
+                      (missingOut ? outHm == null : reasonCtl.text.trim().isEmpty)
                           ? null
                           : () => Navigator.pop(ctx, <String, dynamic>{
                             if (inHm != origIn && inHm != null) 'in_at': ariAt(_slot, inHm!),
                             if (outHm != origOut && outHm != null) 'out_at': ariAt(_slot, outHm!),
                             if (breakCtl.text.trim() != origBreak && breakCtl.text.trim().isNotEmpty)
                               'break_min': int.parse(breakCtl.text.trim()),
-                            'reason': reasonCtl.text.trim(),
+                            'reason': missingOut ? '퇴근 시간 누락' : reasonCtl.text.trim(),
                             'version': _rec['version'],
                           }),
                 ),
@@ -390,7 +389,7 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
     final actions = [
       if (a['missing_out'] == true) ...[
         _note('퇴근 시간이 비었어요', strong: true),
-        if (a['open_correction'] == null) _link('퇴근 시간 적기', _correct),
+        if (a['open_correction'] == null) _link('퇴근 시간 적기', () => _correct(missingOut: true)),
       ],
       ..._owner ? _ownerActions(a) : _workerActions(a),
     ];
@@ -401,7 +400,7 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
   // 아래 띠 버튼은 시트 버튼과 같은 52
   Widget _primary(String label, VoidCallback onTap) => AppPrimaryButton(label: label, onPressed: onTap);
   Widget _outline(String label, VoidCallback onTap) =>
-      SizedBox(height: 52, child: OutlinedButton(onPressed: onTap, child: oneLine(label)));
+      SizedBox(height: 52, child: OutlinedButton(style: ariSecondaryStyle, onPressed: onTap, child: oneLine(label)));
   Widget _pair(Widget left, Widget right) =>
       Row(children: [Expanded(child: left), const SizedBox(width: 8), Expanded(flex: 2, child: right)]);
   /// 보조 길은 글자 링크(회색) — 주 버튼 하나만 눈에 띄게
@@ -548,7 +547,7 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
     final outside = (pay?['outside_min'] as num?)?.toInt() ?? 0;
     bool? include;
     if (outside > 0) {
-      include = await showAppChoiceSheet(
+      include = await showAriChoiceSheet(
         context,
         title: '일정 밖 ${ariWorkTime(outside)}도 넣을까요?',
         message: '일정보다 일찍 오거나 늦게까지 일한 시간이에요. 빼면 일정 안 ${ariWorkTime(pay?['scheduled_min'])}만 급여 시간으로 남아요.',
@@ -619,8 +618,8 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
 /// (12-06 대표 '근무 뒤 단계 줄이기'). 4시간 미만 근무는 쉰 시간을 묻지 않는다. 채팅 위 줄과 근무 화면이 같이 쓴다.
 /// 퇴근이 남았으면(이미 남아 있었어도) true
 Future<bool> showAriClockOut(BuildContext context, int assignmentId) async {
-  final go = await showAppSheet(context, title: '지금 퇴근할까요?', cancelLabel: '아직이요', confirmLabel: '퇴근했어요');
-  if (!go || !context.mounted) return false;
+  final go = await showAriChoiceSheet(context, title: '지금 퇴근할까요?', cancelLabel: '아직이요', confirmLabel: '퇴근했어요');
+  if (go != true || !context.mounted) return false;
   final m = ScaffoldMessenger.maybeOf(context);
   final Map<String, dynamic> r;
   try {
@@ -792,7 +791,7 @@ class AriRecordCard extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
               child: Text(
-                '일정 밖 ${ariWorkTime(r['pay']['outside_min'])}은 ${r['pay']['outside_ok'] == false ? '빼고 계산했어요' : '사장님이 확인하면 더해져요'}',
+                '일정 밖 ${ariWorkTime(r['pay']['outside_min'])}은 ${r['pay']['outside_ok'] == false ? '빼고 계산했어요' : '사장님이 [넣기]를 누르면 급여 시간에 더해져요'}',
                 style: sub,
               ),
             ),

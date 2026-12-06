@@ -61,6 +61,10 @@ void main() {
     expect(checks(t), 1);
     await t.pumpAndSettle();
     expect(checks(t), 2);
+    final label = t.widgetList<Text>(find.text('확정')).firstWhere((w) => w.style?.fontWeight == FontWeight.w700 && w.style?.color == const Color(0xff191f28));
+    expect(label.style?.fontWeight, FontWeight.w700);
+    final dots = t.widgetList<AnimatedContainer>(find.byType(AnimatedContainer));
+    expect(dots.where((w) => w.decoration is BoxDecoration && (w.decoration as BoxDecoration).color == label.style?.color), hasLength(1));
     expect(t.takeException(), isNull);
   });
 

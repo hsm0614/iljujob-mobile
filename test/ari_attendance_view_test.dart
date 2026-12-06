@@ -5,6 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:iljujob/presentation/ari/ari_attendance_screen.dart';
+import 'package:iljujob/presentation/ari/ari_assignment_screen.dart';
+import 'package:iljujob/config/app_theme.dart';
+import 'package:iljujob/presentation/ari/ari_attendance_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -29,15 +32,9 @@ void main() {
     'todos': todos,
     'shifts': shifts,
     'counts':
-        enabled
-            ? {'total': shifts.length, 'on_time': 0, 'late': 0, 'not_in_yet': shifts.length, 'upcoming': 0}
-            : null,
+        enabled ? {'total': shifts.length, 'on_time': 0, 'late': 0, 'not_in_yet': shifts.length, 'upcoming': 0} : null,
   };
-  Future<void> show(
-    WidgetTester t,
-    Object Function(http.Request) respond,
-    Future<void> Function() verify,
-  ) async {
+  Future<void> show(WidgetTester t, Object Function(http.Request) respond, Future<void> Function() verify) async {
     SharedPreferences.setMockInitialValues({'token': 'test'});
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = const Size(320, 800);
@@ -60,19 +57,68 @@ void main() {
         expect(t.takeException(), isNull);
       },
       () => MockClient(
-        (r) async => http.Response(
-          jsonEncode(respond(r)),
-          200,
-          headers: {'content-type': 'application/json; charset=utf-8'},
-        ),
+        (r) async =>
+            http.Response(jsonEncode(respond(r)), 200, headers: {'content-type': 'application/json; charset=utf-8'}),
       ),
     );
   }
+
+  testWidgets('하단 출퇴근에 한 건부터 빨간 숫자가 붙는다', (t) async {
+    for (final count in [1, 0]) {
+      await t.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: Row(children: [AriAttendanceNavItem(active: false, count: count, onTap: () {})])),
+        ),
+      );
+      final badge = find.text('1');
+      if (count == 1) {
+        final box = t.widget<Container>(find.ancestor(of: badge, matching: find.byType(Container)).first);
+        expect((box.decoration as BoxDecoration).color, AppColors.error);
+      } else {
+        expect(badge, findsNothing);
+      }
+    }
+  });
+
+  testWidgets('급여 안내와 넣기·빼기 선택, 닫으면 미선택', (t) async {
+    await t.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.theme,
+        home: Scaffold(
+          body: AriRecordCard(
+            owner: true,
+            a: const {
+              'slot': {'work_date': '2026-12-06', 'start_time': '09:00', 'end_time': '12:00'},
+              'record': {
+                'pay': {'paid_min': 180, 'outside_min': 12},
+              },
+            },
+          ),
+        ),
+      ),
+    );
+    expect(find.textContaining('사장님이 [넣기]를 누르면 급여 시간에 더해져요'), findsOneWidget);
+    final result = showAriChoiceSheet(
+      t.element(find.byType(AriRecordCard)),
+      title: '일정 밖 12분도 넣을까요?',
+      cancelLabel: '빼기',
+      confirmLabel: '넣기',
+    );
+    await t.pumpAndSettle();
+    final button = find.widgetWithText(OutlinedButton, '빼기');
+    final style = OutlinedButtonTheme.of(t.element(button)).style!;
+    expect(style.backgroundColor?.resolve({}), AppColors.bgCard);
+    expect(style.side?.resolve({})?.color, AppColors.border);
+    await t.tapAt(const Offset(5, 5));
+    await t.pumpAndSettle();
+    expect(await result, isNull);
+  });
 
   for (final reject in [false, true]) {
     testWidgets(reject ? '거절은 이유가 있어야 전송한다' : '승인은 해당 근무 요청만 처리하고 다시 읽는다', (t) async {
       final decisions = <Map>[];
       var reads = 0;
+      final before = ariAttendanceChanges.value;
       await show(
         t,
         (r) {
@@ -104,7 +150,8 @@ void main() {
             if (reject) {'decision': 'reject', 'reason': '시간 확인'} else {'decision': 'approve'},
           ]);
           expect(reads, 2);
-          expect(find.text('확인할 일이 없어요'), findsOneWidget);
+          expect(ariAttendanceChanges.value, before + 1);
+          expect(find.text('오늘 잡힌 근무가 없어요'), findsOneWidget);
         },
       );
     });
@@ -119,13 +166,31 @@ void main() {
         return response();
       },
       () async {
-        expect(find.text('근무가 없어요'), findsOneWidget);
+        expect(find.text('오늘 잡힌 근무가 없어요'), findsOneWidget);
         for (final day in ['어제', '이번 주']) {
           await t.tap(find.text(day));
           await t.pumpAndSettle();
-          expect(find.text('$day 근무 0건 · 숫자는 근무 건 기준'), findsOneWidget);
+          expect(find.text('$day 잡힌 근무가 없어요'), findsOneWidget);
         }
         expect(ranges, ['today', 'yesterday', 'week']);
+      },
+    );
+  });
+
+  testWidgets('확인을 마친 근무에서 실제 출퇴근 시각을 끝까지 읽는다', (t) async {
+    await show(
+      t,
+      (_) => response(
+        shifts: [
+          {...shift, 'state': 'on_time', 'in_at': '2026-12-06T00:03:00Z', 'out_at': '2026-12-06T03:13:00Z'},
+        ],
+      ),
+      () async {
+        expect(find.text('모두 확인했어요'), findsOneWidget);
+        expect(find.text('출퇴근'), findsNothing);
+        final times = t.widget<Text>(find.text('출근 09:03 · 퇴근 12:13'));
+        expect(times.maxLines, isNull);
+        expect(times.style?.fontSize, greaterThan(11));
       },
     );
   });
@@ -166,27 +231,33 @@ void main() {
         await t.tap(find.text('퇴근 시간 적기'));
         await t.pumpAndSettle();
         expect(reads.last, '/api/ari/assignments/3');
-        expect(find.text('기록 고치기'), findsOneWidget);
+        expect(find.text('퇴근 시간'), findsNWidgets(2));
       },
     );
   });
 
   for (final peer in ['서준', '다른 계정']) {
     testWidgets('같은 휴대폰 경고 · $peer · 작은 화면에서 두 버튼이 한 줄', (t) async {
-      await show(t, (r) => response(todos: [
-        {...shift, 'kind': 'same_device', 'peer_name': peer},
-        {...shift, 'kind': 'unknown'},
-      ]), () async {
-        expect(find.text('같은 휴대폰'), findsOneWidget);
-        final who = peer == '다른 계정' ? peer : '$peer님';
-        expect(find.textContaining('같은 휴대폰으로 $who도 출근했어요', findRichText: true), findsOneWidget);
-        expect(find.text('전화하기'), findsNothing);
-        final chat = find.text('채팅');
-        final open = find.text('근무 화면 열기');
-        expect(t.widget<Text>(chat).maxLines, 1);
-        expect(t.widget<Text>(open).maxLines, 1);
-        expect((t.getCenter(chat).dy - t.getCenter(open).dy).abs(), lessThan(2));
-      });
+      await show(
+        t,
+        (r) => response(
+          todos: [
+            {...shift, 'kind': 'same_device', 'peer_name': peer},
+            {...shift, 'kind': 'unknown'},
+          ],
+        ),
+        () async {
+          expect(find.text('같은 휴대폰'), findsOneWidget);
+          final who = peer == '다른 계정' ? peer : '$peer님';
+          expect(find.textContaining('같은 휴대폰으로 $who도 출근했어요', findRichText: true), findsOneWidget);
+          expect(find.text('전화하기'), findsNothing);
+          final chat = find.text('채팅');
+          final open = find.text('근무 화면 열기');
+          expect(t.widget<Text>(chat).maxLines, 1);
+          expect(t.widget<Text>(open).maxLines, 1);
+          expect((t.getCenter(chat).dy - t.getCenter(open).dy).abs(), lessThan(2));
+        },
+      );
     });
   }
 

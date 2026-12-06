@@ -7,6 +7,7 @@ import '../../data/services/work_confirmation_service.dart';
 import '../../widget/app_ui.dart';
 import '../chat/checkin_request_sheet.dart';
 import 'ari_assignment_screen.dart';
+import 'ari_attendance_ui.dart';
 
 const _ranges = {'today': '오늘', 'yesterday': '어제', 'week': '이번 주'};
 const _states = {
@@ -64,17 +65,10 @@ class _AriAttendanceViewState extends State<AriAttendanceView> {
           final reject = action == 'reject';
           final reason = reject ? await showRejectCheckin(context) : null;
           if (!mounted || (reject && reason == null)) return;
-          await WorkConfirmationService.decideCheckin(
-            row['confirmation_id'],
-            row['request_id'],
-            rejectReason: reason,
-          );
+          await WorkConfirmationService.decideCheckin(row['confirmation_id'], row['request_id'], rejectReason: reason);
+          ariAttendanceChanges.value++;
           if (mounted) {
-            _say(
-              reject
-                  ? '거절했어요. 알바생에게 이유가 보여요'
-                  : '${row['worker_name']}님 ${ariHm(row['requested_at'])} 출근으로 남겼어요',
-            );
+            _say(reject ? '거절했어요. 알바생에게 이유가 보여요' : '${row['worker_name']}님 ${ariHm(row['requested_at'])} 출근으로 남겼어요');
           }
         case 'chat':
           final room = row['chat_room_id'];
@@ -162,11 +156,14 @@ class _AriAttendanceViewState extends State<AriAttendanceView> {
                   ),
               ],
             ),
-            bottom: AppSheetFrame.actions(
-              cancelLabel: '닫기',
-              onCancel: () => Navigator.pop(sheet),
-              confirmLabel: '근무 화면 열기',
-              onConfirm: () => Navigator.pop(sheet, true),
+            bottom: ariButtonTheme(
+              sheet,
+              AppSheetFrame.actions(
+                cancelLabel: '닫기',
+                onCancel: () => Navigator.pop(sheet),
+                confirmLabel: '근무 화면 열기',
+                onConfirm: () => Navigator.pop(sheet, true),
+              ),
             ),
           ),
     );
@@ -183,6 +180,7 @@ class _AriAttendanceViewState extends State<AriAttendanceView> {
     Column(
       children: [
         Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             for (final item in [
               ('on_time', '출근', AppColors.textPrimary),
@@ -194,14 +192,19 @@ class _AriAttendanceViewState extends State<AriAttendanceView> {
                 child: Column(
                   children: [
                     Text('${c[item.$1]}', style: AppTextStyles.h1.copyWith(color: item.$3)),
-                    DefaultTextStyle(style: AppTextStyles.caption, child: oneLine(item.$2)),
+                    Text(
+                      keepWords(item.$2),
+                      semanticsLabel: item.$2,
+                      textAlign: TextAlign.center,
+                      style: AppTextStyles.body2,
+                    ),
                   ],
                 ),
               ),
           ],
         ),
         const SizedBox(height: 8),
-        Text('${_ranges[_range]} 근무 ${c['total']}건 · 숫자는 근무 건 기준', style: AppTextStyles.caption),
+        Text('${_ranges[_range]} 근무 ${c['total']}건 · 숫자는 근무 건 기준', style: AppTextStyles.body2),
       ],
     ),
   );
@@ -230,9 +233,7 @@ class _AriAttendanceViewState extends State<AriAttendanceView> {
       ),
       'same_device' => (
         '같은 휴대폰',
-        r['peer_name'] == '다른 계정'
-            ? '같은 휴대폰으로 다른 계정도 출근했어요'
-            : '같은 휴대폰으로 ${r['peer_name']}님도 출근했어요',
+        r['peer_name'] == '다른 계정' ? '같은 휴대폰으로 다른 계정도 출근했어요' : '같은 휴대폰으로 ${r['peer_name']}님도 출근했어요',
         '채팅',
         'chat',
         '근무 화면 열기',
@@ -240,16 +241,7 @@ class _AriAttendanceViewState extends State<AriAttendanceView> {
         AppColors.badgeUrgent,
         AppColors.warningLight,
       ),
-      _ => (
-        '미출근',
-        '시작 시간이 지났는데 출근 기록이 없어요',
-        '채팅',
-        'chat',
-        '전화하기',
-        'call',
-        AppColors.textSecondary,
-        AppColors.bgMuted,
-      ),
+      _ => ('미출근', '시작 시간이 지났는데 출근 기록이 없어요', '채팅', 'chat', '전화하기', 'call', AppColors.textSecondary, AppColors.bgMuted),
     };
     return _card(
       Column(
@@ -260,10 +252,7 @@ class _AriAttendanceViewState extends State<AriAttendanceView> {
             child: Wrap(
               alignment: WrapAlignment.spaceBetween,
               spacing: 8,
-              children: [
-                Text(r['worker_name'], style: AppTextStyles.h3),
-                Text(_time(r), style: AppTextStyles.caption),
-              ],
+              children: [Text(r['worker_name'], style: AppTextStyles.h3), Text(_time(r), style: AppTextStyles.body2)],
             ),
           ),
           const SizedBox(height: 10),
@@ -289,6 +278,8 @@ class _AriAttendanceViewState extends State<AriAttendanceView> {
               Expanded(
                 child: OutlinedButton(
                   style: OutlinedButton.styleFrom(
+                    backgroundColor: AppColors.bgCard,
+                    side: const BorderSide(color: AppColors.border),
                     minimumSize: const Size(0, 44),
                     padding: const EdgeInsets.symmetric(horizontal: 4),
                   ),
@@ -314,11 +305,6 @@ class _AriAttendanceViewState extends State<AriAttendanceView> {
 
   Widget _shift(Map r) {
     final (label, color) = _states[r['state']]!;
-    final summary = [
-      _time(r),
-      if (r['in_at'] != null) '출근 ${ariHm(r['in_at'])}',
-      if (r['out_at'] != null) '퇴근 ${ariHm(r['out_at'])}',
-    ].join(' · ');
     return InkWell(
       onTap: () => _detail(r),
       child: Padding(
@@ -331,13 +317,18 @@ class _AriAttendanceViewState extends State<AriAttendanceView> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(r['worker_name'], style: AppTextStyles.h3),
-                  Text(summary, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTextStyles.caption),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      Text(r['worker_name'], style: AppTextStyles.h3),
+                      Text(label, style: AppTextStyles.body2.copyWith(color: color)),
+                    ],
+                  ),
+                  Text('예정 ${_time(r)}', style: AppTextStyles.body2),
+                  Text("출근 ${ariHm(r['in_at'])} · 퇴근 ${ariHm(r['out_at'])}", style: AppTextStyles.body2),
                 ],
               ),
             ),
-            const SizedBox(width: 6),
-            Text(label, style: AppTextStyles.captionBold.copyWith(color: color)),
           ],
         ),
       ),
@@ -348,9 +339,7 @@ class _AriAttendanceViewState extends State<AriAttendanceView> {
   Widget build(BuildContext context) {
     final data = _data;
     final date = DateTime.parse(ariTodayYmd());
-    final todos = (data?['todos'] as List? ?? []).whereType<Map>().where(
-      (r) => const {'checkin_request', 'missing_out', 'not_in', 'same_device'}.contains(r['kind']),
-    );
+    final todos = ariAttendanceTodos(data);
     final shifts = (data?['shifts'] as List? ?? []).whereType<Map>();
     final disabled = data?['enabled'] == false && _error == null;
     return ColoredBox(
@@ -365,8 +354,6 @@ class _AriAttendanceViewState extends State<AriAttendanceView> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('출퇴근', style: AppTextStyles.h2),
-                  const SizedBox(height: 10),
                   Wrap(
                     spacing: 6,
                     children: [
@@ -407,6 +394,8 @@ class _AriAttendanceViewState extends State<AriAttendanceView> {
                     const Center(child: Text('아리 시범 가게에서 먼저 열려요'))
                   else if (data == null)
                     const SizedBox(height: 200, child: AppSkeletonList(rows: 3))
+                  else if (todos.isEmpty && shifts.isEmpty)
+                    _card(Center(child: Text('${_ranges[_range]} 잡힌 근무가 없어요')))
                   else ...[
                     _counts(data['counts']),
                     const SizedBox(height: 16),
@@ -414,29 +403,26 @@ class _AriAttendanceViewState extends State<AriAttendanceView> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         const Text('확인할 일', style: AppTextStyles.h3),
-                        if (todos.isNotEmpty) Text('${todos.length}건', style: AppTextStyles.caption),
+                        if (todos.isNotEmpty) Text('${todos.length}건', style: AppTextStyles.body2),
                       ],
                     ),
-                    if (todos.isEmpty) ...[
-                      const SizedBox(height: 8),
-                      _card(const Center(child: Text('확인할 일이 없어요'))),
-                    ],
+                    if (todos.isEmpty) ...[const SizedBox(height: 8), _card(const Center(child: Text('모두 확인했어요')))],
                     for (final todo in todos) ...[const SizedBox(height: 8), _todo(todo)],
                     const SizedBox(height: 16),
-                    const Text('근무 목록', style: AppTextStyles.h3),
-                    const SizedBox(height: 8),
-                    _card(
-                      shifts.isEmpty
-                          ? const Center(child: Text('근무가 없어요'))
-                          : Column(
-                            children: [
-                              for (final (i, r) in shifts.indexed) ...[
-                                if (i > 0) const Divider(height: 1, color: AppColors.borderSub),
-                                _shift(r),
-                              ],
+                    if (shifts.isNotEmpty) ...[
+                      const Text('근무 목록', style: AppTextStyles.h3),
+                      const SizedBox(height: 8),
+                      _card(
+                        Column(
+                          children: [
+                            for (final (i, r) in shifts.indexed) ...[
+                              if (i > 0) const Divider(height: 1, color: AppColors.borderSub),
+                              _shift(r),
                             ],
-                          ),
-                    ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ],
                 ],
               ),

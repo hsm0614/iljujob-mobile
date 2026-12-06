@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -10,7 +9,7 @@ import 'package:iljujob/presentation/ari/ari_owner_screens.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  testWidgets('퇴근 누락에서 기존 기록 고치기 화면을 연다', (t) async {
+  testWidgets('퇴근 누락은 시간을 정한 뒤에 확인을 요청한다', (t) async {
     SharedPreferences.setMockInitialValues({});
     final client = MockClient(
       (request) async => http.Response.bytes(
@@ -35,9 +34,31 @@ void main() {
       expect(find.text('퇴근 시간이 비었어요'), findsOneWidget);
       await t.tap(find.text('퇴근 시간 적기'));
       await t.pumpAndSettle();
-      expect(find.text('기록 고치기'), findsOneWidget);
+      expect(find.text('퇴근 시간'), findsNWidgets(2));
+      expect(t.widget<ElevatedButton>(find.widgetWithText(ElevatedButton, '확인 요청')).onPressed, isNull);
+      await t.tap(find.text('비어 있어요'));
+      await t.pumpAndSettle();
+      await t.tap(find.textContaining('로 적기'));
+      await t.pumpAndSettle();
+      expect(t.widget<ElevatedButton>(find.widgetWithText(ElevatedButton, '확인 요청')).onPressed, isNotNull);
     }, () => client);
   });
+  testWidgets('알바생 근무 조회 실패 뒤 다시 불러온다', (t) async {
+    var reads = 0;
+    SharedPreferences.setMockInitialValues({});
+    await http.runWithClient(
+      () async {
+        await t.pumpWidget(const MaterialApp(home: Scaffold(body: AriWorkerLine())));
+        await t.pumpAndSettle();
+        await t.tap(find.text('다시 불러오기'));
+        await t.pumpAndSettle();
+        expect(reads, 2);
+        expect(find.text('다시 불러오기'), findsNothing);
+      },
+      () => MockClient((_) async => ++reads == 1 ? http.Response('{}', 503) : http.Response('{"assignments":[]}', 200)),
+    );
+  });
+
   const line = {
     'text': '지원자 2명 왔어요',
     'button': '보기',
@@ -69,7 +90,7 @@ void main() {
     );
   }
 
-  testWidgets('폭 320, 글자 1.6배에서 근무와 확인할 일은 각각 한 줄이며 기존 동작을 유지한다', (t) async {
+  testWidgets('폭 320, 글자 1.6배에서 항목 단위로 줄을 바꾸고 기존 동작을 유지한다', (t) async {
     var opened = false;
     await showHome(t, {
       'line': line,
@@ -83,11 +104,10 @@ void main() {
         'pending_checkin': 1,
       },
     }, onOpen: () => opened = true);
-    for (final label in ['오늘 근무 6 · 출근 3 · 지각 1 · 미출근 1 · 예정 1', '퇴근 누락 2 · 출근 요청 대기 1']) {
-      final p = t.renderObject<RenderParagraph>(find.text(label));
-      expect(p.maxLines, 1);
-      expect(p.overflow, TextOverflow.ellipsis);
+    for (final label in ['오늘 근무 6', '출근 3', '지각 1', '미출근 1', '예정 1', '퇴근 누락 2', '출근 요청 대기 1']) {
+      expect(find.text(label), findsOneWidget);
     }
+    expect(t.getTopLeft(find.text('미출근 1')).dy, greaterThan(t.getTopLeft(find.text('오늘 근무 6')).dy));
     await t.tap(find.text('보기'));
     expect(opened, isTrue);
     expect(t.takeException(), isNull);

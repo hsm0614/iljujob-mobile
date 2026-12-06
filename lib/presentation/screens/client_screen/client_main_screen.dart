@@ -22,6 +22,7 @@ import 'worker_map_screen.dart';
 import '../../../data/services/ai_api.dart';
 import 'applicant_management_screen.dart';
 import '../../ari/ari_attendance_screen.dart';
+import '../../ari/ari_attendance_ui.dart';
 import '../../../data/services/ari_service.dart';
 import 'package:iljujob/widget/app_ui.dart';
 import 'package:iljujob/presentation/widgets/albailju_common.dart';
@@ -62,7 +63,8 @@ class _ClientMainScreenState extends State<ClientMainScreen>
 
     _initialize();
     AriService.attendanceTab.addListener(_onAttendanceTab);
-    AriService.checkAttendanceTab(); // 시범 가게면 두 번째 칸이 '출퇴근'(12-06 대표 안 A)
+    ariAttendanceChanges.addListener(_refreshAttendance);
+    _refreshAttendance(); // 시범 가게면 두 번째 칸이 '출퇴근'(12-06 대표 안 A)
     // 끝나지 않은 App Store 거래·늦은 PortOne 결제를 어느 화면에 있든 검증·지급한다(수신기는 앱에 하나)
     PlanCheckout.ensureListening();
     _startUnreadTimer();
@@ -91,6 +93,7 @@ class _ClientMainScreenState extends State<ClientMainScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    ariAttendanceChanges.removeListener(_refreshAttendance);
     AriService.attendanceTab.removeListener(_onAttendanceTab);
     _unreadTimer?.cancel();
     socket?.disconnect();
@@ -101,6 +104,7 @@ class _ClientMainScreenState extends State<ClientMainScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _initSocket();
+      _refreshAttendance();
       _fetchUnreadCount();
     }
   }
@@ -436,6 +440,7 @@ class _ClientMainScreenState extends State<ClientMainScreen>
   void _startUnreadTimer() {
     _unreadTimer = Timer.periodic(const Duration(seconds: 30), (_) {
       _fetchUnreadCount();
+      if (_att) _refreshAttendance();
     });
   }
 
@@ -446,6 +451,20 @@ class _ClientMainScreenState extends State<ClientMainScreen>
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _maybeFetchAndShowServerPromo();
       });
+    }
+  }
+
+  int _todayTodos = 0;
+  int _attendanceGeneration = 0;
+  Future<void> _refreshAttendance() async {
+    final generation = ++_attendanceGeneration;
+    try {
+      final data = await AriService.attendance('today');
+      if (!mounted || generation != _attendanceGeneration) return;
+      AriService.attendanceTab.value = data['enabled'] == true;
+      setState(() => _todayTodos = ariAttendanceTodos(data).length);
+    } catch (_) {
+      // 연결이 돌아오면 다음 조회에서 갱신한다.
     }
   }
 
@@ -496,11 +515,10 @@ class _ClientMainScreenState extends State<ClientMainScreen>
                 label: '지원자',
               ),
               _att
-                  ? _navItem(
-                    index: 1,
-                    icon: Icons.schedule_outlined,
-                    activeIcon: Icons.schedule_rounded,
-                    label: '출퇴근',
+                  ? AriAttendanceNavItem(
+                    active: _selectedIndex == 1,
+                    count: _todayTodos,
+                    onTap: () => _onItemTapped(1),
                   )
                   : _navItem(
                     index: 1,

@@ -276,6 +276,7 @@ class AppBottomNavItem extends StatelessWidget {
   final String label;
   final VoidCallback onTap;
   final String? badgeLabel;
+  final Color badgeColor;
 
   const AppBottomNavItem({
     super.key,
@@ -285,6 +286,7 @@ class AppBottomNavItem extends StatelessWidget {
     required this.label,
     required this.onTap,
     this.badgeLabel,
+    this.badgeColor = AppColors.badgeUrgent,
   });
 
   @override
@@ -333,7 +335,7 @@ class AppBottomNavItem extends StatelessWidget {
                           ),
                           decoration: BoxDecoration(
                             // 안 읽음 = 주황(시간 신호) — 채팅 목록 뱃지와 같은 색
-                            color: AppColors.badgeUrgent,
+                            color: badgeColor,
                             borderRadius: BorderRadius.circular(AppRadius.full),
                           ),
                           child: Text(

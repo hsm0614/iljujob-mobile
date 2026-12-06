@@ -7,6 +7,7 @@ import 'package:iljujob/utils/apply_stage.dart';
 import 'package:intl/intl.dart';
 import 'message_list.dart' show proposalTotalText;
 import 'checkin_request_sheet.dart';
+import '../ari/ari_attendance_ui.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../config/app_theme.dart';
 import '../../data/services/work_confirmation_service.dart';
@@ -95,18 +96,27 @@ class WorkConfirmationCard extends StatelessWidget {
       'day_before_confirmed',
       'day_of_confirmed',
     ].contains(confirm.status);
-    final arrived = isArrived(confirm, checkedIn: checkedIn);
+    final approved = confirm.checkinRequest?.state == 'approved';
+    final arrived = (approved && canReportNoShow) || isArrived(confirm, checkedIn: checkedIn);
     final declined = confirm.isDeclinedProposal;
     // 바로 알아듣는 말(12-06 대표): 알바생 '답해 주세요 → 확정 → 출근함 → 끝남'
     final worker = userType != 'client';
-    final request = canReportNoShow ? confirm.checkinRequest : null;
+    final request = canReportNoShow || approved ? confirm.checkinRequest : null;
     final waiting = request?.state == 'pending';
     final rejected = request?.state == 'rejected';
+    final requestLine = switch (request?.state) {
+      'approved' => '사장님이 ${request!.time} 출근을 확인했어요',
+      'rejected' => request!.workerLine,
+      'pending' when worker => request!.workerLine,
+      'pending' => '${confirm.workerName ?? '알바생'}님이 ${request!.time}에 출근 요청했어요 · ${request.reason}',
+      _ => null,
+    };
     Future<void> decide({bool reject = false}) async {
       final reason = reject ? await showRejectCheckin(context) : null;
       if (!context.mounted || (reject && reason == null)) return;
       try {
         await WorkConfirmationService.decideCheckin(confirm.id, request!.id, rejectReason: reason);
+        ariAttendanceChanges.value++;
       } catch (e) {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e is WorkConfirmationException ? e.message : '연결을 확인해 주세요.')));
@@ -208,18 +218,18 @@ class WorkConfirmationCard extends StatelessWidget {
                 child: Text('시급 ${NumberFormat('#,###').format(confirm.hourlyWage)}원', style: AppTextStyles.caption),
               ),
 
-            if (request != null && (waiting || (rejected && worker))) ...[
+            if (requestLine != null) ...[
               const SizedBox(height: 12),
-              Text(worker ? request.workerLine : '${confirm.workerName ?? '알바생'}님이 ${request.time}에 출근 요청했어요 · ${request.reason}'),
-              if (!worker) ...[
+              Text(requestLine),
+              if (!worker && waiting) ...[
                 const SizedBox(height: 8),
                 Row(children: [
-                  Expanded(child: OutlinedButton(style: appSmallButton, onPressed: () => decide(reject: true), child: oneLine('거절'))),
+                  Expanded(child: OutlinedButton(style: appSmallButton.merge(ariSecondaryStyle), onPressed: () => decide(reject: true), child: oneLine('거절'))),
                   const SizedBox(width: 8),
                   Expanded(flex: 2, child: ElevatedButton(style: appSmallButton, onPressed: decide, child: oneLine('출근 맞아요'))),
                 ]),
-              ] else if (rejected && inShiftWindow(confirm.workDate, startTime: confirm.startTime, endTime: confirm.endTime))
-                OutlinedButton(style: appSmallButton, onPressed: onRetryCheckin, child: oneLine('다시 요청')),
+              ] else if (worker && rejected && inShiftWindow(confirm.workDate, startTime: confirm.startTime, endTime: confirm.endTime))
+                OutlinedButton(style: appSmallButton.merge(ariSecondaryStyle), onPressed: onRetryCheckin, child: oneLine('다시 요청')),
             ],
 
             // 알바생 제안 답하기 — 카드 위쪽에
@@ -234,7 +244,7 @@ class WorkConfirmationCard extends StatelessWidget {
                 children: [
                   Expanded(
                     child: OutlinedButton(
-                      style: appSmallButton,
+                      style: appSmallButton.merge(ariSecondaryStyle),
                       onPressed: onReject,
                       child: oneLine('어려워요'),
                     ),
@@ -255,7 +265,7 @@ class WorkConfirmationCard extends StatelessWidget {
             ],
             if (!isPast && !offer) ...[
               const SizedBox(height: 16),
-              _StatusHint(confirm: confirm, userType: userType, arrived: arrived),
+              _StatusHint(confirm: confirm, userType: userType, arrived: arrived, showText: requestLine == null),
             ],
             if (declined) ...[
               const SizedBox(height: 12),
@@ -273,7 +283,7 @@ class WorkConfirmationCard extends StatelessWidget {
               const SizedBox(height: 12),
               SizedBox(
                 width: double.infinity,
-                child: OutlinedButton(style: appSmallButton, onPressed: openAri, child: oneLine('출퇴근 기록 보기')),
+                child: OutlinedButton(style: appSmallButton.merge(ariSecondaryStyle), onPressed: openAri, child: oneLine('출퇴근 기록 보기')),
               ),
             ],
 
@@ -322,7 +332,7 @@ class WorkConfirmationCard extends StatelessWidget {
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton(
-                  style: appSmallButton,
+                  style: appSmallButton.merge(ariSecondaryStyle),
                   onPressed: () => Navigator.pushNamed(context, '/vacancy-recovery', arguments: confirm.id),
                   child: oneLine(confirm.status == 'cancelled' ? '대체 후보 찾기' : '답이 없나요? 대체 후보 보기'),
                 ),
@@ -336,7 +346,7 @@ class WorkConfirmationCard extends StatelessWidget {
                 children: [
                   Expanded(
                     child: OutlinedButton(
-                      style: appSmallButton,
+                      style: appSmallButton.merge(ariSecondaryStyle),
                       onPressed: () => onWorkerStatus!('cancelled'),
                       child: oneLine('못 가요'),
                     ),
@@ -444,7 +454,8 @@ class _StatusHint extends StatelessWidget {
   final WorkConfirmation confirm;
   final String userType;
   final bool arrived;
-  const _StatusHint({required this.confirm, required this.userType, this.arrived = false});
+  final bool showText;
+  const _StatusHint({required this.showText, required this.confirm, required this.userType, this.arrived = false});
 
   // 알바생에겐 첫 단계가 '제안 받음'
   List<String> get _steps => userType == 'worker'
@@ -481,7 +492,7 @@ class _StatusHint extends StatelessWidget {
                         alignment: Alignment.centerLeft,
                         child: FractionallySizedBox(
                           widthFactor: (v - i).clamp(0.0, 1.0),
-                          child: Container(color: AppColors.primary),
+                          child: Container(color: AppColors.textSecondary),
                         ),
                       ),
                     ),
@@ -510,7 +521,7 @@ class _StatusHint extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             // 안내 문구도 바뀔 때 부드럽게
-            AnimatedSwitcher(
+            if (showText) AnimatedSwitcher(
               duration: const Duration(milliseconds: 250),
               child: Text(text, key: ValueKey(text), style: AppTextStyles.body2),
             ),
@@ -527,13 +538,13 @@ class _StatusHint extends StatelessWidget {
       height: 16,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: done ? AppColors.primary : AppColors.bgCard,
+        color: now ? AppColors.textPrimary : done ? AppColors.textSecondary : AppColors.bgCard,
         border: Border.all(
           color:
               done
-                  ? AppColors.primary
+                  ? AppColors.textSecondary
                   : now
-                  ? AppColors.badgeUrgent
+                  ? AppColors.textPrimary
                   : AppColors.border,
           width: now ? 4 : 2,
         ),
