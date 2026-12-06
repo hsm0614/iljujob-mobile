@@ -437,17 +437,19 @@ Future<Map<String, dynamic>?> _pickStaff(BuildContext context) async {
     builder:
         (ctx) => AppSheetFrame(
           title: '누가 일하나요?',
-          bodyPadding: EdgeInsets.zero,
+          bodyPadding: const EdgeInsets.only(top: 4, bottom: 30),
           body: Column(
             children: [
               for (final s in list)
                 AppSheetTile(
+                  leading: const CircleAvatar(radius: 14, backgroundColor: AppColors.bgMuted,
+                    child: Icon(Icons.person_outline, size: 18, color: AppColors.textSecondary)),
                   title: '${s['name']}',
                   subtitle: s['has_app'] == true ? null : '앱 없음 · 링크로 보내요',
                   onTap: () => Navigator.pop(ctx, s),
                 ),
               AppSheetTile(
-                icon: Icons.person_add_alt_1_outlined,
+                addition: true,
                 title: '새 직원 넣기',
                 onTap: () async {
                   final s = await showAriAddStaffSheet(ctx);
@@ -490,7 +492,7 @@ Future<void> shareAriLink(BuildContext context, String link, String lead) async 
 
 /// 원래 직원 한 명 넣기(이름·번호). 넣은 직원을 돌려준다
 Future<Map<String, dynamic>?> showAriAddStaffSheet(BuildContext context) {
-  final name = TextEditingController(), phone = TextEditingController();
+  var name = '', phone = '';
   var busy = false;
   String? err;
   return showModalBottomSheet<Map<String, dynamic>>(
@@ -500,24 +502,23 @@ Future<Map<String, dynamic>?> showAriAddStaffSheet(BuildContext context) {
         (ctx) => StatefulBuilder(
           builder:
               (ctx, set) => AppSheetFrame(
-                title: '원래 직원 넣기',
+                title: '새 직원 넣기',
+                closeButton: false,
+                subtitle: '같은 번호로 앱을 쓰면 자동으로 이어져요. 문자는 보내지 않아요.',
+                bodyPadding: const EdgeInsets.fromLTRB(20, 6, 20, 8),
                 body: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Text('같은 번호로 알바일주 앱을 쓰면 자동으로 이어져요. 우리가 문자를 보내지 않아요.', style: AppTextStyles.body2),
-                    const SizedBox(height: 12),
                     TextField(
-                      controller: name,
                       decoration: const InputDecoration(labelText: '이름'),
-                      onChanged: (_) => set(() {}),
+                      onChanged: (value) => set(() => name = value),
                     ),
                     const SizedBox(height: 10),
                     TextField(
-                      controller: phone,
                       keyboardType: TextInputType.phone,
                       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                       decoration: const InputDecoration(labelText: '휴대폰 번호', hintText: '01012345678'),
-                      onChanged: (_) => set(() {}),
+                      onChanged: (value) => set(() => phone = value),
                     ),
                     if (err != null)
                       Padding(
@@ -530,15 +531,15 @@ Future<Map<String, dynamic>?> showAriAddStaffSheet(BuildContext context) {
                   confirmLabel: '넣기',
                   loading: busy,
                   onConfirm:
-                      name.text.trim().isEmpty || phone.text.length < 10
+                      name.trim().isEmpty || phone.length < 10
                           ? null
                           : () async {
                             set(() => (busy = true, err = null));
                             try {
-                              final s = await AriService.addStaff(name.text.trim(), phone.text);
+                              final s = await AriService.addStaff(name.trim(), phone);
                               if (ctx.mounted) Navigator.pop(ctx, s);
                             } catch (e) {
-                              set(() => (busy = false, err = '$e'));
+                              if (ctx.mounted) set(() => (busy = false, err = '$e'));
                             }
                           },
                 ),
