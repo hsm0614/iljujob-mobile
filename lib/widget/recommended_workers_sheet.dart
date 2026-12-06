@@ -3,6 +3,7 @@ import 'package:iljujob/config/app_theme.dart';
 import '../../data/services/ai_api.dart';
 import '../../data/services/client_tracking_service.dart';
 import '../config/messages.dart';
+import '../presentation/screens/worker_screen/worker_profile_screen.dart';
 
 enum _Sort { recommend, distance }
 
@@ -235,11 +236,19 @@ class _RecommendedWorkersSheetState extends State<RecommendedWorkersSheet> {
                                   onOpenChat: roomId == null
                                       ? null
                                       : () => _openChatRoom(roomId, workerId),
+                                  // 시트는 그대로 두고 위에 연다 — [채팅하기]는 프로필을 닫고 이 시트의 대화 요청을 이어 간다
                                   onViewProfile: () {
-                                    Navigator.of(context).pop();
-                                    Navigator.of(context, rootNavigator: true)
-                                        .pushNamed('/worker-profile',
-                                            arguments: workerId);
+                                    Navigator.of(context, rootNavigator: true).push(
+                                      MaterialPageRoute(
+                                        builder: (ctx) => WorkerProfileScreen(
+                                          workerId: workerId,
+                                          onChat: () {
+                                            Navigator.pop(ctx);
+                                            _inviteWorker(workerId);
+                                          },
+                                        ),
+                                      ),
+                                    );
                                   },
                                 );
                               },

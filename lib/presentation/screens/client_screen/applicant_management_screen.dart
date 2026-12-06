@@ -454,10 +454,8 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
         builder:
             (ctx) => WorkerProfileScreen(
               workerId: applicant.workerId,
-              onChat: () {
-                Navigator.pop(ctx);
-                _goToChat(applicant, group);
-              },
+              // 12-06 시안: 보고 나서 할 일은 [이 사람 쓸게요](기존 근무 제안 시트) — 채팅은 목록 줄에서
+              onHire: () => _proposeFromRow(applicant, group),
             ),
       ),
     );

@@ -6,15 +6,25 @@ import '../../../data/services/authenticated_http_client.dart';
 import '../../../config/messages.dart';
 import '../../../config/app_theme.dart';
 import '../../../widget/app_ui.dart';
+import '../../../widget/profile_view_parts.dart';
+import '../../../utils/profile_completeness.dart';
 
 class WorkerProfileScreen extends StatefulWidget {
   final int workerId;
 
-  /// 지원자 목록에서 열었을 때만 — 보고 나서 할 일(채팅)이 없어 막다른 화면이었다(11-15).
-  /// 채팅방 '프로필 보기'에서는 넘기지 않는다(뒤로 가면 그 채팅이다).
+  /// 열린 곳에 따라 아래 버튼이 다르다(12-06 시안) — 둘 다 없으면 버튼 없음.
+  /// · 지원자 관리: [onHire] → [이 사람 쓸게요] (근무 제안 시트)
+  /// · 주변·추천: [onChat] → [채팅하기]
+  /// · 채팅방 '프로필 보기': 둘 다 안 넘긴다(뒤로 가면 그 채팅이다)
+  final VoidCallback? onHire;
   final VoidCallback? onChat;
 
-  const WorkerProfileScreen({super.key, required this.workerId, this.onChat});
+  const WorkerProfileScreen({
+    super.key,
+    required this.workerId,
+    this.onHire,
+    this.onChat,
+  });
 
   @override
   State<WorkerProfileScreen> createState() => _WorkerProfileScreenState();
@@ -55,7 +65,9 @@ class _WorkerProfileScreenState extends State<WorkerProfileScreen> {
     // 토큰을 붙인다 — 서버가 이력서 열람 동의를 요청자 기준으로 판정하고, 토큰 없으면 이름을 가려 보낸다
     Future<dynamic> getJson(String path) async {
       try {
-        final res = await AuthenticatedHttpClient.get(Uri.parse('$baseUrl$path'));
+        final res = await AuthenticatedHttpClient.get(
+          Uri.parse('$baseUrl$path'),
+        );
         return res.statusCode == 200 ? jsonDecode(res.body) : null;
       } catch (_) {
         return null;
@@ -83,13 +95,16 @@ class _WorkerProfileScreenState extends State<WorkerProfileScreen> {
     });
   }
 
-  String get _ageGender {
-    final y = int.tryParse((profile?['birth_year'] ?? '').toString().padRight(4).substring(0, 4).trim());
-    final g = profile?['gender'];
-    return [
-      if (y != null && y > 1900) '${DateTime.now().year - y}세',
-      if (g == 'male' || g == '남') '남' else if (g == 'female' || g == '여') '여',
-    ].join(' · ');
+  // 성별은 남에게 보이지 않는다(12-06 대표). 나이는 [더 보기] 안에만.
+  String? get _age {
+    final y = int.tryParse(
+      (profile?['birth_year'] ?? '')
+          .toString()
+          .padRight(4)
+          .substring(0, 4)
+          .trim(),
+    );
+    return y != null && y > 1900 ? '${DateTime.now().year - y}세' : null;
   }
 
   Future<void> _block(String targetType, int targetId) async {
@@ -106,12 +121,18 @@ class _WorkerProfileScreenState extends State<WorkerProfileScreen> {
     final prefs = await SharedPreferences.getInstance();
     final response = await AuthenticatedHttpClient.postJson(
       Uri.parse('$baseUrl/api/user-block/block'),
-      body: {'userId': prefs.getInt('userId') ?? 0, 'targetId': targetId, 'targetType': targetType},
+      body: {
+        'userId': prefs.getInt('userId') ?? 0,
+        'targetId': targetId,
+        'targetType': targetType,
+      },
     );
     if (!mounted) return;
     if (response.statusCode == 200) setState(() => isBlocked = true);
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(response.statusCode == 200 ? '차단했어요.' : Msg.server)),
+      SnackBar(
+        content: Text(response.statusCode == 200 ? '차단했어요.' : Msg.server),
+      ),
     );
   }
 
@@ -191,16 +212,25 @@ class _WorkerProfileScreenState extends State<WorkerProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final cta =
+        isLoading || isBlocked || profile == null
+            ? null
+            : widget.onHire != null
+            ? AppPrimaryButton(label: '이 사람 쓸게요', onPressed: widget.onHire)
+            : widget.onChat != null
+            ? AppPrimaryButton(label: '채팅하기', onPressed: widget.onChat)
+            : null;
     return Scaffold(
-      bottomNavigationBar:
-          widget.onChat == null || isLoading || isBlocked
-              ? null
-              : AppBottomBar(child: AppPrimaryButton(label: '채팅하기', onPressed: widget.onChat)),
+      bottomNavigationBar: cta == null ? null : AppBottomBar(child: cta),
       backgroundColor: AppColors.bgPage,
       appBar: AppBar(
         title: const Text('알바생 프로필'),
         actions: [
-          IconButton(tooltip: '더보기', icon: const Icon(Icons.more_horiz_rounded), onPressed: _showMoreSheet),
+          IconButton(
+            tooltip: '신고·차단',
+            icon: const Icon(Icons.more_horiz_rounded),
+            onPressed: _showMoreSheet,
+          ),
         ],
       ),
       body:
@@ -218,23 +248,32 @@ class _WorkerProfileScreenState extends State<WorkerProfileScreen> {
                 },
               )
               : ListView(
-                padding: EdgeInsets.only(bottom: 24 + MediaQuery.of(context).padding.bottom),
-                children: [_header(), _resumeSection()],
+                padding: EdgeInsets.only(
+                  bottom: 16 + MediaQuery.of(context).padding.bottom,
+                ),
+                children: [_header(), ..._body()],
               ),
     );
   }
 
-  // 숫자 상자(신뢰도·채용 확정·근무 완료 세 칸)는 어느 앱에나 있는 틀이라 이 사람이 안 보였다(대표 10-30).
-  // → 이름·등급 + 실제 기록 몇 줄(또 부르고 싶다는 사장님 수, 우리 앱에서 일한 횟수, 최근 접속)
+  String _s(String k) => (profile![k] ?? '').toString().trim();
+
+  // '물류,기타'·'["토","일"]' 같은 목록 문자열을 리스트로
+  List<String> _list(String k) =>
+      _s(k)
+          .replaceAll(RegExp(r'[\[\]"]'), '')
+          .split(',')
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty && e != 'null')
+          .toList();
+
+  /// 위: 사진·이름·자기소개 + 실제 기록 세 줄(숫자 상자 없음)
   Widget _header() {
-    final img = (profile!['profile_image_url'] ?? '').toString();
+    final img = _s('profile_image_url');
     final completed = int.tryParse('${profile!['completed_count'] ?? 0}') ?? 0;
     final good = int.tryParse('${profile!['eval_good'] ?? 0}') ?? 0;
-    final facts = <(IconData, String)>[
-      if (good > 0) (Icons.favorite_border_rounded, '사장님 $good명이 또 부르고 싶대요'),
-      (Icons.work_outline_rounded, completed > 0 ? '알바일주에서 $completed번 일했어요' : '알바일주 첫 근무 전'),
-      if (_lastActive() case final a?) (Icons.access_time_rounded, a),
-    ];
+    final intro = canViewResume ? _s('introduction') : '';
+    final percent = profileCompleteness(profile!).percent;
     return Container(
       color: AppColors.bgCard,
       padding: const EdgeInsets.all(20),
@@ -247,81 +286,88 @@ class _WorkerProfileScreenState extends State<WorkerProfileScreen> {
                 radius: 32,
                 backgroundColor: AppColors.bgMuted,
                 backgroundImage: img.isNotEmpty ? NetworkImage(img) : null,
-                child: img.isEmpty ? const Icon(Icons.person_rounded, size: 32, color: AppColors.textTertiary) : null,
+                child:
+                    img.isEmpty
+                        ? const Icon(
+                          Icons.person_rounded,
+                          size: 32,
+                          color: AppColors.textTertiary,
+                        )
+                        : null,
               ),
-              const SizedBox(width: 14),
+              const SizedBox(width: 16),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                child: Row(
                   children: [
-                    Row(
-                      children: [
-                        // 지원한 사장님에겐 이미 공개된 이름 — 가리면 기계 같았다(토큰 없는 조회는 서버가 가린다)
-                        Flexible(child: Text((profile!['name'] ?? '').toString(), style: AppTextStyles.h2)),
-                        const SizedBox(width: 8),
-                        AppGradeBadge(score: _activityScore),
-                      ],
+                    // 지원한 사장님에겐 이미 공개된 이름 — 가리면 기계 같았다(토큰 없는 조회는 서버가 가린다)
+                    Flexible(
+                      child: Text(
+                        _s('name'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.h2,
+                      ),
                     ),
-                    if (_ageGender.isNotEmpty) ...[
-                      const SizedBox(height: 2),
-                      Text(_ageGender, style: AppTextStyles.body2),
-                    ],
+                    const SizedBox(width: 6),
+                    AppGradeBadge(score: _activityScore),
                   ],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 16),
-          for (final (icon, text) in facts)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Row(
-                children: [
-                  Icon(icon, size: 18, color: AppColors.textSecondary),
-                  const SizedBox(width: 8),
-                  Text(text, style: AppTextStyles.body1.copyWith(color: AppColors.textPrimary)),
-                ],
+          if (intro.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            Text(
+              intro,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: AppTextStyles.body1.copyWith(
+                color: AppColors.textPrimary,
+                height: 1.6,
               ),
+            ),
+          ],
+          const SizedBox(height: 14),
+          if (good > 0)
+            ProfileFact(
+              icon: Icons.favorite_border_rounded,
+              text: '사장님 $good명이 또 부르고 싶대요',
+              trust: true,
+            ),
+          const SizedBox(height: 6),
+          ProfileFact(
+            icon: Icons.work_outline_rounded,
+            text: completed > 0 ? '알바일주에서 $completed번 일했어요' : '알바일주 첫 근무 전이에요',
+          ),
+          const SizedBox(height: 6),
+          // 이력서를 공개하지 않은 사람은 칸이 안 내려와 낮게 나오므로 보이지 않는다
+          if (canViewResume)
+            ProfileFact(
+              icon: Icons.person_outline_rounded,
+              text: '프로필 $percent% 채웠어요',
+              meter: percent / 100,
             ),
         ],
       ),
     );
   }
 
-  String? _lastActive() {
-    final t = DateTime.tryParse('${profile!['last_active_at'] ?? ''}')?.toLocal();
-    if (t == null) return null;
-    final d = DateTime.now().difference(t).inDays;
-    if (d <= 0) return '오늘 접속';
-    if (d < 30) return '$d일 전 접속';
-    return '한 달 넘게 접속 안 함';
-  }
-
-  Widget _section(String title, List<Widget> children) => Container(
-    width: double.infinity,
-    color: AppColors.bgCard,
-    margin: const EdgeInsets.only(top: 8),
-    padding: const EdgeInsets.all(20),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [Text(title, style: AppTextStyles.h3), ...children],
-    ),
-  );
-
-  Widget _resumeSection() {
-    String v(String k) => (profile![k] ?? '').toString().trim();
-    final intro = v('introduction');
-    // '물류,기타'처럼 쉼표 목록 — 칩으로 (시안 4번, 2026-11). 가능 시간만 문장이라 줄로 남긴다
-    List<String> split(String k) =>
-        v(k).replaceAll(RegExp(r'[\[\]"]'), '').split(',').map((e) => e.trim()).where((e) => e.isNotEmpty && e != 'null').toList();
-    final days = split('available_days');
-    final chipGroups = <(String, List<String>)>[
-      ('희망하는 일', split('desired_work')),
-      ('나의 강점', [...split('strengths'), ...split('traits')]),
-    ].where((g) => g.$2.isNotEmpty).toList();
-    final rows = <(String, String)>[
-      ('가능 시간', v('available_times')),
-    ].where((r) => r.$2.isNotEmpty).toList();
+  /// 하고 싶은 일 → 일할 수 있는 날 → 경력(수정 화면 순서) 한 판 + [더 보기]
+  List<Widget> _body() {
+    const week = ['월', '화', '수', '목', '금', '토', '일'];
+    final rawDays = _list('available_days');
+    // 글자로: 토·일 (서버가 '토요일'로 줘도 첫 글자로 맞춘다)
+    final days = [
+      for (final d in week)
+        if (rawDays.any((x) => x.startsWith(d))) d,
+    ].join('·');
+    final work = canViewResume ? _list('desired_work') : <String>[];
+    final times = _s('available_times');
+    final expSummary =
+        experiences.isEmpty
+            ? ''
+            : '${(experiences.first['place'] ?? '').toString().trim()}${experiences.length > 1 ? ' 외 ${experiences.length - 1}곳' : ''}';
+    final strengths = [..._list('strengths'), ..._list('traits')];
     final history = (profile!['work_history'] as List?) ?? const [];
 
     String md(String ymd) {
@@ -329,124 +375,106 @@ class _WorkerProfileScreenState extends State<WorkerProfileScreen> {
       return d == null ? '' : '${d.month}월 ${d.day}일';
     }
 
-    Widget chips(List<String> items) => Wrap(
-      spacing: 6,
-      runSpacing: 6,
-      children: [
-        for (final c in items)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-            decoration: BoxDecoration(
-              border: Border.all(color: AppColors.border),
-              borderRadius: BorderRadius.circular(AppRadius.full),
+    final rows = <(String, Widget)>[
+      if (canViewResume) ...[
+        if (work.isNotEmpty) ('하고 싶은 일', profileTags(work)),
+        if (days.isNotEmpty)
+          (
+            '일할 수 있는 날',
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  days,
+                  style: AppTextStyles.body1.copyWith(
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                if (times.isNotEmpty)
+                  Text(
+                    times,
+                    style: AppTextStyles.body2.copyWith(fontSize: 14),
+                  ),
+              ],
             ),
-            child: Text(c, style: AppTextStyles.body2.copyWith(fontSize: AppFontSize.button, color: AppColors.textPrimary)),
+          ),
+        if (expSummary.isNotEmpty)
+          (
+            '경력',
+            Text(
+              expSummary,
+              style: AppTextStyles.body1.copyWith(color: AppColors.textPrimary),
+            ),
           ),
       ],
-    );
-    const week = ['월', '화', '수', '목', '금', '토', '일'];
-
-    return Column(
-      children: [
-        // 사장님이 고를 때 먼저 보는 것: 언제 되나 · 무슨 일 원하나 · 어떤 사람인가 (이력서 열람 동의 때만)
-        if (canViewResume && (days.isNotEmpty || chipGroups.isNotEmpty))
-          _section('이런 사람이에요', [
-            if (days.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Text('가능한 요일', style: AppTextStyles.body2.copyWith(fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  for (final d in week)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: Container(
-                        width: 34,
-                        height: 34,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: days.any((x) => x.startsWith(d)) ? AppColors.primary : AppColors.bgMuted,
-                        ),
-                        child: Text(d,
-                            style: AppTextStyles.body2.copyWith(
-                              fontSize: AppFontSize.button,
-                              fontWeight: FontWeight.w600,
-                              color: days.any((x) => x.startsWith(d)) ? Colors.white : AppColors.textTertiary,
-                            )),
-                      ),
-                    ),
-                ],
-              ),
-            ],
-            for (final (title, items) in chipGroups) ...[
-              const SizedBox(height: 16),
-              Text(title, style: AppTextStyles.body2.copyWith(fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
-              const SizedBox(height: 8),
-              chips(items),
-            ],
-          ]),
-        // 자기소개 — 이 화면에서 유일하게 본인 목소리가 들어가는 자리라 크게
-        if (canViewResume && intro.isNotEmpty)
-          _section('자기소개', [
-            const SizedBox(height: 10),
-            Text(intro, style: AppTextStyles.body1.copyWith(color: AppColors.textPrimary, height: 1.6)),
-          ]),
-        if (history.isNotEmpty)
-          _section('알바일주에서 한 일', [
-            for (final h in history)
-              Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        (h['title'] ?? '').toString(),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.body2.copyWith(color: AppColors.textPrimary),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(md((h['work_date'] ?? '').toString()), style: AppTextStyles.body2),
-                  ],
+    ];
+    final more = <(String, Widget)>[
+      if (_age != null) ('나이', profileItem(_age!)),
+      if (canViewResume && strengths.isNotEmpty)
+        ('잘하는 점', profileTags(strengths)),
+      if (canViewResume && experiences.isNotEmpty)
+        (
+          '경력',
+          Column(
+            children: [
+              for (final e in experiences)
+                profileItem(
+                  [e['place'], e['description']]
+                      .where((x) => (x ?? '').toString().trim().isNotEmpty)
+                      .join(' · '),
+                  (e['duration'] ?? '').toString(),
                 ),
-              ),
-          ]),
-        if (!canViewResume)
-          _section('이력서', [const SizedBox(height: 6), const Text('비공개', style: AppTextStyles.body2)])
-        else if (rows.isNotEmpty || experiences.isNotEmpty || licenses.isNotEmpty)
-          _section('이력서', [
-            for (final r in rows) _infoRow(r.$1, r.$2),
-            for (final e in experiences)
-              Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text((e['place'] ?? '').toString(), style: AppTextStyles.body2.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.w600)),
-                    if ([e['duration'], e['description']].any((x) => (x ?? '').toString().trim().isNotEmpty))
-                      Text(
-                        [e['duration'], e['description']].where((x) => (x ?? '').toString().trim().isNotEmpty).join(', '),
-                        style: AppTextStyles.body2,
-                      ),
-                  ],
+            ],
+          ),
+        ),
+      if (canViewResume && licenses.isNotEmpty)
+        (
+          '자격증',
+          Column(
+            children: [
+              for (final l in licenses)
+                profileItem(
+                  (l['name'] ?? '').toString(),
+                  (l['issued_at'] ?? '').toString(),
                 ),
-              ),
-            for (final l in licenses) _infoRow('자격증', [l['name'], l['issued_at']].where((x) => (x ?? '').toString().isNotEmpty).join(' ')),
-          ]),
-      ],
-    );
+            ],
+          ),
+        ),
+      if (history.isNotEmpty)
+        (
+          '알바일주에서 한 일',
+          Column(
+            children: [
+              for (final h in history)
+                profileItem(
+                  (h['title'] ?? '').toString(),
+                  md((h['work_date'] ?? '').toString()),
+                ),
+            ],
+          ),
+        ),
+      if (_lastActive() case final a?) ('최근 접속', profileItem(a)),
+    ];
+    return [
+      ProfileKvBlock(
+        rows: rows,
+        empty: ProfileEmptyBox(
+          canViewResume
+              ? '아직 하고 싶은 일·일할 수 있는 날을 적지 않았어요.\n${widget.onHire != null ? '쓰기 전에 ' : ''}채팅에서 물어보세요.'
+              : '이력서를 공개하지 않은 알바생이에요.\n채팅에서 물어보세요.',
+        ),
+      ),
+      ProfileMore(sections: more),
+    ];
   }
 
-  Widget _infoRow(String label, String value) => Padding(
-    padding: const EdgeInsets.only(top: 12),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(width: 84, child: Text(label, style: AppTextStyles.body2)),
-        Expanded(child: Text(value, style: AppTextStyles.body2.copyWith(color: AppColors.textPrimary))),
-      ],
-    ),
-  );
+  String? _lastActive() {
+    final t =
+        DateTime.tryParse('${profile!['last_active_at'] ?? ''}')?.toLocal();
+    if (t == null) return null;
+    final d = DateTime.now().difference(t).inDays;
+    if (d <= 0) return '오늘 접속';
+    if (d < 30) return '$d일 전 접속';
+    return '한 달 넘게 접속 안 함';
+  }
 }

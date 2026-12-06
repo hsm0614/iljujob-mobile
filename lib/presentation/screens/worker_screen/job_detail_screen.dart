@@ -1049,6 +1049,24 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
     }
   }
 
+  /// 가게 정보 [채팅하기] — 이 공고 기준 채팅방을 열거나 만든다
+  Future<void> _chatWithClient() async {
+    final prefs = await SharedPreferences.getInstance();
+    final workerId = prefs.getInt('userId');
+    final clientId = widget.job.clientId;
+    if (workerId == null || clientId == null) {
+      _showSnack(Msg.loginRequired);
+      return;
+    }
+    final roomId = await startChatRoom(workerId, widget.job.id.toString(), clientId);
+    if (!mounted) return;
+    if (roomId == null) {
+      _showSnack(Msg.chatCreateFailed);
+      return;
+    }
+    _openChat(roomId, workerId, clientId);
+  }
+
   void _openChat(int roomId, int workerId, Object? clientId) {
     Navigator.push(
       context,
@@ -2055,8 +2073,15 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                   context,
                   MaterialPageRoute(
                     builder:
-                        (context) =>
-                            ClientProfileScreen(clientId: widget.job.clientId!),
+                        (ctx) => ClientProfileScreen(
+                          clientId: widget.job.clientId!,
+                          // 12-06 시안: 모집 중이면 [공고 보기](= 지금 보던 공고로), 아니면 [채팅하기]
+                          onViewJobs: () => Navigator.pop(ctx),
+                          onChat: () {
+                            Navigator.pop(ctx);
+                            _chatWithClient();
+                          },
+                        ),
                   ),
                 );
               }

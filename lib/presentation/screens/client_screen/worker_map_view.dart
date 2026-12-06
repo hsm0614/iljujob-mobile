@@ -1026,12 +1026,19 @@ class _WorkerMapViewState extends State<WorkerMapView> {
                         child: SizedBox(
                           height: 52,
                           child: OutlinedButton(
+                            // 시트는 그대로 두고 위에 연다 — [채팅하기]는 프로필을 닫고 이 시트의 메시지 보내기를 이어 간다
                             onPressed: () {
-                              Navigator.pop(context);
                               Navigator.push(
                                 context,
                                 MaterialPageRoute(
-                                  builder: (_) => WorkerProfileScreen(workerId: worker.id),
+                                  builder:
+                                      (ctx) => WorkerProfileScreen(
+                                        workerId: worker.id,
+                                        onChat: () {
+                                          Navigator.pop(ctx);
+                                          _sendDirectToWorker(worker);
+                                        },
+                                      ),
                                 ),
                               );
                             },

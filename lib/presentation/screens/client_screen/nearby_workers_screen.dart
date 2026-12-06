@@ -178,7 +178,16 @@ class _NearbyWorkersScreenState extends State<NearbyWorkersScreen> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => WorkerProfileScreen(workerId: workerId),
+        builder:
+            (ctx) => WorkerProfileScreen(
+              workerId: workerId,
+              // 12-06 시안: 주변·추천에서 열면 [채팅하기] = 이 사람에게만 먼저 연락
+              onChat: () {
+                Navigator.pop(ctx);
+                setState(() => _selected..clear()..add(workerId));
+                _send();
+              },
+            ),
       ),
     );
   }

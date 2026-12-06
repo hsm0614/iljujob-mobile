@@ -118,7 +118,6 @@ class _EditWorkerProfileScreenState extends State<EditWorkerProfileScreen> {
   String _profileImageUrl = '';
   File? _selectedImage;
   String? _birthYear; // yyyymmdd
-  String? _gender;
   bool _resumeConsent = true;
 
   // ── SharedPreferences 캐시 (매번 재호출 방지)
@@ -287,7 +286,6 @@ class _EditWorkerProfileScreenState extends State<EditWorkerProfileScreen> {
         _experienceCtrl.text = (data['experience'] ?? '').toString();
         _phone = (data['phone'] ?? '').toString();
         _birthYear = data['birth_year']?.toString();
-        _gender = data['gender']?.toString();
         _resumeConsent = _parseResumeConsent(data['resume_consent']);
         // 카테고리 초기값 한 번만 세팅
         _selectedWorkCategory ??= _workCategoryMap.keys.first;
@@ -380,7 +378,6 @@ class _EditWorkerProfileScreenState extends State<EditWorkerProfileScreen> {
       'workerId': workerId,
       'id': workerId,
       'name': _nameCtrl.text.trim(),
-      'gender': _gender ?? '',
       'birth_year': birthDigits.isEmpty ? null : birthDigits,
       'strengths': _selectedStrengths.join(','),
       'traits': '',
@@ -693,7 +690,6 @@ class _EditWorkerProfileScreenState extends State<EditWorkerProfileScreen> {
   // ──────────────────────────────────────────
   Future<void> _showBasicInfoSheet() async {
     String tempName = _nameCtrl.text;
-    String? tempGender = _gender;
     DateTime tempBirth = _birthDigitsToDate(
       _birthYear,
       fallback: DateTime(2000, 1, 1),
@@ -715,37 +711,6 @@ class _EditWorkerProfileScreenState extends State<EditWorkerProfileScreen> {
                     brand: kBrandBlue,
                   );
                   if (picked != null) setLocal(() => tempBirth = picked);
-                }
-
-                Widget genderChip(String label) {
-                  final selected = tempGender == label;
-                  return Expanded(
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(AppRadius.md),
-                      onTap: () => setLocal(() => tempGender = label),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 160),
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        decoration: BoxDecoration(
-                          color: selected ? AppColors.primaryLight : kBg,
-                          borderRadius: BorderRadius.circular(AppRadius.md),
-                          border: Border.all(
-                            color: selected ? kBrandBlue : kBorder,
-                            width: selected ? 1.6 : 1.2,
-                          ),
-                        ),
-                        child: Center(
-                          child: Text(
-                            label,
-                            style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              color: selected ? kBrandBlue : kMuted,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
                 }
 
                 return AppSheetFrame(
@@ -774,17 +739,6 @@ class _EditWorkerProfileScreenState extends State<EditWorkerProfileScreen> {
                               border: InputBorder.none,
                             ),
                           ),
-                        ),
-                        const SizedBox(height: 14),
-
-                        // 성별
-                        _sheetLabel('성별', sub: '선택 안 해도 괜찮아요'),
-                        Row(
-                          children: [
-                            genderChip('남성'),
-                            const SizedBox(width: 10),
-                            genderChip('여성'),
-                          ],
                         ),
                         const SizedBox(height: 14),
 
@@ -864,7 +818,6 @@ class _EditWorkerProfileScreenState extends State<EditWorkerProfileScreen> {
                     onConfirm: () {
                       setState(() {
                         _nameCtrl.text = tempName.trim();
-                        _gender = tempGender;
                         _birthYear = _fmtYmdDigits(tempBirth);
                       });
                       Navigator.pop(ctx);

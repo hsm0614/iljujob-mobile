@@ -6,6 +6,8 @@ import 'package:intl/intl.dart';
 import 'package:iljujob/config/constants.dart';
 import 'package:iljujob/data/services/authenticated_http_client.dart';
 import 'package:iljujob/presentation/chat/chat_room_screen.dart';
+import 'package:iljujob/presentation/chat/work_confirmation_card.dart';
+import 'worker_profile_screen.dart';
 import '../../../config/messages.dart';
 import '../../../config/app_theme.dart';
 import '../../../widget/app_ui.dart';
@@ -193,11 +195,26 @@ class _ApplicantListScreenState extends State<ApplicantListScreen> {
     );
   }
 
+  Future<void> _propose(int workerId) async {
+    final jid = int.tryParse(jobId ?? '');
+    if (jid == null) return;
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder:
+          (_) => ProposeWorkConfirmationSheet(
+            jobId: jid,
+            workerId: workerId,
+            onPropose: (_) => _showSnackbar('보냈어요. 알바생이 [할게요]를 누르면 알려 드려요'),
+          ),
+    );
+  }
+
   Widget _row(dynamic a, int workerId) {
     final name = (a['name'] ?? '이름 비공개').toString();
     final img = (a['profile_image_url'] ?? '').toString();
     final by = int.tryParse('${a['birth_year'] ?? ''}'.padRight(4).substring(0, 4).trim());
-    final g = a['gender'];
     final confirmed = a['is_confirmed'] == 1 || a['is_confirmed'] == true;
     final completed = a['is_completed'] == 1 || a['is_completed'] == true;
     final score = double.tryParse('${a['ai_score'] ?? ''}');
@@ -208,7 +225,6 @@ class _ApplicantListScreenState extends State<ApplicantListScreen> {
     ];
     final meta = [
       if (by != null && by > 1900) '${DateTime.now().year - by}세',
-      if (g == 'male') '남' else if (g == 'female') '여',
       '${_timeAgo((a['created_at'] ?? '').toString())} 지원',
     ].where((x) => x.trim().isNotEmpty).join(' · ');
     // 퍼센트는 0.7 이상일 때만 — 낮은 점수를 숫자로 보이면 오히려 깎아내린다(홈 AI 요약과 같은 규칙)
@@ -218,7 +234,13 @@ class _ApplicantListScreenState extends State<ApplicantListScreen> {
     ].join(' · ');
 
     return InkWell(
-      onTap: () => Navigator.pushNamed(context, '/worker-profile', arguments: workerId),
+      // 12-06 시안: 지원자 목록에서 열면 [이 사람 쓸게요] = 기존 근무 제안 시트
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => WorkerProfileScreen(workerId: workerId, onHire: () => _propose(workerId)),
+        ),
+      ),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 14, 16, 14),
         child: Row(

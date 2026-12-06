@@ -6,10 +6,21 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../data/services/authenticated_http_client.dart';
 import '../../../config/messages.dart';
 import '../../../config/app_theme.dart';
+import '../../../widget/profile_view_parts.dart';
 
 class ClientProfileScreen extends StatefulWidget {
   final int clientId; // <-- 반드시 int PK!
-  const ClientProfileScreen({super.key, required this.clientId});
+
+  /// 열린 곳에 따라 아래 버튼이 다르다(12-06 시안) — 둘 다 없으면 버튼 없음(채팅방에서 열 때).
+  /// 모집 중 공고가 있으면 [onViewJobs] → [공고 보기], 없으면 [onChat] → [채팅하기].
+  final VoidCallback? onViewJobs;
+  final VoidCallback? onChat;
+  const ClientProfileScreen({
+    super.key,
+    required this.clientId,
+    this.onViewJobs,
+    this.onChat,
+  });
 
   @override
   State<ClientProfileScreen> createState() => _ClientProfileScreenState();
@@ -103,9 +114,7 @@ class _ClientProfileScreenState extends State<ClientProfileScreen> {
           isBlocked = !isBlocked;
         });
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(isBlocked ? '차단했어요.' : '차단을 풀었어요.'),
-          ),
+          SnackBar(content: Text(isBlocked ? '차단했어요.' : '차단을 풀었어요.')),
         );
       } else {
         debugPrint('차단 요청 실패: ${response.body}');
@@ -204,112 +213,268 @@ class _ClientProfileScreenState extends State<ClientProfileScreen> {
     );
   }
 
-  // 파란 통 상자(흰 글자 담당자·전화·이메일)+신고/차단 칩 → 흰 머리 + 숫자 두 칸 + 소개.
-  // 전화·이메일은 서버가 더 이상 보내지 않는다(무인증 열거로 개인 번호가 새던 것) — 연락은 채팅으로.
-  Widget _header() {
-    final logo = (profile!['logo_url'] ?? '').toString();
-    final verified = profile!['is_certified_company'].toString() == '1';
-    final company = (profile!['company_name'] ?? '').toString().trim();
-    final manager = (profile!['manager_name'] ?? '').toString().trim();
-    Widget cell(String label, String value) => Expanded(
-      child: Column(
-        children: [
-          Text(value, style: AppTextStyles.h3.copyWith(color: AppColors.textPrimary)),
-          const SizedBox(height: 2),
-          Text(label, style: AppTextStyles.body2),
-        ],
-      ),
+  String _s(String k) => (profile![k] ?? '').toString().trim();
+
+  // 서버가 아직 안 준 칸은 null — 그 칸만 숨긴다
+  int? _int(String k) => int.tryParse('${profile![k] ?? ''}');
+
+  List<String> _strings(String k) => [
+    for (final e in (profile![k] is List ? profile![k] as List : const []))
+      if (e.toString().trim().isNotEmpty) e.toString().trim(),
+  ];
+
+  /// 후기 요약 { count, topTags[], recent[] } — 칸 이름·모양이 조금 달라도 깨지지 않게 읽는다
+  ({int count, List<(String, String?)> tags, List<(String, String)> recent})
+  get _reviews {
+    final r = profile!['reviewSummary'];
+    if (r is! Map) return (count: 0, tags: const [], recent: const []);
+    String pick(Map m, List<String> keys) {
+      for (final k in keys) {
+        final v = m[k];
+        if (v != null && v.toString().trim().isNotEmpty)
+          return v.toString().trim();
+      }
+      return '';
+    }
+
+    final tags = <(String, String?)>[];
+    for (final t in (r['topTags'] is List ? r['topTags'] as List : const [])) {
+      if (t is Map) {
+        final name = pick(t, ['tag', 'label', 'name']);
+        if (name.isNotEmpty)
+          tags.add((
+            name,
+            pick(t, ['count', 'n']).isEmpty ? null : pick(t, ['count', 'n']),
+          ));
+      } else if (t.toString().trim().isNotEmpty) {
+        tags.add((t.toString().trim(), null));
+      }
+    }
+    final recent = <(String, String)>[];
+    for (final e in (r['recent'] is List ? r['recent'] as List : const [])) {
+      if (e is! Map) continue;
+      final text = pick(e, ['comment', 'text']);
+      if (text.isEmpty) continue;
+      final job = pick(e, ['jobTitle', 'job_title', 'title']);
+      final when =
+          DateTime.tryParse(
+            pick(e, ['createdAt', 'created_at', 'date']),
+          )?.toLocal();
+      recent.add((
+        text,
+        [
+          if (job.isNotEmpty) job,
+          if (when != null) '${when.month}월',
+        ].join(' · '),
+      ));
+    }
+    return (
+      count: int.tryParse('${r['count'] ?? ''}') ?? 0,
+      tags: tags,
+      recent: recent.take(2).toList(),
     );
+  }
+
+  /// 위: 가게 사진·이름·안심기업·소개 한 줄 + 실제 기록(0은 숫자로 보이지 않는다)
+  Widget _header() {
+    final logo = _s('logo_url');
+    final verified = profile!['is_certified_company'].toString() == '1';
+    final company = _s('company_name');
+    final desc = _s('description');
+    final hired = _int('hiredCount') ?? _int('hire_count') ?? 0;
+    final reviewCount = _reviews.count;
     return Container(
       color: AppColors.bgCard,
       padding: const EdgeInsets.all(20),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
               CircleAvatar(
                 radius: 32,
                 backgroundColor: AppColors.bgMuted,
-                backgroundImage: logo.isNotEmpty ? NetworkImage(_resolveImageUrl(logo)) : null,
-                child: logo.isEmpty ? const Icon(Icons.storefront_outlined, size: 30, color: AppColors.textTertiary) : null,
+                backgroundImage:
+                    logo.isNotEmpty
+                        ? NetworkImage(_resolveImageUrl(logo))
+                        : null,
+                child:
+                    logo.isEmpty
+                        ? const Icon(
+                          Icons.storefront_outlined,
+                          size: 30,
+                          color: AppColors.textTertiary,
+                        )
+                        : null,
               ),
-              const SizedBox(width: 14),
+              const SizedBox(width: 16),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            company.isEmpty ? '이름 없는 기업' : company,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTextStyles.h2,
-                          ),
-                        ),
-                        if (verified) ...[
-                          const SizedBox(width: 6),
-                          const JobSignalBadge(label: '안심기업', signal: JobSignal.trust),
-                        ],
-                      ],
+                    Text(
+                      company.isEmpty ? '이름 없는 가게' : company,
+                      style: AppTextStyles.h2,
                     ),
-                    if (manager.isNotEmpty) ...[
-                      const SizedBox(height: 2),
-                      Text('담당자 $manager', style: AppTextStyles.body2),
-                    ],
+                    if (verified)
+                      const JobSignalBadge(
+                        label: '안심기업',
+                        signal: JobSignal.trust,
+                      ),
                   ],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 20),
-          Container(
-            padding: const EdgeInsets.symmetric(vertical: 14),
-            decoration: BoxDecoration(color: AppColors.bgMuted, borderRadius: BorderRadius.circular(AppRadius.md)),
-            child: Row(
-              children: [
-                cell('올린 공고', '${profile!['job_count'] ?? 0}개'),
-                cell('채용 확정', '${profile!['hire_count'] ?? 0}번'),
-              ],
+          if (desc.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            Text(
+              desc,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: AppTextStyles.body1.copyWith(
+                color: AppColors.textPrimary,
+                height: 1.6,
+              ),
             ),
+          ],
+          const SizedBox(height: 14),
+          if (verified)
+            const ProfileFact(
+              icon: Icons.verified_user_outlined,
+              text: '사업자등록증을 확인한 가게예요',
+              trust: true,
+            ),
+          if (verified) const SizedBox(height: 6),
+          ProfileFact(
+            icon: hired > 0 ? Icons.people_outline_rounded : Icons.eco_outlined,
+            text: hired > 0 ? '알바일주에서 알바생 $hired명을 뽑았어요' : '알바일주에서 처음 사람을 구해요',
           ),
+          if (reviewCount > 0) ...[
+            const SizedBox(height: 6),
+            ProfileFact(
+              icon: Icons.star_outline_rounded,
+              text: '알바생 후기 $reviewCount개',
+            ),
+          ],
         ],
       ),
     );
   }
 
-  Widget _about() {
-    final desc = (profile!['description'] ?? '').toString().trim();
+  int get _openJobs => _int('openJobsCount') ?? 0;
+
+  Widget _locationBlock() {
+    final area = _s('area');
+    final works = _strings('categories');
+    final open = _int('openJobsCount');
+    return ProfileKvBlock(
+      rows: [
+        if (area.isNotEmpty)
+          (
+            '위치',
+            Text(
+              area,
+              style: AppTextStyles.body1.copyWith(color: AppColors.textPrimary),
+            ),
+          ),
+        if (works.isNotEmpty) ('하는 일', profileTags(works)),
+        if (open != null)
+          (
+            '모집 중',
+            open > 0
+                ? Text(
+                  '공고 $open개',
+                  style: AppTextStyles.body1.copyWith(
+                    color: AppColors.textPrimary,
+                  ),
+                )
+                : Text('지금은 없어요', style: AppTextStyles.body1),
+          ),
+      ],
+    );
+  }
+
+  Widget _reviewBlock() {
+    final r = _reviews;
     return Container(
       width: double.infinity,
       color: AppColors.bgCard,
+      margin: const EdgeInsets.only(top: 8),
       padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('기업 소개', style: AppTextStyles.h3),
-          const SizedBox(height: 8),
-          Text(
-            desc.isEmpty ? '아직 소개를 쓰지 않았어요' : desc,
-            style:
-                desc.isEmpty
-                    ? AppTextStyles.body2
-                    : AppTextStyles.body1.copyWith(color: AppColors.textPrimary, height: 1.6),
-          ),
+          Text('알바생 후기 ${r.count}', style: AppTextStyles.h3),
+          if (r.tags.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [for (final (t, n) in r.tags) ProfileTag(t, count: n)],
+            ),
+          ],
+          for (final (text, meta) in r.recent)
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.only(top: 14),
+              padding: const EdgeInsets.only(top: 14),
+              decoration: const BoxDecoration(
+                border: Border(top: BorderSide(color: AppColors.bgMuted)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    text,
+                    style: AppTextStyles.body1.copyWith(
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  if (meta.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(meta, style: AppTextStyles.body2),
+                    ),
+                ],
+              ),
+            ),
         ],
       ),
     );
   }
 
+  Widget? _cta() {
+    if (_openJobs > 0 && widget.onViewJobs != null) {
+      return AppPrimaryButton(
+        label: _openJobs > 1 ? '모집 중 공고 $_openJobs개 보기' : '공고 보기',
+        onPressed: widget.onViewJobs,
+      );
+    }
+    if (_openJobs == 0 && widget.onChat != null)
+      return AppPrimaryButton(label: '채팅하기', onPressed: widget.onChat);
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final cta = isLoading || profile == null || isBlocked ? null : _cta();
+    final manager = profile == null ? '' : _s('manager_name');
+    final desc = profile == null ? '' : _s('description');
+    final posted = profile == null ? null : _int('job_count');
     return Scaffold(
       backgroundColor: AppColors.bgPage,
+      bottomNavigationBar: cta == null ? null : AppBottomBar(child: cta),
       appBar: AppBar(
-        title: const Text('기업 프로필'),
+        title: const Text('가게 정보'),
         actions: [
-          IconButton(tooltip: '더보기', icon: const Icon(Icons.more_horiz_rounded), onPressed: _showMoreSheet),
+          IconButton(
+            tooltip: '신고·차단',
+            icon: const Icon(Icons.more_horiz_rounded),
+            onPressed: _showMoreSheet,
+          ),
         ],
       ),
       body:
@@ -318,12 +483,36 @@ class _ClientProfileScreenState extends State<ClientProfileScreen> {
               : profile == null
               ? const AppEmptyState(
                 icon: Icons.storefront_outlined,
-                title: '기업 정보를 불러오지 못했어요',
+                title: '가게 정보를 불러오지 못했어요',
                 message: '잠시 후 다시 시도해 주세요.',
               )
               : ListView(
-                padding: const EdgeInsets.only(bottom: 24),
-                children: [_header(), const SizedBox(height: 8), _about()],
+                padding: EdgeInsets.only(
+                  bottom: 16 + MediaQuery.of(context).padding.bottom,
+                ),
+                children: [
+                  _header(),
+                  _locationBlock(),
+                  if (_reviews.count > 0) _reviewBlock(),
+                  ProfileMore(
+                    sections: [
+                      if (manager.isNotEmpty) ('담당자', profileItem(manager)),
+                      if (posted != null)
+                        ('지금까지 올린 공고', profileItem('$posted개')),
+                      if (desc.isNotEmpty)
+                        (
+                          '가게 소개',
+                          Text(
+                            desc,
+                            style: AppTextStyles.body1.copyWith(
+                              color: AppColors.textPrimary,
+                              height: 1.6,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
               ),
     );
   }
