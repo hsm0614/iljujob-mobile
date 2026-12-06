@@ -847,12 +847,16 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
       ..sort((x, y) => y.$1.appliedAt.compareTo(x.$1.appliedAt));
     final toConfirm = all
         .where(
-              (p) => !p.$1.needsReply && (p.$1.stage == 'pending' || p.$1.stage == 'proposed') && p.$2.jobStatus == 'active',
+              (p) => !p.$1.needsReply && p.$1.stage == 'pending' && p.$2.jobStatus == 'active',
             )
         .toList()
       ..sort(
             (x, y) => y.$1.safeActivityScore.compareTo(x.$1.safeActivityScore),
           );
+    // 제안 보낸 사람은 알바생 차례 — '쓸지 정해 주세요'(사장님 할 일)에서 빼고 따로(12-07 대표 지원자 탭 확인)
+    final waiting = all
+        .where((p) => !p.$1.needsReply && p.$1.stage == 'proposed' && p.$2.jobStatus == 'active')
+        .toList();
     final scheduled = all.where((p) => p.$1.stage == 'confirmed').toList();
     final done = all
         .where((p) => p.$1.stage == 'completed' || p.$1.stage == 'no_show')
@@ -948,12 +952,12 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
     final body = switch (_peopleTab) {
       'scheduled' => [section('확정', scheduled)],
       'done' => [section('함께 일한 사람', done)],
-      _ => [section('답장해 주세요', reply), section('쓸지 정해 주세요', toConfirm)],
+      _ => [section('답장해 주세요', reply), section('쓸지 정해 주세요', toConfirm), section('알바생 답 기다리는 중', waiting)],
     };
     final empty = switch (_peopleTab) {
       'scheduled' => scheduled.isEmpty,
       'done' => done.isEmpty,
-      _ => reply.isEmpty && toConfirm.isEmpty,
+      _ => reply.isEmpty && toConfirm.isEmpty && waiting.isEmpty,
     };
 
     return ListView(
