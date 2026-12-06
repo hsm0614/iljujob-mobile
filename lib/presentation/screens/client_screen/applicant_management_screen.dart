@@ -912,8 +912,10 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       children: [
+        // Clip.none — 옆으로 밀린 칩이 여백(16) 선에서 파란 조각으로 잘리지 않고 화면 끝까지 흐른다(12-06 갤럭시)
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
+          clipBehavior: Clip.none,
           child: Row(
             children: [
               chip('todo', '할 일 ${reply.length + toConfirm.length}'),
@@ -979,7 +981,14 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
         const SizedBox(height: 20),
         // '홈에서 봐요'라고만 하고 갈 길이 없었다 → 바로가기(12-05 디자인 점수)
         if (widget.onGoHome != null)
-          Center(child: TextButton(onPressed: widget.onGoHome, child: const Text('공고별 지원·조회 숫자 보기 ›')))
+          // 맨 아래 다른 화면 길 — 파랑은 지원자에게 할 행동 몫이라 회색 글자
+          Center(
+            child: TextButton(
+              onPressed: widget.onGoHome,
+              style: TextButton.styleFrom(foregroundColor: AppColors.textSecondary),
+              child: const Text('공고별 지원·조회 숫자 보기 ›'),
+            ),
+          )
         else
           Text('공고별 지원·조회 숫자는 홈에서 봐요', textAlign: TextAlign.center, style: AppTextStyles.body2),
       ],
@@ -1519,13 +1528,17 @@ class ApplicantActions extends StatelessWidget {
   const ApplicantActions({super.key, this.onPropose, required this.onChat, required this.chatLabel});
 
   @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: 8,
-    crossAxisAlignment: WrapCrossAlignment.center,
-    children: [
-      if (onPropose != null)
-        FilledButton(onPressed: onPropose, child: const Text('채용 제안하기')),
-      TextButton(onPressed: onChat, child: Text(chatLabel)),
-    ],
+  // 카드 안 버튼은 높이 40 — 주 행동은 파랑 채움, 채팅은 회색 채움. 파란 글자 버튼이 흩어져 있던 것(12-06 갤럭시)
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 8),
+    child: Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        if (onPropose != null)
+          FilledButton(style: appSmallButton, onPressed: onPropose, child: const Text('채용 제안하기')),
+        OutlinedButton(style: appSmallButton, onPressed: onChat, child: Text(chatLabel)),
+      ],
+    ),
   );
 }
