@@ -578,13 +578,21 @@ class _ClientMainScreenState extends State<ClientMainScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body:
-          _selectedIndex == 1 && _att
-              ? Scaffold(
-                appBar: const AlbailjuAppBar(title: '출퇴근'),
-                body: _attendance,
-              )
-              : _cachedScreens[_selectedIndex],
+      body: _selectedIndex == 1 && _att
+          ? Scaffold(
+              appBar: AlbailjuAppBar(
+                title: '출퇴근',
+                actions: [
+                  AlbailjuPostJobCta(
+                    label: '공고',
+                    onPressed: () => Navigator.pushNamed(context, '/post_job'),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+              ),
+              body: _attendance,
+            )
+          : _cachedScreens[_selectedIndex],
       bottomNavigationBar: _buildBottomNav(),
     );
   }

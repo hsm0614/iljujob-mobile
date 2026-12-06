@@ -741,6 +741,10 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
         title: '지원자',
         brand: true,
         actions: [
+          AlbailjuPostJobCta(
+            label: '공고',
+            onPressed: () => Navigator.pushNamed(context, '/post_job'),
+          ),
           IconButton(
             tooltip: '새로고침',
             icon: const Icon(Icons.refresh_rounded),
@@ -1519,7 +1523,8 @@ class ApplicantActions extends StatelessWidget {
     spacing: 8,
     crossAxisAlignment: WrapCrossAlignment.center,
     children: [
-      if (onPropose != null) FilledButton(onPressed: onPropose, child: const Text('이 사람 쓸게요')),
+      if (onPropose != null)
+        FilledButton(onPressed: onPropose, child: const Text('채용 제안하기')),
       TextButton(onPressed: onChat, child: Text(chatLabel)),
     ],
   );
