@@ -63,6 +63,17 @@ void main() {
     );
   });
 
+  test('알바생 제안 총액(workTotalPayText): 시급은 휴게 빼고, 2만 원 이상은 일급 그대로, 밤샘', () {
+    WorkConfirmation c(int wage, String s, String e) => WorkConfirmation.fromJson({
+      'id': 1, 'chat_room_id': 1, 'job_id': 1, 'worker_id': 1, 'client_id': 1, 'work_date': '2099-01-03',
+      'start_time': s, 'end_time': e, 'hourly_wage': wage, 'status': 'proposed',
+    });
+    expect(workTotalPayText(c(12000, '17:00:00', '22:00:00')), '총 54,000원');
+    expect(workTotalPayText(c(10000, '22:00', '06:00')), '총 75,000원');
+    expect(workTotalPayText(c(70000, '14:30', '18:30')), '총 70,000원');
+    expect(workTotalPayText(c(0, '09:00', '18:00')), isNull);
+  });
+
   test('마감 안내 제목: 모두 대기면 보낼 사람이 없어요', () {
     expect(ariClosingTitle(active: 0, held: 2), '보낼 사람이 없어요 (대기 2명)');
     expect(ariClosingTitle(active: 3, held: 1), '다른 지원자 3명에게 마감 알리기');

@@ -137,7 +137,7 @@ class _AriAiIntroSheetState extends State<AriAiIntroSheet> {
 
 // ─── 2. 지원자 카드 ──────────────────────────────────────────────
 
-/// 공고 하나의 지원자 카드(지원 순서 그대로). [채용] → 2a 조건 확인 카드, [대기로 두기], 채용 확정 뒤 마감 안내
+/// 공고 하나의 지원자 카드(지원 순서 그대로). [이 사람 쓸게요] → 근무 제안 시트, 확정 뒤 마감 안내
 class AriApplicantsScreen extends StatefulWidget {
   final JobApplicantGroup group;
   const AriApplicantsScreen({super.key, required this.group});
@@ -148,7 +148,6 @@ class AriApplicantsScreen extends StatefulWidget {
 class _AriApplicantsScreenState extends State<AriApplicantsScreen> {
   List<Map<String, dynamic>>? _cards;
   Map<String, dynamic>? _closing;
-  Map<String, dynamic>? _ai;
   String? _error;
 
   int get _jobId => widget.group.jobId;
@@ -157,14 +156,7 @@ class _AriApplicantsScreenState extends State<AriApplicantsScreen> {
   void initState() {
     super.initState();
     _load();
-    WidgetsBinding.instance.addPostFrameCallback((_) => maybeShowAriAiIntro(context, _jobId).then((_) => _loadAi()));
-  }
-
-  Future<void> _loadAi() async {
-    try {
-      final ai = await AriService.aiReplyInfo(_jobId);
-      if (mounted) setState(() => _ai = ai);
-    } catch (_) {}
+    WidgetsBinding.instance.addPostFrameCallback((_) => maybeShowAriAiIntro(context, _jobId));
   }
 
   Future<void> _load() async {
@@ -206,16 +198,6 @@ class _AriApplicantsScreenState extends State<AriApplicantsScreen> {
     _load();
   }
 
-  Future<void> _hold(Map c, bool hold) async {
-    try {
-      await AriService.hold(_jobId, (c['worker_id'] as num).toInt(), hold);
-      _snack(hold ? '대기로 뒀어요. 마감 알림에서 빠져요.' : '대기를 풀었어요.');
-    } catch (e) {
-      _snack(_err(e));
-    }
-    _load();
-  }
-
   void _chat(Map c) {
     final room = (c['chat_room_id'] as num?)?.toInt();
     if (room == null) return;
@@ -248,7 +230,6 @@ class _AriApplicantsScreenState extends State<AriApplicantsScreen> {
     final cards = _cards;
     final closing = _closing;
     final recipients = ((closing?['recipients'] as List?) ?? const []).length;
-    final aiOn = _ai != null && _ai!['source'] != 'off';
     return Scaffold(
       backgroundColor: AppColors.bgPage,
       appBar: AppBar(title: Text(widget.group.jobTitle, maxLines: 1, overflow: TextOverflow.ellipsis)),
@@ -261,18 +242,6 @@ class _AriApplicantsScreenState extends State<AriApplicantsScreen> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
                 children: [
-                  if (_ai != null)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Iljui(size: 28),
-                      title: Text(aiOn ? '아리가 먼저 물어봐요' : '사장님이 직접 답해요', style: AppTextStyles.body1), // 12-06 대표
-                      subtitle: const Text('무엇을 묻는지·끄는 법 보기', style: AppTextStyles.caption),
-                      trailing: const Icon(Icons.chevron_right_rounded, color: AppColors.textTertiary),
-                      onTap: () async {
-                        await showAriAiIntroSheet(context, _jobId, _ai!);
-                        _loadAi();
-                      },
-                    ),
                   if (closing?['ready'] == true && recipients > 0)
                     Container(
                       margin: const EdgeInsets.only(bottom: 12),
@@ -307,7 +276,6 @@ class _AriApplicantsScreenState extends State<AriApplicantsScreen> {
                     AriApplicantCard(
                       card: c,
                       onHire: () => _hire(c),
-                      onHold: (h) => _hold(c, h),
                       onChat: c['chat_room_id'] == null ? null : () => _chat(c),
                     ),
                 ],
@@ -317,13 +285,12 @@ class _AriApplicantsScreenState extends State<AriApplicantsScreen> {
   }
 }
 
-/// 지원자 한 명: 이름·상태 · 확인된 사실 칸만(빈 칸·확인 시각은 안 보임, 12-06 대표) · 추천 이유 있을 때만 · [채팅] [대기로 두기] · [이 사람 쓸게요]
+/// 지원자 한 명: 이름·상태 · 확인된 사실 칸만(빈 칸·확인 시각은 안 보임, 12-06 대표) · 추천 이유 있을 때만 · [채팅] · [이 사람 쓸게요]
 class AriApplicantCard extends StatelessWidget {
   final Map<String, dynamic> card;
   final VoidCallback? onHire;
-  final void Function(bool hold)? onHold;
   final VoidCallback? onChat;
-  const AriApplicantCard({super.key, required this.card, this.onHire, this.onHold, this.onChat});
+  const AriApplicantCard({super.key, required this.card, this.onHire, this.onChat});
 
   @override
   Widget build(BuildContext context) {
@@ -395,17 +362,8 @@ class AriApplicantCard extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 8),
-          Row(
-            children: [
-              if (onChat != null) TextButton(onPressed: onChat, child: const Text('채팅')),
-              if (open && onHold != null)
-                TextButton(
-                  onPressed: () => onHold!(status != 'held'),
-                  child: Text(status == 'held' ? '대기 풀기' : '대기로 두기'),
-                ),
-            ],
-          ),
-          // 사장님이 할 일은 이것 하나 — 320pt에서 [채팅]·[대기로 두기] 옆에 두면 넘쳐서 한 줄 통째로
+          if (onChat != null) TextButton(onPressed: onChat, child: const Text('채팅')),
+          // 사장님이 할 일은 이것 하나 — 한 줄 통째로
           if (open && onHire != null)
             SizedBox(
               width: double.infinity,

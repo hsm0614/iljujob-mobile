@@ -111,7 +111,7 @@ void main() {
     await t.pumpWidget(const SizedBox()); // 타이머 정리
   });
 
-  testWidgets('기록 카드: 320pt에서 긴 이름·정정·찍힌 길이 넘치지 않는다', (t) async {
+  testWidgets('기록 카드: 출근·퇴근·쉰 시간만(찍힌 길·확인 차례 없음), 320pt 긴 이름·정정 넘침 없음', (t) async {
     t.view.physicalSize = const Size(320, 900);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -136,27 +136,20 @@ void main() {
         'after': {'in_at': '2026-12-05T00:02:00.000Z', 'out_at': '2026-12-05T05:35:00.000Z', 'break_min': 30},
       },
     };
-    final punches = [
-      {'kind': 'in', 'side': 'worker', 'method': 'qr', 'server_at': '2026-12-05T00:02:00.000Z', 'stated_at': null},
-      {
-        'kind': 'in',
-        'side': 'owner',
-        'method': 'owner',
-        'server_at': '2026-12-05T00:40:00.000Z',
-        'stated_at': '2026-12-05T00:10:00.000Z',
-      },
-      {'kind': 'out', 'side': 'worker', 'method': 'app', 'server_at': '2026-12-05T06:05:00.000Z', 'stated_at': null},
-    ];
     await t.pumpWidget(
       MaterialApp(
         theme: AppTheme.theme,
-        home: Scaffold(body: SingleChildScrollView(child: AriRecordCard(a: a, punches: punches, owner: true))),
+        home: Scaffold(body: SingleChildScrollView(child: AriRecordCard(a: a, owner: true))),
       ),
     );
     expect(t.takeException(), isNull);
-    expect(find.text('5시간 3분 일치 · 30분 확인 중'), findsOneWidget);
-    expect(find.text('00:40에 적음 · 적어 준 시각 09:10 · 사장님 대신 적기'), findsNothing); // KST로 보여야 한다
-    expect(find.text('09:40에 적음 · 적어 준 시각 09:10 · 사장님 대신 적기'), findsOneWidget);
+    expect(find.text('09:02'), findsOneWidget); // KST
+    expect(find.text('15:05'), findsOneWidget);
+    expect(find.text('30분'), findsOneWidget);
+    expect(find.textContaining('일치'), findsNothing);
+    expect(find.textContaining('적어 준 시각'), findsNothing);
+    expect(find.textContaining('확인 차례'), findsNothing);
+    expect(find.text('사장님이 고쳤어요'), findsOneWidget);
     expect(find.text('퇴근 15:05 → 14:35'), findsOneWidget);
   });
 

@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../config/app_theme.dart';
 
 /// 채팅 한 방의 '지금 단계' (2026-10). 목록·대화방이 같은 문구를 쓰게 한 곳에 둔다.
-/// 흐름: 긴급호출 응답 → 채용 제안 대기 → 제안 수락 → 출근 예정 → 근무 완료.
+/// 흐름: 긴급호출 응답 → 근무 제안 → 확정 → 출근함 → 끝남(12-06 대표: 알바생·사장님 같은 말).
 /// [needsAction]이면 주황(내가 할 일), 확정·완료는 초록, 나머지는 회색.
 class ChatStage {
   final String label;
@@ -61,22 +61,19 @@ ChatStage? chatStageOf({
 
   switch (workStatus) {
     case 'proposed':
-      if (past) return const ChatStage('지난 채용 제안', plain);
+      if (past) return const ChatStage('지난 제안', plain);
       return isWorker
-          ? const ChatStage('채용 제안 확인 필요', action, needsAction: true)
+          ? const ChatStage('답해 주세요', action, needsAction: true)
           : const ChatStage('답 기다리는 중', plain);
     case 'accepted':
     case 'scheduled':
     case 'day_before_confirmed':
     case 'day_of_confirmed':
-      // 사장님 꼬리표는 '답 기다리는 중 → 확정 → 출근함 → 끝남' 넷으로(12-06 아리 정리). 알바생 말은 그대로
-      return past
-          ? const ChatStage('근무일 지남', plain)
-          : ChatStage(isWorker ? '출근 예정' : '확정', ok);
+      return past ? const ChatStage('근무일 지남', plain) : const ChatStage('확정', ok);
     case 'checked_in':
       return const ChatStage('출근함', ok);
     case 'completed':
-      return ChatStage(isWorker ? '근무 완료' : '끝남', ok);
+      return const ChatStage('끝남', ok);
     case 'no_show':
       return const ChatStage('노쇼', AppColors.error);
   }
@@ -84,7 +81,7 @@ ChatStage? chatStageOf({
   if (applicationStatus == 'cancelled') {
     return const ChatStage('지원 취소', plain);
   }
-  if (applicationStatus == 'completed') return ChatStage(isWorker ? '근무 완료' : '끝남', ok);
+  if (applicationStatus == 'completed') return const ChatStage('끝남', ok);
 
   if (isUrgent) {
     switch (urgentStatus) {
@@ -94,15 +91,15 @@ ChatStage? chatStageOf({
             : const ChatStage('긴급호출 보냄', plain);
       case 'accepted':
       case 'time_adjusted':
-        // 긴급호출 수락 ≠ 출근 확정 — 다음은 사장님의 채용 제안
+        // 긴급호출 수락 ≠ 확정 — 다음은 사장님의 근무 제안
         return isWorker
-            ? const ChatStage('채용 제안 기다리는 중', plain)
+            ? const ChatStage('근무 제안 기다리는 중', plain)
             : const ChatStage('쓸지 정해 주세요', action, needsAction: true);
       case 'rejected':
         return const ChatStage('긴급호출 거절', plain);
     }
   }
 
-  if (applicationStatus == 'confirmed') return ChatStage(isWorker ? '채용 확정' : '확정', ok);
+  if (applicationStatus == 'confirmed') return const ChatStage('확정', ok);
   return null;
 }

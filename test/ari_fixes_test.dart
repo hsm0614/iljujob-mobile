@@ -27,8 +27,8 @@ void main() {
     home: Scaffold(body: Center(child: SizedBox(width: width, child: SingleChildScrollView(child: child)))),
   );
 
-  test('출퇴근 방식: gps = 위치 확인', () {
-    expect(ariMethodLabel['gps'], '위치 확인');
+  test('아리 꼬리표: 확정 → 출근함 → 끝남, 찍힌 길(앱 확인 없음)은 안 보임(12-06 대표)', () {
+    expect([for (final s in ['before', 'working', 'waiting', 'confirmed']) ariStateLabel[s]], ['확정', '출근함', '끝남', '끝남']);
   });
 
   group('출근 확인 뒤', () {
@@ -70,18 +70,61 @@ void main() {
             isCompleted: false,
             status: 'active',
             checkedIn: true,
-            checkinDistanceM: 0,
           ),
         ),
       );
       await t.pumpWidget(panel());
-      expect(find.text('출근 확인됐어요 (0m)'), findsOneWidget);
+      expect(find.text('출근했어요'), findsOneWidget);
       expect(find.text('후기 남기기'), findsNothing);
+    });
+
+    testWidgets('시범 가게 알바생: 출근 뒤 [퇴근했어요] 하나, 아닌 가게는 그대로(12-06 대표)', (t) async {
+      var out = false;
+      Widget panel({VoidCallback? clockOut}) => MaterialApp(
+        home: Scaffold(
+          body: ChatRoomJobPanel(
+            jobSource: {'title': '홀', 'start_date': today, 'start_time': '00:00', 'end_time': '23:59'},
+            userType: 'worker',
+            isConfirmed: true,
+            isCompleted: false,
+            status: 'active',
+            checkedIn: true,
+            workConfirmationStatus: 'checked_in',
+            onClockOut: clockOut,
+          ),
+        ),
+      );
+      await t.pumpWidget(panel(clockOut: () => out = true));
+      expect(find.text('출근했어요 · 끝나면 눌러 주세요'), findsOneWidget);
+      await t.tap(find.text('퇴근했어요'));
+      expect(out, isTrue);
+      await t.pumpWidget(panel());
+      expect(find.text('퇴근했어요'), findsNothing);
+      expect(find.text('출근했어요'), findsOneWidget);
+    });
+
+    testWidgets('알바생 말: 근무 제안이 왔어요 · 확정됐어요', (t) async {
+      Widget panel({bool confirmed = false, String? wc}) => MaterialApp(
+        home: Scaffold(
+          body: ChatRoomJobPanel(
+            jobSource: const {'title': '홀', 'start_date': '2099-01-01', 'start_time': '09:00', 'end_time': '18:00', 'weekdays': '월'},
+            userType: 'worker',
+            isConfirmed: confirmed,
+            isCompleted: false,
+            status: 'active',
+            workConfirmationStatus: wc,
+          ),
+        ),
+      );
+      await t.pumpWidget(panel(wc: 'proposed'));
+      expect(find.text('근무 제안이 왔어요'), findsOneWidget);
+      await t.pumpWidget(panel(confirmed: true, wc: 'accepted'));
+      expect(find.text('확정됐어요 · 근무일에 알림이 가요'), findsOneWidget);
     });
 
     testWidgets('시범 가게 사장님: 근무 끝은 [완료 처리] 대신 [확인] 하나(12-06 §0)', (t) async {
       var opened = false;
-      Widget panel({VoidCallback? confirm}) => MaterialApp(
+      Widget panel({VoidCallback? confirm, WorkConfirmation? open}) => MaterialApp(
         home: Scaffold(
           body: ChatRoomJobPanel(
             jobSource: {'title': '홀', 'start_date': today, 'start_time': '09:00', 'end_time': '18:00'},
@@ -91,6 +134,8 @@ void main() {
             status: 'active',
             onMarkCompleted: () {},
             onConfirmRecord: confirm,
+            openWork: open,
+            workConfirmationStatus: open?.status,
           ),
         ),
       );
@@ -98,8 +143,50 @@ void main() {
       expect(find.text('근무 끝났어요'), findsNothing);
       await t.tap(find.text('확인'));
       expect(opened, isTrue);
+      // 근무 끝 시각 전엔 [확인] 없이 한 줄만(12-06 대표)
+      await t.pumpWidget(panel(confirm: () {}, open: wc('accepted', date: '2099-01-01')));
+      expect(find.text('확인'), findsNothing);
+      expect(find.text(keepWords('확정됐어요 · 근무일에 알림이 가요')), findsOneWidget);
+      await t.pumpWidget(panel(confirm: () {}, open: wc('checked_in', date: '2099-01-01')));
+      expect(find.text(keepWords('출근했어요')), findsOneWidget);
+      await t.pumpWidget(panel(confirm: () {}, open: wc('checked_in', date: '2020-01-01')));
+      expect(find.text('확인'), findsOneWidget);
       await t.pumpWidget(panel()); // 아리 배정이 없는 가게는 [근무 끝났어요](누르면 한 번 묻는다)
       expect(find.text('근무 끝났어요'), findsOneWidget);
+    });
+
+    testWidgets('사장님 줄: 대화 수락 대기·오래 답 없는 제안·누르면 근무 시트', (t) async {
+      var opened = false;
+      Widget panel({String status = 'active', WorkConfirmation? open, VoidCallback? onOpen}) => MaterialApp(
+        home: Scaffold(
+          body: ChatRoomJobPanel(
+            jobSource: const {'title': '홀', 'start_date': '2099-01-01', 'start_time': '09:00', 'end_time': '18:00'},
+            userType: 'client',
+            isConfirmed: false,
+            isCompleted: false,
+            status: status,
+            workConfirmationStatus: open?.status,
+            openWork: open,
+            onOpenWork: onOpen,
+          ),
+        ),
+      );
+      await t.pumpWidget(panel(status: 'pending'));
+      expect(find.text(keepWords('알바생이 대화를 수락하면 바로 채팅할 수 있어요')), findsOneWidget);
+      WorkConfirmation proposed(String at) => WorkConfirmation.fromJson({
+        'id': 1, 'chat_room_id': 1, 'job_id': 1, 'worker_id': 1, 'client_id': 1,
+        'work_date': '2099-01-01', 'start_time': '09:00', 'end_time': '18:00', 'hourly_wage': 12000,
+        'status': 'proposed', 'proposed_at': at,
+      });
+      final now = DateTime.now().toUtc();
+      String iso(DateTime d) => d.toIso8601String();
+      await t.pumpWidget(panel(open: proposed(iso(now.subtract(const Duration(hours: 1)))), onOpen: () => opened = true));
+      expect(find.text(keepWords('알바생 수락을 기다리고 있어요')), findsOneWidget);
+      expect(find.byIcon(Icons.chevron_right_rounded), findsWidgets);
+      await t.tap(find.text(keepWords('알바생 수락을 기다리고 있어요')));
+      expect(opened, isTrue);
+      await t.pumpWidget(panel(open: proposed(iso(now.subtract(const Duration(hours: 30))))));
+      expect(find.text(keepWords('알바생이 아직 답하지 않았어요')), findsOneWidget);
     });
 
     testWidgets('근무가 이미 끝난 방: [완료 처리] 대신 [이 사람 쓸게요](12-06 시험)', (t) async {
@@ -154,16 +241,27 @@ void main() {
       expect(acceptedReminderText('2099-01-01'), contains('전날'));
     });
 
-    testWidgets('알바생 단계 첫 칸은 제안 받음, 사장님은 제안 보냄', (t) async {
-      await t.pumpWidget(host(WorkConfirmationCard(confirm: wc('proposed', date: '2099-01-01'), userType: 'worker', onAccept: () {}, onReject: () {})));
-      expect(find.text('제안 받음'), findsOneWidget);
+    testWidgets('알바생 제안 카드: 총 금액·[할게요]만, 단계·조건 확인·매장 묻기 없음. 사장님은 단계 그대로(12-06 대표)', (t) async {
+      await t.pumpWidget(host(WorkConfirmationCard(confirm: wc('proposed', date: '2099-01-01'), userType: 'worker', onAccept: () {}, onReject: () {}), width: 320));
+      expect(find.text('근무 제안'), findsOneWidget);
+      expect(find.text('답해 주세요'), findsOneWidget);
+      expect(find.text('총 54,000원'), findsOneWidget); // 17~22시 12,000원 - 휴게 30분
+      expect(find.text('시급 12,000원'), findsOneWidget);
+      expect(find.text('할게요'), findsOneWidget);
+      expect(find.text('제안 받음'), findsNothing);
+      expect(find.text('조건 확인'), findsNothing);
+      expect(find.text('매장에 물어보기'), findsNothing);
+      expect(t.takeException(), isNull);
       await t.pumpWidget(host(WorkConfirmationCard(confirm: wc('proposed', date: '2099-01-01'), userType: 'client')));
       expect(find.text('제안 보냄'), findsOneWidget);
     });
 
-    test('채팅 목록 단계는 채용 제안', () {
-      final s = chatStageOf(isWorker: true, workStatus: 'proposed', workDate: '2099-01-01');
-      expect(s?.label, '채용 제안 확인 필요');
+    test('알바생 말 넷: 답해 주세요 → 확정 → 출근함 → 끝남', () {
+      String? s(String w) => chatStageOf(isWorker: true, workStatus: w, workDate: '2099-01-01')?.label;
+      expect([s('proposed'), s('day_of_confirmed'), s('checked_in'), s('completed')], ['답해 주세요', '확정', '출근함', '끝남']);
+      expect([for (final w in ['proposed', 'accepted', 'checked_in', 'completed']) workPlainLabel(wc(w), worker: true)],
+          ['답해 주세요', '확정', '출근함', '끝남']);
+      expect(workStatusHint(wc('checked_in'), 'worker'), '출근했어요.');
     });
   });
 

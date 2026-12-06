@@ -4,7 +4,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:iljujob/data/services/work_confirmation_service.dart';
 import 'package:iljujob/presentation/chat/work_confirmation_card.dart';
 
-// 근무 약속 카드(묶음 2a): 제안 보냄 → 수락 대기 → 확정 → 출근 → 완료, 지난 제안은 회색·버튼 없음
+// 근무 카드(묶음 2a): 제안 보냄 → 답 기다림 → 확정 → 출근 → 완료, 지난 제안은 회색·버튼 없음
 void main() {
   setUpAll(() => initializeDateFormatting('ko_KR'));
 
@@ -85,6 +85,6 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('지난 제안'), findsOneWidget);
     expect(find.text('할게요'), findsNothing);
-    expect(find.text('수락 대기'), findsNothing);
+    expect(find.text('답 기다림'), findsNothing);
   });
 }

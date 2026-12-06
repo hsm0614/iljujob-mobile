@@ -4,7 +4,7 @@
 // - CancelApplicationDialog   : 지원 취소 확인 다이얼로그
 // - ChatImageBubble           : 채팅 이미지 버블 (Hero 전환 포함)
 // - AlbailjuChatAppBarTitle   : 앱바 타이틀 (상태 칩 + 이름 + 공고명)
-// - AriChatBand               : 아리가 응대 중일 때 방 맨 위 띠
+// - AriChatBand               : 아리가 먼저 묻는 동안 방 맨 위 띠
 
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -223,20 +223,8 @@ class AlbailjuChatAppBarTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool isPending = status == 'pending';
-    final bool isBlocked = status == 'blocked';
-    final bool isCancelled = status == 'cancelled' || status == 'canceled';
-
-    // 2026-10: 거의 모든 방이 '채팅중'이라 초록 칩은 정보가 없었다 → 평소엔 이름만,
-    // 대기·취소·차단처럼 메시지를 못 보낼 때만 한 줄. 공고 제목은 바로 아래 공고 줄과 중복이라 뺐다
-    final String? note =
-        isPending
-            ? '수락 기다리는 중'
-            : isCancelled
-            ? '지원이 취소된 채팅'
-            : isBlocked
-            ? '차단된 채팅'
-            : null;
+    // 평소엔 이름만, 차단일 때만 한 줄. 대기·취소는 공고 줄·취소 띠가 이미 말한다(12-06 대표 "난잡해" — 같은 말 4번)
+    final String? note = status == 'blocked' ? '차단된 채팅' : null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -252,7 +240,7 @@ class AlbailjuChatAppBarTitle extends StatelessWidget {
           Text(
             note,
             style: AppTextStyles.caption.copyWith(
-              color: isPending ? AppColors.badgeUrgent : AppColors.textSecondary,
+              color: AppColors.textSecondary,
             ),
           )
         else if (summary != null)
@@ -272,16 +260,14 @@ class AlbailjuChatAppBarTitle extends StatelessWidget {
 
 class AriChatBand extends StatelessWidget {
   final bool isClient;
-  /// 사장님만: [멈추기]
-  final VoidCallback? onStop;
-  const AriChatBand({super.key, required this.isClient, this.onStop});
+  const AriChatBand({super.key, required this.isClient});
 
   @override
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
       constraints: const BoxConstraints(minHeight: 40),
-      padding: EdgeInsets.fromLTRB(16, 6, onStop == null ? 16 : 4, 6),
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
       decoration: const BoxDecoration(
         color: AppColors.primaryLight,
         border: Border(bottom: BorderSide(color: AppColors.primaryMid)),
@@ -293,8 +279,8 @@ class AriChatBand extends StatelessWidget {
           Expanded(
             child: Text(
               keepWords(isClient
-                  ? '아리가 대신 묻고 있어요 · 사장님이 쓰시면 아리는 멈춰요'
-                  : '아리(자동 안내)가 먼저 몇 가지 여쭤봐요'),
+                  ? '아리가 먼저 물어봐요 · 사장님이 답하면 아리는 멈춰요'
+                  : '사장님이 이 답을 보고 골라요 · 두 가지만 답하면 돼요'),
               style: AppTextStyles.caption.copyWith(
                 fontSize: AppFontSize.meta,
                 fontWeight: FontWeight.w600,
@@ -302,7 +288,6 @@ class AriChatBand extends StatelessWidget {
               ),
             ),
           ),
-          if (onStop != null) TextButton(onPressed: onStop, child: const Text('멈추기')),
         ],
       ),
     );

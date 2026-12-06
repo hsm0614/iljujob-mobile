@@ -11,7 +11,7 @@ import '../../widget/app_ui.dart';
 import 'ari_owner_screens.dart' show AriReplaceScreen, shareAriLink;
 
 /// 아리 근무 한 건(#419) — 사장님·알바생 같은 화면. 사장님 응답에만 link_url이 있어 그걸로 쪽을 가린다.
-/// 기록(출근·퇴근·쉰 시간)과 어느 길로 찍혔는지, 누가 확인할 차례인지, [맞아요]/[달라요]/[고치기].
+/// 기록(출근·퇴근·쉰 시간). 확인은 사장님 [기록이 맞아요] 하나, 고칠 것은 '기록이 틀려요' 뒤에(12-06 대표).
 class AriAssignmentScreen extends StatefulWidget {
   final int id;
 
@@ -24,9 +24,6 @@ class AriAssignmentScreen extends StatefulWidget {
   State<AriAssignmentScreen> createState() => _AriAssignmentScreenState();
 }
 
-/// 알바생이 [출근했어요]/[퇴근했어요]를 누르고 카메라로 가는 동안 기억해 두는 것(10분)
-({int id, String kind, DateTime at})? ariPendingQr;
-
 /// albailju://ari/punch?qr=… — 알바생 앱이면 근무를 찾아 QR로 찍는다
 Future<void> openAriQrLink(NavigatorState? nav, Uri uri) async {
   final code = uri.queryParameters['qr'];
@@ -34,37 +31,32 @@ Future<void> openAriQrLink(NavigatorState? nav, Uri uri) async {
   void say(String m) => ScaffoldMessenger.maybeOf(nav.context)?.showSnackBar(SnackBar(content: Text(m)));
   final prefs = await SharedPreferences.getInstance();
   if (prefs.getString('userType') != 'worker') return say('알바생 앱에서 찍어 주세요.');
-  var p = ariPendingQr;
-  ariPendingQr = null;
-  if (p == null || DateTime.now().difference(p.at).inMinutes >= 10) {
-    try {
-      final today = ariTodayYmd();
-      final yesterday = ariTodayYmd(DateTime.now().toUtc().subtract(const Duration(days: 1)));
-      final a =
-          (await AriService.me()).where((a) {
-            final r = a['record'] as Map;
-            return a['status'] == 'active' &&
-                a['answer'] != 'no' &&
-                r['out_at'] == null &&
-                [today, yesterday].contains((a['slot'] as Map)['work_date']);
-          }).firstOrNull;
-      if (a == null) return say('오늘 근무를 찾지 못했어요.');
-      p = (
-        id: (a['id'] as num).toInt(),
-        kind: (a['record'] as Map)['in_at'] == null ? 'in' : 'out',
-        at: DateTime.now(),
-      );
-    } catch (e) {
-      return say('$e');
-    }
+  Map? found;
+  try {
+    final today = ariTodayYmd();
+    final yesterday = ariTodayYmd(DateTime.now().toUtc().subtract(const Duration(days: 1)));
+    found =
+        (await AriService.me()).where((a) {
+          final r = a['record'] as Map;
+          return a['status'] == 'active' &&
+              a['answer'] != 'no' &&
+              r['out_at'] == null &&
+              [today, yesterday].contains((a['slot'] as Map)['work_date']);
+        }).firstOrNull;
+  } catch (e) {
+    return say('$e');
   }
-  nav.push(MaterialPageRoute(builder: (_) => AriAssignmentScreen(id: p!.id, qr: code, qrKind: p.kind)));
+  final a = found;
+  if (a == null) return say('오늘 근무를 찾지 못했어요.');
+  final kind = (a['record'] as Map)['in_at'] == null ? 'in' : 'out';
+  nav.push(MaterialPageRoute(builder: (_) => AriAssignmentScreen(id: (a['id'] as num).toInt(), qr: code, qrKind: kind)));
 }
 
 class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
   Map<String, dynamic>? _a;
   String? _error;
   bool _busy = false;
+  bool _fixOpen = false; // 사장님 '기록이 틀려요'를 눌러 대신 적기·고치기를 펼쳤나
 
   bool get _owner => _a?['link_url'] != null;
   Map get _rec => (_a?['record'] as Map?) ?? const {};
@@ -125,31 +117,19 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
       fresh = r['already'] != true && r['duplicate'] != true;
       return r['already'] == true ? '이미 $hm에 $word했어요.' : '$hm $word을 남겼어요.';
     });
-    // 퇴근 뒤 이어서 묻기: 몇 시부터(출근이 비었을 때) → 쉰 시간
-    if (!_owner && kind == 'out' && fresh && mounted && _a != null) {
-      final steps = ariWorkerSteps(_a!, _punches);
-      if (steps.contains(AriStep.askStart)) await _askStart();
-      if (!mounted || _a == null) return;
-      if (ariWorkerSteps(_a!, _punches).contains(AriStep.askBreak)) await _askBreak();
+    // QR로 퇴근했으면 쉰 시간만 이어서 묻는다(시트 하나)
+    if (!_owner && kind == 'out' && fresh && mounted && _rec['out_at'] != null && _rec['break_min'] == null) {
+      if (await _askAriBreak(context, widget.id)) await _load();
     }
   }
 
-  Future<void> _workerPunch(String kind) async {
+  /// 알바생 [퇴근했어요] — 채팅 위 줄과 같은 길(showAriClockOut)
+  Future<void> _clockOut() async {
     if (_busy) return;
-    final word = kind == 'in' ? '출근' : '퇴근';
-    ariPendingQr = (id: widget.id, kind: kind, at: DateTime.now());
-    final noQr = await showAppSheet(
-      context,
-      title: '가게 QR을 찍어 주세요',
-      message:
-          '사장님 휴대폰의 QR을 내 휴대폰 카메라로 찍으면 알바일주가 열리면서 $word이 남아요. '
-          'QR이 없으면 앱으로만 남길 수 있어요(사장님이 따로 확인해요).',
-      cancelLabel: 'QR 찍을게요',
-      confirmLabel: 'QR 없이 $word',
-    );
-    if (!noQr || !mounted) return;
-    ariPendingQr = null;
-    await _punch(kind, method: 'app');
+    setState(() => _busy = true);
+    await showAriClockOut(context, widget.id);
+    await _load();
+    if (mounted) setState(() => _busy = false);
   }
 
   Future<void> _askStart() async {
@@ -164,42 +144,10 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
   }
 
   Future<void> _askBreak() async {
-    final pick = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      builder:
-          (ctx) => AppSheetFrame(
-            title: '실제로 얼마나 쉬었나요?',
-            body: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text('일하는 도중, 일을 맡지 않고 자유롭게 쉰 시간이에요. 답하지 않으면 빼지 않아요.', style: AppTextStyles.body2),
-                const SizedBox(height: 12),
-                for (final (v, label) in const [('30', '30분'), ('other', '다른 시간만큼'), ('none', '못 쉬었어요')])
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: SizedBox(
-                      height: 52,
-                      child: OutlinedButton(onPressed: () => Navigator.pop(ctx, v), child: Text(label)),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-    );
-    if (pick == null || !mounted) return;
-    int? minutes;
-    if (pick == 'other') {
-      minutes = await _askMinutes(context, '몇 분 쉬었나요?');
-      if (minutes == null) return;
-    }
-    await _run(() async {
-      await AriService.setBreak(widget.id, pick, minutes);
-      return '쉰 시간을 남겼어요.';
-    });
+    if (await _askAriBreak(context, widget.id)) await _load();
   }
 
-  /// 공고로 잡힌 근무(근무 약속에서 온 배정)는 갈게요·못 가요·대타를 채팅의 근무 약속에서 한다(묶음 2a, 서버 409 USE_WORK_CONFIRMATION)
+  /// 공고로 잡힌 근무(채팅 근무 카드에서 온 배정)는 갈게요·못 가요·대타·출퇴근을 채팅에서 한다(묶음 2a, 서버 409 USE_WORK_CONFIRMATION)
   bool get _fromJob => _a?['confirmation_id'] != null;
 
   Future<void> _openWorkChat() async {
@@ -208,7 +156,7 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
     final me = _owner ? null : (await SharedPreferences.getInstance()).getInt('userId');
     final roomId = await AriService.workChatRoom(a, workerId: me).catchError((_) => null);
     if (!mounted) return;
-    if (roomId == null) return _say('채팅 목록에서 이 가게와의 근무 약속을 열어 주세요.');
+    if (roomId == null) return _say('채팅 목록에서 이 가게 채팅을 열어 주세요.');
     // 이름 없이 열면 머리에 '상대방'만 보였다(12-05 시험) — 푸시로 여는 길처럼 방 정보를 받아 넘긴다
     final info = await AriService.chatJobInfo(roomId);
     if (!mounted) return;
@@ -283,7 +231,7 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
     final hm = await _pickHm(
       context,
       title: '${kind == 'in' ? '출근' : '퇴근'} 시각 대신 적기',
-      hint: '직원에게 바로 보이고, 다르면 직원이 고칠 수 있어요.',
+      hint: '알바생에게 바로 보이고, 다르면 알바생이 고칠 수 있어요.',
       initial: '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
     );
     if (hm == null) return;
@@ -411,7 +359,7 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
                 child: ListView(
                   padding: EdgeInsets.fromLTRB(0, 12, 0, 24 + MediaQuery.paddingOf(context).bottom),
                   children: [
-                    AriRecordCard(a: a, punches: _punches, owner: _owner),
+                    AriRecordCard(a: a, owner: _owner),
                     TossCard(
                       children: [
                         Padding(
@@ -448,6 +396,13 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
     if (a['replaces_id'] != null && a['answer'] == 'yes' && a['status'] == 'active') {
       out.add(_note('대신 가기로 했어요. 못 가게 되면 사장님께 직접 알려 주세요.')); // ACCEPTED_LOCKED: 앱에선 못 바꿈
     }
+    // 공고 근무는 출근·퇴근이 채팅 위 [출근 확인] → [퇴근했어요] 한 길(12-06 대표). 여기선 안내만
+    if (_fromJob && (steps.contains(AriStep.punchIn) || steps.contains(AriStep.punchOut))) {
+      out
+        ..add(_note('근무일에 채팅에서 [출근 확인]을 눌러 주세요. 퇴근도 채팅에서 남겨요.'))
+        ..add(_outline('채팅 열기', _openWorkChat))
+        ..add(_gap);
+    }
     for (final s in steps) {
       switch (s) {
         case AriStep.closed:
@@ -456,8 +411,8 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
           out.add(_note('못 간다고 답했어요. 사장님께 알렸어요.'));
         case AriStep.cancel:
           out
-            ..add(_note(_fromJob ? '공고로 잡힌 근무예요. 못 가게 되면 채팅의 근무 약속에서 알려 주세요.' : '갈게요로 답했어요.'))
-            ..add(_outline(_fromJob ? '근무 약속 열기' : '못 가게 됐어요', _cancel))
+            ..add(_note(_fromJob ? '공고로 잡힌 근무예요. 못 가게 되면 채팅에서 알려 주세요.' : '갈게요로 답했어요.'))
+            ..add(_outline(_fromJob ? '채팅 열기' : '못 가게 됐어요', _cancel))
             ..add(_gap);
         case AriStep.answer:
           out
@@ -465,15 +420,16 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
             ..add(_gap)
             ..add(_pair(_outline('못 가요', () => _answer(false)), _primary('갈게요', () => _answer(true))))
             ..add(_gap);
-        case AriStep.punchIn:
+        case AriStep.punchIn when !_fromJob:
           out
-            ..add(_primary('출근했어요', () => _workerPunch('in')))
+            ..add(_primary('출근했어요', () => _punch('in', method: 'app')))
             ..add(_gap);
-        case AriStep.punchOut:
+        case AriStep.punchOut when !_fromJob:
           out
-            ..add(_outline('퇴근했어요', () => _workerPunch('out')))
-            ..add(const SizedBox(height: 6))
-            ..add(_note('출근을 못 찍었어도 퇴근은 남길 수 있어요.'));
+            ..add(_outline('퇴근했어요', _clockOut))
+            ..add(_gap);
+        case AriStep.punchIn || AriStep.punchOut:
+          break;
         case AriStep.askStart:
           out
             ..add(_note('출근 기록이 비어 있어요.'))
@@ -481,14 +437,16 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
             ..add(_gap);
         case AriStep.askBreak:
           out
-            ..add(_note('쉰 시간: 아직 답 없음(일한 시간에서 빼지 않아요)'))
-            ..add(_outline('실제로 쉰 시간 답하기', _askBreak))
+            ..add(_outline('쉰 시간 답하기', _askBreak))
             ..add(_gap);
+        case AriStep.review when _rec['owner_ok_at'] != null && a['open_correction'] == null:
+          out.add(_note('근무가 끝났어요.'));
         case AriStep.review:
-          out.addAll(_review(a, 'worker'));
+          // 알바생은 기록을 확인하지 않는다(사장님 [기록이 맞아요] 하나, 12-06 대표). 사장님이 고친 값에 답하기·고치기만
+          out.addAll(_corrections(a, 'worker') ?? [_outline('고치기', _correct)]);
       }
     }
-    if (out.isEmpty) out.add(_note('근무 3시간 전부터 출근을 찍을 수 있어요.'));
+    if (out.isEmpty) out.add(_note('근무일에 채팅에서 출근 확인을 눌러 주세요.'));
     return out;
   }
 
@@ -496,13 +454,10 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
     final staff = (a['staff'] as Map?) ?? const {};
     final mine = _punches.whereType<Map>().where((p) => p['side'] == 'owner');
     final offers = ((a['offers'] as List?) ?? const []).whereType<Map>().toList();
+    final r = _rec;
     final out = <Widget>[];
-    // 공고로 채용한 근무: 채용·계약·노쇼는 채팅의 근무 약속이 원본(묶음 2a) — 서버가 방을 알려 줄 때만
-    if (a['chat_room_id'] != null) {
-      out
-        ..add(_outline('채팅 보기', _openWorkChat))
-        ..add(_gap);
-    }
+    // 사장님 [기록이 맞아요] 뒤 = 근무 끝(서버 completed). 고칠 버튼 없음
+    if (r['owner_ok_at'] != null && a['open_correction'] == null) return [_note('근무가 끝났어요.')];
     if (a['status'] == 'active' && a['answer'] == 'no' && a['replaces_id'] == null) {
       if (offers.isNotEmpty) {
         out.add(_note('물어본 분: ${offers.map((o) => '${o['name']}(${ariAnswerLabel[o['answer']] ?? ''})').join(', ')}'));
@@ -519,9 +474,19 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
         )
         ..add(_gap);
     }
-    if (a['status'] == 'active') {
-      final needIn = !mine.any((p) => p['kind'] == 'in');
-      final needOut = !mine.any((p) => p['kind'] == 'out');
+    final corr = _corrections(a, 'owner');
+    if (corr != null) {
+      out.addAll(corr);
+    } else if (r['in_at'] != null && r['out_at'] != null) {
+      out
+        ..add(_primary('기록이 맞아요', _confirm))
+        ..add(_gap);
+    }
+    // 대신 적기·고치기는 '기록이 틀려요' 뒤로. 기록이 빈 채 끝난 근무(needs_check)는 고칠 것뿐이라 바로 보인다
+    final needIn = a['status'] == 'active' && !mine.any((p) => p['kind'] == 'in');
+    final needOut = a['status'] == 'active' && !mine.any((p) => p['kind'] == 'out');
+    final ownOpen = (a['open_correction'] as Map?)?['by_side'] == 'owner' && a['open_correction']['status'] == 'open';
+    if (_fixOpen || r['state'] == 'needs_check') {
       if (needIn || needOut) {
         out
           ..add(
@@ -535,70 +500,61 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
           )
           ..add(_gap);
       }
+      if (!ownOpen) out.add(_outline('고치기', _correct));
+    } else if (needIn || needOut || !ownOpen) {
+      out.add(
+        Center(
+          child: TextButton(
+            onPressed: () => setState(() => _fixOpen = true),
+            style: TextButton.styleFrom(foregroundColor: AppColors.textSecondary),
+            child: const Text('기록이 틀려요'),
+          ),
+        ),
+      );
     }
-    // 공고로 뽑은 알바생(근무 약속에 붙음)은 앱으로 지원한 사람 — 링크 안내는 직원 근무표만(12-06 시험)
+    // 공고로 뽑은 알바생(근무 카드에 붙음)은 앱으로 지원한 사람 — 링크 안내는 직원 근무표만(12-06 시험)
     if (staff['has_app'] != true && a['confirmation_id'] == null) {
       out
+        ..add(_gap)
         ..add(_note('앱이 없는 분이에요. 링크로 갈게요·못 가요, 출퇴근, 고치기를 해요.'))
-        ..add(_outline('링크 보내기', () => _share(a['link_url'] as String?)))
-        ..add(_gap);
+        ..add(_outline('링크 보내기', () => _share(a['link_url'] as String?)));
     }
-    out.addAll(_review(a, 'owner'));
     return out;
   }
 
-  /// [맞아요]/[달라요]/[고치기] — 사장님·알바생 같은 규칙
-  List<Widget> _review(Map a, String me) {
+  /// 사장님 [기록이 맞아요] = 근무 끝(서버 completed, 12-06 §0 '[확인] 하나')
+  Future<void> _confirm() => _run(() async {
+    final res = await AriService.confirm(widget.id, (_rec['version'] as num).toInt());
+    return res['completed'] == true ? '근무를 마쳤어요.' : '확인했어요.';
+  });
+
+  /// 열린 정정이 있으면 그 줄(상대가 고쳤으면 [달라요]/[맞아요], 내가 고쳤으면 기다림 안내). 없으면 null
+  List<Widget>? _corrections(Map a, String me) {
     final oc = a['open_correction'] as Map?;
-    final r = _rec;
-    final out = <Widget>[];
-    if (oc != null && oc['by_side'] != me) {
-      out
-        ..add(Text(oc['status'] == 'disputed' ? '확인 중이에요. 고친 값이 맞으면 [맞아요]' : '상대가 고친 값이 맞나요?', style: AppTextStyles.h3))
-        ..add(_gap)
-        ..add(
-          oc['status'] == 'open'
-              ? _pair(_outline('달라요', () => _answerCorr(oc, false)), _primary('맞아요', () => _answerCorr(oc, true)))
-              : _primary('맞아요', () => _answerCorr(oc, true)),
-        )
-        ..add(_gap);
-    } else if (oc != null) {
-      out.add(
-        _note(
-          oc['status'] == 'disputed' ? '상대가 달라요라고 했어요. 일치하는 시간까지는 인정되고, 차이만 확인 중이에요.' : '상대 확인을 기다려요. 맞다고 하면 반영돼요.',
-        ),
-      );
-    } else if (r['in_at'] != null && r['out_at'] != null) {
-      if (r['${me}_ok_at'] == null) {
-        out
-          ..add(
-            _primary(
-              '기록이 맞아요',
-              () => _run(() async {
-                final res = await AriService.confirm(widget.id, (r['version'] as num).toInt());
-                // 사장님 [맞아요] = 근무 완료(서버 completed, 12-06 §0 '[확인] 하나')
-                return res['completed'] == true ? '근무를 마쳤어요.' : '맞아요를 남겼어요.';
-              }),
-            ),
-          )
-          ..add(_gap);
-      } else {
-        out.add(_note(r['state'] == 'confirmed' ? '양쪽이 확인했어요.' : '맞아요를 눌렀어요. 상대 확인을 기다려요.'));
-      }
+    if (oc == null) return null;
+    final other = me == 'owner' ? '알바생' : '사장님';
+    if (oc['by_side'] == me) {
+      return [
+        _note(oc['status'] == 'disputed' ? '$other이 달라요라고 했어요. 일치하는 시간까지는 인정되고, 차이만 확인 중이에요.' : '$other 확인을 기다려요. 맞다고 하면 반영돼요.'),
+      ];
     }
-    if (!(oc != null && oc['by_side'] == me && oc['status'] == 'open')) out.add(_outline('고치기', _correct));
-    return out;
+    return [
+      Text(oc['status'] == 'disputed' ? '확인 중이에요. 고친 값이 맞으면 [맞아요]' : '$other이 고친 값이 맞나요?', style: AppTextStyles.h3),
+      _gap,
+      oc['status'] == 'open'
+          ? _pair(_outline('달라요', () => _answerCorr(oc, false)), _primary('맞아요', () => _answerCorr(oc, true)))
+          : _primary('맞아요', () => _answerCorr(oc, true)),
+      _gap,
+    ];
   }
 
   Future<void> _answerCorr(Map oc, bool agree) => _run(() async {
-    final r = await AriService.answerCorrection((oc['id'] as num).toInt(), agree);
-    if (!agree) return '달라요를 남겼어요. 일치하는 시간까지는 인정돼요.';
-    // 양쪽 확인 여부는 서버 both_ok 그대로(다른 칸이 그사이 바뀌었으면 다시 [맞아요])
-    return r['both_ok'] == true ? '고친 값으로 양쪽 확인됐어요.' : '고친 값을 반영했어요. 다른 기록이 바뀌어서 양쪽이 다시 [맞아요]를 눌러 주세요.';
+    await AriService.answerCorrection((oc['id'] as num).toInt(), agree);
+    return agree ? '고친 값을 반영했어요.' : '달라요를 남겼어요. 일치하는 시간까지는 인정돼요.';
   });
 
   Widget _history(List list) {
-    const st = {'open': '확인 대기', 'disputed': '확인 중', 'agreed': '반영', 'superseded': '새로 고쳐서 대체'};
+    const st = {'open': '확인 전', 'disputed': '확인 중', 'agreed': '반영', 'superseded': '새로 고쳐서 대체'};
     return TossCard(
       title: '고친 기록',
       children: [
@@ -609,7 +565,7 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '${c['by_side'] == 'owner' ? '사장님' : '직원'} · ${st[c['status']] ?? ''} · ${ariHm(c['created_at'])}',
+                  '${c['by_side'] == 'owner' ? '사장님' : '알바생'} · ${st[c['status']] ?? ''} · ${ariHm(c['created_at'])}',
                   style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w600),
                 ),
                 Text('이유: ${c['reason']}', style: AppTextStyles.body2),
@@ -619,6 +575,73 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
           ),
       ],
     );
+  }
+}
+
+/// 알바생 [퇴근했어요] 한 번 — 퇴근을 남기고, 쉰 시간을 아직 안 적었으면 시트 한 장으로 묻는다(12-06 대표 '근무 뒤 단계 줄이기').
+/// 채팅 위 줄과 근무 화면이 같이 쓴다. 퇴근이 남았으면(이미 남아 있었어도) true
+Future<bool> showAriClockOut(BuildContext context, int assignmentId) async {
+  final m = ScaffoldMessenger.maybeOf(context);
+  final Map<String, dynamic> r;
+  try {
+    r = await AriService.punch(assignmentId, 'out', method: 'app');
+  } catch (e) {
+    m?.showSnackBar(SnackBar(content: Text('$e')));
+    return false;
+  }
+  final p = (r['punch'] as Map?) ?? const {};
+  final hm = ariHm(p['stated_at'] ?? p['server_at']);
+  m?.showSnackBar(SnackBar(content: Text(r['already'] == true ? '이미 $hm에 퇴근했어요.' : '$hm 퇴근을 남겼어요.')));
+  // 이미 답했으면 묻지 않는다(서버 BREAK_ALREADY)
+  final rec = await AriService.detail(assignmentId).then((a) => a['record'] as Map?, onError: (_) => null);
+  if (rec != null && rec['break_min'] == null && context.mounted) await _askAriBreak(context, assignmentId);
+  return true;
+}
+
+/// 쉰 시간 시트: [30분] [못 쉼] [기타](분 입력). 남겼으면 true
+Future<bool> _askAriBreak(BuildContext context, int assignmentId) async {
+  final pick = await showModalBottomSheet<String>(
+    context: context,
+    isScrollControlled: true,
+    builder:
+        (ctx) => AppSheetFrame(
+          title: '쉬는 시간 얼마나 쉬었어요?',
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text('실제로 쉰 시간만 골라 주세요', style: AppTextStyles.body2),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  for (final (v, label) in const [('30', '30분'), ('none', '못 쉼'), ('other', '기타')]) ...[
+                    if (v != '30') const SizedBox(width: 8),
+                    Expanded(
+                      child: SizedBox(
+                        height: 52,
+                        child: OutlinedButton(onPressed: () => Navigator.pop(ctx, v), child: Text(label)),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ],
+          ),
+        ),
+  );
+  if (pick == null || !context.mounted) return false;
+  final m = ScaffoldMessenger.maybeOf(context);
+  int? minutes;
+  if (pick == 'other') {
+    minutes = await _askMinutes(context, '몇 분 쉬었어요?');
+    if (minutes == null) return false;
+  }
+  try {
+    await AriService.setBreak(assignmentId, pick, minutes);
+    m?.showSnackBar(const SnackBar(content: Text('쉰 시간을 남겼어요.')));
+    return true;
+  } catch (e) {
+    m?.showSnackBar(SnackBar(content: Text('$e')));
+    return false;
   }
 }
 
@@ -632,13 +655,12 @@ List<String> ariChanges(Map c) {
   ];
 }
 
-/// 근무 한 건 기록 카드 — 출근·퇴근·쉰 시간, 찍힌 길, 일치/확인 중 시간, 누가 확인할 차례
+/// 근무 한 건 기록 카드 — 출근·퇴근·쉰 시간만(찍힌 길·확인 차례는 안 보임, 12-06 대표). 고친 값이 열려 있으면 그 내용
 class AriRecordCard extends StatelessWidget {
   final Map a;
-  final List punches;
   final bool owner;
   final VoidCallback? onTap;
-  const AriRecordCard({super.key, required this.a, this.punches = const [], required this.owner, this.onTap});
+  const AriRecordCard({super.key, required this.a, required this.owner, this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -649,48 +671,17 @@ class AriRecordCard extends StatelessWidget {
     final tone = switch (state) {
       'confirmed' => TossBadgeTone.green,
       'finding' => TossBadgeTone.blue,
-      'cant_come' || 'disputed' || 'needs_check' => TossBadgeTone.orange,
+      'cant_come' || 'disputed' => TossBadgeTone.orange,
       _ => TossBadgeTone.neutral,
-    };
-    final m = (r['minutes'] as Map?) ?? const {};
-    final agreed = (m['agreed'] as num?)?.toInt();
-    final pending = (m['pending'] as num?)?.toInt() ?? 0;
-    final next = switch (r['next']) {
-      'owner' => owner ? '내 확인 차례' : '사장님 확인 차례',
-      'worker' => owner ? '직원 확인 차례' : '내 확인 차례',
-      'both' => '둘 다 확인 차례',
-      _ => null,
     };
     final oc = a['open_correction'] as Map?;
 
-    List<Widget> punchLines(String kind) => [
-      for (final p in punches.whereType<Map>().where((p) => p['kind'] == kind))
-        Text(
-          [
-            if (p['stated_at'] != null) ...[
-              '${ariHm(p['server_at'])}에 적음',
-              '적어 준 시각 ${ariHm(p['stated_at'])}',
-            ] else
-              ariHm(p['server_at']),
-            ariMethodLabel[p['method']] ?? '${p['method']}',
-            if (p['method'] != 'owner') p['side'] == 'owner' ? '사장님' : '본인',
-          ].join(' · '),
-          style: AppTextStyles.caption,
-        ),
-    ];
-
-    Widget row(String label, String value, [List<Widget> sub = const []]) => Padding(
+    Widget row(String label, String value) => Padding(
       padding: const EdgeInsets.fromLTRB(20, 6, 20, 6),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(width: 64, child: Text(label, style: AppTextStyles.body2)),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [Text(value, style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w600)), ...sub],
-            ),
-          ),
+          Expanded(child: Text(value, style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w600))),
         ],
       ),
     );
@@ -699,13 +690,8 @@ class AriRecordCard extends StatelessWidget {
       title: owner ? '${staff['name'] ?? ''}' : '${a['company_name'] ?? ''}',
       action: Padding(
         padding: const EdgeInsets.only(right: 12),
-        // 사장님 꼬리표는 '확정 → 출근함'(12-06 아리 정리). 알바생 말은 그대로
-        child: TossBadge(
-          (owner ? const {'before': '확정', 'working': '출근함', 'needs_check': '끝남', 'waiting': '끝남', 'confirmed': '끝남'}[state] : null) ??
-              ariStateLabel[state] ??
-              state,
-          tone: tone,
-        ),
+        // 사장님·알바생 같은 꼬리표 '확정 → 출근함 → 끝남'(12-06 대표)
+        child: TossBadge(ariStateLabel[state] ?? state, tone: tone),
       ),
       children: [
         Padding(
@@ -716,12 +702,9 @@ class AriRecordCard extends StatelessWidget {
             style: AppTextStyles.body2,
           ),
         ),
-        row('출근', ariHm(r['in_at']), punchLines('in')),
-        row('퇴근', ariHm(r['out_at']), punchLines('out')),
+        row('출근', ariHm(r['in_at'])),
+        row('퇴근', ariHm(r['out_at'])),
         row('쉰 시간', ariBreak(r['break_min'])),
-        if (agreed != null && (agreed > 0 || pending > 0))
-          row('일한 시간', pending > 0 ? '${ariMinutes(agreed)} 일치 · ${ariMinutes(pending)} 확인 중' : ariMinutes(agreed)),
-        if (next != null && !owner) row('확인', next), // 사장님은 [기록이 맞아요] 버튼이 곧 이 말
         if (oc != null)
           Container(
             margin: const EdgeInsets.fromLTRB(20, 6, 20, 8),
@@ -731,7 +714,7 @@ class AriRecordCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '${oc['by_side'] == 'owner' ? '사장님' : '직원'}이 고쳤어요 · ${oc['status'] == 'disputed' ? '확인 중' : '확인 대기'}',
+                  '${oc['by_side'] == 'owner' ? '사장님' : '알바생'}이 고쳤어요',
                   style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w600),
                 ),
                 Text('이유: ${oc['reason']}', style: AppTextStyles.body2),

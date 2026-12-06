@@ -40,16 +40,15 @@ String? replySpeedLabel(int n, int within1h, int within24h) {
   return null;
 }
 
-/// 출근확정(work_confirmations.status) 이름 — 채팅 카드 칩과 내 활동이 공유
+/// 근무(work_confirmations.status) 이름 — 채팅 근무 카드(workPlainLabel)와 내 활동이 이 한 곳을 쓴다.
+/// 알바생 말 넷: 답해 주세요 → 확정 → 출근함 → 끝남(12-06 대표)
 String workStatusLabel(String s) => switch (s) {
-  'proposed' => '채용 제안',
-  'accepted' || 'scheduled' => '출근 예정',
-  'day_before_confirmed' => '전날 확인 완료',
-  'day_of_confirmed' => '당일 확인 완료',
-  'checked_in' => '출근 완료',
-  'completed' => '근무 완료',
-  'cancelled' => '확정 취소',
-  'no_show' => '노쇼',
+  'proposed' => '답해 주세요',
+  'accepted' || 'scheduled' || 'day_before_confirmed' || 'day_of_confirmed' => '확정',
+  'checked_in' => '출근함',
+  'completed' => '끝남',
+  'cancelled' => '취소됨',
+  'no_show' => '안 옴',
   _ => s,
 };
 
@@ -65,17 +64,17 @@ ApplyStage applyStageOf({
 }) {
   switch (workStatus) {
     case 'proposed':
-      return const ApplyStage('채용 제안', '채팅에서 답하기', AppColors.badgeUrgent);
+      return ApplyStage(workStatusLabel(workStatus!), '채팅에서 답하기', AppColors.badgeUrgent);
     case 'accepted' || 'scheduled' || 'day_before_confirmed' || 'day_of_confirmed':
       return ApplyStage(workStatusLabel(workStatus!), '채팅에서 일정 확인', AppColors.textPrimary);
     case 'checked_in' || 'completed':
       return ApplyStage(workStatusLabel(workStatus!), null, AppColors.badgeSameDay);
     case 'no_show':
-      return const ApplyStage('노쇼', null, AppColors.error);
+      return ApplyStage(workStatusLabel(workStatus!), null, AppColors.error);
   }
-  if (isCompleted) return const ApplyStage('근무 완료', null, AppColors.badgeSameDay);
+  if (isCompleted) return ApplyStage(workStatusLabel('completed'), null, AppColors.badgeSameDay);
   if (isConfirmed || jobStatus == 'hired' || jobStatus == 'confirmed') {
-    return const ApplyStage('채용 확정', '채팅에서 일정 확인', AppColors.badgeSameDay);
+    return ApplyStage(workStatusLabel('accepted'), '채팅에서 일정 확인', AppColors.badgeSameDay);
   }
   if (jobStatus != 'active') return const ApplyStage('마감', null, AppColors.textTertiary);
   if (clientReplied) {

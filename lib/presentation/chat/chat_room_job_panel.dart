@@ -3,7 +3,6 @@
 // 채팅방 상단 공고 요약 패널과 관련 배너 모음.
 // - ChatRoomJobPanel      : 공고 요약 + 클라이언트/워커 액션 버튼
 // - ChatRoomConsentBanner : 워커 수락/거절 배너
-// - ChatRoomWaitingBanner : 클라이언트 대기 배너
 // - ChatRoomCancelledBanner : 알바생 취소 배너
 
 import 'package:iljujob/widget/job_list_tile.dart';
@@ -12,6 +11,7 @@ import 'package:iljujob/utils/pay_display.dart';
 import 'package:iljujob/utils/chat_stage.dart';
 import 'package:iljujob/config/app_theme.dart';
 import 'chat_room_helpers.dart';
+import '../../data/services/work_confirmation_service.dart';
 import 'package:iljujob/widget/app_ui.dart' show keepWords;
 
 // ─────────────────────────────────────────────
@@ -27,9 +27,13 @@ class ChatRoomJobPanel extends StatelessWidget {
   final bool isCompleted;
   final bool hasPendingWorkConfirmation;
   final String? workConfirmationStatus;
+  /// 지금 열린 근무(제안~출근). 사장님 [확인]은 이 근무의 끝 시각이 지난 뒤에만, 오래 답 없는 제안 안내도 이걸로
+  final WorkConfirmation? openWork;
   final String status;
 
   // 클라이언트 액션 콜백
+  /// 사장님: 상태 줄을 누르면 근무 시트(계약서·노쇼 신고·대체 후보) — 맨 위 고정 카드 대신(12-06 대표 "난잡해")
+  final VoidCallback? onOpenWork;
   /// 근무 끝난 알바생 평가 (true=또 부르고 싶어요). 이미 했으면 null
   final ValueChanged<bool>? onEvaluate;
   final VoidCallback? onMarkCompleted;
@@ -45,10 +49,11 @@ class ChatRoomJobPanel extends StatelessWidget {
   final bool canCancel;
   final bool checkedIn;
   final bool noWorkToday;
-  final int? checkinDistanceM;
   final bool checkinLoading;
   final bool hasReviewed;
   final bool workerWorkConfirmed;
+  /// 시범 가게(아리 배정) 알바생: 출근 뒤 [퇴근했어요]
+  final VoidCallback? onClockOut;
   final VoidCallback? onOpenCalendar;
   final VoidCallback? onCancelWorkSession;
   final VoidCallback? onCheckin;
@@ -66,8 +71,10 @@ class ChatRoomJobPanel extends StatelessWidget {
     required this.isCompleted,
     this.hasPendingWorkConfirmation = false,
     this.workConfirmationStatus,
+    this.openWork,
     required this.status,
     // 클라이언트
+    this.onOpenWork,
     this.onMarkCompleted,
     this.onConfirmRecord,
     this.workDone = false,
@@ -79,10 +86,10 @@ class ChatRoomJobPanel extends StatelessWidget {
     this.canCancel = false,
     this.checkedIn = false,
     this.noWorkToday = false,
-    this.checkinDistanceM,
     this.checkinLoading = false,
     this.hasReviewed = false,
     this.workerWorkConfirmed = false,
+    this.onClockOut,
     this.onOpenCalendar,
     this.onCancelWorkSession,
     this.onCheckin,
@@ -232,7 +239,9 @@ class ChatRoomJobPanel extends StatelessWidget {
                 isCompleted: isCompleted,
                 hasPendingWorkConfirmation: hasPendingWorkConfirmation,
                 workConfirmationStatus: workConfirmationStatus,
+                openWork: openWork,
                 status: status,
+                onOpenWork: onOpenWork,
                 onMarkCompleted: onMarkCompleted,
                 onConfirmRecord: onConfirmRecord,
                 workDone: workDone,
@@ -248,7 +257,6 @@ class ChatRoomJobPanel extends StatelessWidget {
                 canCancel: canCancel,
                 checkedIn: checkedIn,
                 noWorkToday: noWorkToday,
-                checkinDistanceM: checkinDistanceM,
                 checkinLoading: checkinLoading,
                 hasReviewed: hasReviewed,
                 isConfirmed: isConfirmed,
@@ -256,6 +264,8 @@ class ChatRoomJobPanel extends StatelessWidget {
                 workDayPassed: _workDayPassed,
                 workEnded: _workEnded,
                 proposalWaiting: workConfirmationStatus == 'proposed',
+                workOpen: workConfirmationStatus != null,
+                onClockOut: onClockOut,
                 onOpenCalendar: onOpenCalendar,
                 onCancelWorkSession: onCancelWorkSession,
                 onCheckin: onCheckin,
@@ -277,7 +287,9 @@ class _ClientActions extends StatelessWidget {
   final bool isCompleted;
   final bool hasPendingWorkConfirmation;
   final String? workConfirmationStatus;
+  final WorkConfirmation? openWork;
   final String status;
+  final VoidCallback? onOpenWork;
   final VoidCallback? onMarkCompleted;
   /// 시범 가게(아리 배정이 붙은 근무): 사장님 [완료 처리] 대신 [확인] → 출퇴근 기록 화면(12-06 §0 '근무 끝나면 [확인] 하나')
   final VoidCallback? onConfirmRecord;
@@ -291,7 +303,9 @@ class _ClientActions extends StatelessWidget {
     required this.isCompleted,
     required this.hasPendingWorkConfirmation,
     this.workConfirmationStatus,
+    this.openWork,
     required this.status,
+    this.onOpenWork,
     this.onMarkCompleted,
     this.onConfirmRecord,
     this.workDone = false,
@@ -351,9 +365,16 @@ class _ClientActions extends StatelessWidget {
       label = '이 사람 쓸게요';
       onTap = onProposeWorkConfirmation;
     } else if ((isConfirmed || isCheckedIn) && onConfirmRecord != null) {
-      line = isCheckedIn ? '출근했어요 · 끝나면 출퇴근 시간을 확인해 주세요' : '근무가 끝나면 출퇴근 시간을 확인해 주세요';
-      label = '확인';
-      onTap = onConfirmRecord;
+      // [확인]은 근무 끝 시각이 지난 뒤에만(12-06 대표) — 그 전엔 누를 게 없다. 근무를 모르면 예전처럼 바로
+      final w = openWork;
+      if (w == null || workShiftEnded(w.workDate, startTime: w.startTime, endTime: w.endTime)) {
+        line = isCheckedIn ? '출근했어요 · 끝나면 출퇴근 시간을 확인해 주세요' : '근무가 끝나면 출퇴근 시간을 확인해 주세요';
+        label = '확인';
+        onTap = onConfirmRecord;
+      } else {
+        line = isCheckedIn ? '출근했어요' : '확정됐어요 · 근무일에 알림이 가요';
+        icon = isCheckedIn ? Icons.check_circle_rounded : Icons.event_available_rounded;
+      }
     } else if (isConfirmed || isCheckedIn) {
       line = isCheckedIn ? '출근 확인됐어요 · 끝나면 눌러 주세요' : '근무가 끝나면 눌러 주세요';
       label = '근무 끝났어요';
@@ -362,7 +383,14 @@ class _ClientActions extends StatelessWidget {
       line = '확정됐어요 · 근무일에 알림이 가요';
       icon = Icons.event_available_rounded;
     } else if (isWaitingWorker || hasOpenConfirmation) {
-      line = '알바생 수락을 기다리고 있어요';
+      // 24시간 넘게 답이 없으면 — 예전 입력창 위 '답 부탁하기' 줄을 이 줄로 합쳤다
+      final at = openWork?.status == 'proposed' ? openWork?.proposedAt : null;
+      final stale = at != null && DateTime.now().toUtc().difference(at) >= const Duration(hours: 24);
+      line = stale ? '알바생이 아직 답하지 않았어요' : '알바생 수락을 기다리고 있어요';
+      icon = Icons.hourglass_top_rounded;
+    } else if (status == 'pending') {
+      // 대화 수락 대기 — 예전엔 노란 띠·앱바·입력창까지 같은 말을 네 번 했다
+      line = '알바생이 대화를 수락하면 바로 채팅할 수 있어요';
       icon = Icons.hourglass_top_rounded;
     } else if (!isActive) {
       line = '지금은 근무를 보낼 수 없어요';
@@ -373,13 +401,14 @@ class _ClientActions extends StatelessWidget {
       onTap = onProposeWorkConfirmation;
     }
 
-    return Row(
+    final row = Row(
       children: [
         if (icon != null) ...[
           Icon(icon, size: 16, color: AppColors.textSecondary),
           const SizedBox(width: 6),
         ],
         Expanded(child: Text(keepWords(line), style: AppTextStyles.body2)),
+        if (onOpenWork != null) const Icon(Icons.chevron_right_rounded, size: 20, color: AppColors.textTertiary),
         if (label != null) ...[
           const SizedBox(width: 12),
           ElevatedButton(
@@ -394,6 +423,8 @@ class _ClientActions extends StatelessWidget {
         ],
       ],
     );
+    if (onOpenWork == null) return row;
+    return InkWell(onTap: onOpenWork, borderRadius: BorderRadius.circular(AppRadius.md), child: row);
   }
 }
 
@@ -411,7 +442,6 @@ class _WorkerActions extends StatelessWidget {
   final bool checkedIn;
   /// 서버가 오늘 확정 근무가 없다고 함(checkin-status can_checkin=false, NO_WORK_TODAY) — [출근 확인] 숨김(12-06 §4)
   final bool noWorkToday;
-  final int? checkinDistanceM;
   final bool checkinLoading;
   final bool hasReviewed;
   final bool isConfirmed;
@@ -420,8 +450,12 @@ class _WorkerActions extends StatelessWidget {
   final bool workDayPassed;
   /// 근무가 끝났다(오늘 근무면 끝 시각 뒤) — 출근 확인만으로는 후기를 띄우지 않는다
   final bool workEnded;
-  /// 사장님 출근 제안이 와서 알바생 답을 기다린다
+  /// 사장님 근무 제안이 와서 알바생 답을 기다린다
   final bool proposalWaiting;
+  /// 열린 근무(제안~출근)가 있다 — 끝나면(completed) 없어진다
+  final bool workOpen;
+  /// 시범 가게(아리 배정): 출근 뒤 [퇴근했어요]. null이면 예전 그대로
+  final VoidCallback? onClockOut;
   final VoidCallback? onOpenCalendar;
   final VoidCallback? onCancelWorkSession;
   final VoidCallback? onCheckin;
@@ -444,7 +478,8 @@ class _WorkerActions extends StatelessWidget {
     this.workDayPassed = false,
     this.workEnded = false,
     this.proposalWaiting = false,
-    this.checkinDistanceM,
+    this.workOpen = false,
+    this.onClockOut,
     this.onOpenCalendar,
     this.onCancelWorkSession,
     this.onCheckin,
@@ -489,10 +524,13 @@ class _WorkerActions extends StatelessWidget {
     } else if (canCheckin) {
       line = '근무지에 도착하면 출근 확인을 눌러 주세요';
       action = (label: '출근 확인', onTap: onCheckin, loading: checkinLoading, primary: true);
+    } else if (checkedIn && onClockOut != null && workOpen && !isCompleted && !_isCancelled) {
+      // 시범 가게: 출근 → 퇴근 버튼 하나(12-06 대표). 끝 시각이 지나도 퇴근을 남길 때까지
+      line = '출근했어요 · 끝나면 눌러 주세요';
+      icon = Icons.check_circle_rounded;
+      action = (label: '퇴근했어요', onTap: onClockOut, loading: false, primary: true);
     } else if (ended) {
-      line = checkedIn
-          ? (checkinDistanceM != null ? '출근 확인됐어요 (${checkinDistanceM}m)' : '출근 확인됐어요')
-          : '근무가 끝났어요';
+      line = '근무가 끝났어요';
       icon = checkedIn ? Icons.check_circle_rounded : null;
       action = hasReviewed
           ? null
@@ -500,19 +538,19 @@ class _WorkerActions extends StatelessWidget {
       if (hasReviewed) line = '$line · 후기를 남겼어요';
     } else if (checkedIn) {
       // 출근 확인 뒤 근무 중 — 후기는 근무가 끝난 뒤에
-      line = checkinDistanceM != null ? '출근 확인됐어요 (${checkinDistanceM}m)' : '출근 확인됐어요';
+      line = '출근했어요';
       icon = Icons.check_circle_rounded;
     } else if (_hireConfirmed) {
-      line = '출근 확정됐어요 · 근무일에 알림이 가요';
+      line = '확정됐어요 · 근무일에 알림이 가요';
       icon = Icons.event_available_rounded;
     } else if (proposalWaiting) {
-      // 제안이 와 있는데 '조건을 맞춰 보세요'로 남아 답할 게 있다는 게 안 보였다(11-15)
-      line = '채용 제안이 왔어요 · 아래 근무 카드에서 답해 주세요';
+      // 답하는 버튼은 바로 아래 근무 카드에 있다 — 여기선 알리기만
+      line = '근무 제안이 왔어요';
       icon = Icons.mark_email_unread_outlined;
     } else {
       line = '채팅으로 근무 조건을 맞춰 보세요';
     }
-    // 옛 [캘린더에 추가](/chat/confirm-work, work_sessions)는 없앴다(묶음 2a) — 캘린더는 근무 약속 카드의 [캘린더에 추가]
+    // 옛 [캘린더에 추가](/chat/confirm-work, work_sessions)는 없앴다(묶음 2a) — 캘린더는 근무 카드의 [캘린더에 추가]
 
     final links = <(String, VoidCallback?)>[
       if (!isWeekdaysJob && hasWorkSession) ('캘린더 보기', onOpenCalendar),
@@ -664,47 +702,6 @@ class ChatRoomConsentBanner extends StatelessWidget {
                       ),
                     )
                     : const Text('수락'),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────
-// 클라이언트 대기 배너
-// ─────────────────────────────────────────────
-
-class ChatRoomWaitingBanner extends StatelessWidget {
-  final bool show;
-
-  const ChatRoomWaitingBanner({super.key, required this.show});
-
-  @override
-  Widget build(BuildContext context) {
-    if (!show) return const SizedBox.shrink();
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      decoration: const BoxDecoration(
-        color: AppColors.warningLight,
-        border: Border(
-          bottom: BorderSide(color: AppColors.warningBorder, width: 0.5),
-        ),
-      ),
-      child: const Row(
-        children: [
-          Icon(
-            Icons.hourglass_bottom_rounded,
-            size: 18,
-            color: AppColors.badgeUrgent,
-          ),
-          SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              '알바생이 대화를 수락하면\n바로 채팅할 수 있어요.',
-              style: TextStyle(fontSize: AppFontSize.meta, color: AppColors.warningDark),
-            ),
           ),
         ],
       ),

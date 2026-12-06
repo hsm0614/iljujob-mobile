@@ -26,6 +26,8 @@ class WorkConfirmation {
   final bool expired;
   /// 시범 가게(아리)면 이 약속의 근무 기록 번호 — 출퇴근·정정은 아리 근무 화면에서
   final int? ariAssignmentId;
+  /// 아리 기록의 퇴근 시각(서버 ari_out_at). 있으면 알바생 [퇴근했어요]를 다시 띄우지 않는다
+  final DateTime? ariOutAt;
   /// 여러 날 제안(묶음 2b)이면 같은 묶음의 첫 약속 번호. 하루짜리는 null
   final int? groupId;
   /// 수락 시각(서버 accepted_at). 없으면 한 번도 수락된 적 없는 제안
@@ -57,6 +59,7 @@ class WorkConfirmation {
     this.calendarUrl,
     this.expired = false,
     this.ariAssignmentId,
+    this.ariOutAt,
     this.groupId,
     this.acceptedAt,
   });
@@ -100,6 +103,7 @@ class WorkConfirmation {
     calendarUrl: j['calendar_url']?.toString(),
     expired: j['expired'] == true || j['expired'] == 1,
     ariAssignmentId: (j['ari_assignment_id'] as num?)?.toInt(),
+    ariOutAt: _parseUtc(j['ari_out_at']),
     groupId: (j['group_id'] as num?)?.toInt(),
     acceptedAt: _parseUtc(j['accepted_at']),
   );

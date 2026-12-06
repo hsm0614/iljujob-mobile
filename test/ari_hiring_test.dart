@@ -57,13 +57,11 @@ void main() {
       'reason': reason,
     };
 
-    testWidgets('빈 사실·이유·확인 시각은 안 보임(12-06), 순위 표시 없음, [이 사람 쓸게요]·[대기로 두기]', (t) async {
+    testWidgets('빈 사실·이유·확인 시각은 안 보임(12-06), 순위 표시 없음, [이 사람 쓸게요]만(대기로 두기 없음)', (t) async {
       var hired = false;
-      bool? held;
       await t.pumpWidget(host(AriApplicantCard(
         card: card(),
         onHire: () => hired = true,
-        onHold: (h) => held = h,
         onChat: () {},
       ), width: 320));
       expect(find.text('김알바'), findsOneWidget);
@@ -76,20 +74,18 @@ void main() {
       expect(find.textContaining('위'), findsNothing); // '1위' 같은 순위 없음
       await t.tap(find.text('이 사람 쓸게요'));
       expect(hired, isTrue);
-      await t.tap(find.text('대기로 두기'));
-      expect(held, isTrue);
+      expect(find.text('대기로 두기'), findsNothing);
       expect(t.takeException(), isNull); // 320pt 넘침 없음
     });
 
-    testWidgets('대기로 둔 사람은 [대기 풀기], 채용된 사람은 버튼 없음', (t) async {
-      await t.pumpWidget(host(AriApplicantCard(card: card(status: 'held', reason: '지난 출근 5번 모두 왔어요'), onHire: () {}, onHold: (_) {})));
-      expect(find.text('대기 풀기'), findsOneWidget);
+    testWidgets('추천 이유는 있을 때만, 채용된 사람은 버튼 없음, 사장님이 대화 중 꼬리표 없음', (t) async {
+      await t.pumpWidget(host(AriApplicantCard(card: card(reason: '지난 출근 5번 모두 왔어요'), onHire: () {})));
       expect(find.text('추천 이유 · 지난 출근 5번 모두 왔어요'), findsOneWidget);
 
-      await t.pumpWidget(host(AriApplicantCard(card: card(status: 'hired'), onHire: () {}, onHold: (_) {})));
-      expect(find.text('확정 · 아리 확인 끝'), findsOneWidget); // 상태 꼬리표
+      await t.pumpWidget(host(AriApplicantCard(card: {...card(status: 'hired'), 'ai_status': 'handed_off'}, onHire: () {})));
+      expect(find.text('확정'), findsOneWidget); // 상태 꼬리표만
+      expect(find.textContaining('사장님이 대화 중'), findsNothing);
       expect(find.widgetWithText(ElevatedButton, '이 사람 쓸게요'), findsNothing);
-      expect(find.text('대기로 두기'), findsNothing);
     });
   });
 
@@ -145,7 +141,7 @@ void main() {
         ),
         width: 320,
       ));
-      expect(find.text('근무 약속 · 3일'), findsOneWidget);
+      expect(find.text('근무 제안 · 3일'), findsOneWidget);
       expect(find.text('할게요'), findsNWidgets(2)); // 확정된 날은 버튼 없음
       await t.tap(find.text('할게요').first);
       expect(accepted, [6]);

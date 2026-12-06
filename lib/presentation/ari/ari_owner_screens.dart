@@ -70,7 +70,7 @@ class _AriLine extends StatelessWidget {
                         onTap: onAll,
                         child: Padding(
                           padding: const EdgeInsets.only(top: 8, bottom: 2),
-                          child: Text('근무 전체 보기', style: AppTextStyles.captionBold.copyWith(color: AppColors.primary)),
+                          child: Text('근무 목록', style: AppTextStyles.captionBold.copyWith(color: AppColors.primary)),
                         ),
                       ),
                   ],
@@ -243,9 +243,9 @@ class _AriWorkerLineState extends State<AriWorkerLine> {
               ? (a['replaces_id'] != null ? '대신 오실 수 있어요? 눌러서 답해 주세요.' : '오실 수 있어요? 눌러서 답해 주세요.')
               : a['answer'] == 'no'
               ? '못 간다고 답했어요.'
-              : r['next'] == 'worker' || r['next'] == 'both'
-              ? '기록을 확인해 주세요. 눌러서 맞아요·고치기.'
-              : '${ariStateLabel[r['state']] ?? ''} · 출근·퇴근은 여기서 남겨요.',
+              : r['next'] == 'worker'
+              ? '사장님이 기록을 고쳤어요. 눌러서 확인해 주세요.'
+              : ariStateLabel[r['state']], // 출퇴근은 채팅 위 [출근 확인] → [퇴근했어요](12-06 대표)
       onTap: () async {
         await Navigator.push(
           context,
@@ -282,7 +282,7 @@ class _AriTodayScreenState extends State<AriTodayScreen> {
       final slots = res[0] as List<Map<String, dynamic>>;
       final today = ariTodayYmd();
       final yesterday = ariTodayYmd(DateTime.now().toUtc().subtract(const Duration(days: 1)));
-      // 오늘·어제 근무는 찍힌 길(QR·대신 적기·링크·앱)까지 — 시범 가게라 몇 건 안 된다
+      // 오늘·어제 근무는 자세히(고친 값 포함) — 시범 가게라 몇 건 안 된다
       final ids = [
         for (final s in slots)
           if (s['work_date'] == today || s['work_date'] == yesterday)
@@ -402,7 +402,6 @@ class _AriTodayScreenState extends State<AriTodayScreen> {
       for (final a in list)
         AriRecordCard(
           a: _details[(a['id'] as num).toInt()] ?? a,
-          punches: (_details[(a['id'] as num).toInt()]?['punches'] as List?) ?? const [],
           owner: true,
           onTap:
               () => _go(

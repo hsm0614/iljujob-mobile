@@ -109,25 +109,10 @@ class ChatRoomController extends ChangeNotifier {
   // false면 "상대가 확인이 늦을 수 있어요" 안내를 띄운다.
   bool? peerReachable;
 
-  // AI 응대가 이 방에서 아직 답하는 중(사장님 화면에 '멈추기'). 사장님이 보내면 서버가 멈춘다.
+  // AI 응대가 이 방에서 아직 답하는 중(사장님 화면 아리 띠). 사장님이 보내면 서버가 멈춘다.
   bool aiActive = false;
   // 아리가 아직 묻는 중(알바생 화면 띠). 정리가 끝나면(complete) 알바생에겐 띠를 내린다
   bool aiAsking = false;
-
-  Future<bool> stopAiReply() async {
-    try {
-      final resp = await AuthenticatedHttpClient.postJson(
-        Uri.parse('$baseUrl/api/chat/$chatRoomId/ai-stop'),
-        body: const {},
-      );
-      if (resp.statusCode != 200) return false;
-      aiActive = false;
-      if (!_disposed) notifyListeners();
-      return true;
-    } catch (_) {
-      return false;
-    }
-  }
 
   final _uuid = const Uuid();
 
@@ -209,9 +194,6 @@ class ChatRoomController extends ChangeNotifier {
 
   bool get workerSeeConsentButtons =>
       userType == 'worker' && initiator == 'client' && status == 'pending';
-
-  bool get clientSeeWaitingBanner =>
-      userType == 'client' && status == 'pending';
 
   bool get isClient => userType == 'client';
 
@@ -432,7 +414,7 @@ class ChatRoomController extends ChangeNotifier {
       if (_disposed) return;
       isConfirmed = true;
       _notify();
-      onSystemMessage?.call(data['message'] ?? '채용이 확정됐어요.');
+      onSystemMessage?.call(data['message'] ?? '근무가 확정됐어요.');
     });
 
     socket!.on('completed', (data) {

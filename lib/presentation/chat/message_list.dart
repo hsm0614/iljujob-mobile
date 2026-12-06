@@ -3,8 +3,7 @@
 // 채팅방 메시지 목록 렌더링 전담 위젯.
 // - ChatMessageList   : 날짜별 그룹핑 + 메시지 버블 렌더링
 // - _BotMessageBubble : 아리(자동 안내) 메시지 — 가운데 연파랑 카드
-// - PinnedWorkCard    : 채팅 맨 위 고정 근무 카드 한 장
-// - _HireNudgeBubble  : [이 사람 쓸게요] 권하는 버블
+// - PinnedWorkCard    : 알바생 채팅 맨 위 고정 근무 카드 한 장(사장님은 공고 줄을 눌러 근무 시트)
 
 import 'package:iljujob/widget/app_ui.dart';
 import 'package:flutter/material.dart';
@@ -14,6 +13,7 @@ import 'chat_translate.dart';
 import 'package:iljujob/config/app_theme.dart';
 import '../../data/services/work_confirmation_service.dart';
 import '../../data/services/screen_analytics_service.dart';
+import '../../utils/condition_guard.dart' show legalBreakMinutes;
 import 'chat_room_helpers.dart';
 import 'chat_room_components.dart';
 import 'work_confirmation_card.dart';
@@ -36,11 +36,6 @@ class ChatMessageList extends StatelessWidget {
   /// 상대방 이름
   final String? targetName;
 
-  /// 채용 확정 유도 버블 표시 여부
-  final bool showHireNudge;
-
-  /// [채용 제안하기] 버튼 콜백 — 조건 확인 카드를 연다
-  final VoidCallback? onConfirmHire;
   final List<WorkConfirmation> workConfirmations;
   final void Function(WorkConfirmation confirm)? onAcceptWorkConfirmation;
   final void Function(WorkConfirmation confirm)? onRejectWorkConfirmation;
@@ -51,7 +46,7 @@ class ChatMessageList extends StatelessWidget {
   final void Function(WorkConfirmation confirm, String status)?
   onWorkerStatusWorkConfirmation;
   final double inputOverlayHeight;
-  /// 알바생이 오늘 출근 확인(GPS)을 했다 — 근무 약속 카드가 '출근함'으로
+  /// 알바생이 오늘 출근 확인(GPS)을 했다 — 근무 카드가 '출근함'으로
   final bool checkedIn;
 
   /// 전송 실패 메시지 탭 → 재전송
@@ -65,8 +60,6 @@ class ChatMessageList extends StatelessWidget {
     this.onProfileTap,
     this.targetThumbnailUrl,
     this.targetName,
-    this.showHireNudge = false,
-    this.onConfirmHire,
     this.workConfirmations = const [],
     this.onAcceptWorkConfirmation,
     this.onRejectWorkConfirmation,
@@ -117,11 +110,6 @@ class ChatMessageList extends StatelessWidget {
     final dated = <_Dated>[for (final m in messages) _Dated(m, _messageDate(m))]
       ..sort((a, b) => a.date.compareTo(b.date));
 
-    // 근무 카드는 메시지 사이에 흩지 않고 채팅 맨 위에 한 장만 고정한다(12-06 대표 "구분이 안 돼").
-    // 여러 날 제안(같은 group_id)은 한 묶음. 사장님에겐 알바생이 거절한 제안도 '거절됨'(회색)으로 남는다.
-    bool shown(WorkConfirmation c) => c.status != 'cancelled' || (userType == 'client' && c.isDeclinedProposal);
-    final groups = groupWorkConfirmations(workConfirmations).where((g) => g.any(shown)).toList();
-
     // 위젯이 아니라 "무엇을 그릴지"만 나열한다. 실제 위젯은 ListView.builder 가
     // 화면에 보이는 것만 만든다 — 예전엔 전체를 Column 에 즉시 생성해서
     // 메시지 500개면 위젯 500개가 항상 트리에 살아 있었다.
@@ -146,7 +134,6 @@ class ChatMessageList extends StatelessWidget {
       prevSender = sender;
     }
 
-    if (showHireNudge && onConfirmHire != null) rows.add(const _Row.nudge());
     final shownRows = _foldAriIntro(rows);
 
     // reverse: true — 새 메시지가 아래에 붙고, 위로 과거를 읽어도 위치가 밀리지
@@ -154,7 +141,12 @@ class ChatMessageList extends StatelessWidget {
     // 예전의 ConstrainedBox(minHeight) + MainAxisAlignment.end 조합이 필요없다.
     final ordered = shownRows.reversed.toList(growable: false);
     // 아리 안내는 가장 최근 것만 펼친다 — 끝난 일 방에 지난 '내일 첫 출근 안내'가 가장 크게 남았다(12-05 디자인 점수)
+    // 알바생은 아직 답 안 한 아리 질문을 접지 않는다 — 자기가 답한 뒤의 지난 질문만 접는다(12-06 대표)
     final lastBot = ordered.indexWhere((r) => r.kind == _RowKind.bot);
+    final lastMine = userType == 'worker'
+        ? ordered.indexWhere((r) => r.kind == _RowKind.message && r.msg?['sender']?.toString() == 'worker')
+        : -1;
+    bool fold(int i) => i != lastBot && (userType != 'worker' || (lastMine >= 0 && i > lastMine));
     final bottomInset = MediaQuery.of(context).padding.bottom;
 
     // 줄마다 열쇠 — 새 메시지가 맨 아래(0번)에 끼어들어도 기존 줄의 상태(등장 애니메이션·출근 카드 진행)가 따라간다
@@ -174,7 +166,7 @@ class ChatMessageList extends StatelessWidget {
       itemCount: ordered.length,
       itemBuilder: (context, i) {
         final row = ordered[i];
-        final child = _buildRow(row, foldBot: row.kind == _RowKind.bot && i != lastBot);
+        final child = _buildRow(row, foldBot: row.kind == _RowKind.bot && fold(i));
         // 방금 오간 메시지만 아래에서 톡 올라온다 — 채팅방을 열 때 쌓인 과거 메시지는 그대로
         final fresh = row.kind == _RowKind.message &&
             DateTime.now().difference(row.when!).abs() < const Duration(seconds: 8);
@@ -184,27 +176,41 @@ class ChatMessageList extends StatelessWidget {
         );
       },
     );
-    final pinned = pinnedWorkGroup(groups);
+    // 사장님은 고정 카드 없이 공고 줄을 눌러 시트를 연다(12-06 대표 "난잡해") — 띠 하나 줄이기
+    final pinned = userType == 'worker' ? pinnedWorkGroup(_groups) : null;
     if (pinned == null) return list;
+    final open = pinned.where((c) => c.status == 'proposed' && !c.isExpiredProposal).toList();
     return Column(
       children: [
         PinnedWorkCard(
           group: pinned,
           userType: userType,
           checkedIn: checkedIn,
-          onOpen: (context) => _openWorkSheet(context, pinned, groups),
+          onOpen: openWorkSheet,
+          onAccept: open.length == 1 ? () => onAcceptWorkConfirmation?.call(open.first) : null,
+          onReject: open.length == 1 ? () => onRejectWorkConfirmation?.call(open.first) : null,
+          onAcceptAll: open.length > 1 ? () => onAcceptAllWorkConfirmations?.call(open) : null,
         ),
         Expanded(child: list),
       ],
     );
   }
 
-  /// 근무 카드 전체(지금 것 먼저, 지난 것 아래) — 고정 카드를 누르면 연다. 무언가 누르면 시트부터 닫는다
-  Future<void> _openWorkSheet(
-    BuildContext context,
-    List<WorkConfirmation> pinned,
-    List<List<WorkConfirmation>> groups,
-  ) => showModalBottomSheet<void>(
+  /// 근무 카드 묶음. 여러 날 제안(같은 group_id)은 한 묶음. 사장님에겐 알바생이 거절한 제안도 '거절됨'(회색)으로 남는다
+  List<List<WorkConfirmation>> get _groups {
+    bool shown(WorkConfirmation c) => c.status != 'cancelled' || (userType == 'client' && c.isDeclinedProposal);
+    return groupWorkConfirmations(workConfirmations).where((g) => g.any(shown)).toList();
+  }
+
+  /// 보여 줄 근무 카드가 있나 — 사장님 공고 줄을 누를 수 있게 할지
+  bool get hasWork => _groups.isNotEmpty;
+
+  /// 근무 카드 전체(지금 것 먼저, 지난 것 아래) — 알바생 고정 카드·사장님 공고 줄이 연다. 무언가 누르면 시트부터 닫는다
+  Future<void> openWorkSheet(BuildContext context) {
+    final groups = _groups;
+    if (groups.isEmpty) return Future.value();
+    final pinned = pinnedWorkGroup(groups);
+    return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
@@ -214,7 +220,7 @@ class ChatMessageList extends StatelessWidget {
         if (r == null || !r.isActive) return;
         r.isCurrent ? Navigator.pop(ctx) : Navigator.of(ctx).removeRoute(r);
       }
-      final ordered = [pinned, ...groups.reversed.where((g) => !identical(g, pinned))];
+      final ordered = [if (pinned != null) pinned, ...groups.reversed.where((g) => !identical(g, pinned))];
       return SingleChildScrollView(
         padding: const EdgeInsets.only(bottom: 16),
         child: Column(
@@ -241,13 +247,13 @@ class ChatMessageList extends StatelessWidget {
       );
     },
   );
+  }
 
   static String _rowKey(_Row r, int i) => switch (r.kind) {
     _RowKind.message =>
       'm:${r.msg!['clientTempId'] ?? r.msg!['id'] ?? r.msg!['createdAtMs'] ?? i}',
     _RowKind.divider => 'd:${r.text}',
     _RowKind.bot => 'b:${r.text.hashCode}:$i',
-    _RowKind.nudge => 'n',
     _RowKind.ariFold => 'f',
   };
 
@@ -270,8 +276,6 @@ class ChatMessageList extends StatelessWidget {
           onProfileTap: onProfileTap,
           onRetry: onRetryMessage == null ? null : () => onRetryMessage!(msg),
         );
-      case _RowKind.nudge:
-        return _HireNudgeBubble(onConfirmHire: onConfirmHire!);
       case _RowKind.ariFold:
         return _AriFold(
           bots: row.folded.where((r) => r.kind == _RowKind.bot).length,
@@ -280,7 +284,7 @@ class ChatMessageList extends StatelessWidget {
     }
   }
 
-  /// 근무 약속 카드 한 장. [close]가 있으면(여러 날 묶음의 시트) 무언가 누를 때 시트를 먼저 닫는다
+  /// 근무 카드 한 장. [close]가 있으면(여러 날 묶음의 시트) 무언가 누를 때 시트를 먼저 닫는다
   Widget _card(WorkConfirmation confirm, [VoidCallback? close]) {
     VoidCallback run(void Function() f) => () {
       close?.call();
@@ -323,12 +327,39 @@ List<WorkConfirmation>? pinnedWorkGroup(List<List<WorkConfirmation>> groups) {
   return live.reduce((a, b) => at(b).isBefore(at(a)) ? a : b);
 }
 
-/// 한 줄 요약 카드. 누르면 근무 카드 전체를 시트로 연다
+/// 제안 총액 '총 48,000원'(여러 날 'N일 총 M원'). 시급은 근무 시간(법정 휴게 뺌) × 시급,
+/// 2만 원 이상은 일급으로 본다(근무 카드와 같은 기준). 시간을 못 읽으면 ''
+String proposalTotalText(List<WorkConfirmation> open) {
+  if (open.isEmpty) return '';
+  final c = open.first;
+  int? mins(String t) {
+    final p = t.split(':');
+    final h = int.tryParse(p.first), m = p.length > 1 ? int.tryParse(p[1]) : null;
+    return h == null || m == null ? null : h * 60 + m;
+  }
+  final int day;
+  if (c.hourlyWage >= 20000) {
+    day = c.hourlyWage;
+  } else {
+    final s = mins(c.startTime), e = mins(c.endTime);
+    if (s == null || e == null || c.hourlyWage <= 0) return '';
+    final span = e > s ? e - s : e - s + 1440; // 밤샘
+    day = ((span - legalBreakMinutes(span)) * c.hourlyWage / 60).round();
+  }
+  final total = NumberFormat('#,###').format(day * open.length);
+  return open.length > 1 ? '${open.length}일 총 $total원' : '총 $total원';
+}
+
+/// 한 줄 요약 카드. 누르면 근무 카드 전체를 시트로 연다.
+/// 알바생에게 답할 제안이 있으면 총액과 [어려워요][할게요](여러 날은 [모두 할게요])를 카드에서 바로 — 한 번에 답하게(12-06 대표)
 class PinnedWorkCard extends StatelessWidget {
   final List<WorkConfirmation> group;
   final String userType;
   final bool checkedIn;
   final void Function(BuildContext context) onOpen;
+  final VoidCallback? onAccept;
+  final VoidCallback? onReject;
+  final VoidCallback? onAcceptAll;
 
   const PinnedWorkCard({
     super.key,
@@ -336,6 +367,9 @@ class PinnedWorkCard extends StatelessWidget {
     required this.userType,
     required this.onOpen,
     this.checkedIn = false,
+    this.onAccept,
+    this.onReject,
+    this.onAcceptAll,
   });
 
   @override
@@ -350,52 +384,80 @@ class PinnedWorkCard extends StatelessWidget {
     }
     String hm(String t) => t.length >= 5 ? t.substring(0, 5) : t;
     final when = group.length > 1 ? '${day(c.workDate)} 외 ${group.length - 1}일' : day(c.workDate);
-    // 알바생이 답할 제안이 있으면 버튼으로 — 누를 게 있다는 게 보여야 한다
-    final needsAnswer = userType == 'worker' && group.any((x) => x.status == 'proposed' && !x.isExpiredProposal);
+    final open = group.where((x) => x.status == 'proposed' && !x.isExpiredProposal).toList();
+    final answer = userType == 'worker' && open.isNotEmpty && (onAccept != null || onAcceptAll != null);
+    final total = answer ? proposalTotalText(open) : '';
+    final small = ButtonStyle(
+      minimumSize: const WidgetStatePropertyAll(Size(0, 40)),
+      padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 14)),
+    );
     return Material(
       color: AppColors.bgCard,
-      child: InkWell(
-        onTap: () => onOpen(context),
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(16, 10, 10, 10),
-          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.border, width: 0.7))),
-          child: Row(
-            children: [
-              Icon(Icons.event_available_rounded, size: 20, color: faded ? AppColors.textTertiary : AppColors.textPrimary),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+      child: Container(
+        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.border, width: 0.7))),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            InkWell(
+              onTap: () => onOpen(context),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 10, 10),
+                child: Row(
                   children: [
-                    Text(
-                      '근무 · $when',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTextStyles.body2.copyWith(fontWeight: FontWeight.w700, color: AppColors.textPrimary),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${hm(c.startTime)}~${hm(c.endTime)} · $label',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTextStyles.caption.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: faded ? AppColors.textTertiary : AppColors.textSecondary,
+                    Icon(Icons.event_available_rounded, size: 20, color: faded ? AppColors.textTertiary : AppColors.textPrimary),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '근무 · $when',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTextStyles.body2.copyWith(fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${hm(c.startTime)}~${hm(c.endTime)} · $label',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTextStyles.caption.copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: faded ? AppColors.textTertiary : AppColors.textSecondary,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
+                    const Icon(Icons.chevron_right_rounded, size: 22, color: AppColors.textTertiary),
                   ],
                 ),
               ),
-              if (needsAnswer)
-                ElevatedButton(
-                  onPressed: () => onOpen(context),
-                  style: ElevatedButton.styleFrom(minimumSize: const Size(0, 36), padding: const EdgeInsets.symmetric(horizontal: 14)),
-                  child: const Text('답하기'),
-                )
-              else
-                const Icon(Icons.chevron_right_rounded, size: 22, color: AppColors.textTertiary),
-            ],
-          ),
+            ),
+            if (answer)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        total,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.body2.copyWith(fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+                      ),
+                    ),
+                    if (onAcceptAll != null)
+                      ElevatedButton(style: small, onPressed: onAcceptAll, child: Text('모두 할게요 (${open.length}일)'))
+                    else ...[
+                      OutlinedButton(style: small, onPressed: onReject, child: const Text('어려워요')),
+                      const SizedBox(width: 6),
+                      ElevatedButton(style: small, onPressed: onAccept, child: const Text('할게요')),
+                    ],
+                  ],
+                ),
+              ),
+          ],
         ),
       ),
     );
@@ -412,7 +474,7 @@ class _Dated {
   const _Dated(this.msg, this.date);
 }
 
-enum _RowKind { divider, bot, message, nudge, ariFold }
+enum _RowKind { divider, bot, message, ariFold }
 
 class _Row {
   final _RowKind kind;
@@ -435,7 +497,6 @@ class _Row {
   const _Row.bot(String message) : this._(_RowKind.bot, text: message);
   const _Row.message(Map<String, dynamic> m, DateTime w, bool prev)
     : this._(_RowKind.message, msg: m, when: w, prevSame: prev);
-  const _Row.nudge() : this._(_RowKind.nudge);
   const _Row.ariFold(List<_Row> rows) : this._(_RowKind.ariFold, folded: rows);
 }
 
@@ -835,84 +896,6 @@ class _BotMessageBubbleState extends State<_BotMessageBubble> {
                   ),
                 ),
               ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────
-// 채용 제안 유도 버블
-// ─────────────────────────────────────────────
-
-class _HireNudgeBubble extends StatelessWidget {
-  final VoidCallback onConfirmHire;
-  const _HireNudgeBubble({required this.onConfirmHire});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
-      child: Center(
-        child: Container(
-          constraints: const BoxConstraints(maxWidth: 320),
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-          // 하늘색 4종(팔레트 밖) → 흰 카드 + 기본 테두리. 버튼만 파랑
-          decoration: BoxDecoration(
-            color: AppColors.bgCard,
-            borderRadius: BorderRadius.circular(AppRadius.lg),
-            border: Border.all(color: AppColors.border),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.event_available_rounded,
-                    size: 18,
-                    color: AppColors.textSecondary,
-                  ),
-                  SizedBox(width: 6),
-                  Text(
-                    '함께 일할 분이면 눌러 주세요',
-                    style: TextStyle(
-                      fontSize: AppFontSize.body2,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                '알바생이 [할게요]를 누르면 확정돼요.\n전날·당일 출근 확인도 알아서 물어봐요.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: AppFontSize.body2,
-                  height: 1.4,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-              const SizedBox(height: 10),
-              SizedBox(
-                height: 36,
-                child: ElevatedButton.icon(
-                  onPressed: onConfirmHire,
-                  style: ElevatedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                  ),
-                  icon: const Icon(
-                    Icons.event_available_rounded,
-                    size: 16,
-                    color: Colors.white,
-                  ),
-                  label: const Text('이 사람 쓸게요'),
-                ),
-              ),
             ],
           ),
         ),

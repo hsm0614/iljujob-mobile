@@ -9,7 +9,6 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:iljujob/widget/app_motion.dart';
-import 'package:iljujob/utils/chat_stage.dart';
 import 'dart:convert';
 import 'package:iljujob/widget/app_ui.dart';
 import 'package:iljujob/config/constants.dart';
@@ -25,7 +24,6 @@ import 'package:iljujob/presentation/contract/contract_sheets.dart';
 import 'package:iljujob/presentation/widgets/albailju_common.dart';
 import 'package:iljujob/presentation/screens/worker_screen/job_detail_screen.dart';
 import 'package:iljujob/data/services/screen_analytics_service.dart';
-import 'package:iljujob/data/services/client_tracking_service.dart';
 import 'package:iljujob/utiles/keyboard_mode.dart';
 
 import 'chat_room_controller.dart';
@@ -141,135 +139,75 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
   }
 
   Widget _buildQuickReplies(ChatRoomController ctrl) {
+    if (!ctrl.inputEnabled) return const SizedBox.shrink();
     final last = _lastTalk(ctrl);
-    final waiting = ctrl.isClient && ctrl.inputEnabled && last?['sender'] == 'worker';
-    if (!waiting) return const SizedBox.shrink();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeFetchSuggestions(ctrl));
-    Widget chip(String label, VoidCallback onTap, {bool primary = false}) => Padding(
-          padding: const EdgeInsets.only(right: 6),
-          child: Material(
-            color: primary ? AppColors.primary : AppColors.bgCard,
-            shape: StadiumBorder(side: primary ? BorderSide.none : const BorderSide(color: AppColors.border)),
-            child: InkWell(
-              customBorder: const StadiumBorder(),
-              onTap: onTap,
-              child: Container(
-                height: 36,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                alignment: Alignment.center,
-                child: Text(
-                  label,
-                  style: AppTextStyles.body2.copyWith(
-                    fontSize: AppFontSize.button,
-                    color: primary ? Colors.white : AppColors.textPrimary,
-                    fontWeight: primary ? FontWeight.w600 : FontWeight.w400,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
+    if (ctrl.isClient) {
+      if (last?['sender'] != 'worker') return const SizedBox.shrink();
+      WidgetsBinding.instance.addPostFrameCallback((_) => _maybeFetchSuggestions(ctrl));
+      // 바로 보내지 않고 입력창에 넣는다 — 고쳐서 보낼 수 있게. [이 사람 쓸게요]는 공고 줄 한 곳에만(12-06 대표)
+      return _chipRow([for (final s in _suggestions) (s, () => _fillInput(s))]);
+    }
+    // 알바생: 아리가 묻고 아직 답 안 했으면 빠른 답(12-06 대표). 무엇이든 보내면 사라진다
+    if (!ctrl.aiAsking || !_ariWaitingForWorker(ctrl)) return const SizedBox.shrink();
+    void send(String text) {
+      _messageController.text = text;
+      _sendMessage(ctrl);
+    }
+    return _chipRow([
+      for (final a in const ['공고 시간 다 돼요', '해본 적 있어요', '처음이에요']) (a, () => send(a)),
+      ('다른 시간만 돼요', () => _fillInput('다른 시간만 돼요: ')),
+    ]);
+  }
+
+  /// 아리 질문 뒤에 알바생이 아직 아무 말도 안 했다
+  bool _ariWaitingForWorker(ChatRoomController ctrl) {
+    for (final m in ctrl.messages.reversed) {
+      final s = m['sender'];
+      if (s == 'worker') return false;
+      if (s == 'bot') return true;
+    }
+    return false;
+  }
+
+  void _fillInput(String text) {
+    _messageController.text = text;
+    _messageController.selection = TextSelection.collapsed(offset: text.length);
+    _inputFocusNode.requestFocus();
+  }
+
+  Widget _chipRow(List<(String, VoidCallback)> chips) {
+    if (chips.isEmpty) return const SizedBox.shrink();
     return SizedBox(
       height: 44,
       child: ListView(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
         children: [
-          // 근무 약속 안내 줄이 떠 있으면 그 줄의 [보내기]가 같은 일을 한다
-          if (ctrl.workConfirmations.isEmpty && _promiseNudgeKind(ctrl) == null)
-            chip('이 사람 쓸게요', () => _showProposeSheet(ctrl), primary: true),
-          // 바로 보내지 않고 입력창에 넣는다 — 고쳐서 보낼 수 있게
-          for (final s in _suggestions)
-            chip(s, () {
-              _messageController.text = s;
-              _messageController.selection = TextSelection.collapsed(offset: s.length);
-              _inputFocusNode.requestFocus();
-            }),
+          for (final (label, onTap) in chips)
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: Material(
+                color: AppColors.bgCard,
+                shape: const StadiumBorder(side: BorderSide(color: AppColors.border)),
+                child: InkWell(
+                  customBorder: const StadiumBorder(),
+                  onTap: onTap,
+                  child: Container(
+                    height: 36,
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    alignment: Alignment.center,
+                    child: Text(label, style: AppTextStyles.body2.copyWith(fontSize: AppFontSize.button, color: AppColors.textPrimary)),
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );
   }
 
-  // ── 근무 약속 권하기 (#259, plans/2026-11-24-work-promise-nudge.md) ──
-  // 지원자 받은 사장님 27명 중 약속을 보낸 건 3명 — 노쇼 보호(전날·당일 확인·환급)가 대부분 한 번도 안 켜졌다.
-  // 'propose' = 대화는 오갔는데 약속 없음 · 'stale' = 보낸 지 24시간 넘게 수락 안 됨. 닫으면 그 방에서 종류별로 다시 안 뜬다.
-  Set<String> _promiseNudgeClosed = const {};
-  String? _promiseNudgeLogged;
-
-  String _promiseNudgeKey(int roomId, String kind) => 'work_promise_nudge_closed_${roomId}_$kind';
-
-  Future<void> _loadPromiseNudgeClosed(int roomId) async {
-    final prefs = await SharedPreferences.getInstance();
-    final closed = {
-      for (final k in const ['propose', 'stale'])
-        if (prefs.getBool(_promiseNudgeKey(roomId, k)) == true) k,
-    };
-    if (mounted && closed.isNotEmpty) setState(() => _promiseNudgeClosed = closed);
-  }
-
-  String? _promiseNudgeKind(ChatRoomController ctrl) {
-    if (!ctrl.isClient || !ctrl.inputEnabled || ctrl.isLoading) return null;
-    final String kind;
-    final confirmations = ctrl.workConfirmations;
-    if (confirmations.isEmpty) {
-      final senders = ctrl.messages.map((m) => m['sender']).toSet();
-      if (!senders.contains('client') || !senders.contains('worker')) return null;
-      kind = 'propose';
-    } else {
-      final open = confirmations.where((c) => c.status == 'proposed' && !isWorkDatePast(c.workDate));
-      final at = open.isEmpty ? null : open.first.proposedAt;
-      if (at == null || DateTime.now().toUtc().difference(at) < const Duration(hours: 24)) return null;
-      kind = 'stale';
-    }
-    return _promiseNudgeClosed.contains(kind) ? null : kind;
-  }
-
-  Widget _buildWorkPromiseNudge(ChatRoomController ctrl) {
-    final kind = _promiseNudgeKind(ctrl);
-    if (kind == null) return const SizedBox.shrink();
-    final props = {'surface': kind == 'stale' ? 'chat_stale' : 'chat', 'job_paid': ctrl.isPaidJob};
-    if (_promiseNudgeLogged != kind) {
-      _promiseNudgeLogged = kind;
-      ClientTrackingService.instance.track('work_promise_nudge_view', properties: props);
-    }
-    // 결과 약속은 쓰지 않는다(노쇼 없음 X) — 실제로 켜지는 장치만. 환급은 유료 공고만(서버 FREE_JOB_NO_REFUND)
-    final text = kind == 'stale'
-        ? '알바생이 아직 [할게요]를 누르지 않았어요'
-        : '근무를 보내면 전날·당일 출근 확인 알림이 가요${ctrl.isPaidJob ? ' · 노쇼면 이용권 1장 환급' : ''}';
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 0, 0, 2),
-      child: Row(
-        children: [
-          Expanded(child: Text(text, style: AppTextStyles.body2, maxLines: 2, overflow: TextOverflow.ellipsis)),
-          TextButton(
-            onPressed: () {
-              ClientTrackingService.instance.track('work_promise_nudge_tap', properties: props);
-              if (kind == 'propose') {
-                _showProposeSheet(ctrl);
-                return;
-              }
-              // 진행 중인 약속이 있으면 새로 보낼 수 없다(서버 409) — 알바생에게 수락을 부탁하는 말을 입력창에 넣는다
-              const ask = '근무 조건 보냈어요! 채팅방 맨 위 근무 카드에서 [할게요]를 눌러 주시면 전날·당일 출근 알림을 드려요.';
-              _messageController.text = ask;
-              _messageController.selection = const TextSelection.collapsed(offset: ask.length);
-              _inputFocusNode.requestFocus();
-            },
-            child: Text(kind == 'stale' ? '답 부탁하기' : '이 사람 쓸게요'),
-          ),
-          IconButton(
-            tooltip: '닫기',
-            icon: const Icon(Icons.close_rounded, size: 18),
-            color: AppColors.textTertiary,
-            onPressed: () async {
-              setState(() => _promiseNudgeClosed = {..._promiseNudgeClosed, kind});
-              final prefs = await SharedPreferences.getInstance();
-              await prefs.setBool(_promiseNudgeKey(ctrl.chatRoomId, kind), true);
-            },
-          ),
-        ],
-      ),
-    );
-  }
+  // 시범 가게 알바생이 이 화면에서 [퇴근했어요]를 마쳤다 — 다시 받기 전까지(그 뒤엔 서버 ari_out_at) 버튼을 다시 띄우지 않는다
+  bool _clockedOut = false;
 
   // 긴급호출 수락/거절 상태 (worker 전용)
   String? _urgentCallStatus;
@@ -285,7 +223,6 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
     // 컨트롤러에 UI 콜백 주입
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final ctrl = context.read<ChatRoomController>();
-      _loadPromiseNudgeClosed(ctrl.chatRoomId);
       _openContractFromPush(ctrl);
 
       ctrl.onShowSnackbar = (msg) {
@@ -661,7 +598,7 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
     final many = days != null && days.length > 1;
     final r = await showAppSuccess(
       context,
-      title: many ? '${days.length}일 출근이 확정됐어요' : '출근이 확정됐어요',
+      title: many ? '${days.length}일 근무가 확정됐어요' : '근무가 확정됐어요',
       message: acceptedReminderText(conf.workDate),
       facts: [
         if (conf.companyName != null) ('근무지', conf.companyName!),
@@ -706,8 +643,8 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
       title: '이미 캘린더에 등록된 일정이에요',
       message:
           ctrl.canCancel
-              ? '출근이 확정된 공고라 바로 지원을 취소할 수 없어요.\n출근 확정을 먼저 취소하거나 캘린더에서 일정을 확인해 주세요.'
-              : '출근이 확정된 공고라 바로 지원을 취소할 수 없어요.\n취소할 수 있는 시간도 지났어요. 캘린더에서 일정을 확인해 주세요.',
+              ? '근무가 확정된 공고라 바로 지원을 취소할 수 없어요.\n확정된 근무를 먼저 취소하거나 캘린더에서 일정을 확인해 주세요.'
+              : '근무가 확정된 공고라 바로 지원을 취소할 수 없어요.\n취소할 수 있는 시간도 지났어요. 캘린더에서 일정을 확인해 주세요.',
       confirmLabel: '캘린더로 이동',
       cancelLabel: '닫기',
     );
@@ -900,27 +837,11 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
     );
   }
 
-  Widget _buildAiReplyBanner(ChatRoomController ctrl) {
-    if (!ctrl.isClient) return const AriChatBand(isClient: false);
-    return AriChatBand(
-      isClient: true,
-      onStop: () async {
-        final ok = await ctrl.stopAiReply();
-        if (!ok && mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('잠시 후 다시 시도해 주세요.')));
-        }
-      },
-    );
-  }
-
-  Widget _buildPeerUnreachableBanner(ChatRoomController ctrl) {
-    final peer = ctrl.userType == 'worker' ? '사장님' : '알바생';
-    return _statusStrip(
-      Icons.notifications_off_outlined,
-      '$peer이 알림을 꺼둬서 확인이 늦을 수 있어요',
-      AppColors.textSecondary,
-    );
-  }
+  Widget _buildPeerUnreachableBanner() => _statusStrip(
+    Icons.notifications_off_outlined,
+    '사장님이 알림을 꺼둬서 확인이 늦을 수 있어요',
+    AppColors.textSecondary,
+  );
 
   Widget _buildUrgentCallBanner(ChatRoomController ctrl) {
     final isUrgent =
@@ -928,23 +849,12 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
         widget.jobInfo['is_urgent_call'] == true;
     if (!isUrgent || ctrl.userType != 'worker') return const SizedBox.shrink();
     if (_urgentCallStatus == 'accepted') {
-      // '수락 완료'만 쓰면 출근까지 확정된 걸로 읽혔다 — 다음에 무엇을 기다리는지 말한다
-      final proposals = ctrl.workConfirmations;
-      final open = proposals.where(
-        (c) => c.status == 'proposed' && !isWorkDatePast(c.workDate),
-      );
-      if (open.isNotEmpty) {
-        return _statusStrip(
-          Icons.event_available_rounded,
-          '채용 제안이 왔어요 · 아래 근무 카드에서 답해 주세요',
-          AppColors.badgeUrgent,
-        );
-      }
-      // 근무 약속 카드가 이미 있으면 카드가 상태를 말한다
-      if (proposals.isNotEmpty) return const SizedBox.shrink();
+      // '수락 완료'만 쓰면 출근까지 확정된 걸로 읽혔다 — 다음에 무엇을 기다리는지 말한다.
+      // 근무 카드가 이미 있으면 카드·공고 줄이 상태를 말한다(같은 말 두 번이던 '제안이 왔어요' 띠는 뺐다)
+      if (ctrl.workConfirmations.isNotEmpty) return const SizedBox.shrink();
       return _statusStrip(
         Icons.hourglass_empty_rounded,
-        '긴급호출에 응답했어요 · 사장님의 채용 제안을 기다리는 중',
+        '긴급호출에 응답했어요 · 사장님의 근무 제안을 기다리는 중',
         AppColors.textSecondary,
       );
     }
@@ -1139,6 +1049,62 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
     final src = ctrl.jobSource;
     final jobTitle = (src['title'] ?? src['job_title'] ?? '').toString().trim();
 
+    // 목록 위젯을 먼저 만든다 — 사장님 공고 줄을 누르면 이 목록의 근무 시트를 연다
+    final messageList = ChatMessageList(
+                                    messages: ctrl.messages,
+                                    scrollController: _scrollController,
+                                    userType: ctrl.userType,
+                                    onProfileTap: onProfileTap,
+                                    targetThumbnailUrl: targetThumbnailUrl,
+                                    targetName: targetName,
+                                    workConfirmations: ctrl.workConfirmations,
+                                    onAcceptWorkConfirmation:
+                                        (confirm) async {
+                                          // 사장님이 서명한 근로계약서가 있으면 [수락하기] → 본인인증 → 수락과 함께 알바생 서명
+                                          if (confirm.contractStatus == 'client_signed') {
+                                            final impUid = await verifyIdentityForSigning(context);
+                                            if (impUid == null) {
+                                              ctrl.onShowSnackbar?.call('본인인증을 마쳐야 수락과 서명이 돼요.');
+                                              return;
+                                            }
+                                            await ctrl.respondToWorkConfirmation(confirm, 'accepted',
+                                                signContract: true, identityImpUid: impUid);
+                                            return;
+                                          }
+                                          await ctrl.respondToWorkConfirmation(confirm, 'accepted');
+                                        },
+                                    onAcceptAllWorkConfirmations: ctrl.acceptAllWorkConfirmations,
+                                    checkedIn: ctrl.userType == 'worker' && ctrl.checkedIn,
+                                    onRejectWorkConfirmation: (confirm) async {
+                                      // [어려워요]는 한 번 확인(감점 없음)
+                                      if (await confirmDeclineProposal(context)) {
+                                        await ctrl.respondToWorkConfirmation(confirm, 'cancelled');
+                                      }
+                                    },
+                                    onWorkConfirmationsChanged: ctrl.fetchWorkConfirmations,
+                                    onNoShowWorkConfirmation:
+                                        (confirm) => _confirmNoShow(
+                                          context,
+                                          ctrl,
+                                          confirm,
+                                        ),
+                                    onWorkerStatusWorkConfirmation:
+                                        (confirm, status) =>
+                                            _workerStatus(
+                                              context,
+                                              ctrl,
+                                              confirm,
+                                              status,
+                                            ),
+                                    onRetryMessage: ctrl.retryMessage,
+                                    // 입력창 실제 높이(빠른 답장·여러 줄 포함) — 112 고정이면 마지막 메시지를 가렸다(교차 검토 #10)
+                                    inputOverlayHeight: _inputOverlayH,
+                                  );
+    // 시범 가게(아리 배정) 근무 번호 — 사장님 [확인]·알바생 [퇴근했어요]
+    final ariConf = ctrl.workConfirmations.where((c) => c.ariAssignmentId != null).firstOrNull; // 최신 순
+    final ariId = ariConf?.ariAssignmentId;
+    final clockedOut = _clockedOut || ariConf?.ariOutAt != null;
+
     // PopScope: 결과 전달하면서 iOS 엣지 스와이프 뒤로가기 유지
     return PopScope(
       canPop: false,
@@ -1240,7 +1206,9 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
                     isCompleted: ctrl.isCompleted,
                     hasPendingWorkConfirmation: ctrl.hasPendingWorkConfirmation,
                     workConfirmationStatus: ctrl.openWorkConfirmation?.status,
+                    openWork: ctrl.openWorkConfirmation,
                     status: ctrl.status,
+                    onOpenWork: ctrl.isClient && messageList.hasWork ? () => messageList.openWorkSheet(context) : null,
                     onProposeWorkConfirmation: () => _showProposeSheet(ctrl),
                     // '완료 처리'가 뭘 하는지 몰랐다(12-06 대표) — 누르기 전에 한 번 알려 준다
                     onMarkCompleted: () async {
@@ -1254,7 +1222,7 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
                       if (ok) await ctrl.markJobAsCompleted();
                     },
                     workDone: ctrl.openWorkConfirmation == null && ctrl.workConfirmations.any((c) => c.status == 'completed'),
-                    onConfirmRecord: switch (ctrl.workConfirmations.where((c) => c.ariAssignmentId != null).firstOrNull?.ariAssignmentId) {
+                    onConfirmRecord: switch (ariId) {
                       final id? when ctrl.userType == 'client' => () async {
                         await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => AriAssignmentScreen(id: id)));
                         // [맞아요]로 끝났으면 위 줄도 '근무 완료'로 — 방 정보(is_completed)까지 다시 받는다(12-06 시험)
@@ -1273,10 +1241,19 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
                     canCancel: ctrl.canCancel,
                     checkedIn: ctrl.checkedIn,
                     noWorkToday: ctrl.noWorkToday,
-                    checkinDistanceM: ctrl.checkinDistanceM,
                     checkinLoading: ctrl.checkinLoading,
                     hasReviewed: ctrl.hasReviewed,
                     workerWorkConfirmed: ctrl.workerWorkConfirmed,
+                    onClockOut: switch (ariId) {
+                      final id? when !ctrl.isClient && !clockedOut => () async {
+                        if (!await showAriClockOut(context, id) || !mounted) return;
+                        setState(() => _clockedOut = true);
+                        await ctrl.fetchChatRoomDetail();
+                        await ctrl.fetchWorkConfirmations();
+                        await ctrl.fetchWorkState();
+                      },
+                      _ => null,
+                    },
                     onOpenCalendar: () => _openWorkerCalendar(ctrl),
                     onCancelWorkSession: ctrl.cancelWorkSession,
                     onCheckin: ctrl.checkinNow,
@@ -1293,7 +1270,6 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
                 onAccept: () => ctrl.sendConsent(true),
                 onReject: () => ctrl.sendConsent(false),
               ),
-              ChatRoomWaitingBanner(show: ctrl.clientSeeWaitingBanner),
               ChatRoomCancelledBanner(
                 show:
                     ctrl.userType == 'client' &&
@@ -1301,13 +1277,15 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
                 onPostJob: () => Navigator.pushNamed(context, '/post_job'),
               ),
 
-              // 상대가 알림을 못 받는 상태면 안내 — 답장해도 상대가 못 볼 수 있음
-              // 위에 띠가 겹겹이 쌓였다(12-06 대표 "난잡해") — 끝난 방·아리 띠가 떠 있을 땐 빼고 하나만
-              if (ctrl.peerReachable == false && !ctrl.isCompleted && !(ctrl.isClient ? ctrl.aiActive : ctrl.aiAsking))
-                _buildPeerUnreachableBanner(ctrl),
+              // 사장님이 알림을 꺼 둔 방이면 알바생에게만 안내 — 사장님에겐 띠를 하나라도 줄인다(12-06 대표 "난잡해")
+              if (!ctrl.isClient && ctrl.peerReachable == false && !ctrl.isCompleted && !ctrl.aiAsking)
+                _buildPeerUnreachableBanner(),
 
-              // 사장님: 아리가 묻는 중·정리 끝(사장님 답 전). 알바생: 아리가 묻는 중일 때만
-              if (ctrl.isClient ? ctrl.aiActive : ctrl.aiAsking) _buildAiReplyBanner(ctrl),
+              // 사장님: 아리가 묻는 중·정리 끝, 채용 전까지만(제안·확정·출근·완료 뒤엔 없음). 알바생: 아리가 묻는 중일 때만
+              if (ctrl.isClient
+                  ? ctrl.aiActive && ctrl.openWorkConfirmation == null && !ctrl.isConfirmed && !ctrl.isCompleted
+                  : ctrl.aiAsking)
+                AriChatBand(isClient: ctrl.isClient),
 
               // 긴급호출 수락/거절 배너 (알바생 전용)
               _buildUrgentCallBanner(ctrl),
@@ -1333,64 +1311,7 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
                                     FocusScope.of(context).unfocus();
                                     return false;
                                   },
-                                  child: ChatMessageList(
-                                    messages: ctrl.messages,
-                                    scrollController: _scrollController,
-                                    userType: ctrl.userType,
-                                    onProfileTap: onProfileTap,
-                                    targetThumbnailUrl: targetThumbnailUrl,
-                                    targetName: targetName,
-                                    showHireNudge:
-                                        ctrl.userType == 'client' &&
-                                        !ctrl.isConfirmed &&
-                                        !ctrl.hasPendingWorkConfirmation &&
-                                        ctrl.status == 'active' &&
-                                        ctrl.messages.length >= 2,
-                                    onConfirmHire:
-                                        () => _showProposeSheet(ctrl),
-                                    workConfirmations: ctrl.workConfirmations,
-                                    onAcceptWorkConfirmation:
-                                        (confirm) async {
-                                          // 사장님이 서명한 근로계약서가 있으면 [수락하기] → 본인인증 → 수락과 함께 알바생 서명
-                                          if (confirm.contractStatus == 'client_signed') {
-                                            final impUid = await verifyIdentityForSigning(context);
-                                            if (impUid == null) {
-                                              ctrl.onShowSnackbar?.call('본인인증을 마쳐야 수락과 서명이 돼요.');
-                                              return;
-                                            }
-                                            await ctrl.respondToWorkConfirmation(confirm, 'accepted',
-                                                signContract: true, identityImpUid: impUid);
-                                            return;
-                                          }
-                                          await ctrl.respondToWorkConfirmation(confirm, 'accepted');
-                                        },
-                                    onAcceptAllWorkConfirmations: ctrl.acceptAllWorkConfirmations,
-                                    checkedIn: ctrl.userType == 'worker' && ctrl.checkedIn,
-                                    onRejectWorkConfirmation: (confirm) async {
-                                      // [어려워요]는 한 번 확인(감점 없음)
-                                      if (await confirmDeclineProposal(context)) {
-                                        await ctrl.respondToWorkConfirmation(confirm, 'cancelled');
-                                      }
-                                    },
-                                    onWorkConfirmationsChanged: ctrl.fetchWorkConfirmations,
-                                    onNoShowWorkConfirmation:
-                                        (confirm) => _confirmNoShow(
-                                          context,
-                                          ctrl,
-                                          confirm,
-                                        ),
-                                    onWorkerStatusWorkConfirmation:
-                                        (confirm, status) =>
-                                            _workerStatus(
-                                              context,
-                                              ctrl,
-                                              confirm,
-                                              status,
-                                            ),
-                                    onRetryMessage: ctrl.retryMessage,
-                                    // 입력창 실제 높이(빠른 답장·여러 줄 포함) — 112 고정이면 마지막 메시지를 가렸다(교차 검토 #10)
-                                    inputOverlayHeight: _inputOverlayH,
-                                  ),
+                                  child: messageList,
                                 ),
                               ),
                     ),
@@ -1473,7 +1394,6 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
                               mainAxisSize: MainAxisSize.min,
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                _buildWorkPromiseNudge(ctrl),
                                 _buildQuickReplies(ctrl),
                                 Row(
                               children: [
@@ -1503,20 +1423,8 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
                                         enabledBorder: InputBorder.none,
                                         focusedBorder: InputBorder.none,
                                         disabledBorder: InputBorder.none,
-                                        hintText:
-                                            ctrl.inputEnabled
-                                                ? '메시지 보내기'
-                                                : (ctrl.status == 'pending'
-                                                    ? '상대방의 수락을 기다리는 중이에요'
-                                                    : (ctrl.status ==
-                                                                'cancelled' ||
-                                                            ctrl.status ==
-                                                                'canceled'
-                                                        ? (ctrl.userType ==
-                                                                'client'
-                                                            ? '알바생이 지원을 취소했어요'
-                                                            : '지원을 취소해서 메시지를 보낼 수 없어요')
-                                                        : '지금은 메시지를 보낼 수 없어요')),
+                                        // 왜 못 보내는지는 공고 줄·취소 띠가 말한다 — 여기서 또 하지 않는다
+                                        hintText: ctrl.inputEnabled ? '메시지 보내기' : '지금은 메시지를 보낼 수 없어요',
                                         hintStyle: const TextStyle(
                                           fontSize: AppFontSize.button,
                                           color: AppColors.textTertiary,

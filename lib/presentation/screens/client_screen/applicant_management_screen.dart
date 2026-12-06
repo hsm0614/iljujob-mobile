@@ -944,8 +944,8 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
               ],
             ),
           ),
-        // 아리 지원자 줄이 떠 있으면 '할 일이 없어요'는 말이 엇갈린다(12-06 시험)
-        if (empty && !(_ariPilot && _peopleTab == 'todo' && _groups.any((g) => g.activeApplicants.isNotEmpty)))
+        // 아리 지원자 줄은 '할 일'(답장·쓸지 정하기)에 든 사람만 세서 '할 일 0'과 엇갈리지 않는다(12-06 대표)
+        if (empty)
           Padding(
             padding: const EdgeInsets.only(top: 48),
             child: Text(
@@ -971,7 +971,10 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
   }
 
   List<Widget> _ariCardLinks() {
-    final groups = _groups.where((g) => g.activeApplicants.isNotEmpty).toList();
+    // 아직 정할 사람만(확정·끝난 사람 빼고, 진행 중 공고) — 위 '할 일 N'의 '쓸지 정해 주세요'와 같은 기준
+    int undecided(JobApplicantGroup g) =>
+        g.jobStatus != 'active' ? 0 : g.activeApplicants.where((a) => a.stage == 'pending' || a.stage == 'proposed').length;
+    final groups = _groups.where((g) => undecided(g) > 0).toList();
     if (groups.isEmpty) return const [];
     return [
       Container(
@@ -986,7 +989,7 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text(g.jobTitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTextStyles.body1),
-                subtitle: Text('지원자 ${g.activeApplicants.length}명 · 지원한 순서대로', style: AppTextStyles.body2),
+                subtitle: Text('지원자 ${undecided(g)}명', style: AppTextStyles.body2),
                 trailing: const Icon(Icons.chevron_right_rounded, color: AppColors.textTertiary),
                 onTap: () => _openAriCards(g),
               ),

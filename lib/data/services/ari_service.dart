@@ -113,8 +113,17 @@ class AriService {
 
   static Future<Map<String, dynamic>> setBreak(int id, String answer, [int? minutes]) =>
       _call('POST', '/assignments/$id/break', {'answer': answer, if (minutes != null) 'minutes': minutes});
-  static Future<Map<String, dynamic>> confirm(int id, int version) =>
-      _call('POST', '/assignments/$id/confirm', {'version': version});
+  /// [기록이 맞아요]. 화면을 연 뒤 기록이 바뀌었으면(쉰 시간 답·GPS 출근 등) 서버가 STALE_VERSION —
+  /// 첫 탭이 실패하던 것(12-06 대표 시험): 새 판 번호를 받아 한 번만 다시 보낸다
+  static Future<Map<String, dynamic>> confirm(int id, int version) async {
+    try {
+      return await _call('POST', '/assignments/$id/confirm', {'version': version});
+    } on AriException catch (e) {
+      if (e.code != 'STALE_VERSION') rethrow;
+      final fresh = ((await detail(id))['record'] as Map?)?['version'];
+      return _call('POST', '/assignments/$id/confirm', {'version': fresh});
+    }
+  }
   static Future<Map<String, dynamic>> correct(int id, Map<String, dynamic> body) =>
       _call('POST', '/assignments/$id/corrections', body);
   static Future<Map<String, dynamic>> answerCorrection(int correctionId, bool agree) =>
@@ -160,7 +169,7 @@ const _friendly = {
   'STALE_CORRECTION': '그사이 새 기록이 들어와 이 고친 값은 쓸 수 없게 됐어요. 다시 고쳐 주세요.',
   'ACCEPTED_LOCKED': '대신 가기로 한 뒤에는 앱에서 못 가요로 바꿀 수 없어요. 사장님께 직접 알려 주세요.',
   // 묶음 2a: 공고로 채용된 근무는 수락·취소·대타가 채팅의 근무 약속이 원본
-  'USE_WORK_CONFIRMATION': '공고로 잡힌 근무예요. 갈게요·못 가요·대타는 채팅의 근무 약속에서 해 주세요.',
+  'USE_WORK_CONFIRMATION': '공고로 잡힌 근무예요. 갈게요·못 가요·대타는 채팅에서 해 주세요.',
   // 묶음 2b
   'ARI_OFF': '아직 시범 운영 중인 기능이에요.',
   'NOT_HOLDABLE': '이미 마감을 알렸거나 지원을 취소한 분이에요.',
@@ -239,19 +248,19 @@ String ariBreak(Object? min) =>
         : ariMinutes((min as num).toInt());
 
 const ariAnswerLabel = {'pending': '답 기다리는 중', 'yes': '갈게요', 'no': '못 가요'};
+/// 사장님·알바생 같은 꼬리표 '확정 → 출근함 → 끝남'(12-06 대표). 기록 확인은 사장님 [기록이 맞아요] 하나
 const ariStateLabel = {
-  'before': '예정',
-  'working': '출근',
-  'needs_check': '확인 필요',
-  'waiting': '확인 대기',
+  'before': '확정',
+  'working': '출근함',
+  'needs_check': '끝남',
+  'waiting': '끝남',
   'disputed': '확인 중',
-  'confirmed': '양쪽 확인',
+  'confirmed': '끝남',
   // 배정 state(12-05): 기록 상태보다 먼저 보여 준다
   'cant_come': '못 와요',
   'finding': '대타 찾는 중',
   'closed': '닫힘',
 };
-const ariMethodLabel = {'qr': 'QR 확인', 'owner': '사장님 대신 적기', 'link': '링크', 'app': '앱(확인 없음)', 'gps': '위치 확인'};
 
 /// 사장님 QR에 그리는 값. 알바생이 휴대폰 카메라로 찍으면 albailju://ari/punch 로 앱이 열린다(스캐너 패키지 없이).
 String ariQrData(String code) => 'albailju://ari/punch?qr=${Uri.encodeQueryComponent(code)}';
@@ -349,7 +358,7 @@ const ariCardStatusLabel = {
   'held': '대기로 둠',
   'proposed': '답 기다리는 중',
   'hired': '확정',
-  'completed': '근무 완료',
+  'completed': '끝남',
   'closed': '마감 알림 보냄',
 };
-const ariAiStatusLabel = {'asking': '아리가 묻는 중', 'complete': '아리 확인 끝', 'handed_off': '사장님이 대화 중'};
+const ariAiStatusLabel = {'asking': '아리가 묻는 중', 'complete': '아리 확인 끝'};

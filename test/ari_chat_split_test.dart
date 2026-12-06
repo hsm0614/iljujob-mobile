@@ -167,10 +167,7 @@ void main() {
                 onProposeWorkConfirmation: () {},
               ),
             if (band)
-              AriChatBand(
-                isClient: userType == 'client',
-                onStop: userType == 'client' ? () {} : null,
-              ),
+              AriChatBand(isClient: userType == 'client'),
             Expanded(
               child: ChatMessageList(
                 messages: msgs,
@@ -227,7 +224,7 @@ void main() {
       expect(ariClosingTitle(active: 2), '다른 지원자 2명에게 마감 알리기');
     });
 
-    testWidgets('사장님 카드는 근무·답 기다리는 중, 알바생 카드는 그대로 근무 약속', (t) async {
+    testWidgets('사장님 카드는 근무·답 기다리는 중, 알바생 카드는 근무 제안·답해 주세요', (t) async {
       Widget host(String u) => MaterialApp(
         home: Scaffold(
           body: SingleChildScrollView(
@@ -244,9 +241,10 @@ void main() {
       await t.pumpWidget(host('client'));
       expect(find.text('근무'), findsOneWidget);
       expect(find.text('답 기다리는 중'), findsOneWidget);
-      expect(find.text('근무 약속'), findsNothing);
+      expect(find.text('근무 제안'), findsNothing);
       await t.pumpWidget(host('worker'));
-      expect(find.text('근무 약속'), findsOneWidget);
+      expect(find.text('근무 제안'), findsOneWidget);
+      expect(find.text('답해 주세요'), findsOneWidget);
     });
 
     testWidgets('채팅 위 줄: 사장님 [이 사람 쓸게요] (320pt)', (t) async {
@@ -257,6 +255,17 @@ void main() {
       expect(find.textContaining('채용 제안'), findsNothing);
       expect(t.takeException(), isNull);
     });
+  });
+
+  test('제안 총액: 시급은 휴게 빼고, 일급·여러 날, 밤샘', () {
+    WorkConfirmation p(int wage, String s, String e, {int id = 1}) => WorkConfirmation.fromJson({
+      'id': id, 'chat_room_id': 1, 'job_id': 1, 'worker_id': 1, 'client_id': 1, 'work_date': '2099-01-03',
+      'start_time': s, 'end_time': e, 'hourly_wage': wage, 'status': 'proposed',
+    });
+    expect(proposalTotalText([p(12000, '17:00', '22:00')]), '총 54,000원'); // 5시간 - 30분
+    expect(proposalTotalText([p(10000, '22:00', '06:00')]), '총 75,000원'); // 밤샘 8시간 - 30분
+    expect(proposalTotalText([p(70000, '14:30', '18:30'), p(70000, '14:30', '18:30', id: 2)]), '2일 총 140,000원');
+    expect(proposalTotalText(const []), '');
   });
 
   group('목록 미리보기', () {
@@ -291,7 +300,7 @@ void main() {
   });
 
   group('채팅방 (320pt)', () {
-    testWidgets('아리 말은 이름표 카드, 근무 카드는 맨 위 한 장만(메시지 사이엔 없음)', (t) async {
+    testWidgets('아리 말은 이름표 카드, 사장님은 고정 카드 없이 공고 줄로 근무 시트(메시지 사이엔 없음)', (t) async {
       await t.binding.setSurfaceSize(const Size(320, 568));
       addTearDown(() => t.binding.setSurfaceSize(null));
       await t.pumpWidget(
@@ -316,12 +325,15 @@ void main() {
       await t.pump();
       expect(find.text('아리 · 자동 안내'), findsWidgets);
       expect(find.text('카페에서 6개월 했어요'), findsOneWidget);
-      expect(find.byType(PinnedWorkCard), findsOneWidget);
+      expect(find.byType(PinnedWorkCard), findsNothing); // 사장님은 띠 하나 줄이기(12-06 대표)
       expect(find.byType(WorkConfirmationCard), findsNothing);
       expect(find.text('김알바'), findsWidgets); // 상대 이름은 첫 말풍선 위
       expect(t.takeException(), isNull);
 
-      await t.tap(find.byType(PinnedWorkCard));
+      // 공고 줄(onOpenWork)이 부르는 시트
+      final list = t.widget<ChatMessageList>(find.byType(ChatMessageList));
+      expect(list.hasWork, isTrue);
+      list.openWorkSheet(t.element(find.byType(ChatMessageList)));
       await t.pumpAndSettle();
       expect(
         find.byType(WorkConfirmationCard),
@@ -330,7 +342,7 @@ void main() {
       expect(t.takeException(), isNull);
     });
 
-    testWidgets('알바생: 답할 제안이면 [답하기], 여러 날은 외 N일', (t) async {
+    testWidgets('알바생: 여러 날 제안은 카드에서 바로 [모두 할게요 (N일)]·총액, 누르면 시트', (t) async {
       await t.binding.setSurfaceSize(const Size(320, 568));
       addTearDown(() => t.binding.setSurfaceSize(null));
       await t.pumpWidget(
@@ -350,27 +362,70 @@ void main() {
         ),
       );
       await t.pump();
-      expect(find.text('답하기'), findsOneWidget);
+      expect(find.text('모두 할게요 (2일)'), findsOneWidget);
+      expect(find.text('2일 총 140,000원'), findsOneWidget);
+      expect(find.text('어려워요'), findsNothing);
       expect(find.textContaining('외 1일'), findsOneWidget);
-      await t.tap(find.text('답하기'));
+      await t.tap(find.textContaining('외 1일'));
       await t.pumpAndSettle();
       expect(find.byType(WorkConfirmationGroupCard), findsOneWidget);
       expect(t.takeException(), isNull);
     });
 
-    testWidgets('응대 중 띠: 사장님·알바생 문구, 사장님만 [멈추기]', (t) async {
+    testWidgets('응대 중 띠: 사장님·알바생 문구, [멈추기] 없음', (t) async {
       await t.binding.setSurfaceSize(const Size(320, 568));
       addTearDown(() => t.binding.setSurfaceSize(null));
       await t.pumpWidget(room('client', asking, band: true));
       expect(
-        find.text(keepWords('아리가 대신 묻고 있어요 · 사장님이 쓰시면 아리는 멈춰요')),
+        find.text(keepWords('아리가 먼저 물어봐요 · 사장님이 답하면 아리는 멈춰요')),
         findsOneWidget,
       );
-      expect(find.text('멈추기'), findsOneWidget);
-      await t.pumpWidget(room('worker', asking, band: true));
-      expect(find.text(keepWords('아리(자동 안내)가 먼저 몇 가지 여쭤봐요')), findsOneWidget);
       expect(find.text('멈추기'), findsNothing);
+      await t.pumpWidget(room('worker', asking, band: true));
+      expect(find.text(keepWords('사장님이 이 답을 보고 골라요 · 두 가지만 답하면 돼요')), findsOneWidget);
       expect(t.takeException(), isNull);
+    });
+
+    testWidgets('알바생: 하루 제안은 카드에서 바로 [어려워요][할게요]', (t) async {
+      await t.binding.setSurfaceSize(const Size(320, 568));
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      WorkConfirmation? accepted, rejected;
+      final c = wc(1, 'proposed', proposedAt: '2026-12-06 05:00:00');
+      await t.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: ChatMessageList(
+            messages: asking,
+            scrollController: ScrollController(),
+            userType: 'worker',
+            workConfirmations: [c],
+            onAcceptWorkConfirmation: (x) => accepted = x,
+            onRejectWorkConfirmation: (x) => rejected = x,
+          ),
+        ),
+      ));
+      await t.pump();
+      expect(find.text('총 70,000원'), findsOneWidget); // 일급
+      await t.tap(find.text('할게요'));
+      expect(accepted, same(c));
+      await t.tap(find.text('어려워요'));
+      expect(rejected, same(c));
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('아리 질문 접기: 알바생은 답 안 한 질문을 접지 않는다, 사장님은 지난 것 접음', (t) async {
+      const q1 = '지원해 주셔서 고마워요. 사장님 대신 몇 가지만 여쭤볼게요. 1월 3일(토) 14:30~18:30에 오실 수 있어요? 공고 시간 그대로예요.';
+      final msgs = [
+        m(1, 'worker', '안녕하세요, 지원했습니다!', '2026-12-06T04:00:00Z'),
+        m(2, 'bot', q1, '2026-12-06T04:00:10Z'),
+        m(3, 'bot', '비슷한 일을 해 보신 적 있어요?', '2026-12-06T04:00:20Z'),
+      ];
+      int? lines() => t.widget<Text>(find.text(q1)).maxLines;
+      await t.pumpWidget(room('worker', msgs));
+      expect(lines(), isNull);
+      await t.pumpWidget(room('worker', [...msgs, m(4, 'worker', '네 가능해요', '2026-12-06T04:01:00Z')]));
+      expect(lines(), 2); // 답한 뒤의 지난 질문은 접는다
+      await t.pumpWidget(room('client', msgs));
+      expect(lines(), 2);
     });
   });
 
@@ -653,7 +708,7 @@ void main() {
       await t.pumpWidget(room('client', afterOwner, panel: true));
       await shot(t, '9_owner_room_hire_button');
     });
-    testWidgets('10 사장님 방 — 고정 근무 카드 확정', (t) async {
+    testWidgets('10 사장님 방 — 확정(고정 카드 없음)', (t) async {
       await t.pumpWidget(
         room(
           'client',
