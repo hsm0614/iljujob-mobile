@@ -449,14 +449,15 @@ class _ChatListScreenState extends State<ChatListScreen>
 
     await showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       builder: (sheetContext) {
-        return SafeArea(
-          top: false,
-          child: Column(
+        return AppSheetFrame(
+          title: title,
+          bodyPadding: const EdgeInsets.only(top: 4, bottom: 30),
+          body: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              AppSheetHeader(title),
               if (userType == 'worker')
                 AppSheetTile(
                   icon: Icons.cancel_outlined,
@@ -488,7 +489,6 @@ class _ChatListScreenState extends State<ChatListScreen>
                           _confirmLeaveChat(chat);
                         },
               ),
-              const SizedBox(height: 12),
             ],
           ),
         );

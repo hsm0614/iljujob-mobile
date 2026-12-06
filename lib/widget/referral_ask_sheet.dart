@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:iljujob/widget/app_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:iljujob/config/app_theme.dart';
 import 'package:iljujob/config/constants.dart';
 import 'package:iljujob/data/services/authenticated_http_client.dart';
 import 'package:iljujob/data/services/screen_analytics_service.dart';
@@ -72,53 +72,20 @@ class _ReferralAskBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final items = _sources.where((s) => isWorker || s.$1 != 'owner_link');
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('알바일주를 어디서 알게 되셨어요?', style: AppTextStyles.h2),
-            const SizedBox(height: 6),
-            Text(
-              '하나만 눌러 주세요. 더 좋은 곳에 알바일주를 알리는 데 써요.',
-              style: AppTextStyles.body2.copyWith(color: AppColors.textSecondary),
-            ),
-            const SizedBox(height: 16),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final s in items)
-                  Material(
-                    color: AppColors.bgMuted,
-                    borderRadius: BorderRadius.circular(AppRadius.full),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(AppRadius.full),
-                      onTap: () => Navigator.pop(context, s.$1),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 10,
-                        ),
-                        child: Text(
-                          s.$2,
-                          style: AppTextStyles.body2.copyWith(
-                            color: AppColors.textPrimary,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 24),
-            AppGrayButton(height: 52, onPressed: () => Navigator.pop(context), label: '건너뛰기'),
-          ],
-        ),
+    return AppSheetFrame(
+      title: '알바일주를 어디서 알게 되셨어요?',
+      subtitle: '하나만 눌러 주세요. 더 좋은 곳에 알바일주를 알리는 데 써요.',
+      closeButton: false,
+      bodyPadding: const EdgeInsets.only(top: 6, bottom: 8),
+      body: Column(
+        children: [
+          for (final source in items)
+            AppSheetTile(title: source.$2, onTap: () => Navigator.pop(context, source.$1)),
+        ],
+      ),
+      bottom: SizedBox(
+        height: 48,
+        child: OutlinedButton(onPressed: () => Navigator.pop(context), child: const Text('건너뛰기')),
       ),
     );
   }

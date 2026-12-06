@@ -4,6 +4,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:iljujob/widget/app_ui.dart';
 import 'package:http/http.dart' as http;
 
 import '../config/app_theme.dart';
@@ -15,7 +16,6 @@ Future<Map<String, dynamic>?> showReviewLoginSheet(BuildContext context, {requir
   return showModalBottomSheet<Map<String, dynamic>>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: AppColors.bgCard,
     builder: (_) => _ReviewLoginBody(path: path),
   );
 }
@@ -70,40 +70,35 @@ class _ReviewLoginBodyState extends State<_ReviewLoginBody> {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + MediaQuery.of(context).viewInsets.bottom),
-      child: SafeArea(
-        top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text('아이디로 로그인 · Sign in with ID', style: AppTextStyles.h2),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _id,
-              autocorrect: false,
-              keyboardType: TextInputType.emailAddress,
-              textInputAction: TextInputAction.next,
-              decoration: _deco('아이디 (ID)'),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _pw,
-              obscureText: true,
-              textInputAction: TextInputAction.done,
-              onSubmitted: (_) => _login(),
-              decoration: _deco('비밀번호 (Password)'),
-            ),
-            if (_error != null) ...[
-              const SizedBox(height: 8),
-              Text(_error!, style: AppTextStyles.body2.copyWith(color: AppColors.error)),
-            ],
-            const SizedBox(height: 16),
-            AppPrimaryButton(loading: _busy, onPressed: _busy ? null : _login, label: '로그인 · Sign in'),
+    return AppSheetFrame(
+      title: '아이디로 로그인 · Sign in with ID',
+      body: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: 16),
+          TextField(
+            controller: _id,
+            autocorrect: false,
+            keyboardType: TextInputType.emailAddress,
+            textInputAction: TextInputAction.next,
+            decoration: _deco('아이디 (ID)'),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _pw,
+            obscureText: true,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _login(),
+            decoration: _deco('비밀번호 (Password)'),
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 8),
+            Text(_error!, style: AppTextStyles.body2.copyWith(color: AppColors.error)),
           ],
-        ),
+        ],
       ),
+      bottom: AppPrimaryButton(height: 48, loading: _busy, onPressed: _busy ? null : _login, label: '로그인 · Sign in'),
     );
   }
 }
