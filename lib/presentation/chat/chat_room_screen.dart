@@ -35,7 +35,7 @@ import 'chat_room_helpers.dart';
 import 'work_confirmation_card.dart';
 import '../ari/ari_assignment_screen.dart';
 import '../../data/services/work_confirmation_service.dart';
-import '../../utils/chat_stage.dart' show inShiftWindow, isPoliteKo;
+import '../../utils/chat_stage.dart' show inShiftWindow, isPoliteKo, isWorkDatePast;
 import '../screens/worker_calendar_screen.dart';
 
 class ChatRoomScreen extends StatelessWidget {
@@ -1057,6 +1057,10 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
     // 목록 위젯을 먼저 만든다 — 사장님 공고 줄을 누르면 이 목록의 근무 시트를 연다
     final messageList = ChatMessageList(
                                     messages: ctrl.messages,
+                                    // 근무 끝난 방은 마지막 아리 안내도 접기(패널 '근무가 끝났어요'와 같은 기준, main c4f2492)
+                                    foldAllBots: ctrl.isCompleted ||
+                                        ctrl.status != 'active' ||
+                                        isWorkDatePast('${ctrl.jobSource['end_date'] ?? ctrl.jobSource['start_date'] ?? ''}'),
                                     scrollController: _scrollController,
                                     userType: ctrl.userType,
                                     onProfileTap: onProfileTap,

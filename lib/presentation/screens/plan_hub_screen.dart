@@ -260,8 +260,8 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
         const SizedBox(height: 4),
         TossStats([
           st.instantRemaining == -1 || (cfg?.unlimitedInstant ?? false)
-              ? TossStat.text('즉시 게시', '무제한')
-              : remain('즉시 게시', st.instantRemaining, cfg?.instantCredits, '회'),
+              ? TossStat.text('바로 공개', '무제한')
+              : remain('바로 공개', st.instantRemaining, cfg?.instantCredits, '회'),
           remain('먼저 연락', st.directMonthlyRemaining, cfg?.directMonthly, '명'),
           remain('지도 알림', st.pushMonthlyRemaining, cfg?.pushMonthly, '회'),
         ]),
@@ -319,7 +319,7 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
       ),
       _ProductRow(
         title: '바로 공개 1회',
-        sub: '지금 바로 공개 · 근무일까지 노출\n지원·연락이 0명이면 이용권을 돌려드려요',
+        sub: '지금 바로 공개 · 첫 24시간 맨 위 · 근무일까지 노출\n지원·연락이 0명이면 이용권을 돌려드려요',
         price: _checkout.priceLabel(s.pass),
         selected: _pick == 'pass',
         onTap: () => setState(() => _pick = 'pass'),

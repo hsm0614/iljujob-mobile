@@ -108,7 +108,7 @@ class _PostChooseScreenState extends State<PostChooseScreen> {
               icon: Icons.description_outlined,
               title: '공고 올리기',
               body: '하루·단기 알바를 직접 구해요. 지원자와 채팅으로 바로 이야기해요.',
-              price: '무료 월 3회\n즉시 게시 8,900원부터', // 한 줄이면 '원부/터'로 꺾였다
+              price: '무료 월 3회\n바로 공개 8,900원', // 한 줄이면 '원부/터'로 꺾였다
               onTap: () => setState(() => _promotion = false),
             ),
             const SizedBox(height: 10),
