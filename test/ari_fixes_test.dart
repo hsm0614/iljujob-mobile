@@ -79,6 +79,29 @@ void main() {
       expect(find.text('후기 남기기'), findsNothing);
     });
 
+    testWidgets('시범 가게 사장님: 근무 끝은 [완료 처리] 대신 [확인] 하나(12-06 §0)', (t) async {
+      var opened = false;
+      Widget panel({VoidCallback? confirm}) => MaterialApp(
+        home: Scaffold(
+          body: ChatRoomJobPanel(
+            jobSource: {'title': '홀', 'start_date': today, 'start_time': '09:00', 'end_time': '18:00'},
+            userType: 'client',
+            isConfirmed: true,
+            isCompleted: false,
+            status: 'active',
+            onMarkCompleted: () {},
+            onConfirmRecord: confirm,
+          ),
+        ),
+      );
+      await t.pumpWidget(panel(confirm: () => opened = true));
+      expect(find.text('완료 처리'), findsNothing);
+      await t.tap(find.text('확인'));
+      expect(opened, isTrue);
+      await t.pumpWidget(panel()); // 아리 배정이 없는 가게는 예전 그대로
+      expect(find.text('완료 처리'), findsOneWidget);
+    });
+
     testWidgets('오늘 확정 근무가 없으면(서버 NO_WORK_TODAY) [출근 확인]이 없다(12-06 §4)', (t) async {
       Widget panel({required bool noWork}) => MaterialApp(
         home: Scaffold(

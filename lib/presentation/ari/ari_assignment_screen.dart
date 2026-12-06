@@ -481,7 +481,7 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
             ..add(_gap);
         case AriStep.askBreak:
           out
-            ..add(_note('쉰 시간: 미응답(일한 시간에서 빼지 않아요)'))
+            ..add(_note('쉰 시간: 아직 답 없음(일한 시간에서 빼지 않아요)'))
             ..add(_outline('실제로 쉰 시간 답하기', _askBreak))
             ..add(_gap);
         case AriStep.review:
@@ -574,8 +574,9 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
             _primary(
               '기록이 맞아요',
               () => _run(() async {
-                await AriService.confirm(widget.id, (r['version'] as num).toInt());
-                return '맞아요를 남겼어요.';
+                final res = await AriService.confirm(widget.id, (r['version'] as num).toInt());
+                // 사장님 [맞아요] = 근무 완료(서버 completed, 12-06 §0 '[확인] 하나')
+                return res['completed'] == true ? '근무를 마쳤어요.' : '맞아요를 남겼어요.';
               }),
             ),
           )

@@ -87,7 +87,7 @@ void main() {
     expect(ariAt(night, '02:30'), '2026-12-06 02:30');
     expect(ariAt(day, '15:05'), '2026-12-05 15:05');
     expect(ariAt(day, '08:55'), '2026-12-05 08:55');
-    expect(ariBreak(null), '미응답');
+    expect(ariBreak(null), '아직 답 없음');
     expect(ariBreak(0), '못 쉬었어요');
     expect(ariMinutes(333), '5시간 33분');
     expect(ariTodayYmd(DateTime.utc(2026, 12, 4, 15, 30)), '2026-12-05'); // KST 00:30
@@ -160,8 +160,8 @@ void main() {
     expect(find.text('퇴근 15:05 → 14:35'), findsOneWidget);
   });
 
-  testWidgets('기록 카드 뱃지: 배정 state(못 와요·대타 찾는 중·닫힘)가 기록 상태보다 먼저', (t) async {
-    for (final (state, label) in [('cant_come', '못 와요'), ('finding', '대타 찾는 중'), ('closed', '닫힘'), (null, '예정')]) {
+  testWidgets('기록 카드 뱃지: 배정 state(못 와요·대타 찾는 중·닫힘)가 기록 상태보다 먼저, 사장님 기록 전은 확정(12-06)', (t) async {
+    for (final (state, label) in [('cant_come', '못 와요'), ('finding', '대타 찾는 중'), ('closed', '닫힘'), (null, '확정')]) {
       await t.pumpWidget(
         MaterialApp(
           theme: AppTheme.theme,

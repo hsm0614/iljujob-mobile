@@ -1243,6 +1243,14 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
                     status: ctrl.status,
                     onProposeWorkConfirmation: () => _showProposeSheet(ctrl),
                     onMarkCompleted: ctrl.markJobAsCompleted,
+                    onConfirmRecord: switch (ctrl.workConfirmations.where((c) => c.ariAssignmentId != null).firstOrNull?.ariAssignmentId) {
+                      final id? when ctrl.userType == 'client' => () async {
+                        await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => AriAssignmentScreen(id: id)));
+                        await ctrl.fetchWorkConfirmations();
+                        await ctrl.fetchWorkState();
+                      },
+                      _ => null,
+                    },
                     onEvaluate:
                         ctrl.userType == 'client' && !ctrl.evaluatedByMe
                             ? (good) => ctrl.submitEvaluation(isGood: good).catchError((_) {})

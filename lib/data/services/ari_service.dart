@@ -233,12 +233,12 @@ String ariMinutes(int m) {
 
 String ariBreak(Object? min) =>
     min == null
-        ? '미응답'
+        ? '아직 답 없음'
         : min == 0
         ? '못 쉬었어요'
         : ariMinutes((min as num).toInt());
 
-const ariAnswerLabel = {'pending': '미응답', 'yes': '갈게요', 'no': '못 가요'};
+const ariAnswerLabel = {'pending': '답 기다리는 중', 'yes': '갈게요', 'no': '못 가요'};
 const ariStateLabel = {
   'before': '예정',
   'working': '출근',
