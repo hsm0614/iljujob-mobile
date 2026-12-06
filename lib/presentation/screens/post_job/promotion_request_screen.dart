@@ -130,72 +130,73 @@ class _PromotionRequestScreenState extends State<PromotionRequestScreen> {
       isScrollControlled: true,
       useSafeArea: true,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, set) => Padding(
-          padding: EdgeInsets.fromLTRB(
-            20,
-            0,
-            20,
-            12 + MediaQuery.of(ctx).viewInsets.bottom + MediaQuery.paddingOf(ctx).bottom,
-          ),
-          child: Form(
+        builder: (ctx, set) => AppSheetFrame(
+          title: payFor == null ? '광고 문의' : '결제 문의',
+          body: Form(
             key: formKey,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  AppSheetHeader(payFor == null ? '광고 문의' : '결제 문의', padding: EdgeInsets.zero),
-                  Text('남겨 주신 연락처로 운영팀이 연락드려요', style: AppTextStyles.body2),
-                  const SizedBox(height: 16),
-                  TextFormField(controller: manager, validator: need, decoration: const InputDecoration(hintText: '담당자 이름')),
-                  const SizedBox(height: 8),
-                  TextFormField(controller: company, validator: need, decoration: const InputDecoration(hintText: '가게·회사 이름')),
-                  const SizedBox(height: 8),
-                  TextFormField(
-                    controller: contact,
-                    validator: need,
-                    keyboardType: TextInputType.phone,
-                    decoration: const InputDecoration(hintText: '연락처 (전화 또는 이메일)'),
-                  ),
-                  const SizedBox(height: 8),
-                  TextFormField(
-                    controller: message,
-                    validator: need,
-                    maxLines: 4,
-                    maxLength: 500,
-                    decoration: const InputDecoration(hintText: '궁금한 점을 적어 주세요', counterText: ''),
-                  ),
-                  const SizedBox(height: 16),
-                  AppPrimaryButton(
-                    label: '문의 보내기',
-                    loading: sending,
-                    onPressed: sending
-                        ? null
-                        : () async {
-                            if (!formKey.currentState!.validate()) return;
-                            set(() => sending = true);
-                            try {
-                              await sendAdInquiry(
-                                manager: manager.text.trim(),
-                                company: company.text.trim(),
-                                contact: contact.text.trim(),
-                                // 어드민에서 웹 문의와 구분되게 앞에 출처
-                                message: '[앱 · ${payFor == null ? '채용 홍보' : '결제 문의'}] ${message.text.trim()}',
-                              );
-                              if (ctx.mounted) Navigator.pop(ctx, true);
-                            } catch (e) {
-                              set(() => sending = false);
-                              if (ctx.mounted) {
-                                ScaffoldMessenger.of(ctx).showSnackBar(
-                                  SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
-                                );
-                              }
-                            }
-                          },
-                  ),
-                ],
-              ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('남겨 주신 연락처로 운영팀이 연락드려요', style: AppTextStyles.body2),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: manager,
+                  validator: need,
+                  decoration: const InputDecoration(hintText: '담당자 이름'),
+                ),
+                const SizedBox(height: 8),
+                TextFormField(
+                  controller: company,
+                  validator: need,
+                  decoration: const InputDecoration(hintText: '가게·회사 이름'),
+                ),
+                const SizedBox(height: 8),
+                TextFormField(
+                  controller: contact,
+                  validator: need,
+                  keyboardType: TextInputType.phone,
+                  decoration: const InputDecoration(hintText: '연락처 (전화 또는 이메일)'),
+                ),
+                const SizedBox(height: 8),
+                TextFormField(
+                  controller: message,
+                  validator: need,
+                  maxLines: 4,
+                  maxLength: 500,
+                  decoration: const InputDecoration(hintText: '궁금한 점을 적어 주세요', counterText: ''),
+                ),
+              ],
             ),
+          ),
+          bottom: AppPrimaryButton(
+            height: 48,
+            label: '문의 보내기',
+            loading: sending,
+            onPressed:
+                sending
+                    ? null
+                    : () async {
+                      if (!formKey.currentState!.validate()) return;
+                      set(() => sending = true);
+                      try {
+                        await sendAdInquiry(
+                          manager: manager.text.trim(),
+                          company: company.text.trim(),
+                          contact: contact.text.trim(),
+                          // 어드민에서 웹 문의와 구분되게 앞에 출처
+                          message: '[앱 · ${payFor == null ? '채용 홍보' : '결제 문의'}] ${message.text.trim()}',
+                        );
+                        if (ctx.mounted) Navigator.pop(ctx, true);
+                      } catch (e) {
+                        set(() => sending = false);
+                        if (ctx.mounted) {
+                          ScaffoldMessenger.of(ctx).showSnackBar(
+                            SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+                          );
+                        }
+                      }
+                    },
           ),
         ),
       ),
@@ -301,109 +302,88 @@ class _PromotionRequestScreenState extends State<PromotionRequestScreen> {
       context: context,
       isScrollControlled: true,
       builder:
-          (sheetContext) => SafeArea(
-            top: false,
-            child: SingleChildScrollView(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text('신청 내용 확인', style: AppTextStyles.h2),
-                    const SizedBox(height: 16),
-                    Text(
-                      '${_kind == 'home_banner' ? '홈 배너' : '채용 광고 카드'} · 30일 · ${_price(_kind)}',
-                      style: AppTextStyles.body1,
-                    ),
-                    const SizedBox(height: 12),
-                    Text(_title.text.trim(), style: AppTextStyles.h3),
-                    Text(_company.text.trim(), style: AppTextStyles.body2),
-                    const SizedBox(height: 12),
-                    if (_kind == 'home_banner' &&
-                        (_image != null || _existingImageUrl != null))
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(AppRadius.md),
-                        child: AspectRatio(
-                          aspectRatio: 4,
-                          child:
-                              _image != null
-                                  ? Image.file(_image!, fit: BoxFit.cover)
-                                  : Image.network(
-                                    '${_existingImageUrl!.startsWith('http') ? '' : baseUrl}$_existingImageUrl',
-                                    fit: BoxFit.cover,
-                                  ),
-                        ),
-                      ),
-                    if (_kind == 'partner_recruit')
-                      Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: AppColors.bgMuted,
-                          borderRadius: BorderRadius.circular(AppRadius.md),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('파트너 채용 · 광고', style: AppTextStyles.caption),
-                            const SizedBox(height: 8),
-                            Text(_title.text.trim(), style: AppTextStyles.h3),
-                            Text(
-                              _subtitle.text.trim(),
-                              style: AppTextStyles.body2,
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              _description.text.trim(),
-                              maxLines: 4,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTextStyles.body2,
-                            ),
-                          ],
-                        ),
-                      ),
-                    const SizedBox(height: 12),
-                    Text(
-                      _destination == 'external_url'
-                          ? '지원: ${_url.text.trim()}'
-                          : '지원: 내 공고 «${_jobs.where((j) => j.id == _jobId).map((j) => j.title).firstOrNull ?? ''}»',
-                      style: AppTextStyles.body2,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      '지원자 수와 채용 성사는 보장하지 않습니다.',
-                      style: AppTextStyles.body2,
-                    ),
-                    const SizedBox(height: 20),
-                    AppPrimaryButton(
-                      label: '검수 신청',
-                      onPressed:
-                          _busy
-                              ? null
-                              : () async {
-                                Navigator.pop(sheetContext);
-                                setState(() => _busy = true);
-                                try {
-                                  await _api.submit(_draft());
-                                  if (mounted)
-                                    setState(() => _submitted = true);
-                                } catch (e) {
-                                  if (mounted)
-                                    setState(
-                                      () =>
-                                          _error = e.toString().replaceFirst(
-                                            'Exception: ',
-                                            '',
-                                          ),
-                                    );
-                                } finally {
-                                  if (mounted) setState(() => _busy = false);
-                                }
-                              },
-                    ),
-                  ],
+          (sheetContext) => AppSheetFrame(
+            title: '신청 내용 확인',
+            body: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SizedBox(height: 16),
+                Text(
+                  '${_kind == 'home_banner' ? '홈 배너' : '채용 광고 카드'} · 30일 · ${_price(_kind)}',
+                  style: AppTextStyles.body1,
                 ),
-              ),
+                const SizedBox(height: 12),
+                Text(_title.text.trim(), style: AppTextStyles.h3),
+                Text(_company.text.trim(), style: AppTextStyles.body2),
+                const SizedBox(height: 12),
+                if (_kind == 'home_banner' && (_image != null || _existingImageUrl != null))
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                    child: AspectRatio(
+                      aspectRatio: 4,
+                      child:
+                          _image != null
+                              ? Image.file(_image!, fit: BoxFit.cover)
+                              : Image.network(
+                                '${_existingImageUrl!.startsWith('http') ? '' : baseUrl}$_existingImageUrl',
+                                fit: BoxFit.cover,
+                              ),
+                    ),
+                  ),
+                if (_kind == 'partner_recruit')
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: AppColors.bgMuted,
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('파트너 채용 · 광고', style: AppTextStyles.caption),
+                        const SizedBox(height: 8),
+                        Text(_title.text.trim(), style: AppTextStyles.h3),
+                        Text(_subtitle.text.trim(), style: AppTextStyles.body2),
+                        const SizedBox(height: 8),
+                        Text(
+                          _description.text.trim(),
+                          maxLines: 4,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyles.body2,
+                        ),
+                      ],
+                    ),
+                  ),
+                const SizedBox(height: 12),
+                Text(
+                  _destination == 'external_url'
+                      ? '지원: ${_url.text.trim()}'
+                      : '지원: 내 공고 «${_jobs.where((j) => j.id == _jobId).map((j) => j.title).firstOrNull ?? ''}»',
+                  style: AppTextStyles.body2,
+                ),
+                const SizedBox(height: 8),
+                Text('지원자 수와 채용 성사는 보장하지 않습니다.', style: AppTextStyles.body2),
+              ],
+            ),
+            bottom: AppPrimaryButton(
+              height: 48,
+              label: '검수 신청',
+              onPressed:
+                  _busy
+                      ? null
+                      : () async {
+                        Navigator.pop(sheetContext);
+                        setState(() => _busy = true);
+                        try {
+                          await _api.submit(_draft());
+                          if (mounted) setState(() => _submitted = true);
+                        } catch (e) {
+                          if (mounted) setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+                        } finally {
+                          if (mounted) setState(() => _busy = false);
+                        }
+                      },
             ),
           ),
     );

@@ -913,15 +913,19 @@ class _PostJobFormState extends State<PostJobForm>
       final etaStr = kstWhenLabel(freePublishAt(nowKst), nowKst);
       await showModalBottomSheet(
         context: context,
+      isScrollControlled: true,
         isDismissible: false,
         enableDrag: false,
         useSafeArea: true,
         builder:
-            (sheetCtx) => SafeArea(
-              top: false,
-              child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-              child: Column(
+            (sheetCtx) => AppSheetFrame(
+              title:
+                  isUrgent
+                      ? '긴급 공고를 올렸어요'
+                      : isDelayed
+                      ? '공고를 올렸어요'
+                      : '공고가 공개됐어요',
+              body: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   // 끝난 순간을 또렷하게 (피크엔드) — 아이콘이 살짝 튀어 오른다
@@ -931,37 +935,32 @@ class _PostJobFormState extends State<PostJobForm>
                     curve: Curves.easeOutBack,
                     builder: (_, v, child) => Transform.scale(scale: v, child: child),
                     child: Container(
-                    width: 68,
-                    height: 68,
-                    decoration: BoxDecoration(
-                      color:
-                          isUrgent
-                              ? const Color(0xFFFFEBEB)
-                              : isDelayed
-                              ? AppColors.warningLight
-                              : AppColors.primaryLight,
-                      borderRadius: BorderRadius.circular(AppRadius.xl),
+                      width: 68,
+                      height: 68,
+                      decoration: BoxDecoration(
+                        color:
+                            isUrgent
+                                ? const Color(0xFFFFEBEB)
+                                : isDelayed
+                                ? AppColors.warningLight
+                                : AppColors.primaryLight,
+                        borderRadius: BorderRadius.circular(AppRadius.xl),
+                      ),
+                      child: Icon(
+                        isUrgent
+                            ? Icons.emergency_rounded
+                            : isDelayed
+                            ? Icons.schedule_rounded
+                            : Icons.check_circle_rounded,
+                        size: 38,
+                        color:
+                            isUrgent
+                                ? AppColors.urgentCall
+                                : isDelayed
+                                ? AppColors.pending
+                                : AppColors.primary,
+                      ),
                     ),
-                    child: Icon(
-                      isUrgent
-                          ? Icons.emergency_rounded
-                          : isDelayed
-                          ? Icons.schedule_rounded
-                          : Icons.check_circle_rounded,
-                      size: 38,
-                      color:
-                          isUrgent
-                              ? AppColors.urgentCall
-                              : isDelayed
-                              ? AppColors.pending
-                              : AppColors.primary,
-                    ),
-                  ),
-                  ),
-                  const SizedBox(height: 20),
-                  Text(
-                    isUrgent ? '긴급 공고를 올렸어요' : isDelayed ? '공고를 올렸어요' : '공고가 공개됐어요',
-                    style: AppTextStyles.h2,
                   ),
                   const SizedBox(height: 10),
                   Text(
@@ -973,48 +972,35 @@ class _PostJobFormState extends State<PostJobForm>
                     textAlign: TextAlign.center,
                     style: AppTextStyles.body1.copyWith(color: AppColors.textSecondary),
                   ),
-                  const SizedBox(height: 24),
+                ],
+              ),
+              bottom: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
                   SizedBox(
                     width: double.infinity,
+                    height: 48,
                     child: ElevatedButton(
                       onPressed: () {
                         widget.onSubmitComplete?.call();
                         Navigator.pop(sheetCtx);
                         if (isUrgent && jobId != null) {
-                          Navigator.pushNamedAndRemoveUntil(
-                            context,
-                            '/client_main',
-                            (_) => false,
-                          );
+                          Navigator.pushNamedAndRemoveUntil(context, '/client_main', (_) => false);
                           Navigator.pushNamed(
                             context,
                             '/nearby-workers',
-                            arguments: {
-                              'jobId': jobId,
-                              'clientId': clientId,
-                              'jobTitle': _title.trim(),
-                            },
+                            arguments: {'jobId': jobId, 'clientId': clientId, 'jobTitle': _title.trim()},
                           );
                         } else if (userType == 'client') {
-                          Navigator.pushNamedAndRemoveUntil(
-                            context,
-                            '/client_main',
-                            (_) => false,
-                          );
+                          Navigator.pushNamedAndRemoveUntil(context, '/client_main', (_) => false);
                         } else {
-                          Navigator.pushNamedAndRemoveUntil(
-                            context,
-                            '/home',
-                            (_) => false,
-                          );
+                          Navigator.pushNamedAndRemoveUntil(context, '/home', (_) => false);
                         }
                       },
                       style: ElevatedButton.styleFrom(
-                        backgroundColor:
-                            isUrgent ? AppColors.urgentCall : AppColors.primary,
+                        backgroundColor: isUrgent ? AppColors.urgentCall : AppColors.primary,
                       ),
-                      child: Text(
-                        isUrgent ? '긴급 호출 발송하기' : '내 공고 보러가기'),
+                      child: Text(isUrgent ? '긴급 호출 발송하기' : '내 공고 보러가기'),
                     ),
                   ),
                   // 공고 퍼뜨리기(#462) — 공개된 공고만. 등록 완료 시트 위에 열고, 닫으면 이 시트로 돌아온다
@@ -1022,25 +1008,24 @@ class _PostJobFormState extends State<PostJobForm>
                     const SizedBox(height: 8),
                     SizedBox(
                       width: double.infinity,
-                      height: 52,
+                      height: 48,
                       child: OutlinedButton.icon(
-                      onPressed: () async {
-                        final job = await JobService.fetchJobByIdWithToken(
-                          jobId,
-                          await AuthenticatedHttpClient.accessToken(),
-                        );
-                        if (job != null && sheetCtx.mounted) {
-                          await showJobShareSheet(sheetCtx, job, from: 'post_done');
-                        }
-                      },
-                      icon: const Icon(Icons.ios_share_rounded, size: 18),
-                      label: const Text('단골·동네에 공고 퍼뜨리기'),
-                    ),
+                        onPressed: () async {
+                          final job = await JobService.fetchJobByIdWithToken(
+                            jobId,
+                            await AuthenticatedHttpClient.accessToken(),
+                          );
+                          if (job != null && sheetCtx.mounted) {
+                            await showJobShareSheet(sheetCtx, job, from: 'post_done');
+                          }
+                        },
+                        icon: const Icon(Icons.ios_share_rounded, size: 18),
+                        label: const Text('단골·동네에 공고 퍼뜨리기'),
+                      ),
                     ),
                   ],
                 ],
               ),
-            ),
             ),
       );
     } catch (e) {
@@ -1259,20 +1244,12 @@ class _PostJobFormState extends State<PostJobForm>
       useSafeArea: true,
       // 끌어서 닫기는 끈다 — 결제 중에 닫히면 결과를 받을 곳이 없다(닫기는 바깥 탭·뒤로, 결제 중엔 막힘)
       enableDrag: false,
-      backgroundColor: AppColors.bgCard,
       builder:
           (ctx) => SizedBox(
             height: MediaQuery.of(ctx).size.height * 0.9,
             child: Column(
               children: [
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: IconButton(
-                    tooltip: '닫기',
-                    icon: const Icon(Icons.close_rounded),
-                    onPressed: () => Navigator.maybePop(ctx),
-                  ),
-                ),
+                const AppSheetHandle(),
                 Expanded(
                   child: _PublishSheet(
             header: _publishHeader(ctx),
@@ -2144,12 +2121,13 @@ class _PostJobFormState extends State<PostJobForm>
   Future<void> _fillFromPhoto() async {
     final source = await showModalBottomSheet<ImageSource>(
       context: context,
-      builder: (ctx) => SafeArea(
-        top: false,
-        child: Column(
+      isScrollControlled: true,
+      builder: (ctx) => AppSheetFrame(
+        title: '사진 고르기',
+        bodyPadding: const EdgeInsets.only(top: 4, bottom: 30),
+        body: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const AppSheetHeader('사진 고르기'),
             AppSheetTile(
               icon: Icons.photo_camera_outlined,
               title: '사진 찍기',
@@ -2160,7 +2138,6 @@ class _PostJobFormState extends State<PostJobForm>
               title: '앨범에서 고르기',
               onTap: () => Navigator.pop(ctx, ImageSource.gallery),
             ),
-            const SizedBox(height: 12),
           ],
         ),
       ),
@@ -3612,7 +3589,7 @@ class _PostJobFormState extends State<PostJobForm>
     if (go && mounted) Navigator.pushNamed(context, '/subscribe', arguments: 'post_ai_quota');
   }
 
-  void _showAIDialog() {
+  Future<void> _showAIDialog() async {
     if (_title.trim().isEmpty ||
         _location.isEmpty ||
         (_pay <= 0 && !isNegotiablePayType(_payType))) {
@@ -3622,16 +3599,12 @@ class _PostJobFormState extends State<PostJobForm>
       return;
     }
     setState(() => _isAIGenerating = true);
-    showModalBottomSheet(
+    await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       builder:
-          (ctx) => Container(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.of(ctx).size.height * 0.85,
-            ),
-            child: AIJobDescriptionWidget(
+          (ctx) => AIJobDescriptionWidget(
               title: _titleCtrl.text.trim(),
               category: _category,
               location: _location,
@@ -3668,13 +3641,9 @@ class _PostJobFormState extends State<PostJobForm>
                   ),
                 );
               },
-              onClose: () {
-                if (mounted) setState(() => _isAIGenerating = false);
-                Navigator.pop(ctx);
-              },
             ),
-          ),
     );
+    if (mounted && _isAIGenerating) setState(() => _isAIGenerating = false);
   }
 }
 

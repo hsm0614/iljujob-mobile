@@ -259,7 +259,6 @@ class AIJobDescriptionWidget extends StatefulWidget {
   final String? companyName;
   final bool isShortTerm;
   final Function(String) onGenerated;
-  final VoidCallback? onClose;
   final String? managerName; // 추가
   final String? managerPhone; // 추가
 
@@ -275,7 +274,6 @@ class AIJobDescriptionWidget extends StatefulWidget {
     this.companyName,
     required this.isShortTerm,
     required this.onGenerated,
-    this.onClose,
     this.managerName, // 추가
     this.managerPhone, // 추가
   });
@@ -293,89 +291,74 @@ class _AIJobDescriptionWidgetState extends State<AIJobDescriptionWidget> {
   Widget build(BuildContext context) {
     final content = generatedContent;
     final issues = qualityReport?.issues ?? const <String>[];
-    // 시트 바탕·모서리·손잡이는 테마(#719) — 여기선 내용만
-    return Material(
-      color: AppColors.bgCard,
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(20, 0, 20, 12 + MediaQuery.of(context).viewInsets.bottom),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  const Expanded(child: Text('공고문 대신 써 드려요', style: AppTextStyles.h2)),
-                  if (widget.onClose != null)
-                    IconButton(
-                      tooltip: '닫기',
-                      onPressed: widget.onClose,
-                      icon: const Icon(Icons.close_rounded, color: AppColors.textSecondary),
-                    ),
-                ],
-              ),
-              Text(
-                content == null ? '앞에서 입력한 내용으로 써요. 받아 보고 고칠 수 있어요.' : '마음에 들면 넣고, 아니면 다시 써 볼 수 있어요.',
-                style: AppTextStyles.body2,
-              ),
-              const SizedBox(height: 20),
-              if (content != null) ...[
-                Flexible(
-                  child: Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: AppColors.bgMuted,
-                      borderRadius: BorderRadius.circular(AppRadius.md),
-                    ),
-                    child: SingleChildScrollView(
-                      reverse: isGenerating, // 쓰는 중엔 새 글이 보이게 아래에 붙는다
-                      child: Text(isGenerating ? '$content ▍' : content,
-                          style: AppTextStyles.body1.copyWith(height: 1.6, color: AppColors.textPrimary)),
-                    ),
-                  ),
-                ),
-                // 차별 표현·길이 문제만 — 있을 때만 한 줄씩
-                for (final issue in issues)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(issue, style: AppTextStyles.body2.copyWith(color: AppColors.error)),
-                  ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Expanded(
-                      child: SizedBox(
-                        height: 52,
-                        child: FilledButton(
-                          style: FilledButton.styleFrom(
-                            backgroundColor: AppColors.bgMuted,
-                            foregroundColor: AppColors.textPrimary,
-                          ),
-                          onPressed: isGenerating ? null : _generateDescription,
-                          child: const Text('다시 쓰기'),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      flex: 2,
-                      child: AppPrimaryButton(
-                        label: '이 내용 넣기',
-                        onPressed: isGenerating ? null : () => widget.onGenerated(content),
-                      ),
-                    ),
-                  ],
-                ),
-              ] else
-                AppPrimaryButton(
-                  label: isGenerating ? '쓰는 중이에요…' : '써 보기',
-                  loading: isGenerating,
-                  onPressed: _generateDescription,
-                ),
-            ],
+    return AppSheetFrame(
+      title: '공고문 대신 써 드려요',
+      body: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            content == null ? '앞에서 입력한 내용으로 써요. 받아 보고 고칠 수 있어요.' : '마음에 들면 넣고, 아니면 다시 써 볼 수 있어요.',
+            style: AppTextStyles.body2,
           ),
-        ),
+          const SizedBox(height: 20),
+          if (content != null) ...[
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.5),
+              child: Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: AppColors.bgMuted,
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                ),
+                child: SingleChildScrollView(
+                  reverse: isGenerating, // 쓰는 중엔 새 글이 보이게 아래에 붙는다
+                  child: Text(
+                    isGenerating ? '$content ▍' : content,
+                    style: AppTextStyles.body1.copyWith(height: 1.6, color: AppColors.textPrimary),
+                  ),
+                ),
+              ),
+            ),
+            // 차별 표현·길이 문제만 — 있을 때만 한 줄씩
+            for (final issue in issues)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(issue, style: AppTextStyles.body2.copyWith(color: AppColors.error)),
+              ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: SizedBox(
+                    height: 52,
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.bgMuted,
+                        foregroundColor: AppColors.textPrimary,
+                      ),
+                      onPressed: isGenerating ? null : _generateDescription,
+                      child: const Text('다시 쓰기'),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 2,
+                  child: AppPrimaryButton(
+                    label: '이 내용 넣기',
+                    onPressed: isGenerating ? null : () => widget.onGenerated(content),
+                  ),
+                ),
+              ],
+            ),
+          ] else
+            AppPrimaryButton(
+              label: isGenerating ? '쓰는 중이에요…' : '써 보기',
+              loading: isGenerating,
+              onPressed: _generateDescription,
+            ),
+        ],
       ),
     );
   }
