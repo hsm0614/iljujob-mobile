@@ -21,7 +21,7 @@ import '../../../data/services/authenticated_http_client.dart';
 import 'worker_map_screen.dart';
 import '../../../data/services/ai_api.dart';
 import 'applicant_management_screen.dart';
-import '../../ari/ari_attendance_screen.dart';
+import '../../ari/work_tab/work_tab.dart';
 import '../../ari/ari_attendance_ui.dart';
 import '../../../data/services/ari_service.dart';
 import 'package:iljujob/widget/app_ui.dart';
@@ -64,7 +64,7 @@ class _ClientMainScreenState extends State<ClientMainScreen>
     _initialize();
     AriService.attendanceTab.addListener(_onAttendanceTab);
     ariAttendanceChanges.addListener(_refreshAttendance);
-    _refreshAttendance(); // 시범 가게면 두 번째 칸이 '출퇴근'(12-06 대표 안 A)
+    _refreshAttendance(); // 시범 가게면 두 번째 칸이 '근무'(12-06 대표 안 A)
     // 끝나지 않은 App Store 거래·늦은 PortOne 결제를 어느 화면에 있든 검증·지급한다(수신기는 앱에 하나)
     PlanCheckout.ensureListening();
     _startUnreadTimer();
@@ -468,7 +468,7 @@ class _ClientMainScreenState extends State<ClientMainScreen>
     }
   }
 
-  final Widget _attendance = const AriAttendanceView();
+  final Widget _attendance = const WorkTab();
   bool get _att => AriService.attendanceTab.value;
   void _onAttendanceTab() {
     if (mounted) setState(() {});
@@ -581,7 +581,7 @@ class _ClientMainScreenState extends State<ClientMainScreen>
       body: _selectedIndex == 1 && _att
           ? Scaffold(
               appBar: AlbailjuAppBar(
-                title: '출퇴근',
+                title: '근무',
                 brand: true, // 다른 탭(지원자·채팅·마이)과 같은 탭 제목 모양(12-06 갤럭시)
                 actions: [
                   AlbailjuPostJobCta(

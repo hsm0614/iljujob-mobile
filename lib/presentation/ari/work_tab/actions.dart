@@ -1,0 +1,308 @@
+part of 'work_tab.dart';
+
+enum _FillAction { ask, post, edit }
+
+extension _WorkActions on _WorkTabState {
+  Future<BoardJson?> chooseSlot(List<BoardJson> slots) async {
+    if (slots.length < 2) return slots.firstOrNull;
+    return showModalBottomSheet<BoardJson>(
+      context: context,
+      builder:
+          (ctx) => SafeArea(
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                for (final s in slots)
+                  ListTile(
+                    title: Text(
+                      "${s['name'] ?? '빈자리'} · ${s['start']}–${s['end']}",
+                    ),
+                    onTap: () => Navigator.pop(ctx, s),
+                  ),
+              ],
+            ),
+          ),
+    );
+  }
+
+  Future<void> showLinks(Object? raw, String title) async {
+    final rows = boardRows(raw).where((s) => s['link_url'] != null).toList();
+    if (rows.isEmpty) {
+      notice(title);
+      return;
+    }
+    await showAppSheet(
+      context,
+      title: title,
+      message: '링크를 복사해 직원에게 보내 주세요.',
+      child: Column(
+        children: [
+          for (final r in rows)
+            TextButton(
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: r['link_url']));
+                if (mounted) notice('링크를 복사했어요.');
+              },
+              child: Text("${r['name'] ?? '직원'} 링크 복사"),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> addSite() async {
+    var name = '', address = '';
+    final ok = await showAppSheet(
+      context,
+      title: '다른 현장 추가',
+      confirmLabel: '추가',
+      cancelLabel: '취소',
+      child: Column(
+        children: [
+          TextField(
+            decoration: const InputDecoration(labelText: '현장 이름'),
+            onChanged: (v) => name = v.trim(),
+          ),
+          TextField(
+            decoration: const InputDecoration(labelText: '주소'),
+            onChanged: (v) => address = v.trim(),
+          ),
+        ],
+      ),
+    );
+    if (!ok) return;
+    if (name.isEmpty) throw AriException('현장 이름을 적어 주세요.');
+    await api.addSite(name, address);
+  }
+
+  Future<void> slotMenu(
+    BoardJson s,
+    BoardJson week,
+    List<BoardJson> sites,
+  ) async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      builder:
+          (ctx) => SafeArea(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _heading("${s['name']} · ${s['start']}–${s['end']}"),
+                for (final a in ['시간 바꾸기', '대타 찾기', '빼기'])
+                  ListTile(title: Text(a), onTap: () => Navigator.pop(ctx, a)),
+              ],
+            ),
+          ),
+    );
+    if (!mounted || action == null) return;
+    if (action == '시간 바꾸기') {
+      await editSlot(s, sites);
+      return;
+    }
+    if (action == '대타 찾기') {
+      await fill(s, week, sites);
+      return;
+    }
+    if (await showAppSheet(
+      context,
+      title: '이 근무를 뺄까요?',
+      cancelLabel: '취소',
+      confirmLabel: '빼기',
+      destructive: true,
+    )) {
+      await api.remove(s['slot_id']);
+    }
+  }
+
+  Future<void> editSlot(BoardJson s, List<BoardJson> sites) async {
+    var start = s['start'] as String? ?? '09:00',
+        end = s['end'] as String? ?? '18:00';
+    var site = s['site_id'] ?? sites.firstOrNull?['id'];
+    final editing = s['slot_id'] != null;
+    final save = await showAppSheet(
+      context,
+      title: editing ? '시간 바꾸기' : '근무 추가',
+      message: "${s['date']} · ${s['name'] ?? '빈자리'}",
+      confirmLabel: '저장',
+      cancelLabel: '취소',
+      child: StatefulBuilder(
+        builder:
+            (ctx, set) => Column(
+              children: [
+                if (sites.length > 1)
+                  DropdownButton<int>(
+                    isExpanded: true,
+                    value: site,
+                    items: [
+                      for (final l in sites)
+                        DropdownMenuItem(
+                          value: l['id'] as int,
+                          child: Text(l['name']),
+                        ),
+                    ],
+                    onChanged: (v) => set(() => site = v),
+                  ),
+                for (final isStart in [true, false])
+                  TextButton(
+                    onPressed: () async {
+                      final parts = (isStart ? start : end).split(':');
+                      final t = await showTimePicker(
+                        context: ctx,
+                        initialTime: TimeOfDay(
+                          hour: int.parse(parts[0]),
+                          minute: int.parse(parts[1]),
+                        ),
+                      );
+                      if (t != null && ctx.mounted) {
+                        set(() {
+                          final hm =
+                              "${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}";
+                          if (isStart) {
+                            start = hm;
+                          } else {
+                            end = hm;
+                          }
+                        });
+                      }
+                    },
+                    child: Text(isStart ? '시작 $start' : '끝 $end'),
+                  ),
+              ],
+            ),
+      ),
+    );
+    if (!save) return;
+    if (start == end) throw AriException('시작과 끝 시간을 다르게 골라 주세요.');
+    final times = {'start_time': start, 'end_time': end};
+    if (editing) {
+      await api.update(s['slot_id'], {
+        ...times,
+        if (site != null && site > 0) 'site_id': site,
+      });
+    } else {
+      await api.addSlot({
+        ...times,
+        'work_date': s['date'],
+        if (s['staff_id'] != null) 'staff_id': s['staff_id'],
+        if (s['wage'] != null) 'hourly_wage': s['wage'],
+        'place':
+            sites.where((l) => l['id'] == site).firstOrNull?['address'] ??
+            sites.where((l) => l['id'] == site).firstOrNull?['name'],
+      }, sites.length > 1 ? site : null);
+    }
+  }
+
+  Future<void> fill(BoardJson s, BoardJson week, List<BoardJson> sites) async {
+    int? assignment = s['assignment_id'];
+    final candidates =
+        assignment == null
+            ? <String, dynamic>{}
+            : await api.candidates(assignment);
+    if (!candidates.containsKey('candidates')) assignment = null;
+    final people = boardRows(candidates['candidates'] ?? week['people']);
+    final selected = <BoardJson>{};
+    final site = sites.where((l) => l['id'] == s['site_id']).firstOrNull;
+    bool instant = false;
+    _FillAction? action;
+    if (!mounted) return;
+    final ok = await showAppSheet(
+      context,
+      title: '채우기',
+      message:
+          "${site?['name'] ?? ''} · ${s['date']} · ${s['start']}–${s['end']}",
+      confirmLabel: '닫기',
+      child: StatefulBuilder(
+        builder:
+            (ctx, set) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _heading('1. 내 사람에게 먼저 물어보기'),
+                if (people.isEmpty) const Text('지금 물어볼 사람이 없어요.'),
+                for (final p in people)
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(p['name']),
+                    value: selected.contains(p),
+                    onChanged:
+                        selected.length >= 10 && !selected.contains(p)
+                            ? null
+                            : (v) => set(() {
+                              if (v == true) {
+                                selected.add(p);
+                              } else {
+                                selected.remove(p);
+                              }
+                            }),
+                  ),
+                AppPrimaryButton(
+                  label: '체크한 분께 물어보기',
+                  onPressed:
+                      selected.isEmpty
+                          ? null
+                          : () {
+                            action = _FillAction.ask;
+                            Navigator.pop(ctx, true);
+                          },
+                ),
+                const Text("먼저 '할게요' 한 분으로 정해져요.", style: AppTextStyles.body2),
+                const SizedBox(height: 16),
+                _heading('2. 내 사람 중에 없으면 공고로'),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final v in [false, true])
+                      ChoiceChip(
+                        label: Text(v ? '바로 공개' : '무료'),
+                        selected: instant == v,
+                        onSelected: (_) => set(() => instant = v),
+                      ),
+                  ],
+                ),
+                OutlinedButton(
+                  onPressed: () {
+                    action = _FillAction.post;
+                    Navigator.pop(ctx, true);
+                  },
+                  child: const Text('이 조건으로 공고 올리기'),
+                ),
+                if (s['assignment_id'] == null)
+                  TextButton(
+                    onPressed: () {
+                      action = _FillAction.edit;
+                      Navigator.pop(ctx, true);
+                    },
+                    child: const Text('빈자리 시간·현장 바꾸기'),
+                  ),
+              ],
+            ),
+      ),
+    );
+    if (!mounted || !ok || action == null) return;
+    if (action == _FillAction.edit) {
+      await editSlot(s, sites);
+      return;
+    }
+    if (action == _FillAction.post) {
+      await Navigator.pushNamed(
+        context,
+        '/post_job',
+        arguments: <String, dynamic>{
+          'workSlot': {
+            ...s,
+            'site': site,
+            'choice': instant ? 'instant' : 'free',
+          },
+        },
+      );
+      return;
+    }
+    if (selected.isEmpty) throw AriException('물어볼 사람을 골라 주세요.');
+    final response = await api.ask(s['slot_id'], assignment, selected.toList());
+    if (mounted) {
+      await showLinks(
+        response['offers'] ?? response['asked'],
+        '선택한 분께 근무를 제안했어요',
+      );
+    }
+  }
+}

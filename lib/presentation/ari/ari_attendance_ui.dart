@@ -60,7 +60,7 @@ class AriAttendanceNavItem extends StatelessWidget {
     isActive: active,
     icon: Icons.schedule_outlined,
     activeIcon: Icons.schedule_rounded,
-    label: '출퇴근',
+    label: '근무',
     badgeLabel: count > 0 ? (count > 99 ? '99+' : '$count') : null,
     badgeColor: AppColors.error,
     onTap: onTap,

@@ -1,0 +1,286 @@
+{
+  "/sites": {
+    "sites": [
+      {
+        "id": 1,
+        "name": "우리 가게",
+        "address": null,
+        "lat": null,
+        "lng": null,
+        "contact": null,
+        "color_idx": 0
+      }
+    ]
+  },
+  "/board/today": {
+    "now": "2026-12-07T02:00:00.000Z",
+    "counts": {
+      "work": 1,
+      "late": 0,
+      "no": 1,
+      "plan": 1
+    },
+    "cost_today": 80000,
+    "top_line": {
+      "text": "서준님이 아직 안 왔어요",
+      "sub": "시작 10:00 · 60분 지남",
+      "action": {
+        "kind": "fill",
+        "slot_id": 2,
+        "assignment_id": 2
+      }
+    },
+    "sites": [
+      {
+        "id": 1,
+        "name": "우리 가게",
+        "color_idx": 0,
+        "start": "09:00",
+        "end": "13:00",
+        "people": [
+          {
+            "assignment_id": 1,
+            "name": "민지",
+            "start": "09:00",
+            "end": "13:00",
+            "status": "work",
+            "in_at": "2026-12-07T00:00:00.000Z",
+            "out_at": null,
+            "late_min": 0
+          },
+          {
+            "assignment_id": 2,
+            "name": "서준",
+            "start": "10:00",
+            "end": "13:00",
+            "status": "no",
+            "in_at": null,
+            "out_at": null,
+            "late_min": 0
+          },
+          {
+            "assignment_id": 3,
+            "name": "하은",
+            "start": "12:00",
+            "end": "13:00",
+            "status": "plan",
+            "in_at": null,
+            "out_at": null,
+            "late_min": 0
+          }
+        ]
+      }
+    ]
+  },
+  "/board/week": {
+    "sites": [
+      {
+        "id": 1,
+        "name": "우리 가게",
+        "address": null,
+        "lat": null,
+        "lng": null,
+        "contact": null,
+        "color_idx": 0
+      }
+    ],
+    "people": [
+      {
+        "staff_id": 1,
+        "name": "민지",
+        "role": null,
+        "wage": 10000,
+        "hours": 4,
+        "juhu": 0,
+        "days": [
+          [
+            {
+              "slot_id": 1,
+              "assignment_id": 1,
+              "site_id": 1,
+              "start": "09:00",
+              "end": "13:00",
+              "role": null
+            }
+          ],
+          [],
+          [],
+          [],
+          [],
+          [],
+          []
+        ]
+      },
+      {
+        "staff_id": 2,
+        "name": "서준",
+        "role": null,
+        "wage": 10000,
+        "hours": 3,
+        "juhu": 0,
+        "days": [
+          [
+            {
+              "slot_id": 2,
+              "assignment_id": 2,
+              "site_id": 1,
+              "start": "10:00",
+              "end": "13:00",
+              "role": null
+            }
+          ],
+          [],
+          [],
+          [],
+          [],
+          [],
+          []
+        ]
+      },
+      {
+        "staff_id": 3,
+        "name": "하은",
+        "role": null,
+        "wage": 10000,
+        "hours": 1,
+        "juhu": 0,
+        "days": [
+          [
+            {
+              "slot_id": 3,
+              "assignment_id": 3,
+              "site_id": 1,
+              "start": "12:00",
+              "end": "13:00",
+              "role": null
+            }
+          ],
+          [],
+          [],
+          [],
+          [],
+          [],
+          []
+        ]
+      }
+    ],
+    "open": [],
+    "site_days": [
+      {
+        "site_id": 1,
+        "date": "2026-12-07",
+        "need": 3,
+        "filled": 3
+      }
+    ],
+    "cost_by_day": [
+      80000,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "unpublished": 1
+  },
+  "/attendance": {
+    "shifts": [
+      {
+        "assignment_id": 1,
+        "staff_id": 1,
+        "worker_name": "민지",
+        "work_ymd": "2026-12-07",
+        "work_min": 120,
+        "pay_status": "ok",
+        "pay_krw": 20000
+      },
+      {
+        "assignment_id": 2,
+        "staff_id": 2,
+        "worker_name": "서준",
+        "work_ymd": "2026-12-07",
+        "work_min": 120,
+        "pay_status": "not_hourly",
+        "pay_krw": null
+      },
+      {
+        "assignment_id": 3,
+        "staff_id": 3,
+        "worker_name": "하은",
+        "work_ymd": "2026-12-07",
+        "work_min": 120,
+        "pay_status": "not_hourly",
+        "pay_krw": null
+      }
+    ]
+  },
+  "/board/records": {
+    "rows": [
+      {
+        "assignment_id": 1,
+        "name": "민지",
+        "start": "09:00",
+        "end": "13:00",
+        "status": "ok",
+        "in_at": "2026-12-07T00:00:00.000Z",
+        "out_at": null,
+        "late_min": 0,
+        "site_id": 1
+      },
+      {
+        "assignment_id": 2,
+        "name": "서준",
+        "start": "10:00",
+        "end": "13:00",
+        "status": "no",
+        "in_at": null,
+        "out_at": null,
+        "late_min": 0,
+        "site_id": 1
+      },
+      {
+        "assignment_id": 3,
+        "name": "하은",
+        "start": "12:00",
+        "end": "13:00",
+        "status": "plan",
+        "in_at": null,
+        "out_at": null,
+        "late_min": 0,
+        "site_id": 1
+      }
+    ],
+    "corrections": []
+  },
+  "/board/pay": {
+    "people": [
+      {
+        "staff_id": 3,
+        "name": "김민지",
+        "hours": 15,
+        "base": 150000,
+        "juhu": 30000,
+        "total": 180000
+      }
+    ],
+    "total": 180000,
+    "note": "참고 금액(세전)"
+  },
+  "/staff": {
+    "staff": [
+      {
+        "id": 1,
+        "name": "민지"
+      },
+      {
+        "id": 2,
+        "name": "서준"
+      },
+      {
+        "id": 3,
+        "name": "하은"
+      }
+    ]
+  }
+}

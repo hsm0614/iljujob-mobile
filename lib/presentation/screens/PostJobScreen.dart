@@ -66,6 +66,7 @@ class _PostJobScreenState extends State<PostJobScreen> {
       child: GestureDetector(
         onTap: () => FocusScope.of(context).unfocus(),
         child: PostJobForm(
+          workSlot: args?['workSlot'],
           isRepost: isRepost,
           existingJob: existingJob,
           onDraftSaverReady: (saveDraft) => _saveDraft = saveDraft,

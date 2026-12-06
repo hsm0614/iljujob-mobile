@@ -1,0 +1,102 @@
+import 'dart:convert';
+
+import '../../config/constants.dart';
+import 'ari_service.dart';
+import 'authenticated_http_client.dart';
+
+typedef BoardJson = Map<String, dynamic>;
+
+List<BoardJson> boardRows(Object? value) =>
+    value is List ? value.whereType<BoardJson>().toList() : [];
+
+class AriBoardService {
+  const AriBoardService();
+
+  Future<BoardJson> request(
+    String method,
+    String path, [
+    BoardJson? body,
+  ]) async {
+    final uri = Uri.parse('$baseUrl/api/ari$path');
+    final response = switch (method) {
+      'GET' => await AuthenticatedHttpClient.get(uri),
+      'POST' => await AuthenticatedHttpClient.postJson(uri, body: body),
+      'PATCH' => await AuthenticatedHttpClient.patchJson(uri, body: body),
+      'DELETE' => await AuthenticatedHttpClient.delete(uri),
+      _ => throw ArgumentError(method),
+    };
+    if (response.statusCode == 404 && method == 'GET') return {};
+    BoardJson data = {};
+    try {
+      data = jsonDecode(utf8.decode(response.bodyBytes)) as BoardJson;
+    } on FormatException {
+      throw AriException('근무 정보를 불러오지 못했어요.');
+    }
+    if (response.statusCode >= 300) {
+      throw AriException(data['message'] ?? '근무 정보를 저장하지 못했어요.', data['code']);
+    }
+    return data;
+  }
+
+  Future<BoardJson> sites() => request('GET', '/sites');
+  Future<BoardJson> today(String day) =>
+      request('GET', '/board/today?date=$day');
+  Future<BoardJson> week(String monday) =>
+      request('GET', '/board/week?from=$monday');
+  Future<BoardJson> attendance(String monday) =>
+      request('GET', '/attendance?range=week&date=$monday');
+  Future<BoardJson> records(String day, int? site) => request(
+    'GET',
+    '/board/records?date=$day${site == null ? '' : '&site_id=$site'}',
+  );
+  Future<BoardJson> pay(String from, String to, bool bySite) => request(
+    'GET',
+    '/board/pay?from=$from&to=$to&by=${bySite ? 'site' : 'person'}',
+  );
+  Future<BoardJson> publish(String from) =>
+      request('POST', '/week/publish', {'from': from});
+  Future<BoardJson> update(int id, BoardJson fields) =>
+      request('PATCH', '/slots/$id', fields);
+  Future<BoardJson> remove(int id) => request('DELETE', '/slots/$id');
+  Future<BoardJson> addSite(String name, String address) =>
+      request('POST', '/sites', {'name': name, 'address': address});
+  Future<void> addSlot(BoardJson fields, int? site) async {
+    final created = await request('POST', '/slots', {
+      ...fields,
+      'defer_notify': true,
+    });
+    // createSlot stores place but only PATCH accepts site_id.
+    if (site != null && site > 0) {
+      try {
+        await update(created['slot_id'], {'site_id': site});
+      } catch (_) {
+        throw AriException('근무는 추가했어요. 현장을 저장하지 못했어요. 근무표에서 현장을 다시 골라 주세요.');
+      }
+    }
+  }
+
+  Future<BoardJson> candidates(int assignment) =>
+      request('GET', '/assignments/$assignment/candidates');
+  Future<BoardJson> ask(int slot, int? assignment, List<BoardJson> people) {
+    final staff = [
+      for (final p in people)
+        if (p['staff_id'] != null) p['staff_id'],
+    ];
+    return assignment == null
+        ? request('POST', '/slots/$slot/ask', {'staff_ids': staff})
+        : request('POST', '/assignments/$assignment/replace', {
+          'staff_ids': staff,
+          'worker_ids': [
+            for (final p in people)
+              if (p['staff_id'] == null) p['worker_id'],
+          ],
+        });
+  }
+}
+
+int? confirmedBase(Map record) =>
+    record['pay_status'] == 'ok' &&
+            (record['pay_type'] == null || record['pay_type'] == '시급') &&
+            record['pay_krw'] is num
+        ? (record['pay_krw'] as num).toInt()
+        : null;

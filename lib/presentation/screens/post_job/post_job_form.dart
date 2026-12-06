@@ -95,12 +95,14 @@ const _jobPostStepEvents = [
 class PostJobForm extends StatefulWidget {
   final bool isRepost;
   final Job? existingJob;
+  final Map<String, dynamic>? workSlot;
   final VoidCallback? onSubmitComplete;
   final void Function(Future<void> Function())? onDraftSaverReady;
   const PostJobForm({
     super.key,
     required this.isRepost,
     required this.existingJob,
+    this.workSlot,
     this.onSubmitComplete,
     this.onDraftSaverReady,
   });
@@ -529,6 +531,26 @@ class _PostJobFormState extends State<PostJobForm>
   }
 
   Future<void> _loadInitialData() async {
+    final slot = widget.workSlot;
+    if (slot != null) {
+      final site = slot['site'] as Map?;
+      _isShortTerm = true;
+      _startDate = DateTime.tryParse(slot['date'] ?? '');
+      _endDate = _startDate;
+      _startTime = _parseTime(slot['start']);
+      _endTime = _parseTime(slot['end']);
+      _location = site?['address'] ?? '';
+      _locationCity = _extractCity(_location);
+      _lat = (site?['lat'] as num?)?.toDouble() ?? 0;
+      _lng = (site?['lng'] as num?)?.toDouble() ?? 0;
+      _title = [site?['name'], slot['role'], '근무'].whereType<String>().join(' ');
+      _titleCtrl.text = _title;
+      if (slot['wage'] is num) {
+        _payType = '시급';
+        _pay = (slot['wage'] as num).toInt();
+        _payCtrl.text = NumberFormat('#,###').format(_pay);
+      }
+    }
     try {
       final prefs = await SharedPreferences.getInstance();
       final clientId = prefs.getInt('userId');
@@ -599,7 +621,7 @@ class _PostJobFormState extends State<PostJobForm>
       });
     }
     if (!mounted) return;
-    await _maybeOfferDraftRestore();
+    if (slot == null) await _maybeOfferDraftRestore();
   }
 
   Future<void> _fetchClientProfile(int clientId) async {
@@ -1277,6 +1299,7 @@ class _PostJobFormState extends State<PostJobForm>
                 ),
                 Expanded(
                   child: _PublishSheet(
+            initialChoice: widget.workSlot?['choice'],
             header: _publishHeader(ctx),
             workStartKst:
                 _isShortTerm && _startDate != null
@@ -4122,7 +4145,9 @@ class _PublishSheet extends StatefulWidget {
   final bool forceFreeExhausted;
   final void Function(String event, Map<String, dynamic> props) track;
   final void Function(String reason, Map<String, dynamic> extra) trackFail;
+  final String? initialChoice;
   const _PublishSheet({
+    this.initialChoice,
     this.header,
     this.aiReplyCard,
     this.workStartKst,
@@ -4263,6 +4288,8 @@ class _PublishSheetState extends State<_PublishSheet> {
         hasSubscription: _hasSubscription,
         canInstantWithoutPay: _paidOk,
       );
+      if (widget.initialChoice == 'instant') pick = 'instant';
+      if (widget.initialChoice == 'free' && !_freeExhausted && !widget.externalApplyEnabled) pick = 'free';
       if (pick == 'sub_many' && _many == null) pick = _fast != null && _workSoon ? 'sub_fast' : 'instant';
       if (pick == 'sub_fast' && _fast == null) pick = 'instant';
       // 다시 읽은 뒤 고른 구독을 더는 살 수 없으면(서버가 다른 구독을 늘려 줌 등) 처음 고를 것으로

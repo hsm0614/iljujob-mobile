@@ -1,0 +1,4 @@
+[
+  {"id":1,"status":"active","answer":"yes","company_name":"한빛","slot":{"place":"성수 팝업","work_date":"2026-12-07","start_time":"09:00","end_time":"15:00","memo":"1층 입구에서 만나요"},"record":{"in_at":"2026-12-07T00:00:00Z","state":"working","pay_status":"pending"}},
+  {"id":2,"status":"active","answer":"yes","company_name":"한빛","slot":{"place":"호텔","work_date":"2026-12-07","start_time":"10:00","end_time":"12:00"},"record":{"state":"confirmed","work_min":120,"pay_type":"시급","pay_status":"ok","pay_krw":20000}}
+]
