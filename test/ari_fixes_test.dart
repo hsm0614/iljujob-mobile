@@ -78,6 +78,26 @@ void main() {
       expect(find.text('출근 확인됐어요 (0m)'), findsOneWidget);
       expect(find.text('후기 남기기'), findsNothing);
     });
+
+    testWidgets('오늘 확정 근무가 없으면(서버 NO_WORK_TODAY) [출근 확인]이 없다(12-06 §4)', (t) async {
+      Widget panel({required bool noWork}) => MaterialApp(
+        home: Scaffold(
+          body: ChatRoomJobPanel(
+            jobSource: {'title': '홀', 'start_date': '2099-01-01', 'start_time': '09:00', 'end_time': '18:00'},
+            userType: 'worker',
+            isConfirmed: true,
+            isCompleted: false,
+            status: 'active',
+            noWorkToday: noWork,
+            onCheckin: () {},
+          ),
+        ),
+      );
+      await t.pumpWidget(panel(noWork: false));
+      expect(find.text('출근 확인'), findsOneWidget);
+      await t.pumpWidget(panel(noWork: true));
+      expect(find.text('출근 확인'), findsNothing);
+    });
   });
 
   group('문구', () {

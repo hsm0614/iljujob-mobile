@@ -1251,6 +1251,7 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
                     hasWorkSession: ctrl.hasWorkSession,
                     canCancel: ctrl.canCancel,
                     checkedIn: ctrl.checkedIn,
+                    noWorkToday: ctrl.noWorkToday,
                     checkinDistanceM: ctrl.checkinDistanceM,
                     checkinLoading: ctrl.checkinLoading,
                     hasReviewed: ctrl.hasReviewed,

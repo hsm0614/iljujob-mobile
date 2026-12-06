@@ -88,6 +88,8 @@ class ChatRoomController extends ChangeNotifier {
 
   bool checkinLoading = false;
   bool checkedIn = false;
+  /// 서버 checkin-status can_checkin=false·NO_WORK_TODAY(12-06 §4). 필드 없는 옛 서버면 false(예전처럼)
+  bool noWorkToday = false;
   int? checkinDistanceM;
   int? checkinRadiusM;
 
@@ -1069,6 +1071,11 @@ class ChatRoomController extends ChangeNotifier {
       if (resp.statusCode != 200) return;
       final data = jsonDecode(resp.body);
       if (data is! Map) return;
+      final noWork = data['can_checkin'] == false && data['reason'] == 'NO_WORK_TODAY';
+      if (noWork != noWorkToday) {
+        noWorkToday = noWork;
+        _notify();
+      }
       if (checkedInFromStatus(data)) {
         checkedIn = true;
         checkinDistanceM = data['distance_m'];
@@ -1221,7 +1228,12 @@ class ChatRoomController extends ChangeNotifier {
         'LONG_TERM_NOT_SUPPORTED_YET': '요일 공고 출근확인은 아직 지원하지 않아요.',
         'CLAIM_ALREADY_EXISTS': '환급 요청이 진행 중이라 출근 확인을 할 수 없어요.',
         'JOB_NOT_ACTIVE': '진행 중인 공고가 아닙니다.',
+        'NO_WORK_TODAY': '오늘 확정된 근무가 없어요. 근무일에 눌러 주세요.',
       };
+      if (msg == 'NO_WORK_TODAY') {
+        noWorkToday = true;
+        _notify();
+      }
       onShowSnackbar?.call(errMap[msg] ?? '출근 확인 실패: $msg');
     } on TimeoutException {
       if (!_disposed) onShowSnackbar?.call('위치 확인이 지연되고 있어요. 다시 시도해 주세요.');

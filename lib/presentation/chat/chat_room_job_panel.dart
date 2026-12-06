@@ -40,6 +40,7 @@ class ChatRoomJobPanel extends StatelessWidget {
   final bool hasWorkSession;
   final bool canCancel;
   final bool checkedIn;
+  final bool noWorkToday;
   final int? checkinDistanceM;
   final bool checkinLoading;
   final bool hasReviewed;
@@ -71,6 +72,7 @@ class ChatRoomJobPanel extends StatelessWidget {
     this.hasWorkSession = false,
     this.canCancel = false,
     this.checkedIn = false,
+    this.noWorkToday = false,
     this.checkinDistanceM,
     this.checkinLoading = false,
     this.hasReviewed = false,
@@ -237,6 +239,7 @@ class ChatRoomJobPanel extends StatelessWidget {
                 hasWorkSession: hasWorkSession,
                 canCancel: canCancel,
                 checkedIn: checkedIn,
+                noWorkToday: noWorkToday,
                 checkinDistanceM: checkinDistanceM,
                 checkinLoading: checkinLoading,
                 hasReviewed: hasReviewed,
@@ -384,6 +387,8 @@ class _WorkerActions extends StatelessWidget {
   final bool hasWorkSession;
   final bool canCancel;
   final bool checkedIn;
+  /// 서버가 오늘 확정 근무가 없다고 함(checkin-status can_checkin=false, NO_WORK_TODAY) — [출근 확인] 숨김(12-06 §4)
+  final bool noWorkToday;
   final int? checkinDistanceM;
   final bool checkinLoading;
   final bool hasReviewed;
@@ -409,6 +414,7 @@ class _WorkerActions extends StatelessWidget {
     required this.hasWorkSession,
     required this.canCancel,
     required this.checkedIn,
+    this.noWorkToday = false,
     required this.checkinLoading,
     required this.hasReviewed,
     required this.isConfirmed,
@@ -439,6 +445,7 @@ class _WorkerActions extends StatelessWidget {
   Widget build(BuildContext context) {
     final canCheckin =
         !checkedIn &&
+        !noWorkToday &&
         status == 'active' &&
         !isWeekdaysJob &&
         !_isCancelled &&
