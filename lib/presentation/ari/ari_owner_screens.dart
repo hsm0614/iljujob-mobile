@@ -21,6 +21,7 @@ class _AriLine extends StatelessWidget {
   final String label;
   final String title;
   final String? body;
+  final List<String> summary;
   final VoidCallback onTap;
   final VoidCallback? onAll; // 할 일이 떠 있을 때도 근무 화면으로 갈 길
   final String? button; // 오른쪽 작은 버튼 글자([보기]·[확인]). 없으면 꺾쇠
@@ -29,6 +30,7 @@ class _AriLine extends StatelessWidget {
     required this.label,
     required this.title,
     this.body,
+    this.summary = const [],
     required this.onTap,
     this.onAll,
     this.button,
@@ -46,52 +48,62 @@ class _AriLine extends StatelessWidget {
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Padding(padding: EdgeInsets.only(top: 2), child: Iljui(size: 30)),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(label, style: AppTextStyles.captionBold),
-                    const SizedBox(height: 2),
-                    Text(
-                      title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700, color: AppColors.textPrimary),
-                    ),
-                    if (body != null)
-                      Text(body!, maxLines: 2, overflow: TextOverflow.ellipsis, style: AppTextStyles.body2),
-                    if (onAll != null)
-                      InkWell(
-                        onTap: onAll,
-                        child: Padding(
-                          padding: const EdgeInsets.only(top: 8, bottom: 2),
-                          child: Text('근무 목록', style: AppTextStyles.captionBold.copyWith(color: AppColors.primary)),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              if (button == null)
-                const Icon(Icons.chevron_right_rounded, size: 22, color: AppColors.textTertiary)
-              else
-                Padding(
-                  padding: const EdgeInsets.only(left: 8, right: 6),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                    decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(AppRadius.full)),
-                    child: Text(button!, style: AppTextStyles.captionBold.copyWith(color: Colors.white)),
-                  ),
-                ),
+              for (final text in summary)
+                Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTextStyles.body2),
+              if (summary.isNotEmpty) const SizedBox(height: 6),
+              _actionRow(),
             ],
           ),
         ),
       ),
     ),
+  );
+
+  Widget _actionRow() => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const Padding(padding: EdgeInsets.only(top: 2), child: Iljui(size: 30)),
+      const SizedBox(width: 12),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: AppTextStyles.captionBold),
+            const SizedBox(height: 2),
+            Text(
+              title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+            ),
+            if (body != null)
+              Text(body!, maxLines: 2, overflow: TextOverflow.ellipsis, style: AppTextStyles.body2),
+            if (onAll != null)
+              InkWell(
+                onTap: onAll,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 8, bottom: 2),
+                  child: Text('근무 목록', style: AppTextStyles.captionBold.copyWith(color: AppColors.primary)),
+                ),
+              ),
+          ],
+        ),
+      ),
+      if (button == null)
+        const Icon(Icons.chevron_right_rounded, size: 22, color: AppColors.textTertiary)
+      else
+        Padding(
+          padding: const EdgeInsets.only(left: 8, right: 6),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(AppRadius.full)),
+            child: Text(button!, style: AppTextStyles.captionBold.copyWith(color: Colors.white)),
+          ),
+        ),
+    ],
   );
 }
 
@@ -114,7 +126,7 @@ class AriFirstLine extends StatefulWidget {
 }
 
 class _AriFirstLineState extends State<AriFirstLine> {
-  Map<String, dynamic>? _line;
+  Map<String, dynamic>? _response;
 
   @override
   void initState() {
@@ -125,9 +137,9 @@ class _AriFirstLineState extends State<AriFirstLine> {
   Future<void> _load() async {
     try {
       final l = await AriService.homeLine();
-      if (mounted) setState(() => _line = l);
+      if (mounted) setState(() => _response = l);
     } catch (_) {
-      if (mounted) setState(() => _line = null); // 꺼짐·통신 오류 = 안 보임
+      if (mounted) setState(() => _response = null); // 꺼짐·통신 오류 = 안 보임
     }
   }
 
@@ -159,14 +171,27 @@ class _AriFirstLineState extends State<AriFirstLine> {
 
   @override
   Widget build(BuildContext context) {
-    final l = _line;
+    final l = _response?['line'] as Map?;
     if (l == null) return const SizedBox.shrink();
     final action = (l['action'] as Map?) ?? const {};
     final none = action['type'] == null || action['type'] == 'none';
-    if (none && widget.hideWhenEmpty) return const SizedBox.shrink();
+    final counts = _response?['counts'] as Map?;
+    final summary = <String>[];
+    if (counts != null && (counts['total'] as int? ?? 0) > 0) {
+      final upcoming = counts['upcoming'] as int? ?? 0;
+      summary.add('오늘 근무 ${counts['total']} · 출근 ${counts['on_time']} · 지각 ${counts['late']} · 미출근 ${counts['not_in_yet']}'
+          '${upcoming > 0 ? ' · 예정 $upcoming' : ''}');
+      final alerts = [
+        if ((counts['missing_out'] as int? ?? 0) > 0) '퇴근 누락 ${counts['missing_out']}',
+        if ((counts['pending_checkin'] as int? ?? 0) > 0) '출근 요청 대기 ${counts['pending_checkin']}',
+      ];
+      if (alerts.isNotEmpty) summary.add(alerts.join(' · '));
+    }
+    if (none && widget.hideWhenEmpty && summary.isEmpty) return const SizedBox.shrink();
     return _AriLine(
       label: '아리',
       title: '${l['text']}',
+      summary: summary,
       button: l['button'] as String?,
       onTap: () => _open(action),
       onAll: none ? null : () => _open(const {}),

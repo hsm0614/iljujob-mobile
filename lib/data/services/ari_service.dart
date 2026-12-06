@@ -33,8 +33,8 @@ class AriService {
 
   // ── 사장님 ──
   static Future<Map<String, dynamic>> today() => _call('GET', '/today');
-  /// 홈 맨 위 아리 한 줄(12-06 §4-1). 시범 가게가 아니면 null
-  static Future<Map<String, dynamic>?> homeLine() async => ((await _call('GET', '/home-line'))['line'] as Map?)?.cast<String, dynamic>();
+  /// 홈 맨 위 아리 한 줄과 오늘 근무 집계. 옛 서버는 line만 보낸다.
+  static Future<Map<String, dynamic>> homeLine() => _call('GET', '/home-line');
   static Future<List<Map<String, dynamic>>> staff() async => _list((await _call('GET', '/staff'))['staff']);
   static Future<Map<String, dynamic>> addStaff(String name, String phone) =>
       _call('POST', '/staff', {'name': name, 'phone': phone});

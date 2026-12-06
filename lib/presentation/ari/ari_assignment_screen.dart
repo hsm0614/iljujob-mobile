@@ -381,7 +381,17 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
 
   /// 단계 목록을 상태 줄(기록 아래)과 버튼(아래 띠)으로 나눈다
   ({List<Widget> notes, List<Widget> buttons}) _parts(Map a) {
-    final all = (_owner ? _ownerActions(a) : _workerActions(a)).where((w) => !identical(w, _gap));
+    final List<Widget> actions;
+    if (a['missing_out'] == true) {
+      actions = [
+        _note('퇴근 시간이 비었어요', strong: true),
+        ...?_corrections(a, _owner ? 'owner' : 'worker'),
+        if (a['open_correction']?['status'] != 'open') _primary('퇴근 시간 적기', _correct),
+      ];
+    } else {
+      actions = _owner ? _ownerActions(a) : _workerActions(a);
+    }
+    final all = actions.where((w) => !identical(w, _gap));
     return (notes: all.whereType<_Note>().toList(), buttons: all.where((w) => w is! _Note).toList());
   }
 
