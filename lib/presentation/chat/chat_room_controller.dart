@@ -8,7 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:socket_io_client/socket_io_client.dart' as IO;
+import 'package:socket_io_client/socket_io_client.dart' as io;
 import 'package:uuid/uuid.dart';
 
 import '../../config/api_headers.dart';
@@ -64,7 +64,7 @@ class ChatRoomController extends ChangeNotifier {
   List<Map<String, dynamic>> messages = [];
   bool isLoading = true;
   String userType = 'worker';
-  IO.Socket? socket;
+  io.Socket? socket;
 
   bool isConfirmed = false;
   bool isCompleted = false;
@@ -93,14 +93,6 @@ class ChatRoomController extends ChangeNotifier {
   String? checkinBlock;
   int? checkinDistanceM;
   int? checkinRadiusM;
-
-  double? myLat;
-  double? myLng;
-  double? myAcc;
-  int? myDistanceToJobM;
-  String? geoError;
-  bool geoLoading = false;
-  DateTime? lastGeoAt;
 
   String status = 'active';
   String initiator = 'client';
@@ -140,11 +132,6 @@ class ChatRoomController extends ChangeNotifier {
   // ─────────────────────────────────────────────
   // 계산 프로퍼티
   // ─────────────────────────────────────────────
-
-  bool get geoFresh {
-    if (lastGeoAt == null) return false;
-    return DateTime.now().difference(lastGeoAt!).inSeconds <= 30;
-  }
 
   bool get isHireConfirmed => isConfirmed || workerWorkConfirmed;
 
@@ -246,9 +233,6 @@ class ChatRoomController extends ChangeNotifier {
     // 나머지는 병렬로 (await 없이)
     unawaited(checkIfReviewed());
     unawaited(loadJobInfo());
-    // 들어오자마자 OS 위치 팝업을 띄우지 않는다 — 사장님 채팅방에도 이유 없이 떴다(S22 11-15).
-    // 알바생이 이미 허용했을 때만 조용히 거리를 잰다. 권한 요청은 [도착했어요](checkinNow)에서.
-    if (!isClient) unawaited(refreshLocationAndDistance(prompt: false));
     unawaited(fetchWorkState());
     unawaited(fetchWorkConfirmations());
     unawaited(fetchCheckinStatus());
@@ -375,7 +359,7 @@ class ChatRoomController extends ChangeNotifier {
     socket = null;
     if (_disposed) return;
 
-    socket = IO.io(baseUrl, <String, dynamic>{
+    socket = io.io(baseUrl, <String, dynamic>{
       'transports': ['websocket'],
       // 화면마다 새 연결(지금 로그인 토큰으로). 없으면 앱 안에서 첫 소켓 하나를 같이 써서
       // 계정을 바꿔도 처음 토큰으로 보내 알바생 글이 사장님 글로 저장됐다(12-06).
@@ -776,17 +760,23 @@ class ChatRoomController extends ChangeNotifier {
   // 출근 확정 카드
   // ─────────────────────────────────────────────
 
+  int _workRead = 0;
+
+  Future<List<WorkConfirmation>> loadRoomWork() async {
+    final read = ++_workRead;
+    final items = await WorkConfirmationService.getByRoom(chatRoomId);
+    if (!_disposed && read == _workRead) {
+      workConfirmations = items;
+      if (items.any((c) => c.status == 'completed')) isConfirmed = true;
+      _notify();
+    }
+    return items;
+  }
+
   Future<void> fetchWorkConfirmations() async {
     if (_disposed) return;
     try {
-      final items = await WorkConfirmationService.getByRoom(chatRoomId);
-      if (_disposed) return;
-      workConfirmations = items;
-      // completed 상태일 때만 채팅을 "완료" 처리 — accepted/scheduled는 여전히 진행 중
-      if (items.any((c) => c.status == 'completed')) {
-        isConfirmed = true;
-      }
-      _notify();
+      await loadRoomWork();
     } catch (e) {
       debugPrint('❌ fetchWorkConfirmations error: $e');
     }
@@ -837,9 +827,10 @@ class ChatRoomController extends ChangeNotifier {
       // 재시도로 받은 409(이미 반영됨)·만료 — 지금 상태를 다시 불러와 보여 준다
       if (!_disposed) unawaited(fetchWorkConfirmations());
     } finally {
-      if (_disposed) return;
-      workLoading = false;
-      _notify();
+      if (!_disposed) {
+        workLoading = false;
+        _notify();
+      }
     }
   }
 
@@ -1072,123 +1063,80 @@ class ChatRoomController extends ChangeNotifier {
     } catch (_) {}
   }
 
-  Future<void> refreshLocationAndDistance({bool prompt = true}) async {
-    if (_disposed) return;
-    if (!prompt) {
-      final p = await Geolocator.checkPermission();
-      if (p != LocationPermission.always && p != LocationPermission.whileInUse) return;
-    }
-    if (geoLoading) return;
-    geoLoading = true;
-    geoError = null;
+  Future<void> sendCheckinRequest(WorkConfirmation work, String reason) async {
+    if (_disposed || checkinLoading) return;
+    checkinLoading = true;
     _notify();
-
     try {
-      LocationPermission perm = await Geolocator.checkPermission();
-      if (perm == LocationPermission.denied) {
-        perm = await Geolocator.requestPermission();
-      }
-      if (_disposed) return;
-
-      if (perm == LocationPermission.deniedForever) {
-        geoError = '위치 권한이 꺼져 있어요(설정에서 허용 필요).';
-        return;
-      }
-      if (perm == LocationPermission.denied) {
-        geoError = '위치 권한이 필요해요.';
-        return;
-      }
-      if (!await Geolocator.isLocationServiceEnabled()) {
-        geoError = 'GPS가 꺼져 있어요. 위치 서비스를 켜주세요.';
-        return;
-      }
-
-      final pos = await Geolocator.getCurrentPosition(
-        desiredAccuracy: LocationAccuracy.best,
-        timeLimit: const Duration(seconds: 10),
-      );
-      if (_disposed) return;
-
-      final src = jobSource;
-      final jobLat = asDouble(src['lat']);
-      final jobLng = asDouble(src['lng']);
-      int? dist;
-      if (jobLat != null && jobLng != null) {
-        dist = haversineMeters(jobLat, jobLng, pos.latitude, pos.longitude);
-      }
-
-      myLat = pos.latitude;
-      myLng = pos.longitude;
-      myAcc = pos.accuracy;
-      myDistanceToJobM = dist;
-      lastGeoAt = DateTime.now();
+      await WorkConfirmationService.requestCheckin(work, reason);
+      await loadRoomWork();
     } catch (e) {
-      if (!_disposed) geoError = '위치 확인 실패: $e';
-    } finally {
-      if (!_disposed) {
-        geoLoading = false;
-        _notify();
+      await fetchWorkConfirmations();
+      if (!_disposed && !workConfirmations.any((c) => c.id == work.id && c.checkinRequest?.state == 'pending')) {
+        onShowSnackbar?.call(e is WorkConfirmationException ? e.message : Msg.network);
       }
+    } finally {
+      checkinLoading = false;
+      _notify();
     }
   }
 
-  Future<void> checkinNow() async {
-    if (_disposed) return;
-    if (checkinLoading) return;
+  Future<({String reason, bool settings})?> checkinNow(WorkConfirmation? work) async {
+    if (_disposed) return null;
+    if (checkinLoading) return null;
 
     final src = jobSource;
     final weekdays = (src['weekdays'] ?? '').toString().trim();
     if (weekdays.isNotEmpty) {
       onShowSnackbar?.call('요일 공고는 아직 출근확인을 지원하지 않아요.');
-      return;
+      return null;
     }
 
-    final jobId = int.tryParse(
+    final jobId = work?.jobId ?? int.tryParse(
       (src['id'] ?? src['job_id'] ?? src['jobId'])?.toString() ?? '',
     );
     if (jobId == null) {
       onShowSnackbar?.call(Msg.loadFailed);
-      return;
+      return null;
     }
 
     checkinLoading = true;
     _notify();
 
     try {
-      LocationPermission perm = await Geolocator.checkPermission();
-      if (perm == LocationPermission.denied) {
-        perm = await Geolocator.requestPermission();
+      late final Position position;
+      try {
+        var permission = await Geolocator.checkPermission();
+        if (permission == LocationPermission.denied) {
+          permission = await Geolocator.requestPermission();
+        }
+        if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) {
+          return (reason: '위치 거부', settings: permission == LocationPermission.deniedForever);
+        }
+        if (!await Geolocator.isLocationServiceEnabled()) {
+          return (reason: '측정 실패', settings: false);
+        }
+        position = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(accuracy: LocationAccuracy.best, timeLimit: Duration(seconds: 10)),
+        );
+      } on PermissionDeniedException {
+        return (reason: '위치 거부', settings: false);
+      } catch (_) {
+        return (reason: '측정 실패', settings: false);
       }
-      if (_disposed) return;
-
-      if (perm == LocationPermission.deniedForever) {
-        onShowSnackbar?.call('위치 권한이 필요합니다. 설정에서 허용해 주세요.');
-        return;
-      }
-      if (perm == LocationPermission.denied) {
-        onShowSnackbar?.call('위치 권한이 필요합니다.');
-        return;
-      }
-      if (!await Geolocator.isLocationServiceEnabled()) {
-        onShowSnackbar?.call('GPS가 꺼져 있어요. 위치 서비스를 켜주세요.');
-        return;
-      }
-
-      if (!geoFresh || myLat == null || myLng == null) {
-        await refreshLocationAndDistance();
-      }
-      if (_disposed) return;
-
-      if (myLat == null || myLng == null) {
-        onShowSnackbar?.call('현재 위치를 가져올 수 없어요. 잠시 후 다시 시도해 주세요.');
-        return;
-      }
+      if (_disposed) return null;
 
       final resp = await AuthenticatedHttpClient.postJson(
         Uri.parse('$baseUrl/api/attendance/checkin'),
-        body: {'jobId': jobId, 'lat': myLat, 'lng': myLng, 'accuracy_m': myAcc},
+        body: {
+          'jobId': jobId,
+          if (work != null) 'confirmation_id': work.id,
+          'lat': position.latitude,
+          'lng': position.longitude,
+          'accuracy_m': position.accuracy,
+        },
       );
-      if (_disposed) return;
+      if (_disposed) return null;
 
       Map<String, dynamic> data = {};
       try {
@@ -1202,8 +1150,20 @@ class ChatRoomController extends ChangeNotifier {
         checkinDistanceM = data['distance_m'];
         checkinRadiusM = data['radius_m'];
         _notify();
+        await fetchWorkConfirmations();
         onShowSnackbar?.call('출근 확인 완료! (${checkinDistanceM ?? ''}m)');
-        return;
+        return null;
+      }
+
+      if (resp.statusCode == 409) {
+        final reason = switch (data['code'] ?? msg) {
+          'OUT_OF_RADIUS' => '거리 밖',
+          'LOW_GPS_ACCURACY' => '정확도 낮음',
+          'JOB_LOCATION_MISSING' => '매장 위치 없음',
+          'CHECKIN_REQUEST_REQUIRED' => '기기 확인 필요',
+          _ => null,
+        };
+        if (reason != null) return (reason: reason, settings: false);
       }
 
       final errMap = {
@@ -1224,8 +1184,6 @@ class ChatRoomController extends ChangeNotifier {
         _notify();
       }
       onShowSnackbar?.call(errMap[msg] ?? '출근 확인 실패: $msg');
-    } on TimeoutException {
-      if (!_disposed) onShowSnackbar?.call('위치 확인이 지연되고 있어요. 다시 시도해 주세요.');
     } catch (e) {
       debugPrint('출근 확인 중 오류: $e');
       if (!_disposed) onShowSnackbar?.call(Msg.server);
@@ -1235,6 +1193,7 @@ class ChatRoomController extends ChangeNotifier {
         _notify();
       }
     }
+    return null;
   }
 
   // ─────────────────────────────────────────────

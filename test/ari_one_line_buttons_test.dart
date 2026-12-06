@@ -8,6 +8,7 @@ import 'package:iljujob/data/services/work_confirmation_service.dart';
 import 'package:iljujob/presentation/ari/ari_assignment_screen.dart';
 import 'package:iljujob/presentation/chat/chat_room_job_panel.dart';
 import 'package:iljujob/presentation/chat/message_list.dart';
+import 'package:iljujob/presentation/chat/work_confirmation_card.dart';
 import 'package:iljujob/utils/chat_stage.dart';
 import 'package:iljujob/widget/app_ui.dart' show keepWords;
 
@@ -16,11 +17,11 @@ import 'package:iljujob/widget/app_ui.dart' show keepWords;
 void main() {
   setUpAll(() => initializeDateFormatting('ko_KR'));
 
-  Widget small(Widget child) => MaterialApp(
+  Widget small(Widget child, {double scale = 1.15}) => MaterialApp(
     theme: AppTheme.theme,
     home: Builder(
       builder: (context) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.15)),
+        data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale)),
         child: Scaffold(body: Align(alignment: Alignment.topCenter, child: SizedBox(width: 320, child: child))),
       ),
     ),
@@ -85,6 +86,25 @@ void main() {
     await t.pumpWidget(small(panel('client', confirm: () {})));
     expect(t.takeException(), isNull);
     expectOneLine(t, '확인');
+  });
+
+  testWidgets('폭 320에서 출근 대기는 버튼을 대신하고 큰 글씨에서도 사장님 결정은 한 줄', (t) async {
+    final request = {'id': 7, 'state': 'pending', 'reason': '거리 밖', 'requested_at': '2026-12-06T00:03:00Z'};
+    await t.pumpWidget(small(ChatRoomJobPanel(
+      jobSource: const {'title': '홀 서빙'}, userType: 'worker', isConfirmed: true,
+      isCompleted: false, status: 'active', checkedIn: false, checkinRequest: CheckinRequest.fromJson(request),
+    )));
+    expect(find.text('출근 확인'), findsNothing);
+    expect(find.text('09:03에 출근 요청했어요 · 사장님 확인을 기다려요'), findsOneWidget);
+    final work = WorkConfirmation.fromJson({
+      'id': 1, 'chat_room_id': 1, 'job_id': 1, 'worker_id': 1, 'client_id': 1,
+      'work_date': '2099-01-01', 'start_time': '09:00', 'end_time': '18:00',
+      'status': 'accepted', 'checkin_request': request,
+    });
+    await t.pumpWidget(small(SingleChildScrollView(child: WorkConfirmationCard(confirm: work, userType: 'client')), scale: 1.6));
+    expectOneLine(t, '출근 맞아요');
+    expectOneLine(t, '거절');
+    expect(t.takeException(), isNull);
   });
 
   testWidgets('[퇴근했어요]는 한 번 묻는다 — [아직이요]면 아무것도 안 남긴다', (t) async {

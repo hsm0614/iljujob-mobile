@@ -50,6 +50,7 @@ class ChatRoomJobPanel extends StatelessWidget {
   final bool checkedIn;
   /// 서버가 지금 출근을 막은 이유(can_checkin=false). null이면 출근 가능
   final String? checkinBlock;
+  final CheckinRequest? checkinRequest;
   final bool checkinLoading;
   final bool hasReviewed;
   final bool workerWorkConfirmed;
@@ -87,6 +88,7 @@ class ChatRoomJobPanel extends StatelessWidget {
     this.canCancel = false,
     this.checkedIn = false,
     this.checkinBlock,
+    this.checkinRequest,
     this.checkinLoading = false,
     this.hasReviewed = false,
     this.workerWorkConfirmed = false,
@@ -258,6 +260,7 @@ class ChatRoomJobPanel extends StatelessWidget {
                 canCancel: canCancel,
                 checkedIn: checkedIn,
                 checkinBlock: checkinBlock,
+                checkinRequest: checkinRequest,
                 checkinLoading: checkinLoading,
                 hasReviewed: hasReviewed,
                 isConfirmed: isConfirmed,
@@ -450,6 +453,7 @@ class _WorkerActions extends StatelessWidget {
   final bool checkedIn;
   /// 서버가 지금 출근을 막음(checkin-status can_checkin=false) — [출근 확인] 숨기고 이유 한 줄(12-06 §4·§7-7)
   final String? checkinBlock;
+  final CheckinRequest? checkinRequest;
   final bool checkinLoading;
   final bool hasReviewed;
   final bool isConfirmed;
@@ -477,6 +481,7 @@ class _WorkerActions extends StatelessWidget {
     required this.canCancel,
     required this.checkedIn,
     this.checkinBlock,
+    this.checkinRequest,
     required this.checkinLoading,
     required this.hasReviewed,
     required this.isConfirmed,
@@ -531,6 +536,11 @@ class _WorkerActions extends StatelessWidget {
       line = '출근했어요 · 끝나면 눌러 주세요';
       icon = Icons.check_circle_rounded;
       action = (label: '퇴근했어요', onTap: onClockOut, loading: false, primary: true);
+    } else if (!checkedIn && checkinRequest?.state == 'pending') {
+      line = checkinRequest!.workerLine;
+    } else if (canCheckin && checkinRequest?.state == 'rejected') {
+      line = checkinRequest!.workerLine;
+      action = (label: '다시 요청', onTap: onCheckin, loading: checkinLoading, primary: true);
     } else if (canCheckin) {
       line = '근무지에 도착하면 출근 확인을 눌러 주세요';
       action = (label: '출근 확인', onTap: onCheckin, loading: checkinLoading, primary: true);

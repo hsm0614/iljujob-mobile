@@ -2,8 +2,34 @@ import 'dart:convert';
 import 'package:iljujob/config/constants.dart';
 import 'package:iljujob/utils/chat_stage.dart';
 import 'authenticated_http_client.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:uuid/uuid.dart';
+
+class CheckinRequest {
+  final int id;
+  final String state, reason;
+  final String? rejectReason;
+  final DateTime requestedAt;
+
+  CheckinRequest.fromJson(Map<String, dynamic> data)
+    : id = data['id'] as int,
+      state = data['state'] as String,
+      reason = data['reason'] as String,
+      rejectReason = data['reject_reason'] as String?,
+      requestedAt = WorkConfirmation._parseUtc(data['requested_at'])!.toUtc();
+
+  String get time {
+    final kst = requestedAt.add(const Duration(hours: 9));
+    return '${kst.hour.toString().padLeft(2, '0')}:${kst.minute.toString().padLeft(2, '0')}';
+  }
+
+  String get workerLine => state == 'pending'
+      ? '$time에 출근 요청했어요 · 사장님 확인을 기다려요'
+      : '출근 요청이 거절됐어요: ${rejectReason ?? ''}';
+}
 
 class WorkConfirmation {
+  final CheckinRequest? checkinRequest;
   final int id;
   final int chatRoomId;
   final int jobId;
@@ -39,6 +65,7 @@ class WorkConfirmation {
   final DateTime? proposedAt;
 
   const WorkConfirmation({
+    this.checkinRequest,
     required this.id,
     required this.chatRoomId,
     required this.jobId,
@@ -83,6 +110,7 @@ class WorkConfirmation {
   }
 
   factory WorkConfirmation.fromJson(Map<String, dynamic> j) => WorkConfirmation(
+    checkinRequest: j['checkin_request'] == null ? null : CheckinRequest.fromJson(j['checkin_request']),
     id: j['id'] as int,
     chatRoomId: j['chat_room_id'] as int,
     jobId: j['job_id'] as int,
@@ -120,6 +148,43 @@ class WorkConfirmation {
 }
 
 class WorkConfirmationService {
+  static Future<void> requestCheckin(WorkConfirmation work, String reason) async {
+    // 응답 유실·방 재진입에도 같은 본문으로 재전송한다. 거절 뒤에는 새 키다.
+    final prefs = await SharedPreferences.getInstance();
+    final slot = 'checkin_request.${work.workerId}.${work.id}';
+    final previous = work.checkinRequest?.id ?? 0;
+    final prefix = '$previous/$reason/';
+    final saved = prefs.getString(slot) ?? '';
+    final key = saved.startsWith(prefix) ? saved.substring(prefix.length) : const Uuid().v4();
+    if (saved != '$prefix$key' && !await prefs.setString(slot, '$prefix$key')) {
+      throw WorkConfirmationException('요청을 준비하지 못했어요. 다시 눌러 주세요.');
+    }
+    final resp = await AuthenticatedHttpClient.postJson(
+      Uri.parse('$baseUrl/api/work-confirmation/${work.id}/checkin-requests'),
+      body: {'request_id': key, 'reason': reason},
+    );
+    if ((resp.statusCode != 201 && resp.statusCode != 200) || _body(resp.body)['id'] == null) {
+      throw _requestError(resp.body);
+    }
+  }
+
+  static Future<void> decideCheckin(int id, int requestId, {String? rejectReason}) async {
+    final resp = await AuthenticatedHttpClient.postJson(
+      Uri.parse('$baseUrl/api/work-confirmation/$id/checkin-requests/$requestId/decision'),
+      body: {'decision': rejectReason == null ? 'approve' : 'reject', if (rejectReason != null) 'reason': rejectReason},
+    );
+    if (resp.statusCode != 200) throw _requestError(resp.body);
+  }
+
+  static WorkConfirmationException _requestError(String body) => WorkConfirmationException(
+    switch (_body(body)['code']) {
+      'NO_WORK_TODAY' => '지금은 출근을 요청할 시간이 아니에요.',
+      'SHIFT_CLOSED' => '이 근무는 이미 끝났어요.',
+      'ALREADY_CHECKED_IN' => '이미 출근을 확인했어요.',
+      'REQUEST_CLOSED' => '이미 처리한 요청이에요.',
+      _ => '처리 결과를 확인하지 못했어요. 다시 눌러 주세요.',
+    },
+  );
   /// 채용 제안(묶음 2a). 빈 칸은 서버가 공고에서 채운다. 같은 방에 진행 중 제안이 있으면(재시도 포함) 그 번호를 돌려준다
   static Future<int> propose({
     int? chatRoomId,
@@ -202,7 +267,7 @@ class WorkConfirmationService {
           .map((e) => WorkConfirmation.fromJson(e as Map<String, dynamic>))
           .toList();
     }
-    return [];
+    throw WorkConfirmationException('근무 정보를 불러오지 못했어요. 다시 열어 주세요.');
   }
 }
 

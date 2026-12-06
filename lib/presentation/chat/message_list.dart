@@ -43,6 +43,8 @@ class ChatMessageList extends StatelessWidget {
   final void Function(List<WorkConfirmation> open)? onAcceptAllWorkConfirmations;
   final void Function(WorkConfirmation confirm)? onNoShowWorkConfirmation;
   final VoidCallback? onWorkConfirmationsChanged;
+  final Future<List<WorkConfirmation>> Function()? loadWork;
+  final void Function(WorkConfirmation)? onRetryCheckin;
   final void Function(WorkConfirmation confirm, String status)?
   onWorkerStatusWorkConfirmation;
   final double inputOverlayHeight;
@@ -66,6 +68,8 @@ class ChatMessageList extends StatelessWidget {
     this.onAcceptAllWorkConfirmations,
     this.onNoShowWorkConfirmation,
     this.onWorkConfirmationsChanged,
+    this.loadWork,
+    this.onRetryCheckin,
     this.onWorkerStatusWorkConfirmation,
     this.inputOverlayHeight = 112,
     this.checkedIn = false,
@@ -197,17 +201,26 @@ class ChatMessageList extends StatelessWidget {
   }
 
   /// 근무 카드 묶음. 여러 날 제안(같은 group_id)은 한 묶음. 사장님에겐 알바생이 거절한 제안도 '거절됨'(회색)으로 남는다
-  List<List<WorkConfirmation>> get _groups {
+  List<List<WorkConfirmation>> get _groups => _groupsFor(workConfirmations);
+
+  List<List<WorkConfirmation>> _groupsFor(List<WorkConfirmation> items) {
     bool shown(WorkConfirmation c) => c.status != 'cancelled' || (userType == 'client' && c.isDeclinedProposal);
-    return groupWorkConfirmations(workConfirmations).where((g) => g.any(shown)).toList();
+    return groupWorkConfirmations(items).where((g) => g.any(shown)).toList();
   }
 
   /// 보여 줄 근무 카드가 있나 — 사장님 공고 줄을 누를 수 있게 할지
   bool get hasWork => _groups.isNotEmpty;
 
   /// 근무 카드 전체(지금 것 먼저, 지난 것 아래) — 알바생 고정 카드·사장님 공고 줄이 연다. 무언가 누르면 시트부터 닫는다
-  Future<void> openWorkSheet(BuildContext context) {
-    final groups = _groups;
+  Future<void> openWorkSheet(BuildContext context) async {
+    List<List<WorkConfirmation>> groups;
+    try {
+      groups = loadWork == null ? _groups : _groupsFor(await loadWork!());
+    } catch (_) {
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('근무 정보를 불러오지 못했어요. 다시 열어 주세요.')));
+      return;
+    }
+    if (!context.mounted) return;
     if (groups.isEmpty) return Future.value();
     final pinned = pinnedWorkGroup(groups);
     return showModalBottomSheet<void>(
@@ -305,6 +318,7 @@ class ChatMessageList extends StatelessWidget {
       onWorkerStatus: worker && onWorkerStatusWorkConfirmation != null
           ? (s) => run(() => onWorkerStatusWorkConfirmation!(confirm, s))()
           : null,
+      onRetryCheckin: run(() => onRetryCheckin?.call(confirm)),
       onChanged: run(() => onWorkConfirmationsChanged?.call()),
     );
   }

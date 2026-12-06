@@ -27,6 +27,7 @@ import 'package:iljujob/data/services/screen_analytics_service.dart';
 import 'package:iljujob/utiles/keyboard_mode.dart';
 
 import 'chat_room_controller.dart';
+import 'checkin_request_sheet.dart';
 import 'chat_room_components.dart';
 import 'chat_room_job_panel.dart';
 import 'message_list.dart';
@@ -344,7 +345,7 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
     }
     final picker = ImagePicker();
     final pickedFile = await picker.pickImage(source: ImageSource.gallery);
-    if (pickedFile == null) return;
+    if (pickedFile == null || !mounted) return;
 
     final imageFile = File(pickedFile.path);
     final shouldSend = await showDialog<bool>(
@@ -665,6 +666,10 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
     WorkConfirmation confirm,
     String status,
   ) async {
+    if (status == 'checked_in') {
+      await runChatCheckin(context, ctrl, confirm);
+      return;
+    }
     if (status == 'cancelled') {
       final ok = await showDialog<bool>(
         context: context,
@@ -1081,6 +1086,8 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
                                         await ctrl.respondToWorkConfirmation(confirm, 'cancelled');
                                       }
                                     },
+                                    loadWork: ctrl.loadRoomWork,
+                                    onRetryCheckin: (work) => runChatCheckin(context, ctrl, work, retry: true),
                                     onWorkConfirmationsChanged: ctrl.fetchWorkConfirmations,
                                     onNoShowWorkConfirmation:
                                         (confirm) => _confirmNoShow(
@@ -1110,6 +1117,9 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
         outable.where((c) => c.status == 'checked_in').firstOrNull ??
         outable.where((c) => inShiftWindow(c.workDate, startTime: c.startTime, endTime: c.endTime)).firstOrNull;
     // 출근은 GPS든 카드든 — 어느 쪽이든 출근했으면 [퇴근했어요]
+    final checkinChoices = ctrl.workConfirmations.where((c) =>
+        c.progressStep == 2 && inShiftWindow(c.workDate, startTime: c.startTime, endTime: c.endTime)).toList();
+    final checkinWork = checkinChoices.singleOrNull;
     final outId = (ctrl.checkedIn || outConf?.status == 'checked_in') && !_clockedOut ? outConf?.ariAssignmentId : null;
 
     // PopScope: 결과 전달하면서 iOS 엣지 스와이프 뒤로가기 유지
@@ -1247,7 +1257,8 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
                     workLoading: ctrl.workLoading,
                     hasWorkSession: ctrl.hasWorkSession,
                     canCancel: ctrl.canCancel,
-                    checkedIn: ctrl.checkedIn,
+                    checkedIn: ctrl.checkedIn || ctrl.workConfirmations.any((c) =>
+                        c.status == 'checked_in' && inShiftWindow(c.workDate, startTime: c.startTime, endTime: c.endTime)),
                     checkinBlock: ctrl.checkinBlock,
                     checkinLoading: ctrl.checkinLoading,
                     hasReviewed: ctrl.hasReviewed,
@@ -1264,7 +1275,10 @@ class _ChatRoomViewState extends State<_ChatRoomView> {
                     },
                     onOpenCalendar: () => _openWorkerCalendar(ctrl),
                     onCancelWorkSession: ctrl.cancelWorkSession,
-                    onCheckin: ctrl.checkinNow,
+                    checkinRequest: checkinWork?.checkinRequest,
+                    onCheckin: checkinChoices.length > 1
+                        ? () => messageList.openWorkSheet(context)
+                        : () => runChatCheckin(context, ctrl, checkinWork, retry: checkinWork?.checkinRequest?.state == 'rejected'),
                     onCancelApplication: () => _confirmCancelApplication(ctrl),
                     onGoReview: () => _goReview(ctrl),
                     onOpenJobDetail: () => _openJobDetail(ctrl),
