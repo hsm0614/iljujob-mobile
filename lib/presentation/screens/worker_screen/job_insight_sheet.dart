@@ -78,8 +78,8 @@ class _JobInsightSheetState extends State<JobInsightSheet> {
       builder:
           (_, ctrl) => Column(
             children: [
-              // ── 헤더 ── 손잡이는 테마 하나(직접 그린 것과 두 개였다). 다른 시트와 같은 머리(제목+닫기)
-              const AppSheetHeader('공고 통계', padding: EdgeInsets.fromLTRB(20, 0, 8, 0)),
+              const AppSheetHandle(),
+              const AppSheetHeader('공고 통계'),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 child: Text(
@@ -90,7 +90,6 @@ class _JobInsightSheetState extends State<JobInsightSheet> {
                 ),
               ),
               const SizedBox(height: 16),
-              const Divider(height: 1),
 
               // ── 본문 ──
               Expanded(

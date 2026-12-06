@@ -60,82 +60,51 @@ Future<DateTime?> showCalendarBottomPicker(
     builder:
         (ctx) => StatefulBuilder(
           builder: (ctx, setSt) {
-            return SafeArea(
-              top: false,
-              child: Column(
+            return AppSheetFrame(
+              title: '날짜 선택',
+              bodyPadding: const EdgeInsets.only(top: 4, bottom: 30),
+              body: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const AppSheetHeader('날짜 선택'),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                     child: TableCalendar(
-                    firstDay: firstDate ?? DateTime(2020),
-                    lastDay: lastDate ?? DateTime(2035, 12, 31),
-                    focusedDay: focused,
-                    locale: 'ko_KR',
-                    startingDayOfWeek: StartingDayOfWeek.monday,
-                    availableGestures: AvailableGestures.all,
-                    headerStyle: HeaderStyle(
-                      formatButtonVisible: false,
-                      titleCentered: true,
-                      titleTextStyle: const TextStyle(
-                        fontWeight: FontWeight.w900,
-                        color: kText,
+                      firstDay: firstDate ?? DateTime(2020),
+                      lastDay: lastDate ?? DateTime(2035, 12, 31),
+                      focusedDay: focused,
+                      locale: 'ko_KR',
+                      startingDayOfWeek: StartingDayOfWeek.monday,
+                      availableGestures: AvailableGestures.all,
+                      headerStyle: HeaderStyle(
+                        formatButtonVisible: false,
+                        titleCentered: true,
+                        titleTextStyle: const TextStyle(fontWeight: FontWeight.w900, color: kText),
+                        titleTextFormatter: (date, locale) => DateFormat('yyyy년 M월', locale).format(date),
+                        leftChevronIcon: const Icon(Icons.chevron_left_rounded, color: kText),
+                        rightChevronIcon: const Icon(Icons.chevron_right_rounded, color: kText),
                       ),
-                      titleTextFormatter:
-                          (date, locale) =>
-                              DateFormat('yyyy년 M월', locale).format(date),
-                      leftChevronIcon: const Icon(
-                        Icons.chevron_left_rounded,
-                        color: kText,
+                      daysOfWeekStyle: const DaysOfWeekStyle(
+                        weekdayStyle: TextStyle(color: kMuted, fontWeight: FontWeight.w800),
+                        weekendStyle: TextStyle(color: kMuted, fontWeight: FontWeight.w800),
                       ),
-                      rightChevronIcon: const Icon(
-                        Icons.chevron_right_rounded,
-                        color: kText,
+                      selectedDayPredicate: (day) => picked != null && isSameDay(day, picked!),
+                      calendarStyle: CalendarStyle(
+                        todayDecoration: BoxDecoration(
+                          color: kBrandBlue.withValues(alpha: 0.10),
+                          shape: BoxShape.circle,
+                        ),
+                        selectedDecoration: const BoxDecoration(color: kBrandBlue, shape: BoxShape.circle),
+                        selectedTextStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900),
+                        todayTextStyle: const TextStyle(color: kBrandBlue, fontWeight: FontWeight.w900),
                       ),
-                    ),
-                    daysOfWeekStyle: const DaysOfWeekStyle(
-                      weekdayStyle: TextStyle(
-                        color: kMuted,
-                        fontWeight: FontWeight.w800,
-                      ),
-                      weekendStyle: TextStyle(
-                        color: kMuted,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    selectedDayPredicate:
-                        (day) => picked != null && isSameDay(day, picked!),
-                    calendarStyle: CalendarStyle(
-                      todayDecoration: BoxDecoration(
-                        color: kBrandBlue.withValues(alpha: 0.10),
-                        shape: BoxShape.circle,
-                      ),
-                      selectedDecoration: const BoxDecoration(
-                        color: kBrandBlue,
-                        shape: BoxShape.circle,
-                      ),
-                      selectedTextStyle: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w900,
-                      ),
-                      todayTextStyle: const TextStyle(
-                        color: kBrandBlue,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    onDaySelected: (selectedDay, focusedDay) {
-                      setSt(() {
-                        picked = DateTime(
-                          selectedDay.year,
-                          selectedDay.month,
-                          selectedDay.day,
-                        );
-                        focused = focusedDay;
-                      });
-                      Navigator.pop(ctx);
-                    },
-                    onPageChanged: (f) => setSt(() => focused = f),
+                      onDaySelected: (selectedDay, focusedDay) {
+                        setSt(() {
+                          picked = DateTime(selectedDay.year, selectedDay.month, selectedDay.day);
+                          focused = focusedDay;
+                        });
+                        Navigator.pop(ctx);
+                      },
+                      onPageChanged: (f) => setSt(() => focused = f),
                     ),
                   ),
                 ],
@@ -1751,6 +1720,7 @@ class _SessionEditSheetState extends State<SessionEditSheet> {
               // 저장 버튼이 반복 설정 아래로 밀려 스크롤해야 보였다 → 입력만 스크롤, 버튼은 아래 고정
               child: Column(
                 children: [
+                  const AppSheetHandle(),
                   Expanded(
                     child: ListView(
                 controller: scrollController,

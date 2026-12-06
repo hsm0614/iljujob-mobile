@@ -940,143 +940,133 @@ class _WorkerMapViewState extends State<WorkerMapView> {
     };
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
       builder:
-          (_) => SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      CircleAvatar(
-                        radius: 28,
-                        backgroundColor: AppColors.bgMuted,
-                        backgroundImage:
-                            worker.profileImageUrl.isNotEmpty
-                                ? NetworkImage(worker.profileImageUrl)
-                                : null,
-                        child:
-                            worker.profileImageUrl.isEmpty
-                                ? const Icon(
-                                  Icons.person_rounded,
-                                  color: AppColors.textSecondary,
-                                )
-                                : null,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(_maskName(worker.name), style: AppTextStyles.h2),
-                            const SizedBox(height: 4),
-                            Text(
-                              '${_distanceLabel(worker.distanceM)} · 활동등급 ${worker.grade}',
-                              style: const TextStyle(
-                                fontSize: AppFontSize.meta,
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Container(
-                        width: 42,
-                        height: 42,
-                        decoration: BoxDecoration(
-                          color: gradeColor.withValues(alpha: 0.12),
-                          shape: BoxShape.circle,
-                        ),
-                        child: Center(
-                          child: Text(
-                            worker.grade,
-                            style: TextStyle(
-                              fontSize: AppFontSize.body1,
-                              fontWeight: FontWeight.w800,
-                              color: gradeColor,
+          (_) => AppSheetFrame(
+            body: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 28,
+                      backgroundColor: AppColors.bgMuted,
+                      backgroundImage:
+                          worker.profileImageUrl.isNotEmpty ? NetworkImage(worker.profileImageUrl) : null,
+                      child:
+                          worker.profileImageUrl.isEmpty
+                              ? const Icon(Icons.person_rounded, color: AppColors.textSecondary)
+                              : null,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(_maskName(worker.name), style: AppTextStyles.h2),
+                          const SizedBox(height: 4),
+                          Text(
+                            '${_distanceLabel(worker.distanceM)} · 활동등급 ${worker.grade}',
+                            style: const TextStyle(
+                              fontSize: AppFontSize.meta,
+                              color: AppColors.textSecondary,
                             ),
                           ),
-                        ),
+                        ],
                       ),
-                    ],
-                  ),
-                  if (worker.alreadySent) ...[
-                    const SizedBox(height: 12),
+                    ),
                     Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(10),
+                      width: 42,
+                      height: 42,
                       decoration: BoxDecoration(
-                        color: AppColors.bgMuted,
-                        borderRadius: BorderRadius.circular(AppRadius.sm),
-                        border: Border.all(color: AppColors.border),
+                        color: gradeColor.withValues(alpha: 0.12),
+                        shape: BoxShape.circle,
                       ),
-                      child: const Text(
-                        '이미 이 공고로 메시지를 보낸 알바생입니다.',
-                        style: TextStyle(fontSize: AppFontSize.meta, color: AppColors.textSecondary),
+                      child: Center(
+                        child: Text(
+                          worker.grade,
+                          style: TextStyle(
+                            fontSize: AppFontSize.body1,
+                            fontWeight: FontWeight.w800,
+                            color: gradeColor,
+                          ),
+                        ),
                       ),
                     ),
                   ],
-                  const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: SizedBox(
-                          height: 52,
-                          child: OutlinedButton(
-                            // 시트는 그대로 두고 위에 연다 — [채팅하기]는 프로필을 닫고 이 시트의 메시지 보내기를 이어 간다
-                            onPressed: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder:
-                                      (ctx) => WorkerProfileScreen(
-                                        workerId: worker.id,
-                                        onChat: () {
-                                          Navigator.pop(ctx);
-                                          _sendDirectToWorker(worker);
-                                        },
-                                      ),
-                                ),
-                              );
-                            },
-                            child: const Text('프로필 보기'),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      // 빨간 채운 버튼 → 파랑(누르는 건 파랑 하나)
-                      Expanded(
-                        flex: 2,
-                        child: AppPrimaryButton(
-                          label:
-                              worker.alreadySent
-                                  ? '발송 완료'
-                                  : canMessage
-                                  ? '메시지 보내기'
-                                  : '제공량 확인',
-                          loading: _directSending,
-                          onPressed:
-                              canMessage &&
-                                      !worker.alreadySent &&
-                                      !_directSending
-                                  ? () => _sendDirectToWorker(worker)
-                                  : null,
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (!canMessage && job != null) ...[
-                    const SizedBox(height: 10),
-                    const Text(
-                      '게시 중인 공고와 남은 먼저 연락하기 제공량을 확인해 주세요.',
+                ),
+                if (worker.alreadySent) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: AppColors.bgMuted,
+                      borderRadius: BorderRadius.circular(AppRadius.sm),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: const Text(
+                      '이미 이 공고로 메시지를 보낸 알바생입니다.',
                       style: TextStyle(fontSize: AppFontSize.meta, color: AppColors.textSecondary),
                     ),
-                  ],
+                  ),
                 ],
-              ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: SizedBox(
+                        height: 52,
+                        child: OutlinedButton(
+                          // 시트는 그대로 두고 위에 연다 — [채팅하기]는 프로필을 닫고 이 시트의 메시지 보내기를 이어 간다
+                          onPressed: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder:
+                                    (ctx) => WorkerProfileScreen(
+                                      workerId: worker.id,
+                                      onChat: () {
+                                        Navigator.pop(ctx);
+                                        _sendDirectToWorker(worker);
+                                      },
+                                    ),
+                              ),
+                            );
+                          },
+                          child: const Text('프로필 보기'),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    // 빨간 채운 버튼 → 파랑(누르는 건 파랑 하나)
+                    Expanded(
+                      flex: 2,
+                      child: AppPrimaryButton(
+                        label:
+                            worker.alreadySent
+                                ? '발송 완료'
+                                : canMessage
+                                ? '메시지 보내기'
+                                : '제공량 확인',
+                        loading: _directSending,
+                        onPressed:
+                            canMessage && !worker.alreadySent && !_directSending
+                                ? () => _sendDirectToWorker(worker)
+                                : null,
+                      ),
+                    ),
+                  ],
+                ),
+                if (!canMessage && job != null) ...[
+                  const SizedBox(height: 10),
+                  const Text(
+                    '게시 중인 공고와 남은 먼저 연락하기 제공량을 확인해 주세요.',
+                    style: TextStyle(fontSize: AppFontSize.meta, color: AppColors.textSecondary),
+                  ),
+                ],
+              ],
             ),
           ),
     );

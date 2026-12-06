@@ -1206,99 +1206,63 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                   ),
                 );
               }
-              return SafeArea(
-                top: false,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxHeight: MediaQuery.of(ctx).size.height * 0.85,
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const AppSheetHeader('필터'),
-                      Flexible(
-                        child: SingleChildScrollView(
-                          padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              _buildFilterSectionTitle('급여 유형'),
-                              const SizedBox(height: 10),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: [
-                                  for (final t in payOptions)
-                                    option(
-                                      t,
-                                      tp,
-                                      base
-                                          .where(
-                                            (j) =>
-                                                j.payType == t &&
-                                                _passes(j, pay: {}, cat: tc),
-                                          )
-                                          .length,
-                                    ),
-                                ],
-                              ),
-                              const SizedBox(height: 24),
-                              _buildFilterSectionTitle('업종'),
-                              const SizedBox(height: 10),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: [
-                                  for (final c in catOptions)
-                                    option(
-                                      c,
-                                      tc,
-                                      base
-                                          .where(
-                                            (j) =>
-                                                _leafCategory(j.category) ==
-                                                    c &&
-                                                _passes(j, pay: tp, cat: {}),
-                                          )
-                                          .length,
-                                    ),
-                                ],
-                              ),
-                            ],
+              return AppSheetFrame(
+                title: '필터',
+                body: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _buildFilterSectionTitle('급여 유형'),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final t in payOptions)
+                          option(t, tp, base.where((j) => j.payType == t && _passes(j, pay: {}, cat: tc)).length),
+                      ],
+                    ),
+                    const SizedBox(height: 24),
+                    _buildFilterSectionTitle('업종'),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final c in catOptions)
+                          option(
+                            c,
+                            tc,
+                            base
+                                .where((j) => _leafCategory(j.category) == c && _passes(j, pay: tp, cat: {}))
+                                .length,
                           ),
-                        ),
-                      ),
-                      const Divider(height: 1, color: AppColors.borderSub),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
-                        child: AppSheetFrame.actions(
-                          cancelLabel: '초기화',
-                          onCancel:
-                              () => setS(() {
-                                tp.clear();
-                                tc.clear();
-                              }),
-                          confirmLabel: n == 0 ? '조건에 맞는 공고가 없어요' : '공고 $n개 보기',
-                          onConfirm:
-                              n == 0
-                                  ? null
-                                  : () {
-                                    setState(() {
-                                      _payTypes
-                                        ..clear()
-                                        ..addAll(tp);
-                                      _categories
-                                        ..clear()
-                                        ..addAll(tc);
-                                    });
-                                    _applyFiltersThrottled();
-                                    Navigator.pop(ctx);
-                                  },
-                        ),
-                      ),
-                    ],
-                  ),
+                      ],
+                    ),
+                  ],
+                ),
+                bottom: AppSheetFrame.actions(
+                  cancelLabel: '초기화',
+                  onCancel:
+                      () => setS(() {
+                        tp.clear();
+                        tc.clear();
+                      }),
+                  confirmLabel: n == 0 ? '조건에 맞는 공고가 없어요' : '공고 $n개 보기',
+                  onConfirm:
+                      n == 0
+                          ? null
+                          : () {
+                            setState(() {
+                              _payTypes
+                                ..clear()
+                                ..addAll(tp);
+                              _categories
+                                ..clear()
+                                ..addAll(tc);
+                            });
+                            _applyFiltersThrottled();
+                            Navigator.pop(ctx);
+                          },
                 ),
               );
             },
@@ -1975,6 +1939,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                   builder:
                       (_, scrollCtrl) => Column(
                           children: [
+                            const AppSheetHandle(),
                             const AppSheetHeader('AI 자연어 검색'),
                             Padding(
                               padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
@@ -2135,7 +2100,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                                 ],
                               ),
                             ),
-                            const Divider(height: 20),
+                            const SizedBox(height: 20),
                             // 결과
                             Expanded(
                               child:
@@ -2567,29 +2532,21 @@ class _HomeMainScreenState extends State<HomeMainScreen>
       builder:
           // 2026-11-15: 자주 쓰는 범위(반경·지역·전국)가 입력 예시 3덩이 아래 맨 끝에 있었다 → 위로.
           // 주소 입력은 아래로, 예시는 한 줄로
-          (ctx) => SafeArea(
-            top: false,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.85),
-              child: ListView(
-                shrinkWrap: true,
-                padding: const EdgeInsets.fromLTRB(0, 0, 0, 12),
-                children: [
-                  const AppSheetHeader('어디 공고를 볼까요?'),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                  SizedBox(
+          (ctx) => AppSheetFrame(
+            title: '어디 공고를 볼까요?',
+            bodyPadding: const EdgeInsets.only(top: 4, bottom: 30),
+            body: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: SizedBox(
                     height: 52,
                     child: TextButton.icon(
                       style: TextButton.styleFrom(
                         backgroundColor: AppColors.primaryLight,
                         foregroundColor: AppColors.primary,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(AppRadius.md),
-                        ),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md)),
                       ),
                       onPressed: () async {
                         Navigator.pop(ctx);
@@ -2599,89 +2556,70 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                       label: const Text('현재 위치로 보기'),
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(
-                      '반경 ${selectedDistance.toStringAsFixed(0)}km',
-                      style: AppTextStyles.body1,
-                    ),
-                    subtitle: Text(
-                      _myRegionLabel == null
-                          ? '내 주변 거리 조절'
-                          : '$_myRegionLabel 기준',
-                      style: AppTextStyles.caption,
-                    ),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      if (!_isNearScope) _setScope('near');
-                      setState(() => _distanceExpanded = true);
-                    },
-                  ),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('지역으로 보기', style: AppTextStyles.body1),
-                    trailing:
-                        _scope == 'region'
-                            ? const Icon(
-                              Icons.check_rounded,
-                              color: AppColors.primary,
-                            )
-                            : const Icon(Icons.chevron_right_rounded),
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      _openRegionPicker();
-                    },
-                  ),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('전국 공고 보기', style: AppTextStyles.body1),
-                    trailing:
-                        _scope == 'nationwide'
-                            ? const Icon(
-                              Icons.check_rounded,
-                              color: AppColors.primary,
-                            )
-                            : null,
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      _setScope('nationwide');
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  const Divider(),
-                  const SizedBox(height: 12),
-                  Text('다른 동네로 찾기', style: AppTextStyles.body2.copyWith(fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 4),
-                  // 누르면 주소 검색(카카오 우편번호) 화면
-                  InkWell(
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      _pickWorkAddress();
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      decoration: const BoxDecoration(
-                        border: Border(
-                          bottom: BorderSide(color: AppColors.border),
+                ),
+                const SizedBox(height: 8),
+                AppSheetTile(
+                  title: '반경 ${selectedDistance.toStringAsFixed(0)}km',
+                  subtitle: _myRegionLabel == null ? '내 주변 거리 조절' : '$_myRegionLabel 기준',
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    if (!_isNearScope) _setScope('near');
+                    setState(() => _distanceExpanded = true);
+                  },
+                ),
+                AppSheetTile(
+                  title: '지역으로 보기',
+                  trailing:
+                      _scope == 'region'
+                          ? const Icon(Icons.check_rounded, color: AppColors.primary)
+                          : const Icon(Icons.chevron_right_rounded),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _openRegionPicker();
+                  },
+                ),
+                AppSheetTile(
+                  title: '전국 공고 보기',
+                  trailing:
+                      _scope == 'nationwide'
+                          ? const Icon(Icons.check_rounded, color: AppColors.primary)
+                          : null,
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _setScope('nationwide');
+                  },
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text('다른 동네로 찾기', style: AppTextStyles.body2.copyWith(fontWeight: FontWeight.w600)),
+                      const SizedBox(height: 4),
+                      // 누르면 주소 검색(카카오 우편번호) 화면
+                      InkWell(
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          _pickWorkAddress();
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          decoration: const BoxDecoration(
+                            border: Border(bottom: BorderSide(color: AppColors.border)),
+                          ),
+                          child: Text(
+                            '도로명, 지번, 건물명',
+                            style: AppTextStyles.body1.copyWith(color: AppColors.textTertiary),
+                          ),
                         ),
                       ),
-                      child: Text(
-                        '도로명, 지번, 건물명',
-                        style: AppTextStyles.body1.copyWith(
-                          color: AppColors.textTertiary,
-                        ),
-                      ),
-                    ),
+                      const SizedBox(height: 6),
+                      Text('예: 반포동 742-16 · 센텀중앙로 97 · 반포자이아파트', style: AppTextStyles.caption),
+                    ],
                   ),
-                  const SizedBox(height: 6),
-                  Text('예: 반포동 742-16 · 센텀중앙로 97 · 반포자이아파트', style: AppTextStyles.caption),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
     );
@@ -2747,13 +2685,14 @@ class _HomeMainScreenState extends State<HomeMainScreen>
   void _openSortSheet() {
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
       builder:
-          (ctx) => SafeArea(
-            top: false,
-            child: Column(
+          (ctx) => AppSheetFrame(
+            title: '정렬',
+            bodyPadding: const EdgeInsets.only(top: 4, bottom: 30),
+            body: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const AppSheetHeader('정렬'),
                 for (final t in const ['추천순', '최신순', '거리순', '급여 높은 순'])
                   AppSheetTile(
                     title: t,
@@ -2764,7 +2703,6 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                       _applyFiltersThrottled();
                     },
                   ),
-                const SizedBox(height: 12),
               ],
             ),
           ),
