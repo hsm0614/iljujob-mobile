@@ -130,7 +130,7 @@ void main() {
       board: {'work': 3, 'late': 1, 'no': 2, 'plan': 4},
       onOpen: () => opened = true,
     );
-    for (final label in ['근무 중 3', '지각 1', '결근 2', '출근 전 4']) {
+    for (final label in ['근무 중 3', '지각 1', '기록 없음 2', '출근 전 4']) {
       expect(find.text(label), findsOneWidget);
     }
     expect(find.text('오늘 근무 6'), findsNothing);
@@ -189,7 +189,7 @@ void main() {
       () async {
         await t.pumpWidget(const MaterialApp(home: Scaffold(body: AriFirstLine())));
         await t.pumpAndSettle();
-        final labels = {'근무 중': 2, '지각': 1, '결근': 3, '출근 전': 4};
+        final labels = {'근무 중': 2, '지각': 1, '기록 없음': 3, '출근 전': 4};
         for (final e in labels.entries) {
           expect(find.text('${e.key} ${e.value}'), findsOneWidget);
         }

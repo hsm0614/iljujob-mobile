@@ -1252,8 +1252,9 @@ class _WorkTabState extends State<WorkTab> {
                         : Text(app ? '앱' : '링크로 출근', style: KitText.label),
                 subtitle: [
                   if (p['role'] != null) p['role'],
-                  s?['hourly_wage'] != null
-                      ? '시급 ${_won(s!['hourly_wage'])}'
+                  // 직원 시급이 비어도 제안 시급(근무에 붙은 시급)이 있으면 그걸로(12-07 퍼널 04e)
+                  (s?['hourly_wage'] ?? p['wage']) != null
+                      ? '시급 ${_won(s?['hourly_wage'] ?? p['wage'])}'
                       : '시급 없음',
                   if (formerStaff && s?['ended_on'] != null)
                     '마지막 날 ${_shortDay(s!['ended_on'])}',
@@ -1925,9 +1926,12 @@ class _WorkTabState extends State<WorkTab> {
                     reason: rows
                         .where((r) => confirmedBase(r) == null)
                         .map(
+                          // 내일 근무처럼 아직 안 한 근무를 '기록 확인 필요'로 보여 줬다(12-07 퍼널 09a)
                           (r) => switch (r['pay_status']) {
                             'no_wage' => '시급 없음',
                             'not_hourly' => '시급제 아님',
+                            _ when r['state'] == 'upcoming' => '출근 전',
+                            _ when r['in_at'] != null && r['out_at'] == null => '근무 중',
                             _ => '출퇴근 기록 확인 필요',
                           },
                         )

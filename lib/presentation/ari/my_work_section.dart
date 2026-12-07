@@ -332,12 +332,8 @@ class _MyWorkSectionState extends State<MyWorkSection> {
     return e > s ? e - s : e + 1440 - s;
   }
 
-  String _hours(int minutes) {
-    if (minutes <= 0) return '0시간';
-    return minutes % 60 == 0
-        ? '${minutes ~/ 60}시간'
-        : '${(minutes / 60).toStringAsFixed(1)}시간';
-  }
+  // '0.2시간'과 '10분'이 한 화면에 섞였다 — 시간·분 하나로(12-07 퍼널 09b)
+  String _hours(int minutes) => minutes <= 0 ? '0시간' : ariMinutes(minutes);
 
   List<Map<String, dynamic>> _doneRows() {
     final key = '${_month.year}-${_month.month.toString().padLeft(2, '0')}';

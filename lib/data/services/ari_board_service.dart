@@ -13,7 +13,7 @@ List<BoardJson> boardRows(Object? value) =>
 const boardStatusLabels = {
   'work': '근무 중',
   'late': '지각',
-  'no': '결근',
+  'no': '기록 없음', // 결근이 아니다(기록 없음 ≠ 결근, 12-07 퍼널 06f)
   'plan': '출근 전',
 };
 
