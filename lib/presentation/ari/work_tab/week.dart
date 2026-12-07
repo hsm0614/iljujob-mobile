@@ -109,13 +109,26 @@ extension _WorkWeek on _WorkTabState {
       );
     }
 
+    final addButton = TextButton(
+      onPressed:
+          () => run(
+            () => editSlot({
+              'date': weekOffset == 0 ? ariYmd(day) : dateAt(0),
+            }, sites),
+          ),
+      child: const Text('근무 추가'),
+    );
     return [
       if (sites.length > 1) toggle(bySite, changeWeekView),
       _card([
         _heading(weekOffset == 0 ? '이번 주 근무표' : '근무표'),
         weekPicker(),
-        if (weekOffset == 0 &&
-            (slots.isEmpty || slots.length < people.length * 7))
+        if (slots.isEmpty) ...[
+          Text(weekOffset == 0 ? '이번 주 근무표가 비어 있어요' : '선택한 주 근무표가 비어 있어요'),
+          Align(alignment: Alignment.centerLeft, child: addButton),
+        ],
+        if (slots.isEmpty ||
+            (weekOffset == 0 && slots.length < people.length * 7))
           Align(
             alignment: Alignment.centerLeft,
             child: OutlinedButton(
@@ -123,9 +136,7 @@ extension _WorkWeek on _WorkTabState {
               child: const Text('지난주 그대로 복사'),
             ),
           ),
-        if (week.isEmpty)
-          const Text('아직 근무표가 없어요.')
-        else
+        if (week.isNotEmpty)
           LayoutBuilder(
             builder:
                 (context, box) => Table(
@@ -265,16 +276,7 @@ extension _WorkWeek on _WorkTabState {
                 ),
           ),
       ]),
-      if (week.isNotEmpty)
-        TextButton(
-          onPressed:
-              () => run(
-                () => editSlot({
-                  'date': weekOffset == 0 ? ariYmd(day) : dateAt(0),
-                }, sites),
-              ),
-          child: const Text('근무 추가'),
-        ),
+      if (slots.isNotEmpty) addButton,
     ];
   }
 }

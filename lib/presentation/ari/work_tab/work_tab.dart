@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../config/app_theme.dart';
 import '../../../data/services/ari_board_service.dart';
@@ -62,6 +63,34 @@ Widget _statusPill(BoardJson row) {
   );
 }
 
+const _introKey = 'work_tab_intro_v1';
+const _nothingToCheck = '확인할 일 없어요 · 오늘 기록은 저절로 정리돼요';
+
+Future<bool> _showWorkIntro(BuildContext context) => showAppSheet(
+  context,
+  title: '근무 칸은 우리 가게 출퇴근·근무표예요',
+  confirmLabel: '시작하기',
+  child: const Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: 8,
+    children: [
+      Text('근무표를 짜서 [보내기]하면 직원 휴대폰에 가요'),
+      Text('직원은 출근·퇴근을 찍어요 — 앱·문자 링크·가게 QR 중 편한 걸로'),
+      Text("문제 있는 것만 '오늘' 맨 위에 떠요. 나머지는 저절로 정리돼요"),
+      Text('이번 주 인건비도 찍은 시간으로 계산해 드려요(참고 금액)', style: AppTextStyles.caption),
+    ],
+  ),
+);
+
+class WorkTabHelpButton extends StatelessWidget {
+  const WorkTabHelpButton({super.key});
+  @override
+  Widget build(BuildContext context) => TextButton(
+    onPressed: () => _showWorkIntro(context),
+    child: const Text('사용법', style: AppTextStyles.caption),
+  );
+}
+
 class WorkTab extends StatefulWidget {
   final AriBoardService service;
   final DateTime? date;
@@ -72,6 +101,13 @@ class WorkTab extends StatefulWidget {
 
 class _WorkTabState extends State<WorkTab> {
   static const tabs = ['오늘', '근무표', '출퇴근', '사람', '인건비'];
+  static const hints = [
+    '지금 누가 일하는지 봐요',
+    '이번 주 누가 언제 — 바꾸면 아래 [근무표 보내기]',
+    '직원이 찍은 시간이에요. 문제 있는 것만 할 일로 떠요',
+    '직원과 출근 방법',
+    '찍은 시간 × 시급, 기본급만 계산한 참고 금액',
+  ];
   int tab = 0;
   int? filter;
   bool weekBySite = true, payBySite = false, busy = false;
@@ -88,6 +124,17 @@ class _WorkTabState extends State<WorkTab> {
     super.initState();
     day = widget.date ?? DateTime.parse(ariTodayYmd());
     pending = load();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final prefs = await SharedPreferences.getInstance();
+      if (!mounted ||
+          prefs.getBool(_introKey) == true ||
+          ModalRoute.of(context)?.isCurrent == false) {
+        return;
+      }
+      final sheet = _showWorkIntro(context);
+      await prefs.setBool(_introKey, true);
+      await sheet;
+    });
   }
 
   Future<BoardJson> load() async {
@@ -236,11 +283,16 @@ class _WorkTabState extends State<WorkTab> {
             final data = snap.requireData, week = data['week'] as BoardJson;
             final sites = boardRows(data['sites']['sites'] ?? week['sites']);
             final shifts = boardRows(data['attendance']?['shifts']);
-            if (tab == 0 && weekSlots(week).isEmpty) {
+            final hint = Text(hints[tab], style: AppTextStyles.caption);
+            if (tab == 0 &&
+                weekSlots(week).isEmpty &&
+                data['today']['top_line'] == null) {
               final hasStaff = boardRows(data['staff']?['staff']).isNotEmpty;
               return ListView(
                 padding: const EdgeInsets.all(12),
                 children: [
+                  hint,
+                  const Text(_nothingToCheck, style: AppTextStyles.body2),
                   _card([
                     _heading('근무 관리를 시작해 볼까요?'),
                     Text('${hasStaff ? '✓' : '①'} 직원 1명 넣기'),
@@ -273,10 +325,10 @@ class _WorkTabState extends State<WorkTab> {
                               ),
                       child: const Text('근무 추가'),
                     ),
-                    const Text('③ 출근 링크 보내기'),
+                    const Text('③ 직원에게 맞는 출근 방법 보기'),
                     OutlinedButton(
                       onPressed: () => setState(() => tab = 3),
-                      child: const Text('출근 링크 보기'),
+                      child: const Text('출근 방법 보기'),
                     ),
                   ]),
                   TextButton(
@@ -305,7 +357,7 @@ class _WorkTabState extends State<WorkTab> {
                       key: ValueKey(tab),
                       physics: const AlwaysScrollableScrollPhysics(),
                       padding: const EdgeInsets.all(12),
-                      children: sections,
+                      children: [hint, ...sections],
                     ),
                   ),
                 ),
@@ -347,7 +399,7 @@ class _WorkTabState extends State<WorkTab> {
   ) {
     if (today.isEmpty) {
       return [
-        _card([const Text('아직 오늘 근무가 없어요.')]),
+        _card([const Text(_nothingToCheck)]),
       ];
     }
     final top = today['top_line'], counts = today['counts'] ?? {};
@@ -417,13 +469,7 @@ class _WorkTabState extends State<WorkTab> {
             ),
         ])
       else
-        _card([
-          Text(
-            groups.any((s) => boardRows(s['people']).isNotEmpty)
-                ? '오늘 확인할 일이 없어요'
-                : '아직 오늘 근무가 없어요.',
-          ),
-        ]),
+        _card([const Text(_nothingToCheck)]),
       _card([
         Row(
           children: [
@@ -633,19 +679,61 @@ class _WorkTabState extends State<WorkTab> {
   List<Widget> peopleSections(BoardJson data, List<BoardJson> sites) {
     final staff = boardRows(data['staff']['staff']);
     final people = boardRows(data['week']['people']);
+    final staffById = {for (final s in staff) s['id']: s};
+    bool usesApp(BoardJson p) =>
+        (staffById[p['staff_id']]?['worker_id'] ?? p['worker_id']) != null;
+    final linkStaff = {
+      for (final p in people.where((p) => !usesApp(p))) p['staff_id'],
+    };
+    final weekShifts = weekSlots(data['week']).toList();
+    final linkShifts =
+        weekShifts
+            .where(
+              (s) =>
+                  s['assignment_id'] != null &&
+                  linkStaff.contains(s['staff_id']),
+            )
+            .toList();
     return [
+      _card([
+        _heading('출근 방법'),
+        const Text('앱이 있는 직원 → 앱에서 [출근하기]'),
+        Row(
+          children: [
+            const Expanded(child: Text('앱이 없는 직원 → 문자로 출근 링크')),
+            TextButton(
+              onPressed: () => run(() => attendanceLink(linkShifts)),
+              child: const Text('링크 보내기'),
+            ),
+          ],
+        ),
+        Row(
+          children: [
+            const Expanded(child: Text('여러 명이 한곳에서 → 가게에 QR 붙여 두기')),
+            TextButton(
+              onPressed:
+                  () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => const AriQrScreen(),
+                    ),
+                  ),
+              child: const Text('QR 보기'),
+            ),
+          ],
+        ),
+      ]),
       _card([
         _heading("${sites.length > 1 ? '내 사람' : '우리 직원'} ${people.length}명"),
         if (people.isEmpty) const Text('등록된 사람이 없어요.'),
         for (final p in people)
           Builder(
             builder: (_) {
-              final s =
-                  staff.where((s) => s['id'] == p['staff_id']).firstOrNull;
+              final s = staffById[p['staff_id']];
               final slots =
-                  weekSlots(
-                    data['week'],
-                  ).where((v) => v['staff_id'] == p['staff_id']).toList();
+                  weekShifts
+                      .where((v) => v['staff_id'] == p['staff_id'])
+                      .toList();
               final assignedSites = sites.where(
                 (site) => slots.any((v) => v['site_id'] == site['id']),
               );
@@ -698,30 +786,26 @@ class _WorkTabState extends State<WorkTab> {
                             ),
                         ],
                       ),
+                    if (const {
+                      'hire',
+                      'confirmation',
+                    }.contains(s?['source'] ?? p['source']))
+                      const Text('지원자에서 뽑음', style: AppTextStyles.caption),
                   ],
                 ),
                 trailing:
-                    slots.isEmpty
-                        ? null
+                    usesApp(p)
+                        ? const Text('앱으로 찍어요', style: AppTextStyles.caption)
                         : OutlinedButton(
                           child: const Text('출근 링크'),
                           onPressed:
-                              () => run(() async {
-                                final slot = await chooseSlot(slots);
-                                if (slot == null) return;
-                                final response = await api.request(
-                                  'GET',
-                                  "/assignments/${slot['assignment_id']}",
-                                );
-                                if (mounted) {
-                                  await showLinks([
-                                    {
-                                      'name': p['name'],
-                                      'link_url': response['link_url'],
-                                    },
-                                  ], '출근 링크');
-                                }
-                              }),
+                              () => run(
+                                () => attendanceLink(
+                                  slots
+                                      .where((v) => v['assignment_id'] != null)
+                                      .toList(),
+                                ),
+                              ),
                         ),
               );
             },
@@ -736,18 +820,7 @@ class _WorkTabState extends State<WorkTab> {
       ),
       Row(
         children: [
-          Expanded(
-            child: OutlinedButton(
-              onPressed:
-                  () => Navigator.push(
-                    context,
-                    MaterialPageRoute<void>(
-                      builder: (_) => const AriQrScreen(),
-                    ),
-                  ),
-              child: const Text('출퇴근 QR'),
-            ),
-          ),
+          const Spacer(),
           const SizedBox(width: 8),
           Expanded(
             child: OutlinedButton(

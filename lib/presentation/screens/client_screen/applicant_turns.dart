@@ -477,6 +477,8 @@ class _TurnBoardState extends State<_TurnBoard> {
           child: Text(message, style: AppTextStyles.body1),
         ),
       if (!reply && a.facts != null) facts(a.facts!),
+      if (!reply)
+        const Text('수락하면 근무 칸 근무표에 저절로 들어가요', style: AppTextStyles.caption),
       if (a.aiSummary?.trim().isNotEmpty == true)
         Text('아리 · 먼저 물어봤어요 · ${a.aiSummary}', style: AppTextStyles.body2),
       if (reply) ...[

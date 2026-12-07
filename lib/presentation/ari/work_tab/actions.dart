@@ -15,13 +15,37 @@ extension _WorkActions on _WorkTabState {
                 for (final s in slots)
                   ListTile(
                     title: Text(
-                      "${s['name'] ?? '빈자리'} · ${s['start']}–${s['end']}",
+                      "${s['name'] ?? '빈자리'} · ${s['date']} · ${s['start']}–${s['end']}",
                     ),
                     onTap: () => Navigator.pop(ctx, s),
                   ),
               ],
             ),
           ),
+    );
+  }
+
+  Future<void> attendanceLink(List<BoardJson> slots) async {
+    if (slots.isEmpty) {
+      notice('링크를 보낼 직원의 근무를 근무표에 먼저 추가해 주세요.');
+      return;
+    }
+    final slot = await chooseSlot(slots);
+    if (slot == null) return;
+    final response = await api.request(
+      'GET',
+      "/assignments/${slot['assignment_id']}",
+    );
+    if (!mounted) return;
+    final link = response['link_url'] as String?;
+    if (link == null || link.isEmpty) {
+      notice('이 근무의 출근 링크가 아직 없어요.');
+      return;
+    }
+    await shareAriLink(
+      context,
+      link,
+      "${slot['name']}님, ${slot['date']} 근무 출근 링크예요.",
     );
   }
 

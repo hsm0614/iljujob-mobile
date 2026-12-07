@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:iljujob/data/services/ari_board_service.dart';
 import 'package:iljujob/data/services/ari_service.dart';
 import 'package:iljujob/presentation/ari/my_work_section.dart';
@@ -59,6 +61,81 @@ Future<void> small(
 }
 
 void main() {
+  setUp(
+    () => SharedPreferences.setMockInitialValues({'work_tab_intro_v1': true}),
+  );
+  testWidgets('처음 들어오면 한 번 안내하고 사용법에서 다시 연다', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final tab = WorkTab(service: FixtureService('one_site'));
+    final screen = Column(
+      children: [const WorkTabHelpButton(), Expanded(child: tab)],
+    );
+    const title = '근무 칸은 우리 가게 출퇴근·근무표예요';
+    await small(tester, screen);
+    expect(find.text(title), findsOneWidget);
+    await tester.tap(find.text('시작하기'));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox());
+    await small(tester, screen);
+    expect(find.text(title), findsNothing);
+    await tester.tap(find.text('사용법'));
+    await tester.pumpAndSettle();
+    expect(find.text(title), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('사람마다 출근 방법 하나와 채용 출처를 표시한다', (tester) async {
+    final api = FixtureService('one_site');
+    api.data['/staff']['staff'][0].addAll({'worker_id': 7, 'source': 'hire'});
+    api.data['/assignments/2'] = {'link_url': 'https://example.test/checkin'};
+    String? shared;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('dev.fluttercommunity.plus/share'),
+      (call) async {
+        shared = call.arguments['text'];
+        return 'success';
+      },
+    );
+    await small(tester, WorkTab(service: api));
+    await tester.tap(find.text('사람'));
+    await tester.pumpAndSettle();
+    Finder inRow(String name, String label) => find.descendant(
+      of: find.widgetWithText(ListTile, name),
+      matching: find.text(label),
+    );
+    expect(inRow('민지', '앱으로 찍어요'), findsOneWidget);
+    expect(inRow('민지', '출근 링크'), findsNothing);
+    expect(inRow('민지', '지원자에서 뽑음'), findsOneWidget);
+    expect(inRow('서준', '지원자에서 뽑음'), findsNothing);
+    expect(inRow('서준', '출근 링크'), findsOneWidget);
+    await tester.tap(find.text('링크 보내기'));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.textContaining('민지'),
+      ),
+      findsNothing,
+    );
+    await tester.tap(find.textContaining('서준').last);
+    await tester.pumpAndSettle();
+    expect(shared, contains('서준님'));
+    expect(shared, contains('https://example.test/checkin'));
+  });
+  testWidgets('직원이 있어도 근무가 없으면 추가와 지난주 복사를 안내한다', (tester) async {
+    final api = FixtureService('one_site');
+    for (final p in api.data['/board/week']['people']) {
+      p['days'] = List.generate(7, (_) => []);
+    }
+    api.data['/board/week']['unpublished'] = 0;
+    await small(tester, WorkTab(service: api));
+    await tester.tap(find.text('근무표'));
+    await tester.pumpAndSettle();
+    expect(find.text('이번 주 근무표가 비어 있어요'), findsOneWidget);
+    expect(find.text('지난주 그대로 복사'), findsOneWidget);
+    await tester.tap(find.text('근무 추가'));
+    await tester.pumpAndSettle();
+    expect(find.text('저장'), findsOneWidget);
+  });
   for (final fixture in ['one_site', 'four_sites']) {
     testWidgets('$fixture 사장님 화면과 보내기 · 320pt 글씨 1.3배', (tester) async {
       final api = FixtureService(fixture);
@@ -185,7 +262,8 @@ void main() {
     expect(find.text('근무 관리를 시작해 볼까요?'), findsOneWidget);
     expect(find.text('① 직원 1명 넣기'), findsOneWidget);
     expect(find.text('② 근무 1개 넣기'), findsOneWidget);
-    expect(find.text('③ 출근 링크 보내기'), findsOneWidget);
+    expect(find.text('③ 직원에게 맞는 출근 방법 보기'), findsOneWidget);
+    expect(find.text('확인할 일 없어요 · 오늘 기록은 저절로 정리돼요'), findsOneWidget);
     expect(find.text('공고로 사람 구하기'), findsOneWidget);
   });
   testWidgets('근무표 7일 · 320폭 빈칸 · 반복 요청', (tester) async {
@@ -247,7 +325,7 @@ void main() {
     await small(tester, WorkTab(service: api, date: DateTime(2026, 12, 7)));
     expect(find.text('22'), findsOneWidget);
     expect(find.text('26'), findsOneWidget);
-    expect(find.textContaining('지금 '), findsOneWidget);
+    expect(find.textContaining(RegExp(r'지금 \d')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
   testWidgets('출퇴근 상태 알약과 대타 · 사람 버튼', (tester) async {
@@ -271,6 +349,7 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.tap(find.text('사람'));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('다른 현장 추가'), 200);
     expect(find.widgetWithText(AppPrimaryButton, '직원 추가'), findsOneWidget);
     expect(find.widgetWithText(OutlinedButton, '다른 현장 추가'), findsOneWidget);
   });
