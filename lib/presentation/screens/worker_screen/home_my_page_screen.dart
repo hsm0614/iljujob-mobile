@@ -46,7 +46,7 @@ class _WorkerMyPageScreenState extends State<WorkerMyPageScreen> {
   int _settlementRequest = 0;
   int? _settledAmount; // 정산 완료
   int _pendingAmount = 0; // 정산 예정
-  bool get _noMoney => _settledAmount == 0 && _pendingAmount == 0;
+  bool get _noMoney => _settledAmount == 0 && _pendingAmount == 0 && _completedCount != null; // 옛 서버(횟수 없음)는 그대로
   int? _completedCount; // 누적 근무 완료 수 — 옛 서버 응답엔 없다(null이면 칸을 뺀다)
 
   // ===== Activity Score =====
