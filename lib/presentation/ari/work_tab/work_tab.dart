@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
+import 'dart:io';
+import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../config/app_theme.dart';
@@ -12,6 +14,8 @@ import '../ari_owner_screens.dart';
 import 'work_colors.dart';
 part 'week.dart';
 part 'actions.dart';
+part 'week_records.dart';
+part 'record_export.dart';
 
 String _won(num n) => '${NumberFormat('#,###').format(n)}원';
 Widget _card(List<Widget> children) => Container(
@@ -147,6 +151,8 @@ class _WorkTabState extends State<WorkTab> {
       requests['attendance'] = api.attendance(dateAt(0));
     }
     if (tab == 2) {
+      final lastMonday = day.subtract(Duration(days: day.weekday + 6));
+      requests['lastWeek'] = api.weekRecords(ariYmd(lastMonday));
       requests['records'] = api.records(ariYmd(day), filter);
       requests['yesterday'] = api.records(
         ariYmd(day.subtract(const Duration(days: 1))),
@@ -573,6 +579,18 @@ class _WorkTabState extends State<WorkTab> {
   }
 
   List<Widget> recordSections(BoardJson data, List<BoardJson> sites) => [
+    if (_weekDays(data['lastWeek'] ?? {}).any((d) => d['confirmable'] == true || (d['reasons'] as List?)?.isNotEmpty == true) ||
+        boardRows(data['lastWeek']?['people']).any((p) => (p['need_check'] ?? 0) != 0))
+      _card([
+        Text('지난주 기록 ${_weekDays(data['lastWeek']).where((d) => d['owner_ok_at'] == null).length}건 확인 전 · 먼저 볼 것 ${_weekDays(data['lastWeek']).where((d) => (d['reasons'] as List?)?.isNotEmpty == true).length}건', style: AppTextStyles.body2),
+        TextButton(onPressed: () async {
+          final lastMonday = day.subtract(Duration(days: day.weekday + 6));
+          await Navigator.push(context, MaterialPageRoute<void>(
+            builder: (_) => WeekRecordsScreen(service: api, monday: ariYmd(lastMonday)),
+          ));
+          refresh();
+        }, child: const Text('지난주 확인')),
+      ]),
     if (sites.length > 1)
       Wrap(
         spacing: 6,
@@ -840,6 +858,7 @@ class _WorkTabState extends State<WorkTab> {
   ) {
     if ((data['pay'] as Map).isEmpty) {
       return [
+        OutlinedButton(onPressed: () => showRecordExport(context, api), child: const Text('기록 받기')),
         _card([const Text('아직 인건비 기록이 없어요.')]),
       ];
     }
@@ -858,6 +877,7 @@ class _WorkTabState extends State<WorkTab> {
     }
     final aggregate = boardRows(data['pay'][bySite ? 'sites' : 'people']);
     return [
+      OutlinedButton(onPressed: () => showRecordExport(context, api), child: const Text('기록 받기')),
       _card([
         _heading(weekOffset == 0 ? '이번 주 인건비' : '인건비'),
         weekPicker(),
