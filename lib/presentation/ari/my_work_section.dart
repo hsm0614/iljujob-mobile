@@ -840,9 +840,10 @@ class _MyWorkSectionState extends State<MyWorkSection> {
                       color: fill,
                       borderRadius: BorderRadius.circular(4),
                     ),
+                    // 칸이 좁아 '3시간 35분'이 '3시간 …'으로 잘렸다(갤럭시 12-07) → 시간·분 두 줄
                     child: Text(
-                      min > 0 ? _hours(min) : '근무',
-                      maxLines: 1,
+                      min > 0 ? _hours(min).replaceFirst(' ', '\n') : '근무',
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.center,
                       style: TextStyle(
