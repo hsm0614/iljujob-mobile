@@ -264,6 +264,9 @@ Future<String?> showAppSuccess(
   List<(String, String)> facts = const [],
   required String primaryLabel,
   String? secondaryLabel,
+  // 일주이 표정·움직임(12-07 알바생 순간들). motion이 none이면 예전처럼 깡충 + 체크 배지
+  IljuiMood mood = IljuiMood.happy,
+  IljuiMotion motion = IljuiMotion.none,
 }) {
   HapticFeedback.mediumImpact();
   return Navigator.of(context).push<String>(
@@ -277,6 +280,8 @@ Future<String?> showAppSuccess(
             facts: facts,
             primaryLabel: primaryLabel,
             secondaryLabel: secondaryLabel,
+            mood: mood,
+            motion: motion,
           ),
       transitionsBuilder:
           (_, a, __, child) => FadeTransition(opacity: a, child: child),
@@ -290,12 +295,16 @@ class _AppSuccessPage extends StatefulWidget {
   final List<(String, String)> facts;
   final String primaryLabel;
   final String? secondaryLabel;
+  final IljuiMood mood;
+  final IljuiMotion motion;
   const _AppSuccessPage({
     required this.title,
     this.message,
     required this.facts,
     required this.primaryLabel,
     this.secondaryLabel,
+    required this.mood,
+    required this.motion,
   });
 
   @override
@@ -322,7 +331,8 @@ class _AppSuccessPageState extends State<_AppSuccessPage>
   Widget build(BuildContext context) {
     final pop = _seg(0, 0.45, Curves.elasticOut);
     final draw = _seg(0.2, 0.55);
-    final hop = _seg(0.45, 0.8, Curves.easeOut);
+    final own = widget.motion != IljuiMotion.none; // 일주이가 직접 움직이면 깡충·체크는 뺀다
+    final hop = own ? kAlwaysDismissedAnimation : _seg(0.45, 0.8, Curves.easeOut);
     final text = _seg(0.35, 0.8);
     final rest = _seg(0.55, 1);
 
@@ -369,8 +379,8 @@ class _AppSuccessPageState extends State<_AppSuccessPage>
                     child: Stack(
                       clipBehavior: Clip.none,
                       children: [
-                        const Iljui(size: 120, mood: IljuiMood.happy),
-                        Positioned(
+                        Iljui(size: 120, mood: widget.mood, motion: widget.motion),
+                        if (!own) Positioned(
                           right: 0,
                           bottom: 4,
                           child: Container(

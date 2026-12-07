@@ -624,7 +624,190 @@ Future<bool> showAriClockOut(BuildContext context, int assignmentId) async {
   if (rec != null && rec['break_min'] == null && ariNeedsBreak((a?['slot'] as Map?) ?? const {}) && context.mounted) {
     await _askAriBreak(context, assignmentId);
   }
+  // 퇴근 축하 → 연속 기록(12-07 일주이 순간들). 못 불러오면 조용히 넘어간다(퇴근은 이미 남았다)
+  if (r['already'] != true && context.mounted) {
+    final done = await AriService.detail(assignmentId).then<Map?>((a) => a, onError: (_) => null);
+    final me = await AriService.meSummary().then<Map?>((m) => m, onError: (_) => null);
+    if (done != null && context.mounted) {
+      HapticFeedback.lightImpact();
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          fullscreenDialog: true,
+          builder: (_) => _AriClockOutDone(a: done, streak: (me?['streak'] as Map?) ?? const {}),
+        ),
+      );
+    }
+  }
   return true;
+}
+
+/// 퇴근 축하: 신나서 깡충(0~5시 퇴근이면 졸린 일주이) · 일한 시간 · 쉰 시간은 답한 만큼만 · 연속 한 줄.
+/// [좋아요] → 연속 기록(불꽃 숫자 +1, 이번 주 점). 돈은 아직 알바생 화면에 안 보인다(근무 칸 전체 열 때 켬)
+class _AriClockOutDone extends StatefulWidget {
+  final Map a;
+  final Map streak;
+  const _AriClockOutDone({required this.a, required this.streak});
+
+  @override
+  State<_AriClockOutDone> createState() => _AriClockOutDoneState();
+}
+
+class _AriClockOutDoneState extends State<_AriClockOutDone> {
+  static const _flame = Color(0xFFFF8A1F);
+  bool _streakStep = false;
+
+  int get _count => (widget.streak['count'] as num?)?.toInt() ?? 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final rec = (widget.a['record'] as Map?) ?? const {};
+    final out = DateTime.tryParse('${rec['out_at']}')?.toUtc().add(const Duration(hours: 9));
+    final night = out != null && out.hour < 5;
+    final work = (rec['work_min'] as num?)?.toInt() ?? 0;
+    final brk = (rec['break_min'] as num?)?.toInt() ?? 0;
+    return Scaffold(
+      backgroundColor: night ? const Color(0xFFF4F6FB) : AppColors.bgCard,
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(22, 0, 22, 16),
+          child: Column(
+            children: [
+              const Spacer(),
+              if (!_streakStep) ...[
+                Iljui(
+                  size: 140,
+                  mood: night ? IljuiMood.sleepy : IljuiMood.happy,
+                  motion: night ? IljuiMotion.none : IljuiMotion.jump,
+                ),
+                const SizedBox(height: 14),
+                Text(night ? '늦게까지 수고했어요' : '수고했어요!', style: AppTextStyles.h1),
+                const SizedBox(height: 4),
+                Text(
+                  '${widget.a['company_name'] ?? '가게'} · ${ariHm(rec['in_at'])}–${ariHm(rec['out_at'])}',
+                  style: AppTextStyles.body2,
+                ),
+                const SizedBox(height: 18),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: AppColors.border, width: 1.5),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Column(
+                    children: [
+                      Text('일한 시간', style: AppTextStyles.captionBold.copyWith(color: AppColors.textSecondary)),
+                      const SizedBox(height: 2),
+                      Text(
+                        work > 0 ? '${work ~/ 60}시간 ${work % 60}분' : '—',
+                        style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
+                      ),
+                    ],
+                  ),
+                ),
+                if (brk > 0) ...[
+                  const SizedBox(height: 6),
+                  Text('답한 대로 쉰 $brk분 뺐어요', style: AppTextStyles.caption),
+                ],
+                if (_count > 0) ...[
+                  const SizedBox(height: 18),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(Icons.local_fire_department_rounded, color: _flame, size: 22),
+                      const SizedBox(width: 4),
+                      Text('$_count번 연속 약속 지켰어요', style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w800, color: _flame)),
+                    ],
+                  ),
+                ],
+              ] else
+                _streakView(),
+              const Spacer(),
+              if (night && !_streakStep)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Text('푹 쉬어요.', style: AppTextStyles.body2),
+                ),
+              SizedBox(
+                width: double.infinity,
+                height: 54,
+                child: FilledButton(
+                  onPressed: () {
+                    if (!_streakStep && _count > 0) return setState(() => _streakStep = true);
+                    Navigator.pop(context);
+                  },
+                  child: Text(_streakStep ? '확인' : night ? '잘 자요' : '좋아요'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 불꽃 숫자가 하나 올라가고, 이번 주 나간 날에 불꽃 점. 근무 없는 날은 안 끊긴다
+  Widget _streakView() {
+    final days = ((widget.streak['week_days'] as List?) ?? const []).map((e) => '$e').toSet();
+    final now = DateTime.now().toUtc().add(const Duration(hours: 9));
+    final monday = DateTime(now.year, now.month, now.day).subtract(Duration(days: now.weekday - 1));
+    return Column(
+      children: [
+        const Icon(Icons.local_fire_department_rounded, color: _flame, size: 96),
+        TweenAnimationBuilder<double>(
+          tween: Tween(begin: (_count - 1).toDouble(), end: _count.toDouble()),
+          duration: const Duration(milliseconds: 600),
+          curve: Curves.easeOutCubic,
+          builder: (_, v, __) => Text(
+            '${v.round()}',
+            style: const TextStyle(fontSize: 64, fontWeight: FontWeight.w900, color: _flame, height: 1),
+          ),
+        ),
+        const SizedBox(height: 4),
+        const Text('번 연속 약속 지킴', style: AppTextStyles.h1),
+        const SizedBox(height: 4),
+        Text('잡힌 날 다 나갔어요. 사장님들이 이런 분을 다시 찾아요.', textAlign: TextAlign.center, style: AppTextStyles.body2),
+        const SizedBox(height: 20),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            border: Border.all(color: AppColors.border, width: 1.5),
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Column(
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  for (var i = 0; i < 7; i++)
+                    Builder(builder: (_) {
+                      final on = days.contains(ariYmd(monday.add(Duration(days: i))));
+                      return Column(
+                        children: [
+                          Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(
+                              color: on ? const Color(0xFFFFF1E2) : AppColors.bgMuted,
+                              shape: BoxShape.circle,
+                            ),
+                            child: on ? const Icon(Icons.local_fire_department_rounded, color: _flame, size: 20) : null,
+                          ),
+                          const SizedBox(height: 4),
+                          Text('월화수목금토일'[i], style: AppTextStyles.captionBold.copyWith(color: AppColors.textTertiary)),
+                        ],
+                      );
+                    }),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text('근무 없는 날은 끊기지 않아요', style: AppTextStyles.caption),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 /// 쉰 시간 시트: [30분] [못 쉼] [기타](분 입력). 남겼으면 true

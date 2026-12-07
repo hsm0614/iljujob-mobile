@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -1322,53 +1325,170 @@ class CommaNumberInputFormatter extends TextInputFormatter {
 
 // ─────────────────────────────────────────────────────────
 // 브랜드 캐릭터 일주이 (2026-11 리브랜딩). 원본 SVG: design/logo-2026-11/final/
+// 12-07 표정·성장·움직임 추가 — 원본: design/2026-12-07-ari-moments/index.html (같은 100×100 좌표를 코드로 그린다)
+// 알바생 쪽에만 쓴다. 사장님 화면(특히 지원자 목록)엔 새 표정·움직임을 넣지 않는다.
 // ─────────────────────────────────────────────────────────
-enum IljuiMood { normal, happy, sad, white }
+enum IljuiMood { normal, happy, sad, white, wink, worried, surprised, sleepy, fight }
 
-/// 일주이. [animate]면 숨쉬듯 오르내린다(동작 줄이기 설정이면 멈춤).
+/// 머리 위 모양 = 신뢰도 등급(NEW 씨앗 · C 새싹 · B 잎 · A 꽃봉오리 · S 꽃). 그림만 쓰지 말고 등급 글자를 같이 단다.
+enum IljuiStage { seed, sprout, leaf, bud, flower }
+
+IljuiStage iljuiStageOf(String grade) => switch (grade) {
+  'S' => IljuiStage.flower,
+  'A' => IljuiStage.bud,
+  'B' => IljuiStage.leaf,
+  'C' => IljuiStage.sprout,
+  _ => IljuiStage.seed,
+};
+
+/// 상태가 바뀌는 순간 한두 번만 돌고 멈춘다(DESIGN.md). 계속 움직이는 건 [Iljui.animate](숨쉬기)뿐.
+/// jump 신남(퇴근·등급) · wave 손 흔들기(채용) · pop 톡 나타나기 · shake 걱정 흔들림
+enum IljuiMotion { none, jump, wave, pop, shake }
+
+/// 일주이. [animate]면 숨쉬듯 오르내린다. [motion]은 처음 보일 때 한 번. 동작 줄이기 설정이면 둘 다 멈춤.
 class Iljui extends StatefulWidget {
   final double size;
   final IljuiMood mood;
   final bool animate;
+  final IljuiStage stage;
+  final IljuiMotion motion;
 
-  const Iljui({super.key, this.size = 72, this.mood = IljuiMood.normal, this.animate = false});
+  const Iljui({
+    super.key,
+    this.size = 72,
+    this.mood = IljuiMood.normal,
+    this.animate = false,
+    this.stage = IljuiStage.sprout,
+    this.motion = IljuiMotion.none,
+  });
 
   @override
   State<Iljui> createState() => _IljuiState();
 }
 
-class _IljuiState extends State<Iljui> with SingleTickerProviderStateMixin {
+class _IljuiState extends State<Iljui> with TickerProviderStateMixin {
   late final AnimationController _c =
       AnimationController(vsync: this, duration: const Duration(milliseconds: 2800));
+  late final AnimationController _m = AnimationController(vsync: this);
 
-  static const _asset = {
-    IljuiMood.normal: 'assets/brand/iljui.png',
-    IljuiMood.happy: 'assets/brand/iljui_happy.png',
-    IljuiMood.sad: 'assets/brand/iljui_sad.png',
-    IljuiMood.white: 'assets/brand/iljui_white.png',
+  // (한 번 길이 ms, 몇 번)
+  static const _spec = {
+    IljuiMotion.jump: (900, 2),
+    IljuiMotion.wave: (1300, 2),
+    IljuiMotion.pop: (500, 1),
+    IljuiMotion.shake: (500, 2),
   };
+
+  bool get _still => MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    if (widget.animate && !still) {
+    if (widget.animate && !_still) {
       if (!_c.isAnimating) _c.repeat(reverse: true);
     } else {
       _c.stop();
     }
+    if (_m.status == AnimationStatus.dismissed) _play();
+  }
+
+  @override
+  void didUpdateWidget(Iljui old) {
+    super.didUpdateWidget(old);
+    if (old.motion != widget.motion || old.mood != widget.mood) _play();
+  }
+
+  void _play() {
+    final s = _spec[widget.motion];
+    if (s == null || _still) {
+      _m.value = 1;
+      return;
+    }
+    _m.duration = Duration(milliseconds: s.$1 * s.$2);
+    _m.forward(from: 0);
   }
 
   @override
   void dispose() {
     _c.dispose();
+    _m.dispose();
     super.dispose();
+  }
+
+  /// 키프레임 [(시점, 값)] 사이를 곧게 잇는다 — 시안 CSS @keyframes 그대로
+  static double _kf(double t, List<(double, double)> k) {
+    for (var i = 1; i < k.length; i++) {
+      if (t <= k[i].$1) {
+        final (t0, v0) = k[i - 1];
+        final (t1, v1) = k[i];
+        final p = Curves.easeInOut.transform(((t - t0) / (t1 - t0)).clamp(0, 1));
+        return v0 + (v1 - v0) * p;
+      }
+    }
+    return k.last.$2;
+  }
+
+  Widget _move(Widget child) {
+    final s = _spec[widget.motion];
+    if (s == null) return child;
+    final u = widget.size / 100; // 시안 px → 크기 비례
+    return AnimatedBuilder(
+      animation: _m,
+      child: child,
+      builder: (_, child) {
+        final v = _m.value;
+        if (v >= 1) return child!;
+        final t = (v * s.$2) % 1; // 한 번 안에서의 위치
+        switch (widget.motion) {
+          case IljuiMotion.jump:
+            final ty = _kf(t, [(0, 0), (.15, 2), (.42, -18), (.62, 0), (.78, -5), (1, 0)]);
+            final sx = _kf(t, [(0, 1), (.15, 1.07), (.42, .96), (.62, 1.05), (.78, 1), (1, 1)]);
+            final sy = _kf(t, [(0, 1), (.15, .93), (.42, 1.04), (.62, .95), (.78, 1), (1, 1)]);
+            return Transform.translate(
+              offset: Offset(0, ty * u),
+              child: Transform(
+                alignment: Alignment.bottomCenter,
+                transform: Matrix4.diagonal3Values(sx, sy, 1),
+                child: child,
+              ),
+            );
+          case IljuiMotion.wave:
+            final deg = _kf(t, [(0, 0), (.2, -9), (.45, 8), (.7, -5), (1, 0)]);
+            return Transform.rotate(
+              angle: deg * math.pi / 180,
+              alignment: Alignment.bottomCenter,
+              child: child,
+            );
+          case IljuiMotion.shake:
+            final x = _kf(t, [(0, 0), (.25, -3), (.75, 3), (1, 0)]);
+            return Transform.translate(
+              offset: Offset(x * u, 0),
+              child: Transform.rotate(angle: x * math.pi / 180, child: child),
+            );
+          case IljuiMotion.pop:
+            final p = const Cubic(.2, 1.5, .4, 1).transform(t);
+            return Opacity(
+              opacity: t.clamp(0, 1),
+              child: Transform.scale(scale: .2 + .8 * p, alignment: Alignment.bottomCenter, child: child),
+            );
+          case IljuiMotion.none:
+            return child!;
+        }
+      },
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final img = Image.asset(_asset[widget.mood]!, width: widget.size, height: widget.size);
-    if (!widget.animate) return img;
+    // 흰 일주이(파랑 바탕·스플래시)는 원래 그림 그대로
+    final Widget img = widget.mood == IljuiMood.white
+        ? Image.asset('assets/brand/iljui_white.png', width: widget.size, height: widget.size)
+        : CustomPaint(
+            size: Size.square(widget.size),
+            painter: _IljuiPainter(widget.mood, widget.stage),
+          );
+    final moved = _move(img);
+    if (!widget.animate) return moved;
     return AnimatedBuilder(
       animation: _c,
       builder: (_, child) {
@@ -1378,9 +1498,344 @@ class _IljuiState extends State<Iljui> with SingleTickerProviderStateMixin {
           child: Transform.scale(scaleX: 1 + 0.02 * t, scaleY: 1 - 0.01 * t, child: child),
         );
       },
-      child: img,
+      child: moved,
     );
   }
+}
+
+/// 100×100 좌표(원본 SVG와 같음). 땀방울·느낌표·Zz·주먹·꽃잎은 칸 밖으로 조금 나간다.
+class _IljuiPainter extends CustomPainter {
+  final IljuiMood mood;
+  final IljuiStage stage;
+  _IljuiPainter(this.mood, this.stage);
+
+  static const _ink = Color(0xFF191F28);
+  static const _blue = Color(0xFF3B8AFF);
+  static const _blueDark = Color(0xFF1D68E5);
+  static const _green = Color(0xFF10B981);
+  static const _pink = Color(0xFFFFB3A1);
+
+  Paint _fill(Color c) => Paint()..color = c;
+  Paint _line([double w = 3.2, Color c = _ink]) => Paint()
+    ..color = c
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = w
+    ..strokeCap = StrokeCap.round;
+
+  void _oval(Canvas c, double x, double y, double rx, double ry, Paint p) =>
+      c.drawOval(Rect.fromCenter(center: Offset(x, y), width: rx * 2, height: ry * 2), p);
+
+  /// M x0 y0 Q cx cy x1 y1
+  Path _q(double x0, double y0, double cx, double cy, double x1, double y1) =>
+      Path()
+        ..moveTo(x0, y0)
+        ..quadraticBezierTo(cx, cy, x1, y1);
+
+  /// 크게 웃는 입 M42 y H58 Q57 73 50 73 Q43 73 42 y Z
+  Path _openMouth(double y) => Path()
+    ..moveTo(42, y)
+    ..lineTo(58, y)
+    ..quadraticBezierTo(57, 73, 50, 73)
+    ..quadraticBezierTo(43, 73, 42, y)
+    ..close();
+
+  void _leaves(Canvas c, {double scale = 1}) {
+    c.save();
+    c.translate(50, 24);
+    c.scale(scale);
+    c.translate(-50, -24);
+    final g = _fill(_green);
+    c.drawPath(
+      Path()
+        ..moveTo(50, 24)
+        ..cubicTo(50, 15, 43, 10, 35, 12)
+        ..cubicTo(37, 20, 43, 24, 50, 24)
+        ..close(),
+      g,
+    );
+    c.drawPath(
+      Path()
+        ..moveTo(50, 24)
+        ..cubicTo(50, 13, 58, 8, 66, 10)
+        ..cubicTo(64, 19, 57, 24, 50, 24)
+        ..close(),
+      g,
+    );
+    c.restore();
+  }
+
+  void _top(Canvas c) {
+    switch (stage) {
+      case IljuiStage.seed:
+        c.drawPath(
+          Path()
+            ..moveTo(50, 25)
+            ..cubicTo(49, 20, 46, 18, 43, 18)
+            ..cubicTo(44, 22, 47, 24, 50, 25)
+            ..close(),
+          _fill(_green),
+        );
+      case IljuiStage.sprout:
+        _leaves(c);
+      case IljuiStage.leaf:
+        _leaves(c, scale: 1.45);
+      case IljuiStage.bud:
+        _leaves(c, scale: 1.45);
+        c.drawLine(const Offset(50, 22), const Offset(50, 8), _line(2.4, _green)..strokeCap = StrokeCap.butt);
+        _oval(c, 50, 6, 5, 6.5, _fill(_pink));
+      case IljuiStage.flower:
+        _leaves(c, scale: 1.45);
+        c.drawLine(const Offset(50, 22), const Offset(50, 10), _line(2.4, _green)..strokeCap = StrokeCap.butt);
+        for (var i = 0; i < 5; i++) {
+          c.save();
+          c.translate(50, 4);
+          c.rotate(i * 72 * math.pi / 180);
+          c.translate(-50, -4);
+          _oval(c, 50, -4, 4.6, 6.4, _fill(_pink));
+          c.restore();
+        }
+        c.drawCircle(const Offset(50, 4), 4, _fill(const Color(0xFFFFC53D)));
+    }
+  }
+
+  void _face(Canvas c) {
+    final ink = _fill(_ink);
+    switch (mood) {
+      case IljuiMood.normal:
+      case IljuiMood.white:
+        _oval(c, 40, 54, 3.6, 5.2, ink);
+        _oval(c, 60, 54, 3.6, 5.2, ink);
+        c.drawPath(_q(43, 65, 50, 72, 57, 65), _line());
+      case IljuiMood.happy:
+        c.drawPath(_q(35, 55, 40, 49, 45, 55), _line());
+        c.drawPath(_q(55, 55, 60, 49, 65, 55), _line());
+        c.drawPath(_openMouth(63), ink);
+      case IljuiMood.wink:
+        _oval(c, 40, 54, 3.6, 5.2, ink);
+        c.drawPath(_q(55, 55, 60, 50, 65, 55), _line());
+        c.drawPath(_q(43, 65, 50, 72, 57, 65), _line());
+      case IljuiMood.sad: // 앱에 있던 iljui_sad.png(final/iljui-sad.svg)와 같은 얼굴
+        _oval(c, 40, 56, 3.4, 4.4, ink);
+        _oval(c, 60, 56, 3.4, 4.4, ink);
+        c.drawPath(_q(44, 69, 50, 64, 56, 69), _line());
+        c.drawLine(const Offset(34, 48), const Offset(43, 45), _line(2.6));
+        c.drawLine(const Offset(66, 48), const Offset(57, 45), _line(2.6));
+      case IljuiMood.worried:
+        _oval(c, 40, 56, 3.4, 4.6, ink);
+        _oval(c, 60, 56, 3.4, 4.6, ink);
+        c.drawLine(const Offset(34, 48), const Offset(44, 44), _line(2.6));
+        c.drawLine(const Offset(66, 48), const Offset(56, 44), _line(2.6));
+        c.drawPath(
+          Path()
+            ..moveTo(43, 68)
+            ..quadraticBezierTo(46.5, 65, 50, 68)
+            ..quadraticBezierTo(53.5, 71, 57, 68),
+          _line(2.8),
+        );
+        final drop = Path()
+          ..moveTo(85, 30)
+          ..quadraticBezierTo(90, 39, 85, 42)
+          ..quadraticBezierTo(80, 39, 85, 30)
+          ..close();
+        c.drawPath(drop, _fill(const Color(0xFF9CCBFF)));
+        c.drawPath(drop, _line(1.4, _blueDark));
+      case IljuiMood.surprised:
+        c.drawCircle(const Offset(40, 54), 4.6, ink);
+        c.drawCircle(const Offset(60, 54), 4.6, ink);
+        c.drawCircle(const Offset(41.4, 52.6), 1.4, _fill(Colors.white));
+        c.drawCircle(const Offset(61.4, 52.6), 1.4, _fill(Colors.white));
+        _oval(c, 50, 68, 4.2, 5.2, ink);
+        final bang = _line(3.2, const Color(0xFFFFB020));
+        c.drawLine(const Offset(86, 20), const Offset(82, 34), bang);
+        c.drawLine(const Offset(94, 30), const Offset(86, 38), bang);
+        c.drawLine(const Offset(78, 14), const Offset(78, 26), bang);
+      case IljuiMood.sleepy:
+        c.drawPath(_q(35, 55, 40, 59, 45, 55), _line());
+        c.drawPath(_q(55, 55, 60, 59, 65, 55), _line());
+        c.drawPath(_q(46, 67, 50, 70, 54, 67), _line(2.8));
+        for (final (t, x, y, fs) in const [('z', 78.0, 30.0, 13.0), ('Z', 86.0, 18.0, 17.0)]) {
+          final tp = TextPainter(
+            text: TextSpan(
+              text: t,
+              style: TextStyle(fontSize: fs, fontWeight: FontWeight.w800, color: const Color(0xFF6B7684)),
+            ),
+            textDirection: ui.TextDirection.ltr,
+          )..layout();
+          tp.paint(c, Offset(x, y - tp.computeDistanceToActualBaseline(TextBaseline.alphabetic)));
+        }
+      case IljuiMood.fight:
+        c.drawLine(const Offset(34, 46), const Offset(45, 50), _line(2.8));
+        c.drawLine(const Offset(66, 46), const Offset(55, 50), _line(2.8));
+        _oval(c, 40, 56, 3.6, 4.8, ink);
+        _oval(c, 60, 56, 3.6, 4.8, ink);
+        c.drawPath(_openMouth(64), ink);
+        c.drawCircle(const Offset(88, 58), 9, _fill(_blue));
+        c.drawCircle(const Offset(88, 58), 9, _line(2.6, _blueDark));
+        final f = _line(1.6, _blueDark);
+        c.drawLine(const Offset(84, 54), const Offset(84, 62), f);
+        c.drawLine(const Offset(88, 53), const Offset(88, 62), f);
+        c.drawLine(const Offset(92, 54), const Offset(92, 61), f);
+    }
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(size.width / 100, size.height / 100);
+    _top(canvas);
+    canvas.drawCircle(const Offset(50, 58), 34, _fill(_blue));
+    canvas.drawCircle(const Offset(50, 58), 27.5, _line(3, _blueDark));
+    final cheek = _fill(const Color(0xFFBDD9FF).withValues(alpha: .9));
+    canvas.drawCircle(const Offset(31, 65), 4.5, cheek);
+    canvas.drawCircle(const Offset(69, 65), 4.5, cheek);
+    _face(canvas);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_IljuiPainter old) => old.mood != mood || old.stage != stage;
+}
+
+/// 일주이 + 말풍선 한 줄. 돈·시간 숫자는 말풍선 밖(기본 글꼴 큰 숫자)에 둔다.
+class AriSay extends StatelessWidget {
+  final IljuiMood mood;
+  final String text;
+  final double size;
+  final IljuiMotion motion;
+  final bool blue;
+
+  const AriSay({
+    super.key,
+    required this.mood,
+    required this.text,
+    this.size = 56,
+    this.motion = IljuiMotion.pop,
+    this.blue = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = blue ? AppColors.primaryLight : AppColors.bgCard;
+    final border = blue ? const Color(0xFFCFE2FF) : AppColors.border;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Iljui(size: size, mood: mood, motion: motion),
+        const SizedBox(width: 10),
+        Flexible(
+          child: Padding(
+            padding: EdgeInsets.only(bottom: size * .12),
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                // 꼬리 — 일주이 쪽으로
+                Positioned(
+                  left: -6,
+                  bottom: 12,
+                  child: Transform.rotate(
+                    angle: math.pi / 4,
+                    child: Container(
+                      width: 12,
+                      height: 12,
+                      decoration: BoxDecoration(
+                        color: bg,
+                        border: Border(
+                          left: BorderSide(color: border, width: 1.5),
+                          bottom: BorderSide(color: border, width: 1.5),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: bg,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: border, width: 1.5),
+                  ),
+                  child: Text(
+                    keepWords(text),
+                    style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700, height: 1.45),
+                  ),
+                ),
+                // 꼬리와 몸 사이 테두리 선 가리기
+                Positioned(left: 1.5, bottom: 12, child: Container(width: 3, height: 13, color: bg)),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 일주이 한마디 알림 띠(흰 바탕) — [갈게요] 같은 짧은 답에 반응할 때
+void showIljuiSnack(BuildContext context, IljuiMood mood, String text) {
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: AppColors.bgCard,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: AppColors.border),
+        ),
+        content: Row(
+          children: [
+            Iljui(size: 40, mood: mood, motion: IljuiMotion.pop),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                text,
+                style: const TextStyle(fontSize: AppFontSize.button, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+}
+
+/// 신뢰도 등급 일주이 — 머리 모양(성장 단계) + 등급 글자 배지
+class IljuiGrade extends StatelessWidget {
+  final String grade; // NEW·C·B·A·S
+  final double size;
+  final IljuiMood mood;
+  final IljuiMotion motion;
+  const IljuiGrade({
+    super.key,
+    required this.grade,
+    this.size = 72,
+    this.mood = IljuiMood.normal,
+    this.motion = IljuiMotion.none,
+  });
+
+  static String stageName(String g) => switch (g) {
+    'S' => '꽃',
+    'A' => '꽃봉오리',
+    'B' => '잎',
+    'C' => '새싹',
+    _ => '씨앗',
+  };
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Iljui(size: size, mood: mood, stage: iljuiStageOf(grade), motion: motion),
+      const SizedBox(height: 6),
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+        decoration: BoxDecoration(color: const Color(0xFFECFDF5), borderRadius: BorderRadius.circular(AppRadius.full)),
+        child: Text(
+          '$grade ${stageName(grade)}',
+          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF047857)),
+        ),
+      ),
+    ],
+  );
 }
 
 /// 일주이 + '알바일주' 워드마크 가로 조합. [onBlue]면 파랑 바탕용 흰 버전.

@@ -178,6 +178,11 @@ class WorkConfirmationCard extends StatelessWidget {
             // 헤더
             Row(
               children: [
+                // 사장님이 일을 제안한 순간 — 놀란 일주이 톡(12-07, 알바생 쪽만)
+                if (offer) ...[
+                  const Iljui(size: 30, mood: IljuiMood.surprised, motion: IljuiMotion.pop),
+                  const SizedBox(width: 8),
+                ],
                 Text(
                   offer ? '근무 제안' : '근무', style: AppTextStyles.body1.copyWith(
                     fontWeight: FontWeight.w700, color: AppColors.textPrimary,

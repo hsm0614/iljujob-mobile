@@ -9,6 +9,7 @@ import 'package:iljujob/data/services/job_service.dart';
 import 'package:iljujob/data/services/screen_analytics_service.dart';
 import 'package:iljujob/main.dart' show openChatRoomById;
 import 'package:iljujob/utils/pay_display.dart';
+import 'package:iljujob/widget/app_ui.dart';
 import 'job_detail_screen.dart';
 
 /// 구직자 홈 상단 카드 두 장 (서버 GET /api/worker/home-nudges).
@@ -111,6 +112,8 @@ class _HomeNudgesState extends State<HomeNudges> with WidgetsBindingObserver {
           _section(
             title: '사장님이 먼저 연락했어요',
             subtitle: '24시간 안에 답하면 채용 가능성이 높아요',
+            // 놀란 일주이 톡(12-07 알바생 순간들)
+            leading: const Iljui(size: 40, mood: IljuiMood.surprised, motion: IljuiMotion.pop),
             rows: [
               for (final p in _proposals)
                 _row(
@@ -162,7 +165,29 @@ class _HomeNudgesState extends State<HomeNudges> with WidgetsBindingObserver {
     required String title,
     required String subtitle,
     required List<Widget> rows,
+    Widget? leading,
   }) {
+    final head = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: AppTextStyles.body1.copyWith(
+            fontWeight: FontWeight.w800,
+            color: AppColors.textPrimary,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          subtitle,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: AppTextStyles.caption.copyWith(
+            color: AppColors.textSecondary,
+          ),
+        ),
+      ],
+    );
     return Container(
       margin: const EdgeInsets.only(top: 8),
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
@@ -174,22 +199,10 @@ class _HomeNudgesState extends State<HomeNudges> with WidgetsBindingObserver {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            title,
-            style: AppTextStyles.body1.copyWith(
-              fontWeight: FontWeight.w800,
-              color: AppColors.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            subtitle,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppTextStyles.caption.copyWith(
-              color: AppColors.textSecondary,
-            ),
-          ),
+          if (leading == null)
+            head
+          else
+            Row(children: [leading, const SizedBox(width: 10), Expanded(child: head)]),
           const SizedBox(height: 4),
           ...rows,
         ],

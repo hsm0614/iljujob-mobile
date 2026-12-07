@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'package:url_launcher/url_launcher.dart';
 
@@ -35,12 +36,15 @@ class MyWorkSection extends StatefulWidget {
   final Map week;
   final Future<void> Function() onChanged;
   final Future<Map<String, dynamic>> Function(DateTime month)? loadMonth;
+  /// 서버 /api/ari/me streak{count, week_days} — 연속 기록(12-07)
+  final Map streak;
   const MyWorkSection({
     super.key,
     required this.assignments,
     required this.week,
     required this.onChanged,
     this.loadMonth,
+    this.streak = const {},
   });
 
   @override
@@ -127,6 +131,7 @@ class _MyWorkSectionState extends State<MyWorkSection> {
     setState(() => _busy = true);
     try {
       await AriService.answer(_minutes(a['id']), yes);
+      if (yes && mounted) showIljuiSnack(context, IljuiMood.fight, '좋아요! 내일 만나요.\n사장님께 알렸어요.');
       await widget.onChanged();
     } catch (e) {
       if (mounted)
@@ -246,6 +251,7 @@ class _MyWorkSectionState extends State<MyWorkSection> {
     setState(() => _busy = true);
     try {
       await AriService.punch(_minutes(a['id']), 'in', method: 'app');
+      HapticFeedback.lightImpact();
       if (mounted)
         ScaffoldMessenger.of(
           context,
@@ -392,15 +398,21 @@ class _MyWorkSectionState extends State<MyWorkSection> {
                     slot['work_date'] == today
                         ? '오늘'
                         : _when(slot['work_date']);
-                return Container(
+                final say = _ariSay(next);
+                final working = _actionLabel(next) == '퇴근했어요';
+                // 출근하면 카드가 연한 초록으로 차오른다(12-07 일주이 순간들)
+                return AnimatedContainer(
+                  duration: const Duration(milliseconds: 700),
+                  curve: Curves.easeOut,
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: AppColors.bgCard,
+                    color: working ? const Color(0xFFECFDF5) : AppColors.bgCard,
                     borderRadius: BorderRadius.circular(AppRadius.lg),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      if (say != null) ...[say, const SizedBox(height: 14)],
                       Text(
                         '다음 근무 · ${_cardState(next)}',
                         style: AppTextStyles.body2,
@@ -415,6 +427,7 @@ class _MyWorkSectionState extends State<MyWorkSection> {
                         overflow: TextOverflow.ellipsis,
                         style: AppTextStyles.body2,
                       ),
+                      if (working) _Elapsed(inAt: (next['record'] as Map?)?['in_at']),
                       const SizedBox(height: 12),
                       if (['출근 확인', '퇴근했어요'].contains(_actionLabel(next)))
                         Center(
@@ -497,10 +510,12 @@ class _MyWorkSectionState extends State<MyWorkSection> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    '내일 ${_when((tomorrow['slot'] as Map?)?['work_date'])} · 오실 수 있어요?',
-                    style: AppTextStyles.h3,
+                  AriSay(
+                    mood: IljuiMood.normal,
+                    size: 48,
+                    text: '내일 ${_when((tomorrow['slot'] as Map?)?['work_date'])} · 오실 수 있어요?',
                   ),
+                  const SizedBox(height: 10),
                   Text(
                     '${tomorrow['company_name'] ?? '가게'} · ${(tomorrow['slot'] as Map?)?['start_time'] ?? '—'}–${(tomorrow['slot'] as Map?)?['end_time'] ?? '—'}',
                     style: AppTextStyles.body2,
@@ -581,6 +596,28 @@ class _MyWorkSectionState extends State<MyWorkSection> {
         ],
       ),
     );
+  }
+
+  /// 출근 카드 일주이 한마디: 출근 전 기본 · 일하는 중 화이팅 · 시작 지나 기록 없음 걱정(결근 아님, 혼내지 않는다)
+  Widget? _ariSay(Map a) {
+    final label = _actionLabel(a);
+    if (label == '퇴근했어요') {
+      return const AriSay(mood: IljuiMood.fight, text: '오늘도 화이팅!');
+    }
+    if (label != '출근 확인') return null;
+    final slot = a['slot'] as Map? ?? const {};
+    final begins = DateTime.tryParse(
+      '${slot['work_date']}T${slot['start_time']}:00Z',
+    )?.subtract(const Duration(hours: 9));
+    final now = DateTime.now().toUtc();
+    if (begins != null && now.isAfter(begins.add(const Duration(minutes: 5)))) {
+      return AriSay(
+        mood: IljuiMood.worried,
+        motion: IljuiMotion.shake,
+        text: '${_hm(now.toIso8601String())}인데 출근 기록이 없어요. 도착했으면 눌러 주세요.',
+      );
+    }
+    return const AriSay(mood: IljuiMood.normal, text: '도착하면 눌러 주세요!');
   }
 
   String _cardState(Map a) {
@@ -750,6 +787,48 @@ class _MyWorkSectionState extends State<MyWorkSection> {
       0,
       (n, a) => n + _minutes((a['record'] as Map?)?['work_min']),
     );
+    final workDays = rows.map((a) => (a['slot'] as Map?)?['work_date']).toSet().length;
+    final shops = rows.map((a) => a['company_name']).toSet().length;
+    final streak = _minutes(widget.streak['count']);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // 이번 달 정리(12-07 일주이 순간들) — 알바생 화면엔 아직 금액을 안 보여서 시간·날·가게·연속만
+        if (rows.isNotEmpty) ...[
+          Container(
+            padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
+            decoration: BoxDecoration(
+              color: AppColors.bgCard,
+              borderRadius: BorderRadius.circular(AppRadius.lg),
+            ),
+            child: Column(
+              children: [
+                const Iljui(size: 72, mood: IljuiMood.happy, motion: IljuiMotion.pop),
+                const SizedBox(height: 6),
+                Text('${_month.month}월 정리', style: AppTextStyles.body2.copyWith(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(child: _stat('일한 날', '$workDays일')),
+                    const SizedBox(width: 7),
+                    Expanded(child: _stat('가게', '$shops곳')),
+                    if (streak > 0) ...[
+                      const SizedBox(width: 7),
+                      Expanded(child: _stat('연속 약속', '$streak번')),
+                    ],
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
+        _timeList(rows, minutes),
+      ],
+    );
+  }
+
+  Widget _timeList(List<Map<String, dynamic>> rows, int minutes) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -796,4 +875,29 @@ class _MyWorkSectionState extends State<MyWorkSection> {
       ],
     ),
   );
+}
+
+/// 일하는 중 경과 — 1분마다 한 번 바뀐다(계속 움직이는 게 아니라 숫자만)
+class _Elapsed extends StatelessWidget {
+  final Object? inAt;
+  const _Elapsed({required this.inAt});
+
+  @override
+  Widget build(BuildContext context) {
+    final start = DateTime.tryParse(inAt?.toString() ?? '');
+    if (start == null) return const SizedBox.shrink();
+    return StreamBuilder<void>(
+      stream: Stream<void>.periodic(const Duration(minutes: 1)),
+      builder: (_, __) {
+        final m = DateTime.now().difference(start).inMinutes.clamp(0, 24 * 60);
+        return Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(
+            '일한 지 ${m < 60 ? '$m분' : '${m ~/ 60}시간 ${m % 60}분'}',
+            style: AppTextStyles.h3.copyWith(color: const Color(0xFF047857)),
+          ),
+        );
+      },
+    );
+  }
 }

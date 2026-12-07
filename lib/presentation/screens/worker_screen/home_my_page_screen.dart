@@ -2,6 +2,7 @@ import 'package:iljujob/utils/profile_completeness.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
@@ -324,11 +325,28 @@ class _WorkerMyPageScreenState extends State<WorkerMyPageScreen> {
           _responseScore = (data['response_rate_score'] as num?)?.toInt() ?? 0;
           _cancelPenalty = (data['cancel_penalty'] as num?)?.toInt() ?? 0;
         });
+        await _maybeShowGradeUp();
       }
     } catch (_) {
     } finally {
       if (mounted) setState(() => _loadingScore = false);
     }
+  }
+
+  /// 등급이 오른 뒤 처음 들어왔을 때 한 번만 '자랐어요' 화면(12-07 알바생 순간들). 처음 본 등급은 기억만 한다.
+  Future<void> _maybeShowGradeUp() async {
+    const order = ['NEW', 'C', 'B', 'A', 'S'];
+    final prefs = await SharedPreferences.getInstance();
+    final seen = prefs.getString('iljui_seen_grade');
+    if (seen == _grade) return;
+    await prefs.setString('iljui_seen_grade', _grade);
+    if (seen == null || order.indexOf(_grade) <= order.indexOf(seen) || !mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        fullscreenDialog: true,
+        builder: (_) => _GradeUpPage(from: seen, to: _grade, score: _totalScore),
+      ),
+    );
   }
 
   // =========================
@@ -786,3 +804,127 @@ class _DetailRow extends StatelessWidget {
 
 
 const _bigMoney = TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: AppColors.textPrimary, letterSpacing: -0.6);
+
+/// 등급 오름 1회 화면 — 머리 위 새싹이 다음 단계로 자라고 깡충, 다음 단계까지 막대
+class _GradeUpPage extends StatefulWidget {
+  final String from;
+  final String to;
+  final int score;
+  const _GradeUpPage({required this.from, required this.to, required this.score});
+
+  @override
+  State<_GradeUpPage> createState() => _GradeUpPageState();
+}
+
+class _GradeUpPageState extends State<_GradeUpPage> {
+  bool _grown = false;
+  static int _rank(String g) => const ['NEW', 'C', 'B', 'A', 'S'].indexOf(g);
+
+  @override
+  void initState() {
+    super.initState();
+    Future.delayed(const Duration(milliseconds: 900), () {
+      if (!mounted) return;
+      HapticFeedback.lightImpact();
+      setState(() => _grown = true);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final g = _grown ? widget.to : widget.from;
+    final (next, start, end) = _nextGrade(widget.to);
+    Widget chip(String grade) => Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+      decoration: BoxDecoration(color: const Color(0xFFECFDF5), borderRadius: BorderRadius.circular(AppRadius.full)),
+      child: Text(
+        '$grade ${IljuiGrade.stageName(grade)}',
+        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF047857)),
+      ),
+    );
+    return Scaffold(
+      backgroundColor: AppColors.bgCard,
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+          child: Column(
+            children: [
+              const Spacer(flex: 2),
+              Iljui(
+                key: ValueKey(g),
+                size: 150,
+                mood: IljuiMood.happy,
+                stage: iljuiStageOf(g),
+                motion: _grown ? IljuiMotion.jump : IljuiMotion.none,
+              ),
+              const SizedBox(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  chip(widget.from),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 8),
+                    child: Icon(Icons.arrow_forward_rounded, size: 18, color: AppColors.textTertiary),
+                  ),
+                  chip(widget.to),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Text(
+                _rank(widget.to) - _rank(widget.from) > 1 ? '쑥 자랐어요!' : '한 단계 자랐어요!',
+                style: AppTextStyles.h1,
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '꾸준히 일하고 답해 준 덕분이에요.',
+                style: AppTextStyles.body1.copyWith(color: AppColors.textSecondary),
+              ),
+              if (next != null) ...[
+                const SizedBox(height: 24),
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(AppRadius.lg),
+                    border: Border.all(color: AppColors.border, width: 1.5),
+                  ),
+                  child: Column(
+                    children: [
+                      Row(
+                        children: [
+                          Text('${IljuiGrade.stageName(next)}까지', style: AppTextStyles.body2.copyWith(fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+                          const Spacer(),
+                          Text('${end - widget.score}점 더', style: AppTextStyles.body2.copyWith(fontWeight: FontWeight.w700)),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(6),
+                        child: TweenAnimationBuilder<double>(
+                          tween: Tween(begin: 0, end: ((widget.score - start) / (end - start)).clamp(0, 1).toDouble()),
+                          duration: const Duration(milliseconds: 900),
+                          curve: Curves.easeOutCubic,
+                          builder: (_, v, __) => LinearProgressIndicator(
+                            value: v,
+                            minHeight: 10,
+                            backgroundColor: AppColors.bgMuted,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              const Spacer(flex: 3),
+              SizedBox(
+                width: double.infinity,
+                height: 54,
+                child: FilledButton(onPressed: () => Navigator.pop(context), child: const Text('좋아요')),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

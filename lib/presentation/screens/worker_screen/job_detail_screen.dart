@@ -2310,7 +2310,11 @@ Future<bool?> showJobApplyConfirm(
 
 Future<String?> showJobApplyDone(BuildContext context, {required bool incomplete}) => showAppSuccess(
   context,
-  title: '지원했어요',
+  // 윙크 일주이 톡 (12-07 알바생 순간들)
+  title: '사장님께 전했어요!',
+  message: '답이 오면 바로 알려 드릴게요.',
+  mood: IljuiMood.wink,
+  motion: IljuiMotion.pop,
   primaryLabel: '사장님에게 메시지 보내기',
   secondaryLabel: incomplete ? '내 프로필 채우기' : null,
 );

@@ -43,6 +43,7 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
   final Set<String> _reviewableJobs = {};
   List<Map<String, dynamic>> _ariAssignments = [];
   Map _ariWeek = const {};
+  Map _ariStreak = const {};
   ApplyStage _stage(Job j) =>
       _stageByJob['${j.id}'] ?? applyStageOf(jobStatus: j.status);
 
@@ -112,6 +113,7 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
       _ariAssignments = (data['assignments'] as List? ?? const [])
           .whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
       _ariWeek = (data['week'] as Map?) ?? const {};
+      _ariStreak = (data['streak'] as Map?) ?? const {};
     } catch (_) {
       // 구버전 서버나 일시적인 통신 오류면 기존 내 활동을 유지한다.
     }
@@ -1033,7 +1035,7 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
                                 padding: const EdgeInsets.only(bottom: 24),
                                 children: [
                                   if (_ariAssignments.isNotEmpty) ...[
-                                    MyWorkSection(assignments: _ariAssignments, week: _ariWeek, onChanged: _loadAll),
+                                    MyWorkSection(assignments: _ariAssignments, week: _ariWeek, streak: _ariStreak, onChanged: _loadAll),
                                     _topTabs(),
                                     if (appliedJobs.isNotEmpty || bookmarkedJobs.isNotEmpty) _headerSearch(),
                                   ],

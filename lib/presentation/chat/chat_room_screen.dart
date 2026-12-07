@@ -677,7 +677,10 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     final many = days != null && days.length > 1;
     final r = await showAppSuccess(
       context,
-      title: many ? '${days.length}일 근무가 확정됐어요' : '근무가 확정됐어요',
+      // 윙크 일주이 손 흔들기 (12-07 알바생 순간들)
+      title: many ? '${days.length}일 같이 일하게 됐어요!' : '같이 일하게 됐어요!',
+      mood: IljuiMood.wink,
+      motion: IljuiMotion.wave,
       message: acceptedReminderText(conf.workDate),
       facts: [
         if (conf.companyName != null) ('근무지', conf.companyName!),
@@ -753,11 +756,20 @@ class _ChatRoomViewState extends State<ChatRoomView> {
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
               ),
-              title: const Text(
-                '이 근무에 못 가시나요?',
-                style: TextStyle(
-              fontSize: AppFontSize.buttonLg, fontWeight: FontWeight.w700,
-            ),
+              // 걱정 일주이(12-07) — 혼내지 않고 같이 걱정한다
+              title: const Row(
+                children: [
+                  Iljui(size: 40, mood: IljuiMood.worried, motion: IljuiMotion.shake),
+                  SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      '이 근무에 못 가시나요?',
+                      style: TextStyle(
+                        fontSize: AppFontSize.buttonLg, fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
               ),
               content: const Text(
                 '사장님에게 바로 알려요.\n수락 후 취소하면 활동 점수가 3점 깎여요.',
@@ -787,6 +799,12 @@ class _ChatRoomViewState extends State<ChatRoomView> {
       if (ok != true) return;
     }
     await ctrl.respondToWorkConfirmation(confirm, status);
+    // 전날 [갈게요] — 화이팅 일주이로 받아 준다(12-07 알바생 순간들). 실패면 상태가 안 바뀌어 그냥 지나간다
+    if (status == 'day_before_confirmed' &&
+        context.mounted &&
+        ctrl.workConfirmations.any((c) => c.id == confirm.id && c.status == status)) {
+      showIljuiSnack(context, IljuiMood.fight, '좋아요! 내일 만나요.\n사장님께 알렸어요.');
+    }
   }
 
   Future<void> _confirmNoShow(
