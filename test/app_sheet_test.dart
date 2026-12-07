@@ -90,7 +90,8 @@ void main() {
     expect(t.takeException(), isNull);
     await t.tap(find.text('확인'));
     await t.pumpAndSettle();
-    expect(await r, (const TimeOfDay(hour: 9, minute: 0), const TimeOfDay(hour: 18, minute: 0)));
+    // 숫자판은 1분 단위 그대로(굴림 바퀴의 10분 맞춤 없음, 12-07)
+    expect(await r, (const TimeOfDay(hour: 9, minute: 3), const TimeOfDay(hour: 18, minute: 0)));
   });
 
   testWidgets('고르기 줄: 고른 줄에만 체크', (t) async {

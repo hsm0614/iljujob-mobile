@@ -11,6 +11,7 @@ import '../../../data/services/ari_board_service.dart';
 import '../../../data/services/ari_service.dart';
 import '../../../widget/app_ui.dart';
 import '../../../widget/app_kit.dart';
+import '../../../widget/picker_sheets.dart';
 import '../ari_assignment_screen.dart';
 import '../ari_owner_screens.dart';
 import 'work_colors.dart';
@@ -1028,7 +1029,7 @@ class _WorkTabState extends State<WorkTab> {
                   children: [
                     Expanded(
                       child: Text(
-                        '지난주 확인할 것 $review건',
+                        '확인할 것 $review건',
                         style: const TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,

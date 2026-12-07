@@ -7,7 +7,6 @@
 //  전부 이 파일의 바텀시트로 통일한다.
 // ════════════════════════════════════════════════════════
 
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:iljujob/config/app_theme.dart';
 import 'package:iljujob/widget/app_ui.dart';
@@ -180,79 +179,165 @@ Future<List<DateTime>?> pickDatesSheet(
   );
 }
 
-/// 단일 시각 선택 바텀시트. 취소하면 null.
-/// 근무 시간(시작~종료 범위)은 post_job_form의 전용 시트를 쓴다.
+/// 숫자판으로 누른 글자 → 시각. '9'→09:00, '18'→18:00, '930'→09:30, '1530'→15:30. 틀리면 null.
+TimeOfDay? timeFromDigits(String b) {
+  if (b.isEmpty || b.length > 4) return null;
+  final n = b.length <= 2 ? int.parse(b) * 100 : int.parse(b);
+  final h = n ~/ 100, m = n % 100;
+  return h > 23 || m > 59 ? null : TimeOfDay(hour: h, minute: m);
+}
+
+/// '오후 15:30' — 오전/오후는 작게 덧붙이고 시각은 24시로(안드로이드·기그와 같게).
+String koTime(TimeOfDay t) =>
+    '${t.hour < 12 ? '오전' : '오후'} ${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
+/// 숫자판(1~9 · 지우기 · 0 · 00). 굴림 바퀴 대신 이것 하나로 시간을 넣는다(12-07 v7).
+class AppNumberPad extends StatelessWidget {
+  final ValueChanged<String> onKey;
+  final VoidCallback onBack;
+  const AppNumberPad({super.key, required this.onKey, required this.onBack});
+
+  @override
+  Widget build(BuildContext context) {
+    Widget key(String label, VoidCallback onTap, {String? semantic}) => Expanded(
+      child: Semantics(
+        button: true,
+        label: semantic ?? label,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: onTap,
+          child: SizedBox(
+            height: 54,
+            child: Center(
+              child: label == '←'
+                  ? const Icon(Icons.backspace_outlined, size: 22, color: AppColors.textSecondary)
+                  : Text(label, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600, color: _text)),
+            ),
+          ),
+        ),
+      ),
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final row in const [['1', '2', '3'], ['4', '5', '6'], ['7', '8', '9']])
+          Row(children: [for (final d in row) key(d, () => onKey(d))]),
+        Row(children: [
+          key('00', () => onKey('00')),
+          key('0', () => onKey('0')),
+          key('←', onBack, semantic: '지우기'),
+        ]),
+      ],
+    );
+  }
+}
+
+/// 시각 하나를 크게 보여 주는 칸(숫자판 위). [active]면 파란 테두리.
+class _TimeBox extends StatelessWidget {
+  final String label;
+  final TimeOfDay? value;
+  final String typing;
+  final bool active;
+  final VoidCallback? onTap;
+  const _TimeBox({required this.label, required this.value, this.typing = '', this.active = true, this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final bad = typing.isNotEmpty && value == null;
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: active ? AppColors.primaryLight : AppColors.bgSoft,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: active ? _blue : Colors.transparent, width: 1.5),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: const TextStyle(fontSize: 12, color: AppColors.textTertiary)),
+            const SizedBox(height: 2),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                bad ? '$typing — 다시' : value == null ? '--:--' : koTime(value!),
+                maxLines: 1,
+                style: TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w700,
+                  color: bad ? AppColors.textTertiary : _text,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 단일 시각 선택 바텀시트(숫자판). 취소하면 null.
 Future<TimeOfDay?> pickTimeSheet(
   BuildContext context, {
   TimeOfDay? initial,
   String title = '시간 선택',
+  String? hint,
+  bool requireInput = false,
 }) {
-  // 스피너가 10분 간격이라 초기값도 맞춰준다.
-  TimeOfDay align10(TimeOfDay t) {
-    int m = ((t.minute + 5) ~/ 10) * 10;
-    int h = t.hour;
-    if (m == 60) {
-      m = 0;
-      h = (h + 1) % 24;
-    }
-    return TimeOfDay(hour: h, minute: m);
-  }
-
-  TimeOfDay picked = align10(initial ?? const TimeOfDay(hour: 9, minute: 0));
-
+  // requireInput: 미리 골라 두지 않는다 — 눌러야 [정하기]가 켜진다(출퇴근 대신 적기)
+  final TimeOfDay? picked = requireInput ? null : initial ?? const TimeOfDay(hour: 9, minute: 0);
+  var typing = '';
   return showModalBottomSheet<TimeOfDay>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
     builder:
         (ctx) => StatefulBuilder(
-          builder:
-              (ctx, set) => Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AppSheetHeader(title),
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    height: 200,
-                    child: KoTimeWheel(
-                      hour: picked.hour,
-                      minute: picked.minute,
-                      onTimeChange:
-                          (dt) => set(
-                            () => picked = align10(TimeOfDay.fromDateTime(dt)),
-                          ),
+          builder: (ctx, set) {
+            final value = typing.isEmpty ? picked : timeFromDigits(typing);
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AppSheetHeader(title),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+                  child: _TimeBox(label: hint ?? '숫자로 눌러요 · 1530 → 15:30', value: value, typing: typing),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: AppNumberPad(
+                    onKey: (d) => set(() => typing = (typing + d).length > 4 ? typing : typing + d),
+                    onBack: () => set(() => typing = typing.isEmpty ? '' : typing.substring(0, typing.length - 1)),
+                  ),
+                ),
+                SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                    child: AppPrimaryButton(
+                      label: value == null ? '0~23시, 0~59분으로 눌러 주세요' : '${koTime(value)}로 정하기',
+                      onPressed: value == null ? null : () => Navigator.pop(ctx, value),
                     ),
                   ),
-                  _confirmButton(
-                    ctx,
-                    onPressed: () => Navigator.pop(ctx, picked),
-                  ),
-                ],
-              ),
+                ),
+              ],
+            );
+          },
         ),
   );
 }
 
-/// 근무 시간(시작~종료) 시트 — 공고 작성·수정 공용(따로 두 벌이던 것, #719). 닫으면 null.
+/// 근무 시간(시작~종료) 시트 — 공고 작성·수정·아리 공용. 숫자판 하나로 출근·퇴근을 차례로 넣는다. 닫으면 null.
 /// 종료가 시작보다 이르거나 같으면 익일로 읽는다. 시작과 종료가 같으면 알리고 닫지 않는다.
 Future<(TimeOfDay, TimeOfDay)?> pickTimeRangeSheet(
   BuildContext context, {
   required TimeOfDay start,
   required TimeOfDay end,
 }) {
-  TimeOfDay align10(TimeOfDay t) {
-    int m = ((t.minute + 5) ~/ 10) * 10;
-    int h = t.hour;
-    if (m == 60) {
-      m = 0;
-      h = (h + 1) % 24;
-    }
-    return TimeOfDay(hour: h, minute: m);
-  }
-
   int toMin(TimeOfDay t) => t.hour * 60 + t.minute;
-  String fmt12(TimeOfDay t) =>
-      '${t.period == DayPeriod.am ? '오전' : '오후'} ${t.hourOfPeriod == 0 ? 12 : t.hourOfPeriod}:${t.minute.toString().padLeft(2, '0')}';
   String dur(TimeOfDay s, TimeOfDay e) {
     var d = toMin(e) - toMin(s);
     if (d <= 0) d += 1440;
@@ -260,142 +345,211 @@ Future<(TimeOfDay, TimeOfDay)?> pickTimeRangeSheet(
     return h == 0 ? '$m분' : m == 0 ? '$h시간' : '$h시간 $m분';
   }
 
-  var s = align10(start);
-  var e = align10(end);
-  const label = TextStyle(fontSize: AppFontSize.body1, fontWeight: FontWeight.w700, color: _text);
-
+  var s = start, e = end;
+  var editEnd = false;
+  var typing = '';
   return showModalBottomSheet<(TimeOfDay, TimeOfDay)>(
     context: context,
     isScrollControlled: true,
-    enableDrag: false, // 휠을 돌리다 시트가 내려가지 않게 — 닫기는 X
     useSafeArea: true,
     builder:
         (ctx) => StatefulBuilder(
-          builder:
-              (ctx, set) => FractionallySizedBox(
-                heightFactor: 0.85,
-                child: Column(
-                  children: [
-                    const AppSheetHeader('근무 시간 설정'),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                      child: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: AppColors.bgMuted,
-                          borderRadius: BorderRadius.circular(AppRadius.md),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '${fmt12(s)} ~ ${toMin(e) <= toMin(s) ? '익일 ' : ''}${fmt12(e)}',
-                              style: AppTextStyles.h3,
-                            ),
-                            const SizedBox(height: 2),
-                            Text('총 근무시간 ${dur(s, e)}', style: AppTextStyles.body2),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const Divider(height: 1),
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
-                        child: LayoutBuilder(
-                          builder: (ctx, box) {
-                            final each = ((box.maxHeight - 96) / 2).clamp(120.0, double.infinity);
-                            final content = Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Text('시작 시간', style: label),
-                                const SizedBox(height: 8),
-                                SizedBox(
-                                  height: each,
-                                  child: KoTimeWheel(
-                                    key: const ValueKey('s'),
-                                    hour: s.hour,
-                                    minute: s.minute,
-                                    onTimeChange: (dt) => set(() => s = align10(TimeOfDay.fromDateTime(dt))),
-                                  ),
-                                ),
-                                const SizedBox(height: 20),
-                                const Text('종료 시간', style: label),
-                                const SizedBox(height: 8),
-                                SizedBox(
-                                  height: each,
-                                  child: KoTimeWheel(
-                                    key: const ValueKey('e'),
-                                    hour: e.hour,
-                                    minute: e.minute,
-                                    onTimeChange: (dt) => set(() => e = align10(TimeOfDay.fromDateTime(dt))),
-                                  ),
-                                ),
-                              ],
-                            );
-                            return each * 2 + 96 > box.maxHeight
-                                ? SingleChildScrollView(physics: const ClampingScrollPhysics(), child: content)
-                                : content;
-                          },
+          builder: (ctx, set) {
+            final typed = typing.isEmpty ? null : timeFromDigits(typing);
+            final ss = !editEnd && typing.isNotEmpty ? typed : s;
+            final ee = editEnd && typing.isNotEmpty ? typed : e;
+            void commit() {
+              if (typed == null) return;
+              if (editEnd) {
+                e = typed;
+              } else {
+                s = typed;
+              }
+            }
+
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const AppSheetHeader('근무 시간'),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: _TimeBox(
+                          label: '출근',
+                          value: ss,
+                          typing: editEnd ? '' : typing,
+                          active: !editEnd,
+                          onTap: () => set(() {
+                            commit();
+                            editEnd = false;
+                            typing = '';
+                          }),
                         ),
                       ),
-                    ),
-                    SafeArea(
-                      top: false,
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-                        child: AppPrimaryButton(
-                          label: '확인',
-                          onPressed: () {
-                            if (toMin(s) == toMin(e)) {
-                              ScaffoldMessenger.of(ctx).showSnackBar(
-                                const SnackBar(content: Text('시작 시간과 종료 시간이 같아요.')),
-                              );
-                              return;
-                            }
-                            Navigator.pop(ctx, (s, e));
-                          },
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _TimeBox(
+                          label: '퇴근',
+                          value: ee,
+                          typing: editEnd ? typing : '',
+                          active: editEnd,
+                          onTap: () => set(() {
+                            commit();
+                            editEnd = true;
+                            typing = '';
+                          }),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+                  child: Text(
+                    ss == null || ee == null
+                        ? '0~23시, 0~59분으로 눌러 주세요 · 1530 → 15:30'
+                        : '총 ${dur(ss, ee)}${toMin(ee) <= toMin(ss) ? ' · 퇴근은 다음 날' : ''}',
+                    style: const TextStyle(fontSize: 13, color: AppColors.textTertiary),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: AppNumberPad(
+                    onKey: (d) => set(() {
+                      if ((typing + d).length > 4) return;
+                      typing += d;
+                      // 출근 네 자리를 다 누르면 퇴근으로 넘어간다
+                      if (!editEnd && typing.length == 4 && timeFromDigits(typing) != null) {
+                        s = timeFromDigits(typing)!;
+                        editEnd = true;
+                        typing = '';
+                      }
+                    }),
+                    onBack: () => set(() => typing = typing.isEmpty ? '' : typing.substring(0, typing.length - 1)),
+                  ),
+                ),
+                SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                    child: AppPrimaryButton(
+                      label: '확인',
+                      onPressed: ss == null || ee == null
+                          ? null
+                          : () {
+                              if (toMin(ss) == toMin(ee)) {
+                                ScaffoldMessenger.of(ctx).showSnackBar(
+                                  const SnackBar(content: Text('시작 시간과 종료 시간이 같아요.')),
+                                );
+                                return;
+                              }
+                              Navigator.pop(ctx, (ss, ee));
+                            },
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
         ),
   );
 }
 
-/// 10분 단위 시간 바퀴. 오전/오후를 한국어로 보여준다
-/// (time_picker_spinner는 'AM/PM' 영어가 패키지에 고정돼 있었다).
-class KoTimeWheel extends StatelessWidget {
-  final int hour;
-  final int minute;
-  final ValueChanged<DateTime> onTimeChange;
-  const KoTimeWheel({
-    super.key,
-    required this.hour,
-    required this.minute,
-    required this.onTimeChange,
-  });
+/// 날짜를 숫자로(생년월일·취득일 등 먼 날짜). 19980312 → 1998년 3월 12일. 굴림 바퀴 대신(12-07 v7). 닫으면 null.
+Future<DateTime?> pickYmdPadSheet(
+  BuildContext context, {
+  required String title,
+  DateTime? initial,
+  required DateTime min,
+  required DateTime max,
+}) {
+  var typing = '';
+  String shown(String b) {
+    if (b.isEmpty) {
+      return initial == null ? '연도·월·일 8자리' : '${initial.year}년 ${initial.month}월 ${initial.day}일';
+    }
+    final y = b.substring(0, b.length.clamp(0, 4));
+    final m = b.length > 4 ? b.substring(4, b.length.clamp(4, 6)) : '';
+    final d = b.length > 6 ? b.substring(6) : '';
+    return [
+      '$y${y.length == 4 ? '년' : ''}',
+      if (m.isNotEmpty) '${m.length == 2 ? int.parse(m) : m}${m.length == 2 ? '월' : ''}',
+      if (d.isNotEmpty) '${d.length == 2 ? int.parse(d) : d}${d.length == 2 ? '일' : ''}',
+    ].join(' ');
+  }
 
-  @override
-  Widget build(BuildContext context) => CupertinoTheme(
-    data: const CupertinoThemeData(
-      textTheme: CupertinoTextThemeData(
-        dateTimePickerTextStyle: TextStyle(
-          fontSize: AppFontSize.buttonLg,
-          color: AppColors.textPrimary,
+  DateTime? parse(String b) {
+    if (b.isEmpty) return initial;
+    if (b.length != 8) return null;
+    final y = int.parse(b.substring(0, 4)), m = int.parse(b.substring(4, 6)), d = int.parse(b.substring(6));
+    final date = DateTime(y, m, d);
+    if (date.month != m || date.day != d || date.isBefore(min) || date.isAfter(max)) return null;
+    return date;
+  }
+
+  return showModalBottomSheet<DateTime>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder:
+        (ctx) => StatefulBuilder(
+          builder: (ctx, set) {
+            final value = parse(typing);
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AppSheetHeader(title),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    decoration: BoxDecoration(
+                      color: AppColors.primaryLight,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: _blue, width: 1.5),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('숫자로 눌러요 · 19980312', style: TextStyle(fontSize: 12, color: AppColors.textTertiary)),
+                        const SizedBox(height: 2),
+                        Text(
+                          shown(typing),
+                          style: TextStyle(
+                            fontSize: 24,
+                            fontWeight: FontWeight.w700,
+                            color: typing.isEmpty && initial == null ? AppColors.textTertiary : _text,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: AppNumberPad(
+                    onKey: (k) => set(() => typing = (typing + k).length > 8 ? typing : typing + k),
+                    onBack: () => set(() => typing = typing.isEmpty ? '' : typing.substring(0, typing.length - 1)),
+                  ),
+                ),
+                SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                    child: AppPrimaryButton(
+                      label: value == null
+                          ? (typing.length == 8 ? '없는 날짜예요' : '8자리를 눌러 주세요')
+                          : '${value.year}년 ${value.month}월 ${value.day}일로 정하기',
+                      onPressed: value == null ? null : () => Navigator.pop(ctx, value),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
         ),
-      ),
-    ),
-    child: CupertinoDatePicker(
-      mode: CupertinoDatePickerMode.time,
-      minuteInterval: 10,
-      // 간격에 안 맞는 초기값(09:15 등)이면 CupertinoDatePicker가 assert로 죽는다
-      initialDateTime: DateTime(2000, 1, 1, hour, (minute ~/ 10) * 10),
-      onDateTimeChanged: onTimeChange,
-    ),
   );
 }

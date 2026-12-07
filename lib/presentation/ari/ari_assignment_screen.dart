@@ -8,6 +8,7 @@ import '../../config/app_theme.dart';
 import '../../data/services/ari_service.dart';
 import '../../widget/app_toss.dart';
 import '../../widget/app_ui.dart';
+import '../../widget/picker_sheets.dart';
 import '../widgets/albailju_common.dart';
 import 'ari_attendance_ui.dart';
 import 'ari_owner_screens.dart' show AriReplaceScreen, shareAriLink;
@@ -995,47 +996,21 @@ class AriRecordCard extends StatelessWidget {
   }
 }
 
-/// 1분 단위 시각 고르기. [requireTouch]면 바퀴를 돌리기 전엔 [고르기]가 꺼져 있다(미리 골라 두지 않기).
+/// 시각 고르기(숫자판, picker_sheets 공용). [requireTouch]면 누르기 전엔 [정하기]가 꺼져 있다(미리 골라 두지 않기).
 Future<String?> _pickHm(
   BuildContext context, {
   required String title,
   String? initial,
   String? hint,
   bool requireTouch = false,
-}) {
+}) async {
   final now = DateTime.now().toUtc().add(const Duration(hours: 9));
   final init =
       initial == null
-          ? DateTime(2000, 1, 1, now.hour, now.minute)
-          : DateTime(2000, 1, 1, int.parse(initial.substring(0, 2)), int.parse(initial.substring(3, 5)));
-  var picked = init;
-  var touched = !requireTouch;
-  String hm(DateTime d) => '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
-  return showModalBottomSheet<String>(
-    context: context,
-    isScrollControlled: true,
-    enableDrag: false,
-    builder:
-        (ctx) => StatefulBuilder(
-          builder:
-              (ctx, set) => AppSheetFrame(
-                title: title,
-                subtitle: hint,
-                body: SizedBox(
-                  height: 200,
-                  child: CupertinoDatePicker(
-                    mode: CupertinoDatePickerMode.time,
-                    initialDateTime: init,
-                    onDateTimeChanged: (d) => set(() => (picked = d, touched = true)),
-                  ),
-                ),
-                bottom: AppSheetFrame.actions(
-                  confirmLabel: touched ? '${hm(picked)}로 적기' : '시각을 돌려 골라 주세요',
-                  onConfirm: touched ? () => Navigator.pop(ctx, hm(picked)) : null,
-                ),
-              ),
-        ),
-  );
+          ? TimeOfDay(hour: now.hour, minute: now.minute)
+          : TimeOfDay(hour: int.parse(initial.substring(0, 2)), minute: int.parse(initial.substring(3, 5)));
+  final t = await pickTimeSheet(context, title: title, hint: hint, initial: init, requireInput: requireTouch);
+  return t == null ? null : '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 }
 
 Future<int?> _askMinutes(BuildContext context, String title) {

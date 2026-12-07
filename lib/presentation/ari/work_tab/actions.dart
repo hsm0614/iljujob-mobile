@@ -9,61 +9,9 @@ String _actionDay(Object? ymd) {
 }
 
 extension _WorkActions on _WorkTabState {
-  Future<TimeOfDay?> _numberTime(BuildContext ctx, TimeOfDay initial) async {
-    var hour = initial.hour.toString().padLeft(2, '0');
-    var minute = initial.minute.toString().padLeft(2, '0');
-    return showModalBottomSheet<TimeOfDay>(
-      context: ctx,
-      isScrollControlled: true,
-      builder:
-          (sheet) => AppSheetFrame(
-            title: '시간 고르기',
-            body: Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    autofocus: true,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [
-                      FilteringTextInputFormatter.digitsOnly,
-                      LengthLimitingTextInputFormatter(2),
-                    ],
-                    decoration: const InputDecoration(labelText: '시'),
-                    controller: TextEditingController(text: hour),
-                    onChanged: (v) => hour = v,
-                  ),
-                ),
-                const Text(' : '),
-                Expanded(
-                  child: TextField(
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [
-                      FilteringTextInputFormatter.digitsOnly,
-                      LengthLimitingTextInputFormatter(2),
-                    ],
-                    decoration: const InputDecoration(labelText: '분'),
-                    controller: TextEditingController(text: minute),
-                    onChanged: (v) => minute = v,
-                  ),
-                ),
-              ],
-            ),
-            bottom: AppSheetFrame.actions(
-              confirmLabel: '고르기',
-              onConfirm: () {
-                final h = int.tryParse(hour), m = int.tryParse(minute);
-                if (h == null || h > 23 || m == null || m > 59) {
-                  ScaffoldMessenger.of(sheet).showSnackBar(
-                    const SnackBar(content: Text('시간은 0~23시, 0~59분으로 적어 주세요.')),
-                  );
-                  return;
-                }
-                Navigator.pop(sheet, TimeOfDay(hour: h, minute: m));
-              },
-            ),
-          ),
-    );
-  }
+  Future<TimeOfDay?> _numberTime(BuildContext ctx, TimeOfDay initial) =>
+      pickTimeSheet(ctx, initial: initial, title: '시간 고르기');
+
 
   Future<BoardJson?> chooseSlot(List<BoardJson> slots) async {
     if (slots.length < 2) return slots.firstOrNull;

@@ -42,7 +42,7 @@ void main() {
       expect(t.widget<ElevatedButton>(find.widgetWithText(ElevatedButton, '확인 요청')).onPressed, isNull);
       await t.tap(find.text('비어 있어요'));
       await t.pumpAndSettle();
-      await t.tap(find.textContaining('로 적기'));
+      await t.tap(find.textContaining('로 정하기'));
       await t.pumpAndSettle();
       expect(t.widget<ElevatedButton>(find.widgetWithText(ElevatedButton, '확인 요청')).onPressed, isNotNull);
     }, () => client);
