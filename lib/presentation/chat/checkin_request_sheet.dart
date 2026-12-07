@@ -5,7 +5,7 @@ import 'package:iljujob/widget/app_kit.dart';
 import '../../data/services/work_confirmation_service.dart';
 import 'chat_room_controller.dart';
 
-enum _Action { measure, request, settings }
+enum CheckinFailAction { measure, request, settings }
 
 Future<void> runChatCheckin(
   BuildContext context,
@@ -24,51 +24,56 @@ Future<void> runChatCheckin(
         await ctrl.fetchWorkConfirmations();
         return;
       }
-      final action = await showModalBottomSheet<_Action>(
-        context: context,
-        isScrollControlled: true,
-        builder:
-            (sheet) => AppSheetFrame(
-              title: '위치를 확인하기 어려워요',
-              body: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('사장님께 출근 확인을 요청할까요?'),
-                  if (failure.settings)
-                    AppTextLink(
-                      '설정 열기',
-                      onPressed: () => Navigator.pop(sheet, _Action.settings),
-                    ),
-                ],
-              ),
-              bottom: Row(children: [
-                Expanded(
-                  child: AppGrayButton(
-                    label: '위치 다시 확인',
-                    height: 52,
-                    onPressed: () => Navigator.pop(sheet, _Action.measure),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(flex: 2, child: AppPrimaryButton(
-                  label: '출근 요청',
-                  onPressed: () => Navigator.pop(sheet, _Action.request),
-                )),
-              ]),
-            ),
-      );
+      final action = await showCheckinFailSheet(context, settings: failure.settings);
       if (!context.mounted || action == null) return;
-      if (action == _Action.settings) {
+      if (action == CheckinFailAction.settings) {
         await Geolocator.openAppSettings();
         return;
       }
-      if (action == _Action.measure) continue;
+      if (action == CheckinFailAction.measure) continue;
       reason = failure.reason;
     }
     if (work != null) await ctrl.sendCheckinRequest(work, reason);
     return;
   }
 }
+
+/// 위치로 출근을 못 남겼을 때: 위치 다시 확인 · 사장님께 출근 요청 · (권한 막힘이면) 설정 열기.
+/// 채팅방과 '내 활동' 출근 카드가 같이 쓴다(12-07).
+Future<CheckinFailAction?> showCheckinFailSheet(BuildContext context, {required bool settings}) =>
+    showModalBottomSheet<CheckinFailAction>(
+      context: context,
+      isScrollControlled: true,
+      builder:
+          (sheet) => AppSheetFrame(
+            title: '위치를 확인하기 어려워요',
+            body: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('사장님께 출근 확인을 요청할까요?'),
+                if (settings)
+                  AppTextLink(
+                    '설정 열기',
+                    onPressed: () => Navigator.pop(sheet, CheckinFailAction.settings),
+                  ),
+              ],
+            ),
+            bottom: Row(children: [
+              Expanded(
+                child: AppGrayButton(
+                  label: '위치 다시 확인',
+                  height: 52,
+                  onPressed: () => Navigator.pop(sheet, CheckinFailAction.measure),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(flex: 2, child: AppPrimaryButton(
+                label: '출근 요청',
+                onPressed: () => Navigator.pop(sheet, CheckinFailAction.request),
+              )),
+            ]),
+          ),
+    );
 
 Future<String?> showRejectCheckin(BuildContext context) {
   var reason = '';

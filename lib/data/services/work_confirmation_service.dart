@@ -163,8 +163,16 @@ class WorkConfirmationService {
     if (saved != '$prefix$key' && !await prefs.setString(slot, '$prefix$key')) {
       throw WorkConfirmationException('요청을 준비하지 못했어요. 다시 눌러 주세요.');
     }
+    await _postCheckinRequest(work.id, key, reason);
+  }
+
+  /// '내 활동' 출근 카드에서 — 지난 요청 번호를 몰라 매번 새 키. 열린 요청이 있으면 서버가 그걸 돌려준다
+  static Future<void> requestCheckinById(int confirmationId, String reason) =>
+      _postCheckinRequest(confirmationId, const Uuid().v4(), reason);
+
+  static Future<void> _postCheckinRequest(int id, String key, String reason) async {
     final resp = await AuthenticatedHttpClient.postJson(
-      Uri.parse('$baseUrl/api/work-confirmation/${work.id}/checkin-requests'),
+      Uri.parse('$baseUrl/api/work-confirmation/$id/checkin-requests'),
       body: {'request_id': key, 'reason': reason},
     );
     if ((resp.statusCode != 201 && resp.statusCode != 200) || _body(resp.body)['id'] == null) {

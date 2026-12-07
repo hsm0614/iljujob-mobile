@@ -105,6 +105,28 @@ void main() {
     });
   }
 
+  testWidgets('출근 요청을 보낸 뒤엔 사장님 확인 기다림, 퇴근 뒤엔 실제 퇴근 시각', (t) async {
+    await show(t, [
+      assignment(record: {'state': 'before', 'in_at': null, 'out_at': null})
+        ..['confirmation_id'] = 7
+        ..['checkin_pending'] = true,
+    ]);
+    expect(find.text('사장님 확인 기다려요'), findsOneWidget);
+    expect(find.text('출근했어요'), findsNothing);
+    expect(find.textContaining('출근 기록이 없어요'), findsNothing);
+
+    await show(t, [
+      assignment(record: {
+        'state': 'waiting',
+        'in_at': '2026-12-06T00:00:00Z',
+        'out_at': '2026-12-06T09:05:00Z',
+        'break_min': null,
+      }),
+    ]);
+    expect(find.textContaining('퇴근 18:05'), findsOneWidget);
+    expect(find.textContaining('퇴근 예정'), findsNothing);
+  });
+
   testWidgets('전날 응답과 달력·급여 시간만 표시한다', (t) async {
     await show(t, [
       assignment(date: ymd(today.add(const Duration(days: 1))))

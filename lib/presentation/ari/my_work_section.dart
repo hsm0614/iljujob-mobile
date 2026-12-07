@@ -10,6 +10,10 @@ import '../../widget/app_kit.dart';
 import '../../widget/app_ui.dart';
 import 'ari_assignment_screen.dart';
 import 'ari_attendance_ui.dart';
+import 'package:geolocator/geolocator.dart';
+import '../../data/services/attendance_checkin.dart';
+import '../../data/services/work_confirmation_service.dart';
+import '../chat/checkin_request_sheet.dart';
 
 int _minutes(Object? value) =>
     value is num ? value.toInt() : int.tryParse('$value') ?? 0;
@@ -241,7 +245,8 @@ class _MyWorkSectionState extends State<MyWorkSection> {
     final label = _actionLabel(a);
     if (label == '채팅에서 일정 확인') return _chat(a);
     if (label == '기록 보기' || label == '쉰 시간 답하기') return _open(a);
-    if (a['confirmation_id'] != null) return _chat(a);
+    if (a['checkin_pending'] == true) return;
+    // 채용으로 생긴 근무도 여기서 바로 — 채팅으로 넘겨 한 번 더 누르게 했다(12-07 퍼널 06b·07a)
     if (label == '퇴근했어요') {
       setState(() => _busy = true);
       try {
@@ -252,6 +257,7 @@ class _MyWorkSectionState extends State<MyWorkSection> {
       }
       return;
     }
+    if (a['confirmation_id'] != null) return _checkinHired(a);
     setState(() => _busy = true);
     try {
       await AriService.punch(_minutes(a['id']), 'in', method: 'app');
@@ -266,6 +272,48 @@ class _MyWorkSectionState extends State<MyWorkSection> {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text('$e')));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// 채용 근무 출근: 채팅과 같은 위치 확인 → 안 되면 '위치 다시 확인 / 사장님께 출근 요청'
+  Future<void> _checkinHired(Map a) async {
+    final jobId = ((a['slot'] as Map?)?['job_id'] as num?)?.toInt();
+    final cid = (a['confirmation_id'] as num?)?.toInt();
+    if (jobId == null || cid == null) return _chat(a);
+    void say(String text) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+    }
+
+    setState(() => _busy = true);
+    try {
+      while (mounted) {
+        final r = await attendanceCheckinHere(jobId: jobId, confirmationId: cid);
+        if (!mounted) return;
+        if (r.ok) {
+          HapticFeedback.lightImpact();
+          say('출근으로 남겼어요.');
+          break;
+        }
+        if (r.reason == null) {
+          say(r.message ?? '출근을 남기지 못했어요. 다시 눌러 주세요.');
+          return;
+        }
+        final act = await showCheckinFailSheet(context, settings: r.settings);
+        if (!mounted || act == null) return;
+        if (act == CheckinFailAction.settings) {
+          await Geolocator.openAppSettings();
+          return;
+        }
+        if (act == CheckinFailAction.measure) continue;
+        await WorkConfirmationService.requestCheckinById(cid, r.reason!);
+        say('사장님께 출근 확인을 요청했어요.');
+        break;
+      }
+      await widget.onChanged();
+    } catch (e) {
+      say(e is WorkConfirmationException ? e.message : '$e');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -475,7 +523,9 @@ class _MyWorkSectionState extends State<MyWorkSection> {
     final say = _ariSay(next);
     final action = _actionLabel(next);
     final working = action == '퇴근했어요';
-    final state = _cardState(next);
+    // 위치 밖 '출근 요청'을 보낸 뒤 — 사장님 답 기다림(12-07 퍼널 06e)
+    final waiting = next['checkin_pending'] == true && record['in_at'] == null;
+    final state = waiting ? '확인 기다림' : _cardState(next);
     final hasPlace = slot['place'] != null || slot['address'] != null;
     final place = [
       slot['address'] ?? slot['place'],
@@ -483,7 +533,9 @@ class _MyWorkSectionState extends State<MyWorkSection> {
       slot['memo'],
     ].whereType<String>().join(' · ');
     final meta =
-        record['in_at'] != null
+        record['out_at'] != null
+            ? '출근 ${_hm(record['in_at'])} · 퇴근 ${_hm(record['out_at'])}'
+            : record['in_at'] != null
             ? '출근 ${_hm(record['in_at'])} · 퇴근 예정 ${slot['end_time'] ?? '—'}'
             : '출근 예정 ${slot['start_time'] ?? '—'} · 퇴근 예정 ${slot['end_time'] ?? '—'}';
     // 출근하면 카드가 연한 초록으로 차오른다(12-07 일주이 순간들)
@@ -504,7 +556,7 @@ class _MyWorkSectionState extends State<MyWorkSection> {
             children: [
               AppStatusChip(
                 state,
-                tone: working ? AppTone.green : AppTone.gray,
+                tone: working ? AppTone.green : waiting ? AppTone.orange : AppTone.gray,
               ),
               const SizedBox(width: 8),
               Expanded(
@@ -529,8 +581,8 @@ class _MyWorkSectionState extends State<MyWorkSection> {
           Text(meta, style: KitText.meta),
           const SizedBox(height: 14),
           AppPrimaryButton(
-            label: action == '출근 확인' ? '출근했어요' : action,
-            onPressed: _busy ? null : () => _act(next),
+            label: waiting ? '사장님 확인 기다려요' : action == '출근 확인' ? '출근했어요' : action,
+            onPressed: _busy || waiting ? null : () => _act(next),
           ),
           if (record['out_at'] != null) ...[
             const SizedBox(height: 8),
@@ -622,6 +674,9 @@ class _MyWorkSectionState extends State<MyWorkSection> {
   /// 출근 카드 일주이 한마디: 출근 전 기본 · 일하는 중 화이팅 · 시작 지나 기록 없음 걱정(결근 아님, 혼내지 않는다)
   Widget? _ariSay(Map a) {
     final label = _actionLabel(a);
+    if (a['checkin_pending'] == true && (a['record'] as Map?)?['in_at'] == null) {
+      return const AriSay(mood: IljuiMood.normal, text: '사장님께 출근 확인을 요청했어요. 확인하면 바로 바뀌어요.');
+    }
     if (label == '퇴근했어요') {
       return const AriSay(mood: IljuiMood.fight, text: '오늘도 화이팅!');
     }

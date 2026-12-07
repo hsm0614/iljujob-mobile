@@ -5,7 +5,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
@@ -15,7 +14,7 @@ import '../../config/api_headers.dart';
 import '../../config/constants.dart';
 import '../../utils/store_review.dart';
 import '../../data/services/ai_api.dart';
-import '../../data/services/install_tracker.dart';
+import '../../data/services/attendance_checkin.dart';
 import '../../data/services/authenticated_http_client.dart';
 import '../../data/services/work_confirmation_service.dart';
 import 'chat_room_helpers.dart';
@@ -1125,93 +1124,24 @@ class ChatRoomController extends ChangeNotifier {
     _notify();
 
     try {
-      late final Position position;
-      try {
-        var permission = await Geolocator.checkPermission();
-        if (permission == LocationPermission.denied) {
-          permission = await Geolocator.requestPermission();
-        }
-        if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) {
-          return (
-            reason: '위치 거부', settings: permission == LocationPermission.deniedForever,
-          );
-        }
-        if (!await Geolocator.isLocationServiceEnabled()) {
-          return (reason: '측정 실패', settings: false);
-        }
-        position = await Geolocator.getCurrentPosition(
-          locationSettings: const LocationSettings(
-            accuracy: LocationAccuracy.best, timeLimit: Duration(seconds: 10),
-          ),
-        );
-      } on PermissionDeniedException {
-        return (reason: '위치 거부', settings: false);
-      } catch (_) {
-        return (reason: '측정 실패', settings: false);
-      }
+      // 위치 재기·서버 확인은 '내 활동' 출근 카드와 같은 함수(12-07)
+      final r = await attendanceCheckinHere(jobId: jobId, confirmationId: work?.id);
       if (_disposed) return null;
-
-      final installId = await InstallTracker.existingId();
-      if (_disposed) return null;
-      final resp = await AuthenticatedHttpClient.postJson(
-        Uri.parse('$baseUrl/api/attendance/checkin'),
-        body: {
-          'jobId': jobId,
-          if (installId != null) 'install_id': installId,
-          if (work != null) 'confirmation_id': work.id,
-          'lat': position.latitude,
-          'lng': position.longitude,
-          'accuracy_m': position.accuracy,
-        },
-      );
-      if (_disposed) return null;
-
-      Map<String, dynamic> data = {};
-      try {
-        final decoded = jsonDecode(resp.body);
-        if (decoded is Map<String, dynamic>) data = decoded;
-      } catch (_) {}
-
-      final msg = (data['detail'] ?? data['message'] ?? 'UNKNOWN').toString();
-      if (resp.statusCode == 200 && msg == 'CHECKIN_OK') {
+      if (r.ok) {
         checkedIn = true;
-        checkinDistanceM = data['distance_m'];
-        checkinRadiusM = data['radius_m'];
+        checkinDistanceM = r.distanceM;
+        checkinRadiusM = r.radiusM;
         _notify();
         await fetchWorkConfirmations();
         onShowSnackbar?.call('출근 확인 완료! (${checkinDistanceM ?? ''}m)');
         return null;
       }
-
-      if (resp.statusCode == 409) {
-        final reason = switch (data['code'] ?? msg) {
-          'OUT_OF_RADIUS' => '거리 밖',
-          'LOW_GPS_ACCURACY' => '정확도 낮음',
-          'JOB_LOCATION_MISSING' => '매장 위치 없음',
-          'CHECKIN_REQUEST_REQUIRED' => '기기 확인 필요',
-          _ => null,
-        };
-        if (reason != null) return (reason: reason, settings: false);
-      }
-
-      final errMap = {
-        'OUT_OF_RADIUS':
-            '현장 반경 밖입니다. (${data['distance_m']}m / ${data['radius_m']}m)',
-        'LOW_GPS_ACCURACY': 'GPS 정확도가 낮아요. (${data['accuracy_m']}m)',
-        'CHECKIN_DEADLINE_PASSED': '출근 확인 가능 시간이 지났어요.',
-        'JOB_LOCATION_MISSING': '공고 위치 정보가 없어 출근 확인이 불가합니다.',
-        'LONG_TERM_NOT_SUPPORTED_YET': '요일 공고 출근확인은 아직 지원하지 않아요.',
-        'CLAIM_ALREADY_EXISTS': '환급 요청이 진행 중이라 출근 확인을 할 수 없어요.',
-        'JOB_NOT_ACTIVE': '진행 중인 공고가 아닙니다.',
-        'NO_WORK_TODAY': '오늘 확정된 근무가 없어요. 근무일에 눌러 주세요.',
-        'TOO_EARLY': '근무 2시간 전부터 출근할 수 있어요.',
-        'ENDED': '근무 시간이 지났어요.',
-      };
-      if (const {'NO_WORK_TODAY', 'TOO_EARLY', 'ENDED'}.contains(msg)) {
-        checkinBlock = msg;
+      if (r.reason != null) return (reason: r.reason!, settings: r.settings);
+      if (const {'NO_WORK_TODAY', 'TOO_EARLY', 'ENDED'}.contains(r.code)) {
+        checkinBlock = r.code;
         _notify();
       }
-      onShowSnackbar?.call(errMap[msg] ?? '출근 확인 실패: $msg');
+      onShowSnackbar?.call(r.message ?? Msg.server);
     } catch (e) {
       debugPrint('출근 확인 중 오류: $e');
       if (!_disposed) onShowSnackbar?.call(Msg.server);
