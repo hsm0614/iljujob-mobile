@@ -16,6 +16,7 @@ import 'labor_consult_screen.dart';
 import '../../../config/app_theme.dart';
 import '../../../widget/dev_account_switch.dart';
 import '../../../config/messages.dart';
+import '../../../widget/app_kit.dart';
 import '../../../widget/app_ui.dart';
 import '../../../widget/app_color_icons.dart';
 import '../../../widget/app_toss.dart';
@@ -520,7 +521,7 @@ class _WorkerMyPageScreenState extends State<WorkerMyPageScreen> {
                           : _settledAmount == null
                           ? Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
                               const Text('불러오지 못했어요'),
-                              TextButton(onPressed: _refreshSettlementSummary, child: const Text('다시 확인', style: TextStyle(fontFamily: 'NotoSansKR'))),
+                              AppTextLink('다시 확인', onPressed: _refreshSettlementSummary),
                             ])
                           : Text('${money.format(_settledAmount)}원', style: _bigMoney),
                     ),
@@ -586,23 +587,9 @@ class _WorkerMyPageScreenState extends State<WorkerMyPageScreen> {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      TextButton(
-                        onPressed: _confirmLogout,
-                        style: TextButton.styleFrom(
-                          foregroundColor: AppColors.textSecondary,
-                          textStyle: AppTextStyles.body2,
-                        ),
-                        child: const Text('로그아웃'),
-                      ),
+                      AppTextLink('로그아웃', gray: true, onPressed: _confirmLogout),
                       const Text('|', style: AppTextStyles.caption),
-                      TextButton(
-                        onPressed: _confirmWithdraw,
-                        style: TextButton.styleFrom(
-                          foregroundColor: AppColors.textTertiary,
-                          textStyle: AppTextStyles.body2,
-                        ),
-                        child: const Text('회원 탈퇴'),
-                      ),
+                      AppTextLink('회원 탈퇴', gray: true, onPressed: _confirmWithdraw),
                     ],
                   ),
                 ),
@@ -916,11 +903,7 @@ class _GradeUpPageState extends State<_GradeUpPage> {
                 ),
               ],
               const Spacer(flex: 3),
-              SizedBox(
-                width: double.infinity,
-                height: 54,
-                child: FilledButton(onPressed: () => Navigator.pop(context), child: const Text('좋아요')),
-              ),
+              AppPrimaryButton(height: 54, onPressed: () => Navigator.pop(context), label: '좋아요'),
             ],
           ),
         ),

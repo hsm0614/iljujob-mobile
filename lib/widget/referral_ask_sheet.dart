@@ -5,6 +5,7 @@ import 'package:iljujob/config/app_theme.dart';
 import 'package:iljujob/config/constants.dart';
 import 'package:iljujob/data/services/authenticated_http_client.dart';
 import 'package:iljujob/data/services/screen_analytics_service.dart';
+import 'package:iljujob/widget/app_kit.dart';
 
 /// 가입 직후 "알바일주를 어디서 알게 되셨어요?" 한 번 누르기(12-01 대표).
 /// iPhone 설치는 애플이 사람 단위 출처를 주지 않아 자기신고로 메운다.
@@ -115,13 +116,7 @@ class _ReferralAskBody extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 24),
-            SizedBox(
-              height: 52,
-              child: OutlinedButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('건너뛰기'),
-              ),
-            ),
+            AppGrayButton(height: 52, onPressed: () => Navigator.pop(context), label: '건너뛰기'),
           ],
         ),
       ),

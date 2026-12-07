@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:iljujob/config/constants.dart';
 import 'package:iljujob/data/services/authenticated_http_client.dart';
 import '../../../config/app_theme.dart';
+import '../../../widget/app_kit.dart';
 import '../../../widget/app_ui.dart';
 
 /// 공고 상세에서 호출: showModalBottomSheet
@@ -200,15 +201,7 @@ class _AiInterviewPrepSheetState extends State<AiInterviewPrepSheet> {
                 ),
                 if (!_isDailyLimit) ...[
                   const SizedBox(height: 16),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 52,
-                    child: OutlinedButton.icon(
-                      onPressed: _generate,
-                      icon: const Icon(Icons.refresh_rounded),
-                      label: const Text('다시 시도'),
-                    ),
-                  ),
+                  AppGrayButton(height: 52, onPressed: _generate, label: '다시 시도'),
                 ],
               ] else ...[
                 // 결과
@@ -247,15 +240,7 @@ class _AiInterviewPrepSheetState extends State<AiInterviewPrepSheet> {
                 ),
                 const SizedBox(height: 16),
                 // 다시 생성 버튼
-                SizedBox(
-                  width: double.infinity,
-                  height: 52,
-                  child: OutlinedButton.icon(
-                    onPressed: _generate,
-                    icon: const Icon(Icons.refresh_rounded, size: 16),
-                    label: const Text('다시 생성'),
-                  ),
-                ),
+                AppGrayButton(height: 52, onPressed: _generate, label: '다시 생성'),
               ],
             ],
           ),

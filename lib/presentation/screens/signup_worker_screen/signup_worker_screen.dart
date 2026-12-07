@@ -478,16 +478,6 @@ class _SignupWorkerScreenState extends State<SignupWorkerScreen> {
     );
   }
 
-  ButtonStyle _primaryBtnStyle({bool enabled = true}) {
-    return ElevatedButton.styleFrom(
-      backgroundColor: enabled ? kBrand : AppColors.bgMuted, // 비활성 = 회색(DESIGN.md)
-      foregroundColor: enabled ? Colors.white : AppColors.textTertiary,
-      elevation: 0,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md)),
-      minimumSize: const Size.fromHeight(52),
-    );
-  }
-
   Widget _buildLabeledField(String label, Widget field) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -645,23 +635,10 @@ class _SignupWorkerScreenState extends State<SignupWorkerScreen> {
                 ),
               ),
               const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  style: _primaryBtnStyle(enabled: !_isLoading),
-                  onPressed: _isLoading ? null : _startWebViewCertification,
-                  child:
-                      _isLoading
-                          ? const SizedBox(
-                            height: 22,
-                            width: 22,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                          : const Text('본인인증 하기'),
-                ),
+              AppPrimaryButton(
+                loading: _isLoading,
+                onPressed: _isLoading ? null : _startWebViewCertification,
+                label: '본인인증 하기',
               ),
               const SizedBox(height: 12),
               const Text(
@@ -780,37 +757,24 @@ class _SignupWorkerScreenState extends State<SignupWorkerScreen> {
                 ),
               ),
               const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  style: _primaryBtnStyle(enabled: !_isLoading),
-                  onPressed:
-                      _isLoading
-                          ? null
-                          : () {
-                            ScreenAnalyticsService.instance.logEvent(
-                              'worker_signup_step_complete',
-                              params: {'step': 1, 'name': 'profile'},
-                              attemptId: _signupAttemptId,
-                            );
-                            _pageController.nextPage(
-                              duration: const Duration(milliseconds: 300),
-                              curve: Curves.easeInOut,
-                            );
-                            setState(() => _currentPage = 2);
-                          },
-                  child:
-                      _isLoading
-                          ? const SizedBox(
-                            height: 22,
-                            width: 22,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                          : const Text('다음'),
-                ),
+              AppPrimaryButton(
+                loading: _isLoading,
+                onPressed:
+                    _isLoading
+                        ? null
+                        : () {
+                          ScreenAnalyticsService.instance.logEvent(
+                            'worker_signup_step_complete',
+                            params: {'step': 1, 'name': 'profile'},
+                            attemptId: _signupAttemptId,
+                          );
+                          _pageController.nextPage(
+                            duration: const Duration(milliseconds: 300),
+                            curve: Curves.easeInOut,
+                          );
+                          setState(() => _currentPage = 2);
+                        },
+                label: '다음',
               ),
               const SizedBox(height: 24),
             ],
@@ -943,23 +907,10 @@ class _SignupWorkerScreenState extends State<SignupWorkerScreen> {
                   ),
                 ),
                 const SizedBox(height: 20),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    style: _primaryBtnStyle(enabled: !_isLoading),
-                    onPressed: _isLoading ? null : _nextPage,
-                    child:
-                        _isLoading
-                            ? const SizedBox(
-                              height: 22,
-                              width: 22,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                            : const Text('가입 완료'),
-                  ),
+                AppPrimaryButton(
+                  loading: _isLoading,
+                  onPressed: _isLoading ? null : _nextPage,
+                  label: '가입 완료',
                 ),
               ],
             ),

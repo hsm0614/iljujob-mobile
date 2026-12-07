@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:iljujob/widget/app_motion.dart';
 import 'package:http/http.dart' as http;
 import 'package:iljujob/config/app_theme.dart';
+import 'package:iljujob/widget/app_kit.dart';
 import 'package:iljujob/widget/app_ui.dart';
 import 'package:iljujob/widget/app_toss.dart';
 import 'package:iljujob/utils/apply_stage.dart';
@@ -718,17 +719,15 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
               if (_assignmentByJob['${job.id}'] case final id?)
                 Align(
                   alignment: Alignment.centerRight,
-                  child: TextButton.icon(
+                  child: AppTextLink(
+                    '출퇴근 기록',
+                    gray: true,
+                    icon: Icons.chevron_right_rounded,
                     onPressed: () => Navigator.push(
                       context,
                       MaterialPageRoute<void>(
                         builder: (_) => AriAssignmentScreen(id: id),
                       ),
-                    ),
-                    label: const Text('출퇴근 기록'),
-                    icon: const Icon(Icons.chevron_right_rounded, size: 18),
-                    style: TextButton.styleFrom(
-                      foregroundColor: AppColors.textSecondary,
                     ),
                   ),
                 ),
@@ -901,20 +900,15 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
                       if (_assignmentByJob['${job.id}'] case final id?)
                       Align(
                         alignment: Alignment.centerRight,
-                        child: TextButton.icon(
+                        child: AppTextLink(
+                          '출퇴근 기록',
+                          gray: true,
+                          icon: Icons.chevron_right_rounded,
                           onPressed: () => Navigator.push(
                             context,
                             MaterialPageRoute<void>(
                               builder: (_) => AriAssignmentScreen(id: id),
                             ),
-                          ),
-                          label: const Text('출퇴근 기록'),
-                          icon: const Icon(
-                            Icons.chevron_right_rounded,
-                            size: 18,
-                          ),
-                          style: TextButton.styleFrom(
-                            foregroundColor: AppColors.textSecondary,
                           ),
                         ),
                       ),

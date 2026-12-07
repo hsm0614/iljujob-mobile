@@ -4,6 +4,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:iljujob/config/app_theme.dart';
+import 'package:iljujob/widget/app_kit.dart';
 import 'package:iljujob/widget/app_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:iljujob/data/services/job_insight_service.dart';
@@ -133,15 +134,12 @@ class _JobInsightSheetState extends State<JobInsightSheet> {
             style: TextStyle(fontSize: AppFontSize.button, color: AppColors.textSecondary, height: 1.5),
           ),
           const SizedBox(height: 24),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton(
-              onPressed: () {
-                Navigator.pop(context);
-                Navigator.pushNamed(context, '/subscribe', arguments: 'job_insight');
-              },
-              child: const Text('구독 플랜 보기'),
-            ),
+          AppPrimaryButton(
+            onPressed: () {
+              Navigator.pop(context);
+              Navigator.pushNamed(context, '/subscribe', arguments: 'job_insight');
+            },
+            label: '구독 플랜 보기',
           ),
         ],
       ),
@@ -156,7 +154,7 @@ class _JobInsightSheetState extends State<JobInsightSheet> {
         const SizedBox(height: 12),
         Text(_error!, style: const TextStyle(color: AppColors.textSecondary)),
         const SizedBox(height: 16),
-        TextButton(onPressed: _load, child: const Text('다시 시도')),
+        AppTextLink('다시 시도', onPressed: _load),
       ],
     ),
   );

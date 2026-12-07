@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../config/app_theme.dart';
+import 'app_kit.dart';
 
 /// 개발용 계정 전환 — 디버그 빌드에서만 보인다 (릴리즈·TestFlight·스토어엔 안 나옴).
 /// 로그인 정보가 전부 SharedPreferences에 있어서, 역할별로 통째 저장해 두고 바꿔 끼운다.
@@ -22,11 +22,11 @@ class DevAccountSwitchButton extends StatelessWidget {
   Widget build(BuildContext context) {
     if (!kDebugMode) return const SizedBox.shrink();
     return Center(
-      child: TextButton.icon(
+      child: AppTextLink(
+        '[개발] 알바생 ↔ 사장님 전환',
+        gray: true,
+        icon: Icons.swap_horiz_rounded,
         onPressed: () => _switch(context),
-        icon: const Icon(Icons.swap_horiz_rounded, size: 18),
-        label: const Text('[개발] 알바생 ↔ 사장님 전환'),
-        style: TextButton.styleFrom(foregroundColor: AppColors.textTertiary),
       ),
     );
   }

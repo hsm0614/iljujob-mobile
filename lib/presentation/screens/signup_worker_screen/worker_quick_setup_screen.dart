@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../config/app_theme.dart';
 import '../../../config/constants.dart';
 import '../../../data/services/authenticated_http_client.dart';
+import '../../../widget/app_kit.dart';
 import '../../../widget/app_ui.dart';
 
 class WorkerQuickSetupScreen extends StatefulWidget {
@@ -161,11 +162,7 @@ class _WorkerQuickSetupScreenState extends State<WorkerQuickSetupScreen> {
             ],
           ),
           actions: [
-            TextButton(
-              onPressed: _saving ? null : _finish,
-              style: TextButton.styleFrom(foregroundColor: AppColors.textSecondary),
-              child: const Text('나중에'),
-            ),
+            AppTextLink('나중에', gray: true, onPressed: _saving ? null : _finish),
           ],
         ),
         body: SingleChildScrollView(

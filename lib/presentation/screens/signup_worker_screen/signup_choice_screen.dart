@@ -23,6 +23,7 @@ import 'package:iljujob/presentation/screens/signup_worker_screen/worker_quick_s
 import '../../../config/app_theme.dart';
 import 'package:iljujob/widget/worker_consent_sheet.dart';
 import 'package:iljujob/widget/review_login_sheet.dart';
+import 'package:iljujob/widget/app_kit.dart';
 
 const kBrand = AppColors.primary;
 
@@ -326,22 +327,13 @@ class _SignupChoiceScreenState extends State<SignupChoiceScreen> {
                 ),
               ],
               const SizedBox(height: 4),
-              TextButton(
-                onPressed: _loading ? null : _goPhoneSignup,
-                style: TextButton.styleFrom(
-                  minimumSize: const Size.fromHeight(44),
-                  foregroundColor: AppColors.textBody,
-                ),
-                child: const Text('휴대폰 번호로 시작하기'),
-              ),
+              Center(child: AppTextLink('휴대폰 번호로 시작하기', onPressed: _loading ? null : _goPhoneSignup)),
               // 앱스토어 심사용(12-04 Guideline 2.1(a)) — 아이디·비밀번호는 서버에만
-              TextButton(
-                onPressed: _loading ? null : () async {
+              Center(
+                child: AppTextLink('아이디로 로그인', gray: true, onPressed: _loading ? null : () async {
                   final data = await showReviewLoginSheet(context, path: 'api/worker/social/login');
                   if (data != null) await _saveAndGoHome(data);
-                },
-                style: TextButton.styleFrom(minimumSize: const Size.fromHeight(44), foregroundColor: AppColors.textSecondary),
-                child: const Text('아이디로 로그인'),
+                }),
               ),
             ],
           ),

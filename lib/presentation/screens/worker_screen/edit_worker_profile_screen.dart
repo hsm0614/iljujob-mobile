@@ -15,6 +15,7 @@ import '../../../config/constants.dart';
 import '../../../data/services/authenticated_http_client.dart';
 import 'package:iljujob/presentation/screens/worker_screen/add_experience_screen.dart';
 import '../../../config/app_theme.dart';
+import '../../../widget/app_kit.dart';
 import '../../../widget/app_ui.dart';
 
 // =====================
@@ -933,9 +934,9 @@ class _EditWorkerProfileScreenState extends State<EditWorkerProfileScreen> {
                 const Text('1. 쓰는 AI에서 가져오기', style: AppTextStyles.body1),
                 const SizedBox(height: 6),
                 Row(children: [
-                  Expanded(child: OutlinedButton(onPressed: () => _openAiWithPrompt('https://chatgpt.com/?q='), child: const Text('ChatGPT'))),
+                  Expanded(child: AppGrayButton(onPressed: () => _openAiWithPrompt('https://chatgpt.com/?q='), label: 'ChatGPT')),
                   const SizedBox(width: 8),
-                  Expanded(child: OutlinedButton(onPressed: () => _openAiWithPrompt('https://claude.ai/new?q='), child: const Text('Claude'))),
+                  Expanded(child: AppGrayButton(onPressed: () => _openAiWithPrompt('https://claude.ai/new?q='), label: 'Claude')),
                 ]),
                 const SizedBox(height: 4),
                 const Text('요청 문장이 채워진 채 열려요(복사도 돼 있어요). 답이 나오면 복사해서 돌아오세요.', style: AppTextStyles.body2),
@@ -948,7 +949,9 @@ class _EditWorkerProfileScreenState extends State<EditWorkerProfileScreen> {
                   maxLines: 8,
                   decoration: const InputDecoration(hintText: '여기에 붙여넣기 — 키보드 마이크로 말해도 돼요'),
                 ),
-                TextButton.icon(
+                AppTextLink(
+                  '메모리 파일 고르기 (.txt·.md·.json)',
+                  icon: Icons.attach_file_rounded,
                   onPressed: () async {
                     final f = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: ['txt', 'md', 'json'], withData: true);
                     final bytes = f?.files.single.bytes;
@@ -956,8 +959,6 @@ class _EditWorkerProfileScreenState extends State<EditWorkerProfileScreen> {
                     final body = utf8.decode(bytes, allowMalformed: true);
                     setSheet(() => ctrl.text = body.length > 20000 ? body.substring(0, 20000) : body);
                   },
-                  icon: const Icon(Icons.attach_file_rounded, size: 18),
-                  label: const Text('메모리 파일 고르기 (.txt·.md·.json)'),
                 ),
               ],
           ),
@@ -1322,15 +1323,7 @@ class _EditWorkerProfileScreenState extends State<EditWorkerProfileScreen> {
               ],
             ),
           ),
-          TextButton(
-            onPressed: _showBasicInfoSheet,
-            style: TextButton.styleFrom(
-              foregroundColor: AppColors.textSecondary,
-              backgroundColor: AppColors.bgMuted,
-              textStyle: AppTextStyles.btnSm,
-            ),
-            child: const Text('기본 정보 수정'),
-          ),
+          AppHeadPill('기본 정보 수정', filled: false, onPressed: _showBasicInfoSheet),
         ],
       ),
     );
@@ -1361,12 +1354,7 @@ class _EditWorkerProfileScreenState extends State<EditWorkerProfileScreen> {
                   style: TextStyle(fontSize: AppFontSize.body2, color: kMuted),
                 ),
                 // AI 메모리 가져오기 — ChatGPT·Claude가 기억하는 나로 칸 채우기
-                TextButton.icon(
-                  onPressed: _fillFromPersona,
-                  style: TextButton.styleFrom(padding: EdgeInsets.zero),
-                  icon: const Icon(Icons.auto_awesome_outlined, size: 16),
-                  label: const Text('ChatGPT·Claude 메모리로 채우기'),
-                ),
+                AppTextLink('ChatGPT·Claude 메모리로 채우기', icon: Icons.auto_awesome_outlined, onPressed: _fillFromPersona),
                 const SizedBox(height: 10),
                 Container(
                   decoration: BoxDecoration(
@@ -1478,15 +1466,7 @@ class _EditWorkerProfileScreenState extends State<EditWorkerProfileScreen> {
                             },
                           ),
                           if (_selectedDays.isNotEmpty)
-                            TextButton(
-                              onPressed:
-                                  () => setState(() => _selectedDays.clear()),
-                              style: TextButton.styleFrom(
-                                foregroundColor: AppColors.textSecondary,
-                                textStyle: AppTextStyles.body2,
-                              ),
-                              child: const Text('전체 해제'),
-                            ),
+                            AppTextLink('전체 해제', gray: true, onPressed: () => setState(() => _selectedDays.clear())),
                         ],
                       ),
                     ],
@@ -1809,18 +1789,7 @@ class _EditWorkerProfileScreenState extends State<EditWorkerProfileScreen> {
   }
 
   Widget _addButton({required String label, required VoidCallback onPressed}) {
-    return SizedBox(
-      width: double.infinity,
-      child: OutlinedButton.icon(
-        onPressed: onPressed,
-        icon: const Icon(Icons.add_rounded, size: 18),
-        label: Text(label),
-        style: OutlinedButton.styleFrom(
-          foregroundColor: kText,
-          side: const BorderSide(color: kBorder),
-        ),
-      ),
-    );
+    return AppGrayButton(label: label, onPressed: onPressed);
   }
 
   // ──────────────────────────────────────────

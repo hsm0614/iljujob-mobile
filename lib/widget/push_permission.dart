@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:iljujob/config/app_theme.dart';
 import 'package:iljujob/data/services/screen_analytics_service.dart';
 import 'package:iljujob/main.dart' show sendFcmTokenUnified;
+import 'package:iljujob/widget/app_kit.dart';
 import 'package:iljujob/widget/app_ui.dart';
 
 /// 알림 권한 — 앱을 켜자마자 묻지 않는다.
@@ -280,17 +281,12 @@ class _PushOffBannerState extends State<PushOffBanner>
               ),
             ),
           ),
-          TextButton(
+          AppTextLink(
+            '켜기',
             onPressed: () async {
               await requestPushPermission(source: widget.source);
               await _check();
             },
-            style: TextButton.styleFrom(
-              foregroundColor: AppColors.primary,
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              minimumSize: const Size(0, 32),
-            ),
-            child: const Text('켜기'),
           ),
           GestureDetector(
             onTap: () => setState(() => _dismissed = true),

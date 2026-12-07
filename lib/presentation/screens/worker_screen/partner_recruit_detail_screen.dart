@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../config/app_theme.dart';
 import '../../../data/models/partner_recruit_post.dart';
 import '../../../data/services/ad_banner_service.dart';
+import '../../../widget/app_ui.dart';
 
 class PartnerRecruitDetailScreen extends StatefulWidget {
   final PartnerRecruitPost post;
@@ -413,26 +414,10 @@ class _PartnerRecruitDetailScreenState
       child: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-          child: SizedBox(
-            height: 52,
-            child: ElevatedButton(
-              onPressed: _applying ? null : _onApply,
-              style: ElevatedButton.styleFrom(
-                disabledBackgroundColor: AppColors.primary.withValues(
-                  alpha: 0.5,
-                ),
-              ),
-              child: _applying
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : Text(post.applyLabel, style: AppTextStyles.btnLg),
-            ),
+          child: AppPrimaryButton(
+            loading: _applying,
+            onPressed: _applying ? null : _onApply,
+            label: post.applyLabel,
           ),
         ),
       ),

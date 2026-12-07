@@ -8,6 +8,7 @@ import 'package:iljujob/data/services/authenticated_http_client.dart';
 import 'package:iljujob/presentation/chat/chat_room_screen.dart';
 import '../../../config/messages.dart';
 import '../../../config/app_theme.dart';
+import '../../../widget/app_kit.dart';
 import '../../../widget/app_ui.dart';
 
 class ApplicantListScreen extends StatefulWidget {
@@ -267,10 +268,7 @@ class _ApplicantListScreenState extends State<ApplicantListScreen> {
             const SizedBox(width: 8),
             Padding(
               padding: const EdgeInsets.only(top: 2),
-              child:
-                  confirmed || completed
-                      ? OutlinedButton(style: _rowBtn, onPressed: () => _goToChatRoom(workerId), child: const Text('채팅'))
-                      : ElevatedButton(style: _rowBtn, onPressed: () => _goToChatRoom(workerId), child: const Text('채팅')),
+              child: AppHeadPill('채팅', filled: !(confirmed || completed), onPressed: () => _goToChatRoom(workerId)),
             ),
           ],
         ),
@@ -278,9 +276,4 @@ class _ApplicantListScreenState extends State<ApplicantListScreen> {
     );
   }
 
-  static final ButtonStyle _rowBtn = ButtonStyle(
-    minimumSize: const WidgetStatePropertyAll(Size(64, 38)),
-    padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 14)),
-    textStyle: WidgetStatePropertyAll(AppTextStyles.body2.copyWith(fontWeight: FontWeight.w600)),
-  );
 }

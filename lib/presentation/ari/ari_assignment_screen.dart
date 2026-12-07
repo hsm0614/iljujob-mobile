@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../config/app_theme.dart';
 import '../../data/services/ari_service.dart';
 import '../../widget/app_toss.dart';
+import '../../widget/app_kit.dart';
 import '../../widget/app_ui.dart';
 import '../../widget/picker_sheets.dart';
 import '../widgets/albailju_common.dart';
@@ -389,18 +390,11 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
 
   // 아래 띠 버튼은 시트 버튼과 같은 52
   Widget _primary(String label, VoidCallback onTap) => AppPrimaryButton(label: label, onPressed: onTap);
-  Widget _outline(String label, VoidCallback onTap) =>
-      SizedBox(height: 52, child: OutlinedButton(style: ariSecondaryStyle, onPressed: onTap, child: oneLine(label)));
+  Widget _outline(String label, VoidCallback onTap) => AppGrayButton(label: label, onPressed: onTap, height: 52);
   Widget _pair(Widget left, Widget right) =>
       Row(children: [Expanded(child: left), const SizedBox(width: 8), Expanded(flex: 2, child: right)]);
   /// 보조 길은 글자 링크(회색) — 주 버튼 하나만 눈에 띄게
-  Widget _link(String label, VoidCallback onTap) => Center(
-    child: TextButton(
-      onPressed: onTap,
-      style: TextButton.styleFrom(foregroundColor: AppColors.textSecondary),
-      child: Text(label),
-    ),
-  );
+  Widget _link(String label, VoidCallback onTap) => Center(child: AppTextLink(label, onPressed: onTap, gray: true));
   Widget _note(String s, {bool strong = false}) => _Note(s, strong: strong);
   static const _gap = SizedBox(height: 10);
 
@@ -731,16 +725,13 @@ class _AriClockOutDoneState extends State<_AriClockOutDone> {
                   padding: const EdgeInsets.only(bottom: 12),
                   child: Text('푹 쉬어요.', style: AppTextStyles.body2),
                 ),
-              SizedBox(
-                width: double.infinity,
+              AppPrimaryButton(
                 height: 54,
-                child: FilledButton(
-                  onPressed: () {
-                    if (!_streakStep && _count > 0) return setState(() => _streakStep = true);
-                    Navigator.pop(context);
-                  },
-                  child: Text(_streakStep ? '확인' : night ? '잘 자요' : '좋아요'),
-                ),
+                onPressed: () {
+                  if (!_streakStep && _count > 0) return setState(() => _streakStep = true);
+                  Navigator.pop(context);
+                },
+                label: _streakStep ? '확인' : night ? '잘 자요' : '좋아요',
               ),
             ],
           ),

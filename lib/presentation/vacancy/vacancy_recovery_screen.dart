@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../config/app_theme.dart';
 import '../../data/services/vacancy_service.dart';
+import '../../widget/app_kit.dart';
 import '../../widget/app_ui.dart';
 
 /// 사장님: 결원 복구 — 대체 후보 고르고 AI 제안문 확인 후 보내기 (2026-11-11)
@@ -193,7 +194,7 @@ class _VacancyRecoveryScreenState extends State<VacancyRecoveryScreen> {
             )),
         if (!filled) ...[
           const SizedBox(height: 8),
-          OutlinedButton(onPressed: _load, child: const Text('새로고침')),
+          AppGrayButton(onPressed: _load, label: '새로고침'),
         ],
         const Divider(height: 32),
         _autoSwitch(),

@@ -3,6 +3,7 @@ import 'package:iljujob/config/app_theme.dart';
 import '../../data/services/ai_api.dart';
 import '../../data/services/client_tracking_service.dart';
 import '../config/messages.dart';
+import 'app_kit.dart';
 
 enum _Sort { recommend, distance }
 
@@ -934,11 +935,7 @@ class _ErrorView extends StatelessWidget {
                     fontSize: AppFontSize.button, color: AppColors.textSecondary),
               ),
               const SizedBox(height: 16),
-              ElevatedButton.icon(
-                onPressed: onRetry,
-                icon: const Icon(Icons.refresh_rounded, size: 16),
-                label: const Text('다시 시도'),
-              ),
+              AppTextLink('다시 시도', icon: Icons.refresh_rounded, onPressed: onRetry),
             ],
           ),
         ),

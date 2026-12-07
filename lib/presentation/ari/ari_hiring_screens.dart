@@ -6,6 +6,7 @@ import '../../data/services/ari_service.dart';
 import '../../data/services/authenticated_http_client.dart';
 import '../../data/services/job_service.dart';
 import '../../utils/pay_display.dart';
+import '../../widget/app_kit.dart';
 import '../../widget/app_ui.dart';
 import '../chat/chat_room_screen.dart';
 import '../chat/work_confirmation_card.dart';
@@ -255,7 +256,7 @@ class _AriApplicantsScreenState extends State<AriApplicantsScreen> {
                           Text('아직 기다리는 다른 지원자가 $recipients명 있어요', style: AppTextStyles.body2),
                           Align(
                             alignment: Alignment.centerRight,
-                            child: TextButton(onPressed: _openClosing, child: const Text('다른 지원자에게 마감 알리기')),
+                            child: AppTextLink('다른 지원자에게 마감 알리기', onPressed: _openClosing),
                           ),
                         ],
                       ),
@@ -359,17 +360,10 @@ class AriApplicantCard extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 8),
-          if (onChat != null) TextButton(onPressed: onChat, child: const Text('채팅')),
+          if (onChat != null) AppTextLink('채팅', onPressed: onChat),
           // 사장님이 할 일은 이것 하나 — 한 줄 통째로
           if (open && onHire != null)
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(minimumSize: const Size(0, 44)),
-                onPressed: onHire,
-                child: const Text('채용 제안하기'),
-              ),
-            ),
+            AppPrimaryButton(height: 44, onPressed: onHire, label: '채용 제안하기'),
         ],
       ),
     );
@@ -529,7 +523,7 @@ class _AriClosingSheetState extends State<AriClosingSheet> {
                   onChanged: (v) => setState(() => v == true ? _checked.add(_id(p)) : _checked.remove(_id(p))),
                 ),
                 Expanded(child: Text('${p['name']}', style: AppTextStyles.body1)),
-                TextButton(onPressed: _busy ? null : () => _hold(p), child: const Text('대기로 두기')),
+                AppHeadPill('대기로 두기', onPressed: _busy ? null : () => _hold(p), filled: false),
               ],
             ),
           const SizedBox(height: 12),

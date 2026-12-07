@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 
 import '../config/app_theme.dart';
 import '../config/constants.dart';
+import 'app_ui.dart';
 
 /// [path]: 'api/client/social-login' 또는 'api/worker/social/login'. 성공하면 서버 응답, 닫으면 null.
 Future<Map<String, dynamic>?> showReviewLoginSheet(BuildContext context, {required String path}) {
@@ -99,15 +100,7 @@ class _ReviewLoginBodyState extends State<_ReviewLoginBody> {
               Text(_error!, style: AppTextStyles.body2.copyWith(color: AppColors.error)),
             ],
             const SizedBox(height: 16),
-            SizedBox(
-              height: 52,
-              child: ElevatedButton(
-                onPressed: _busy ? null : _login,
-                child: _busy
-                    ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                    : const Text('로그인 · Sign in'),
-              ),
-            ),
+            AppPrimaryButton(loading: _busy, onPressed: _busy ? null : _login, label: '로그인 · Sign in'),
           ],
         ),
       ),

@@ -121,12 +121,9 @@ class _AiManagerScreenState extends State<AiManagerScreen> {
               ),
             ),
             const SizedBox(height: 4),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: _saving || _manual.text.trim() == _savedManual ? null : _saveManual,
-                child: Text(_saving ? '저장 중…' : '안내서 저장'),
-              ),
+            AppPrimaryButton(
+              onPressed: _saving || _manual.text.trim() == _savedManual ? null : _saveManual,
+              label: _saving ? '저장 중…' : '안내서 저장',
             ),
             const Divider(height: 40, color: AppColors.border),
             const Text('아리가 하는 일', style: AppTextStyles.h3),

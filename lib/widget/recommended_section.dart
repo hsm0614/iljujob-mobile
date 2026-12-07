@@ -6,6 +6,8 @@ import '../../data/services/ai_api.dart';
 import 'package:iljujob/data/models/job.dart';
 import '../config/app_theme.dart';
 import '../config/messages.dart';
+import 'app_kit.dart';
+import 'app_ui.dart';
 
 class RecommendedSection extends StatefulWidget {
   final AiApi api;
@@ -185,17 +187,7 @@ class _RecommendedSectionState extends State<RecommendedSection> {
               const SizedBox(height: 12),
               Align(
                 alignment: Alignment.centerRight,
-                child: SizedBox(
-                  height: 36,
-                  child: OutlinedButton.icon(
-                    onPressed: _loadAndFetch,
-                    icon: const Icon(Icons.refresh_rounded, size: 18),
-                    label: const Text('다시 불러오기'),
-                    style: OutlinedButton.styleFrom(
-                      side: BorderSide(color: AppColors.primary.withOpacity(.35)),
-                    ),
-                  ),
-                ),
+                child: AppTextLink('다시 불러오기', icon: Icons.refresh_rounded, onPressed: _loadAndFetch),
               ),
             ],
           ),
@@ -312,30 +304,11 @@ class _AiJobCard extends StatelessWidget {
 
               const SizedBox(height: 12),
 
-              SizedBox(
-                width: double.infinity,
+              AppPrimaryButton(
                 height: 40,
-                child: ElevatedButton(
-                  onPressed: loading ? null : onTap,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      if (loading) ...[
-                        const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                        ),
-                        const SizedBox(width: 10),
-                        const Text('불러오는 중...'),
-                      ] else ...[
-                        const Icon(Icons.send_rounded, size: 18),
-                        const SizedBox(width: 8),
-                        const Text('지원하기'),
-                      ],
-                    ],
-                  ),
-                ),
+                onPressed: loading ? null : onTap,
+                icon: loading ? null : Icons.send_rounded,
+                label: loading ? '불러오는 중...' : '지원하기',
               ),
             ],
           ),

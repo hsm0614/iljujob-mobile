@@ -22,6 +22,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:flutter/services.dart'; // Clipboard
 import 'package:url_launcher/url_launcher.dart';
 import 'package:iljujob/config/app_theme.dart';
+import 'package:iljujob/widget/app_kit.dart';
 import 'package:iljujob/widget/app_ui.dart';
 import 'package:iljujob/data/services/log_service.dart';
 import 'package:iljujob/data/services/job_service.dart';
@@ -981,12 +982,9 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
       child: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-          child: SizedBox(
-            height: 52,
-            child: FilledButton(
-              onPressed: isClosed ? null : _askSignupToApply,
-              child: Text(isClosed ? '마감된 공고' : '지원하기'),
-            ),
+          child: AppPrimaryButton(
+            onPressed: isClosed ? null : _askSignupToApply,
+            label: isClosed ? '마감된 공고' : '지원하기',
           ),
         ),
       ),
@@ -1062,9 +1060,8 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                 children: [
                   if (showPhoneApply)
                     Expanded(
-                      child: SizedBox(
-                        height: 50,
-                        child: OutlinedButton.icon(
+                      child: AppGrayButton(
+                          height: 52,
                           onPressed: agencyPhoneApply
                               ? () {
                                   final jobIdInt = int.tryParse(widget.job.id.toString());
@@ -1075,9 +1072,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                               : (isClosed || isBlocked || (_suspension?.isSuspended ?? false))
                               ? null
                               : _phoneApply,
-                          icon: const Icon(Icons.call_outlined, size: 18),
-                          label: Text('전화로 지원', style: AppTextStyles.btnLg),
-                        ),
+                          label: '전화로 지원',
                       ),
                     )
                   else
@@ -1107,21 +1102,14 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                   const SizedBox(width: 10),
                   // 지원하기 버튼
                   Expanded(
-                    child: AppPressScale(
-                      child: SizedBox(
-                      height: 52,
-                      child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          disabledBackgroundColor: AppColors.bgMuted,
-                          disabledForegroundColor: AppColors.textTertiary,
-                        ),
+                    child: AppPrimaryButton(
                         onPressed:
                             isButtonDisabled
                                 ? null
                                 : hasExternalApply
                                 ? _openExternalApplyPage
                                 : _applyToJob,
-                        child: Text(
+                        label: (
                           isClosed
                               ? '마감된 공고'
                               : hasExternalApply
@@ -1140,8 +1128,6 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                               : isAgency
                               ? '앱으로 지원'
                               : '지원하기'),
-                      ),
-                    ),
                     ),
                   ),
                 ],
@@ -1700,10 +1686,10 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
         children: [
           if (!isClosed) ...[
             Expanded(
-              child: OutlinedButton(
-                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 52)),
+              child: AppGrayButton(
+                height: 52,
                 onPressed: () => Navigator.pushNamed(context, '/edit_job', arguments: job.id),
-                child: const Text('공고 수정'),
+                label: '공고 수정',
               ),
             ),
             const SizedBox(width: 8),
@@ -1890,39 +1876,18 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
         Row(
           children: [
             Expanded(
-              child: OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size.fromHeight(44),
-                ),
+              child: AppGrayButton(
                 onPressed:
                     () =>
                         _openKakaoDirections(lat, lng, name: widget.job.title),
-                icon: const Icon(Icons.directions, size: 18, color: kBrand),
-                label: const Text(
-                  '길찾기',
-                  style: TextStyle(color: kBrand, fontWeight: FontWeight.w800),
-                ),
+                label: '길찾기',
               ),
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size.fromHeight(44),
-                ),
+              child: AppGrayButton(
                 onPressed: () => _copyAddress(copyText),
-                icon: const Icon(
-                  Icons.copy_rounded,
-                  size: 18,
-                  color: AppColors.textPrimary,
-                ),
-                label: const Text(
-                  '주소 복사',
-                  style: TextStyle(
-                    color: AppColors.textPrimary,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
+                label: '주소 복사',
               ),
             ),
           ],

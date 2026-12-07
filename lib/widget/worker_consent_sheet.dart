@@ -8,6 +8,7 @@ import 'package:iljujob/config/constants.dart';
 import 'package:iljujob/data/services/authenticated_http_client.dart';
 import 'package:iljujob/data/services/screen_analytics_service.dart';
 import 'package:iljujob/presentation/screens/TermsDetailScreen.dart';
+import 'package:iljujob/widget/app_kit.dart';
 import 'package:iljujob/widget/app_ui.dart';
 import 'package:iljujob/widget/push_permission.dart';
 
@@ -260,11 +261,7 @@ class ConsentRow extends StatelessWidget {
                 Icon(Icons.check_rounded, size: 20, color: checked ? AppColors.primary : AppColors.textDisabled),
                 const SizedBox(width: 12),
                 Expanded(child: Text(label, style: AppTextStyles.body1)),
-                TextButton(
-                  onPressed: onView,
-                  style: TextButton.styleFrom(foregroundColor: AppColors.textSecondary),
-                  child: const Text('보기'),
-                ),
+                AppTextLink('보기', gray: true, onPressed: onView),
               ],
             ),
           ),

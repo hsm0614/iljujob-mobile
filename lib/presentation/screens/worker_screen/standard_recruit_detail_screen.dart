@@ -8,6 +8,7 @@ import '../../../config/app_theme.dart';
 import '../../../config/constants.dart';
 import '../../../data/services/ad_banner_service.dart';
 import '../../../data/services/job_service.dart';
+import '../../../widget/app_ui.dart';
 import 'job_detail_screen.dart';
 
 class StandardRecruitDetailScreen extends StatefulWidget {
@@ -112,13 +113,7 @@ class _StandardRecruitDetailScreenState
               ),
               Padding(
                 padding: const EdgeInsets.all(16),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: FilledButton(
-                    onPressed: _apply,
-                    child: const Text('지원하기'),
-                  ),
-                ),
+                child: AppPrimaryButton(onPressed: _apply, label: '지원하기'),
               ),
             ],
           ),

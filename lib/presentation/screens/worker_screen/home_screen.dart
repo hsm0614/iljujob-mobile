@@ -18,6 +18,7 @@ import 'package:iljujob/data/services/ai_api.dart';
 import 'package:iljujob/data/services/authenticated_http_client.dart';
 import 'package:iljujob/widget/recommended_section.dart';
 import 'package:iljujob/config/app_theme.dart';
+import 'package:iljujob/widget/app_kit.dart';
 import 'package:iljujob/widget/app_ui.dart';
 import 'package:iljujob/widget/push_permission.dart';
 import 'package:iljujob/widget/worker_consent_sheet.dart';
@@ -197,24 +198,27 @@ class _HomeScreenState extends State<HomeScreen> {
                             ),
                           ),
                           if (p.deeplink != null)
-                            TextButton(
+                            AppTextLink(
+                              p.ctaLabel,
                               onPressed: () async {
                                 if (dontShow) await promoService.snooze(p);
                                 if (!context.mounted) return;
                                 Navigator.pop(context);
                                 await _openDeeplink(p.deeplink!);
                               },
-                              child: Text(p.ctaLabel),
                             ),
                           const SizedBox(width: 8),
-                          ElevatedButton(
-                            onPressed: () async {
-                              if (dontShow) await promoService.snooze(p);
-                              if (!context.mounted) return;
-                              Navigator.pop(context);
-                            },
-                            child: const Text(
-                              '닫기'),
+                          SizedBox(
+                            width: 72,
+                            child: AppPrimaryButton(
+                              height: 44,
+                              onPressed: () async {
+                                if (dontShow) await promoService.snooze(p);
+                                if (!context.mounted) return;
+                                Navigator.pop(context);
+                              },
+                              label: '닫기',
+                            ),
                           ),
                         ],
                       ),

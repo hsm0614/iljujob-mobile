@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../config/app_theme.dart';
 import '../../data/services/agent_service.dart';
 import '../../data/services/screen_analytics_service.dart';
+import '../../widget/app_kit.dart';
 import '../../widget/app_ui.dart';
 
 /// 일주 매니저 2호: 지원 0명 공고 — 원인과 고친 안, [이대로 고치기] 한 번 (2026-11-12)
@@ -107,22 +108,14 @@ class _JobRescueScreenState extends State<JobRescueScreen> {
           ? AppBottomBar(
               child: Row(children: [
                 Expanded(
-                  child: SizedBox(
+                  child: AppGrayButton(
                     height: 52,
-                    child: FilledButton(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: AppColors.bgMuted,
-                        foregroundColor: AppColors.textBody,
-                        textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md)),
-                      ),
-                      onPressed: () {
-                        _decided = true;
-                        _log('job_revive_dismiss', {'via': 'button'});
-                        Navigator.pop(context, false);
-                      },
-                      child: const Text('그냥 둘게요'),
-                    ),
+                    onPressed: () {
+                      _decided = true;
+                      _log('job_revive_dismiss', {'via': 'button'});
+                      Navigator.pop(context, false);
+                    },
+                    label: '그냥 둘게요',
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -227,20 +220,7 @@ class _JobRescueScreenState extends State<JobRescueScreen> {
                   Text(diagnoses[i]['detail']?.toString() ?? '', style: _detail),
                   if (diagnoses[i]['code'] == 'LOW_VIEWS') ...[
                     const SizedBox(height: 12),
-                    SizedBox(
-                      height: 40,
-                      child: FilledButton(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.primaryLight,
-                          foregroundColor: AppColors.primary,
-                          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                        ),
-                        onPressed: () => _openNearby(title),
-                        child: const Text('근처 알바생에게 알리기'),
-                      ),
-                    ),
+                    AppHeadPill('근처 알바생에게 알리기', onPressed: () => _openNearby(title)),
                   ],
                 ]),
               ),

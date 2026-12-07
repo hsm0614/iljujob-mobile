@@ -23,6 +23,7 @@ import 'package:iljujob/data/services/authenticated_http_client.dart';
 import 'package:iljujob/config/app_theme.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 
+import 'package:iljujob/widget/app_kit.dart';
 import 'package:iljujob/widget/app_ui.dart';
 import 'package:iljujob/widget/whats_new_card.dart';
 import 'package:iljujob/presentation/ari/ari_owner_screens.dart';
@@ -2160,7 +2161,10 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                                         ),
                                       ),
                                       const SizedBox(width: 8),
-                                      ElevatedButton(
+                                      SizedBox(
+                                        width: 76,
+                                        child: AppPrimaryButton(
+                                        loading: searching,
                                         onPressed:
                                             searching
                                                 ? null
@@ -2197,19 +2201,8 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                                                     });
                                                   }
                                                 },
-                                        child:
-                                            searching
-                                                ? const SizedBox(
-                                                  width: 18,
-                                                  height: 18,
-                                                  child:
-                                                      CircularProgressIndicator(
-                                                        color: Colors.white,
-                                                        strokeWidth: 2,
-                                                      ),
-                                                )
-                                                : const Text(
-                                                  '검색'),
+                                        label: '검색',
+                                      ),
                                       ),
                                     ],
                                   ),
@@ -2425,10 +2418,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
               '거리 설정',
               style: TextStyle(fontWeight: FontWeight.bold, fontSize: AppFontSize.body1),
             ),
-            TextButton(
-              onPressed: () => setState(() => _distanceExpanded = false),
-              child: const Text('접기'),
-            ),
+            AppTextLink('접기', onPressed: () => setState(() => _distanceExpanded = false)),
             Text(
               '${selectedDistance.toStringAsFixed(0)}km',
               style: AppTextStyles.h3, // 정보 — 파랑은 슬라이더(누르는 것)만
@@ -2651,23 +2641,13 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                  SizedBox(
-                    height: 52,
-                    child: TextButton.icon(
-                      style: TextButton.styleFrom(
-                        backgroundColor: AppColors.primaryLight,
-                        foregroundColor: AppColors.primary,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(AppRadius.md),
-                        ),
-                      ),
-                      onPressed: () async {
-                        Navigator.pop(ctx);
-                        await _useCurrentLocation();
-                      },
-                      icon: const Icon(Icons.my_location_rounded, size: 18),
-                      label: const Text('현재 위치로 보기'),
-                    ),
+                  AppPrimaryButton(
+                    onPressed: () async {
+                      Navigator.pop(ctx);
+                      await _useCurrentLocation();
+                    },
+                    icon: Icons.my_location_rounded,
+                    label: '현재 위치로 보기',
                   ),
                   const SizedBox(height: 8),
                   ListTile(
@@ -2852,14 +2832,10 @@ class _HomeMainScreenState extends State<HomeMainScreen>
           // 일반 검색으로 안 잡히는 건 문장으로 — 같은 검색 안에서 AI로 넘어간다
           Align(
             alignment: Alignment.centerLeft,
-            child: TextButton.icon(
+            child: AppTextLink(
+              "'주말 성수 카페'처럼 문장으로 찾아보기",
+              icon: Icons.auto_awesome_outlined,
               onPressed: () => _showAiSearchSheet(searchQuery.trim()),
-              icon: const Icon(Icons.auto_awesome_outlined, size: 16),
-              label: const Text("'주말 성수 카페'처럼 문장으로 찾아보기"),
-              style: TextButton.styleFrom(
-                foregroundColor: AppColors.primary,
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-              ),
             ),
           ),
         ],
@@ -3102,11 +3078,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                   padding: const EdgeInsets.only(right: 8),
                   child: Text(trailing, style: AppTextStyles.body2),
                 )
-              : TextButton(
-                  onPressed: onTrailing,
-                  style: TextButton.styleFrom(foregroundColor: AppColors.textSecondary),
-                  child: Text(trailing),
-                ),
+              : AppTextLink(trailing, gray: true, onPressed: onTrailing),
       ],
     ),
   );
@@ -3201,15 +3173,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
           Container(
             color: AppColors.bgCard,
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-            child: TextButton(
-              onPressed: () => _setScope('nationwide'),
-              style: TextButton.styleFrom(
-                minimumSize: const Size.fromHeight(48),
-                foregroundColor: AppColors.primary,
-                textStyle: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w600),
-              ),
-              child: Text('전국 공고 $_nationwideCount개 보기'),
-            ),
+            child: Center(child: AppTextLink('전국 공고 $_nationwideCount개 보기', onPressed: () => _setScope('nationwide'))),
           ),
       ],
     );

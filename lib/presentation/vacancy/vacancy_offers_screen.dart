@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import '../../config/app_theme.dart';
 import '../../data/services/vacancy_service.dart';
 import '../../main.dart' show openChatRoomById;
+import '../../widget/app_kit.dart';
 import '../../widget/app_ui.dart';
 
 /// 알바생: 받은 대체 근무 제안 — [할게요] 먼저 누른 한 명만 확정 (2026-11-11)
@@ -105,17 +106,18 @@ class _VacancyOffersScreenState extends State<VacancyOffersScreen> {
                             const SizedBox(height: 16),
                             Row(children: [
                               Expanded(
-                                child: OutlinedButton(
+                                child: AppGrayButton(
+                                  height: 52,
                                   onPressed: busy ? null : () => _answer(o, false),
-                                  child: const Text('어려워요'),
+                                  label: '어려워요',
                                 ),
                               ),
                               const SizedBox(width: 10),
                               Expanded(
                                 flex: 2,
-                                child: ElevatedButton(
+                                child: AppPrimaryButton(
                                   onPressed: busy ? null : () => _answer(o, true),
-                                  child: const Text('할게요'),
+                                  label: '할게요',
                                 ),
                               ),
                             ]),

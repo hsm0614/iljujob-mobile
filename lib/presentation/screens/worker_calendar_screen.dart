@@ -1,3 +1,4 @@
+import 'package:iljujob/widget/app_kit.dart';
 import 'package:iljujob/widget/app_ui.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -873,21 +874,18 @@ class _WorkerCalendarScreenState extends State<WorkerCalendarScreen> {
             children: [
               // 안내문이 '기록하면 계산돼요'인데 진한 버튼은 '근처 공고 보기'였다 → 캘린더의 일(기록)을 주 버튼으로(12-05 디자인 점수)
               Expanded(
-                child: FilledButton(
+                child: AppPrimaryButton(
                   onPressed:
                       () => _openEditSheet(
                         forceDate: _selectedDay ?? _dateOnly(DateTime.now()),
                       ),
-                  child: const FittedBox(child: Text('근무 기록하기', maxLines: 1)),
+                  label: '근무 기록하기',
                 ),
               ),
               if (widget.onGoHome != null) ...[
                 const SizedBox(width: 8),
                 Expanded(
-                  child: OutlinedButton(
-                    onPressed: widget.onGoHome,
-                    child: const FittedBox(child: Text('근처 공고 보기', maxLines: 1)),
-                  ),
+                  child: AppGrayButton(height: 52, onPressed: widget.onGoHome, label: '근처 공고 보기'),
                 ),
               ],
             ],
@@ -1996,24 +1994,15 @@ class _SessionEditSheetState extends State<SessionEditSheet> {
                         const SizedBox(width: 8),
                       Expanded(
                         flex: 2,
-                        child: ElevatedButton(
+                        child: AppPrimaryButton(
+                          loading: _saving,
                           onPressed: _saving ? null : _save,
-                          child:
-                              _saving
-                                  ? const SizedBox(
-                                    width: 18,
-                                    height: 18,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: Colors.white,
-                                    ),
-                                  )
-                                  : Text(
-                                    widget.isEdit
-                                        ? '저장'
-                                        : (_isRepeat && _repeatEndDate != null
-                                            ? '${_generateRepeatDates().length}일 추가'
-                                            : '추가')),
+                          label:
+                              widget.isEdit
+                                  ? '저장'
+                                  : (_isRepeat && _repeatEndDate != null
+                                      ? '${_generateRepeatDates().length}일 추가'
+                                      : '추가'),
                         ),
                       ),
                     ],

@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:iljujob/widget/app_kit.dart';
 import 'package:iljujob/widget/app_motion.dart';
+import 'package:iljujob/widget/app_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
 
@@ -284,30 +286,20 @@ class _ReviewScreenState extends State<ReviewScreen> {
                 child: Row(
                   children: [
                     Expanded(
-                      child: OutlinedButton(
+                      child: AppGrayButton(
+                        height: 52,
                         onPressed:
                             isSubmitting ? null : () => Navigator.pop(context),
-                        child: const Text(
-                          '나중에'),
+                        label: '나중에',
                       ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: ElevatedButton(
+                      child: AppPrimaryButton(
+                        loading: isSubmitting,
                         onPressed:
                             (_isValid && !isSubmitting) ? _submitReview : null,
-                        child:
-                            isSubmitting
-                                ? const SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
-                                  ),
-                                )
-                                : const Text(
-                                  '작성 완료'),
+                        label: '작성 완료',
                       ),
                     ),
                   ],

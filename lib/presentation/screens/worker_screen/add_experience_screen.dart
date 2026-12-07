@@ -403,20 +403,10 @@ class _AddExperienceScreenState extends State<AddExperienceScreen> {
         top: false,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-          child: SizedBox(
-            height: 52,
-            child: ElevatedButton(
-              onPressed: isSaving ? null : _submit,
-              child:
-                  isSaving
-                      ? const SizedBox(
-                        height: 22,
-                        width: 22,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                      : Text(
-                        _isEdit ? '수정 완료' : '입력 완료'),
-            ),
+          child: AppPrimaryButton(
+            loading: isSaving,
+            onPressed: isSaving ? null : _submit,
+            label: _isEdit ? '수정 완료' : '입력 완료',
           ),
         ),
       ),
