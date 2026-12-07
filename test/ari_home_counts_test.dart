@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:io';
+import 'package:iljujob/presentation/ari/work_tab/work_tab.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -66,7 +68,14 @@ void main() {
     'button': '보기',
     'action': {'type': 'applicants'},
   };
-  Future<void> showHome(WidgetTester t, Map<String, dynamic> response, {VoidCallback? onOpen}) async {
+  Future<void> showHome(
+    WidgetTester t,
+    Map<String, dynamic> response, {
+    VoidCallback? onOpen,
+    ValueChanged<int>? onWork,
+    Map board = const {},
+    List days = const [],
+  }) async {
     SharedPreferences.setMockInitialValues({});
     await http.runWithClient(
       () async {
@@ -77,7 +86,10 @@ void main() {
                   (context) => MediaQuery(
                     data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(1.6)),
                     child: Scaffold(
-                      body: SizedBox(width: 320, child: AriFirstLine(key: UniqueKey(), onOpenApplicants: onOpen)),
+                      body: SizedBox(
+                        width: 320,
+                        child: AriFirstLine(key: UniqueKey(), onOpenApplicants: onOpen, onOpenWork: onWork),
+                      ),
                     ),
                   ),
             ),
@@ -86,33 +98,119 @@ void main() {
         await t.pumpAndSettle();
       },
       () => MockClient(
-        (request) async =>
-            http.Response(jsonEncode(response), 200, headers: {'content-type': 'application/json; charset=utf-8'}),
+        (request) async => http.Response(
+          jsonEncode(switch (request.url.path.split('/').last) {
+            'today' => {'counts': board},
+            'week-records' => {'days': days},
+            _ => response,
+          }),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        ),
       ),
     );
   }
 
   testWidgets('폭 320, 글자 1.6배에서 항목 단위로 줄을 바꾸고 기존 동작을 유지한다', (t) async {
     var opened = false;
-    await showHome(t, {
-      'line': line,
-      'counts': {
-        'total': 6,
-        'on_time': 3,
-        'late': 1,
-        'not_in_yet': 1,
-        'upcoming': 1,
-        'missing_out': 2,
-        'pending_checkin': 1,
+    await showHome(
+      t,
+      {
+        'line': line,
+        'counts': {
+          'total': 6,
+          'on_time': 3,
+          'late': 1,
+          'not_in_yet': 1,
+          'upcoming': 1,
+          'missing_out': 2,
+          'pending_checkin': 1,
+        },
       },
-    }, onOpen: () => opened = true);
-    for (final label in ['오늘 근무 6', '출근 3', '지각 1', '미출근 1', '예정 1', '퇴근 누락 2', '출근 요청 대기 1']) {
+      board: {'work': 3, 'late': 1, 'no': 2, 'plan': 4},
+      onOpen: () => opened = true,
+    );
+    for (final label in ['근무 중 3', '지각 1', '결근 2', '출근 전 4']) {
       expect(find.text(label), findsOneWidget);
     }
-    expect(t.getTopLeft(find.text('미출근 1')).dy, greaterThan(t.getTopLeft(find.text('오늘 근무 6')).dy));
+    expect(find.text('오늘 근무 6'), findsNothing);
     await t.tap(find.text('보기'));
     expect(opened, isTrue);
     expect(t.takeException(), isNull);
+  });
+
+  testWidgets('홈 확인과 근무 목록은 각각 출퇴근과 오늘을 연다', (t) async {
+    int? tab;
+    await showHome(
+      t,
+      {
+        'line': {
+          'text': '끝난 근무 4건 확인해 주세요',
+          'button': '확인',
+          'action': {'type': 'confirm_end'},
+        },
+      },
+      days: [
+        {
+          'reasons': ['누락', '시급'],
+        },
+        {'reasons': []},
+      ],
+      onWork: (i) => tab = i,
+    );
+    expect(find.text('확인할 것 1건'), findsOneWidget);
+    await t.tap(find.text('확인'));
+    expect(tab, 2);
+    await t.tap(find.text('근무 목록'));
+    expect(tab, 0);
+  });
+
+  testWidgets('홈과 근무의 상태별 숫자와 먼저 볼 기록 수가 같다', (t) async {
+    final fixture = jsonDecode(File('test/fixtures/work_tab/one_site.json').readAsStringSync()) as Map;
+    final counts = {'work': 2, 'late': 1, 'no': 3, 'plan': 4};
+    fixture['/board/today']['counts'] = counts;
+    fixture['/home-line'] = {
+      'line': line,
+      'counts': {'total': 99},
+    };
+    fixture['/board/week-records'] = {
+      'days': [
+        {
+          'reasons': ['퇴근 누락'],
+        },
+        {
+          'reasons': ['출근 없음'],
+        },
+        {'reasons': []},
+      ],
+    };
+    SharedPreferences.setMockInitialValues({'work_tab_intro_v1': true});
+    await http.runWithClient(
+      () async {
+        await t.pumpWidget(const MaterialApp(home: Scaffold(body: AriFirstLine())));
+        await t.pumpAndSettle();
+        final labels = {'근무 중': 2, '지각': 1, '결근': 3, '출근 전': 4};
+        for (final e in labels.entries) {
+          expect(find.text('${e.key} ${e.value}'), findsOneWidget);
+        }
+        expect(find.text('확인할 것 2건'), findsOneWidget);
+        await t.pumpWidget(MaterialApp(home: Scaffold(body: WorkTab(date: DateTime(2026, 12, 7)))));
+        await t.pumpAndSettle();
+        for (final e in labels.entries) {
+          final column = t
+              .widgetList<Column>(find.ancestor(of: find.text(e.key), matching: find.byType(Column)))
+              .firstWhere((c) => c.children.whereType<Text>().any((w) => w.data == e.key));
+          expect(column.children.whereType<Text>().first.data, '${e.value}');
+        }
+        await t.tap(find.text('출퇴근'));
+        await t.pumpAndSettle();
+        expect(find.text('확인할 것 2건'), findsOneWidget);
+      },
+      () => MockClient(
+        (r) async =>
+            http.Response.bytes(utf8.encode(jsonEncode(fixture[r.url.path.replaceFirst('/api/ari', '')] ?? {})), 200),
+      ),
+    );
   });
 
   testWidgets('옛 응답과 오늘 0건은 기존 한 줄만 표시한다', (t) async {

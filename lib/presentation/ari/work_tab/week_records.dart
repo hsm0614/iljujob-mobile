@@ -1,16 +1,5 @@
 part of 'work_tab.dart';
 
-List<BoardJson> _weekDays(BoardJson data) {
-  final records = boardRows(data['records']);
-  if (records.isNotEmpty) return records;
-  final direct = boardRows(data['days']);
-  if (direct.isNotEmpty) return direct;
-  return [
-    for (final p in boardRows(data['people']))
-      for (final d in boardRows(p['days'])) {'name': p['name'], ...d},
-  ];
-}
-
 class WeekRecordsScreen extends StatefulWidget {
   final AriBoardService service;
   final String monday;
@@ -127,11 +116,8 @@ class _WeekRecordsScreenState extends State<WeekRecordsScreen> {
               )
               : const AppSkeletonList();
         final data = snap.requireData;
-        final days = _weekDays(data);
-        final needs =
-            days
-                .where((d) => (d['reasons'] as List?)?.isNotEmpty == true)
-                .toList();
+        final days = boardWeekDays(data);
+        final needs = days.where(boardNeedsReview).toList();
         final confirmable =
             days.where((d) => d['confirmable'] == true).toList();
         final people = boardRows(data['people']);

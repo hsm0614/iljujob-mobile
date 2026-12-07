@@ -107,7 +107,8 @@ extension _WorkWeek on _WorkTabState {
       );
     }
 
-    final addButton = TextButton(
+    final addButton = OutlinedButton(
+      style: _borderButton,
       onPressed:
           () => run(
             () => editSlot({
@@ -119,21 +120,26 @@ extension _WorkWeek on _WorkTabState {
     return [
       if (sites.length > 1) toggle(bySite, changeWeekView),
       _card([
-        _heading(weekOffset == 0 ? '이번 주 근무표' : '근무표'),
         weekPicker(),
-        if (slots.isEmpty) ...[
+        if (slots.isEmpty)
           Text(weekOffset == 0 ? '이번 주 근무표가 비어 있어요' : '선택한 주 근무표가 비어 있어요'),
-          Align(alignment: Alignment.centerLeft, child: addButton),
-        ],
-        if (slots.isEmpty ||
-            (weekOffset == 0 && slots.length < people.length * 7))
-          Align(
-            alignment: Alignment.centerLeft,
-            child: OutlinedButton(
-              onPressed: () => run(() => copyLastWeek(week)),
-              child: const Text('지난주 그대로 복사'),
-            ),
-          ),
+        Row(
+          children: [
+            if (slots.isEmpty ||
+                (weekOffset == 0 && slots.length < people.length * 7)) ...[
+              Flexible(
+                flex: 3,
+                child: OutlinedButton(
+                  style: _borderButton,
+                  onPressed: () => run(() => copyLastWeek(week)),
+                  child: const Text('지난주 그대로 복사', textAlign: TextAlign.center),
+                ),
+              ),
+              const SizedBox(width: 8),
+            ],
+            Flexible(flex: 2, child: addButton),
+          ],
+        ),
         if (week.isNotEmpty)
           LayoutBuilder(
             builder:
@@ -157,21 +163,22 @@ extension _WorkWeek on _WorkTabState {
                         ),
                       ),
                     ),
-                    row(
-                      '빈자리',
-                      (i) => Column(
-                        children: [
-                          for (final s in open.where(
-                            (s) => s['date'] == dateAt(i),
-                          ))
-                            block(
-                              '채우기',
-                              () => run(() => fill(s, week, sites)),
-                              vacant: true,
-                            ),
-                        ],
+                    if (open.isNotEmpty)
+                      row(
+                        '빈자리',
+                        (i) => Column(
+                          children: [
+                            for (final s in open.where(
+                              (s) => s['date'] == dateAt(i),
+                            ))
+                              block(
+                                '채우기',
+                                () => run(() => fill(s, week, sites)),
+                                vacant: true,
+                              ),
+                          ],
+                        ),
                       ),
-                    ),
                     if (bySite)
                       for (final site in sites)
                         row(site['name'], (i) {
@@ -274,7 +281,6 @@ extension _WorkWeek on _WorkTabState {
           ),
         if (missing > 0) Text('계산 안 된 $missing건', style: AppTextStyles.caption),
       ]),
-      if (slots.isNotEmpty) addButton,
     ];
   }
 }

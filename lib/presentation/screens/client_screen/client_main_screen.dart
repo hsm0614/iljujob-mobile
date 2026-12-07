@@ -453,6 +453,7 @@ class _ClientMainScreenState extends State<ClientMainScreen>
   }
 
   void _onItemTapped(int index) {
+    if (index == 1) _workSubtab = 0;
     setState(() => _selectedIndex = index);
 
     if (index == 2) {
@@ -476,7 +477,7 @@ class _ClientMainScreenState extends State<ClientMainScreen>
     }
   }
 
-  final Widget _attendance = const WorkTab();
+  int _workSubtab = 0;
   bool get _att => AriService.attendanceTab.value;
 
   Future<void> _refreshApplicantBadge() async {
@@ -518,6 +519,13 @@ class _ClientMainScreenState extends State<ClientMainScreen>
       const WorkerMapScreen(),
       ClientHomeScreen(
         api: _api,
+        onOpenWork: (tab) {
+          AriService.attendanceTab.value = true;
+          setState(() {
+            _workSubtab = tab;
+            _selectedIndex = 1;
+          });
+        },
         onOpenApplicants: () => setState(() => _selectedIndex = 0),
       ),
       ChatListScreen(onMessagesRead: _fetchUnreadCount),
@@ -636,7 +644,7 @@ class _ClientMainScreenState extends State<ClientMainScreen>
                     const SizedBox(width: 8),
                   ],
                 ),
-                body: _attendance,
+                body: WorkTab(initialTab: _workSubtab),
               )
               : _cachedScreens[_selectedIndex],
       bottomNavigationBar: _buildBottomNav(),

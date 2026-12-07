@@ -176,7 +176,12 @@ extension _WorkActions on _WorkTabState {
     }
   }
 
-  Future<void> editSlot(BoardJson s, List<BoardJson> sites) async {
+  Future<void> editSlot(
+    BoardJson s,
+    List<BoardJson> sites, {
+    bool wageOnly = false,
+  }) async {
+    int? wage;
     var start = s['start'] as String? ?? '09:00',
         end = s['end'] as String? ?? '18:00';
     var site = s['site_id'] ?? sites.firstOrNull?['id'];
@@ -185,89 +190,110 @@ extension _WorkActions on _WorkTabState {
     final selectedDays = <int>{DateTime.parse('${s['date']}').weekday};
     final save = await showAppSheet(
       context,
-      title: editing ? '시간 바꾸기' : '근무 추가',
+      title:
+          wageOnly
+              ? '시급 넣기'
+              : editing
+              ? '시간 바꾸기'
+              : '근무 추가',
       message: "${s['date']} · ${s['name'] ?? '빈자리'}",
       confirmLabel: '저장',
       cancelLabel: '취소',
-      child: StatefulBuilder(
-        builder:
-            (ctx, set) => Column(
-              children: [
-                if (sites.length > 1)
-                  DropdownButton<int>(
-                    isExpanded: true,
-                    value: site,
-                    items: [
-                      for (final l in sites)
-                        DropdownMenuItem(
-                          value: l['id'] as int,
-                          child: Text(l['name']),
-                        ),
-                    ],
-                    onChanged: (v) => set(() => site = v),
-                  ),
-                for (final isStart in [true, false])
-                  TextButton(
-                    onPressed: () async {
-                      final parts = (isStart ? start : end).split(':');
-                      final t = await showTimePicker(
-                        context: ctx,
-                        initialTime: TimeOfDay(
-                          hour: int.parse(parts[0]),
-                          minute: int.parse(parts[1]),
-                        ),
-                      );
-                      if (t != null && ctx.mounted) {
-                        set(() {
-                          final hm =
-                              "${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}";
-                          if (isStart) {
-                            start = hm;
-                          } else {
-                            end = hm;
-                          }
-                        });
-                      }
-                    },
-                    child: Text(isStart ? '시작 $start' : '끝 $end'),
-                  ),
-                if (!editing)
-                  SwitchListTile(
-                    title: const Text('매주 반복'),
-                    value: repeat,
-                    onChanged:
-                        s['staff_id'] == null
-                            ? null
-                            : (v) => set(() => repeat = v),
-                  ),
-                if (repeat)
-                  Wrap(
-                    spacing: 4,
-                    children: [
-                      for (var i = 1; i <= 7; i++)
-                        ChoiceChip(
-                          label: Text('월화수목금토일'[i - 1]),
-                          selected: selectedDays.contains(i),
-                          onSelected:
-                              (v) => set(() {
-                                if (v) {
-                                  selectedDays.add(i);
-                                } else if (selectedDays.length > 1 ||
-                                    i !=
-                                        DateTime.parse(
-                                          '${s['date']}',
-                                        ).weekday) {
-                                  selectedDays.remove(i);
-                                }
-                              }),
-                        ),
-                    ],
-                  ),
-              ],
-            ),
-      ),
+      child:
+          wageOnly
+              ? TextField(
+                decoration: const InputDecoration(labelText: '이 근무의 시급 (원)'),
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                onChanged: (value) => wage = int.tryParse(value),
+              )
+              : StatefulBuilder(
+                builder:
+                    (ctx, set) => Column(
+                      children: [
+                        if (sites.length > 1)
+                          DropdownButton<int>(
+                            isExpanded: true,
+                            value: site,
+                            items: [
+                              for (final l in sites)
+                                DropdownMenuItem(
+                                  value: l['id'] as int,
+                                  child: Text(l['name']),
+                                ),
+                            ],
+                            onChanged: (v) => set(() => site = v),
+                          ),
+                        for (final isStart in [true, false])
+                          TextButton(
+                            onPressed: () async {
+                              final parts = (isStart ? start : end).split(':');
+                              final t = await showTimePicker(
+                                context: ctx,
+                                initialTime: TimeOfDay(
+                                  hour: int.parse(parts[0]),
+                                  minute: int.parse(parts[1]),
+                                ),
+                              );
+                              if (t != null && ctx.mounted) {
+                                set(() {
+                                  final hm =
+                                      "${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}";
+                                  if (isStart) {
+                                    start = hm;
+                                  } else {
+                                    end = hm;
+                                  }
+                                });
+                              }
+                            },
+                            child: Text(isStart ? '시작 $start' : '끝 $end'),
+                          ),
+                        if (!editing)
+                          SwitchListTile(
+                            title: const Text('매주 반복'),
+                            value: repeat,
+                            onChanged:
+                                s['staff_id'] == null
+                                    ? null
+                                    : (v) => set(() => repeat = v),
+                          ),
+                        if (repeat)
+                          Wrap(
+                            spacing: 4,
+                            children: [
+                              for (var i = 1; i <= 7; i++)
+                                ChoiceChip(
+                                  label: Text('월화수목금토일'[i - 1]),
+                                  selected: selectedDays.contains(i),
+                                  onSelected:
+                                      (v) => set(() {
+                                        if (v) {
+                                          selectedDays.add(i);
+                                        } else if (selectedDays.length > 1 ||
+                                            i !=
+                                                DateTime.parse(
+                                                  '${s['date']}',
+                                                ).weekday) {
+                                          selectedDays.remove(i);
+                                        }
+                                      }),
+                                ),
+                            ],
+                          ),
+                      ],
+                    ),
+              ),
     );
     if (!save) return;
+    if (wageOnly) {
+      final amount = wage;
+      if (amount == null || amount < 1000 || amount > 1000000) {
+        throw AriException('시급은 1,000~1,000,000원으로 적어 주세요.');
+      }
+      await api.update(s['slot_id'], {'hourly_wage': amount});
+      return;
+    }
     if (start == end) throw AriException('시작과 끝 시간을 다르게 골라 주세요.');
     final times = {'start_time': start, 'end_time': end};
     if (editing) {

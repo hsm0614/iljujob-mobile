@@ -10,6 +10,33 @@ typedef BoardJson = Map<String, dynamic>;
 List<BoardJson> boardRows(Object? value) =>
     value is List ? value.whereType<BoardJson>().toList() : [];
 
+const boardStatusLabels = {
+  'work': '근무 중',
+  'late': '지각',
+  'no': '결근',
+  'plan': '출근 전',
+};
+
+List<BoardJson> boardWeekDays(BoardJson data) {
+  final records = boardRows(data['records']);
+  if (records.isNotEmpty) return records;
+  final direct = boardRows(data['days']);
+  if (direct.isNotEmpty) return direct;
+  return [
+    for (final p in boardRows(data['people']))
+      for (final d in boardRows(p['days'])) {'name': p['name'], ...d},
+  ];
+}
+
+bool boardNeedsReview(BoardJson day) =>
+    (day['reasons'] as List?)?.isNotEmpty == true;
+
+int boardReviewCount(BoardJson records) =>
+    boardWeekDays(records).where(boardNeedsReview).length;
+
+String previousMonday(DateTime day) =>
+    ariYmd(day.subtract(Duration(days: day.weekday + 6)));
+
 class AriBoardService {
   const AriBoardService();
 
@@ -60,9 +87,12 @@ class AriBoardService {
     final response = await AuthenticatedHttpClient.get(
       Uri.parse('$baseUrl/api/ari${exportPath(from, to, by)}'),
     );
-    if (response.statusCode >= 300) throw AriException('기록을 받지 못했어요. 다시 해 주세요.');
+    if (response.statusCode >= 300) {
+      throw AriException('기록을 받지 못했어요. 다시 해 주세요.');
+    }
     return response.bodyBytes;
   }
+
   Future<BoardJson> pay(String from, String to, bool bySite) => request(
     'GET',
     '/board/pay?from=$from&to=$to&by=${bySite ? 'site' : 'person'}',

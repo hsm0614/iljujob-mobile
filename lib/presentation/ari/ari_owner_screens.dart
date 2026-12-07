@@ -7,6 +7,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../config/app_theme.dart';
 import '../../data/services/ari_service.dart';
+import '../../data/services/ari_board_service.dart';
 import '../../widget/app_toss.dart';
 import '../../widget/app_ui.dart';
 import '../../widget/picker_sheets.dart';
@@ -112,11 +113,15 @@ class _AriLine extends StatelessWidget {
 /// 시범 가게가 아니면 line:null → 안 보인다.
 class AriFirstLine extends StatefulWidget {
   final EdgeInsets margin;
+
   /// 위에 더 급한 카드(공개 일정 고치기)가 있으면 '챙길 일 없어요'는 숨긴다 — 바로 위 경고와 말이 엇갈렸다(재채점 12-06)
   final bool hideWhenEmpty;
+
   /// [보기]가 지원자일 때 — 지원자 탭으로 넘긴다(홈은 탭 안에 있어서 새 화면 대신 탭 바꾸기)
   final VoidCallback? onOpenApplicants;
+  final ValueChanged<int>? onOpenWork;
   const AriFirstLine({
+    this.onOpenWork,
     super.key,
     this.margin = const EdgeInsets.fromLTRB(16, 8, 16, 4),
     this.hideWhenEmpty = false,
@@ -138,7 +143,26 @@ class _AriFirstLineState extends State<AriFirstLine> {
   Future<void> _load() async {
     try {
       final l = await AriService.homeLine();
-      if (mounted) setState(() => _response = l);
+      if (l['line'] != null) {
+        const board = AriBoardService();
+        final date = ariTodayYmd();
+        final results = await Future.wait([
+          board.today(date).catchError((_) => <String, dynamic>{}),
+          board.weekRecords(previousMonday(DateTime.parse(date))).catchError((_) => <String, dynamic>{}),
+        ]);
+        if (mounted) {
+          setState(
+            () =>
+                _response = {
+                  'line': l['line'],
+                  'counts': results[0]['counts'],
+                  'reviews': results[1].isEmpty ? null : boardReviewCount(results[1]),
+                },
+          );
+        }
+      } else if (mounted) {
+        setState(() => _response = null);
+      }
     } catch (_) {
       if (mounted) setState(() => _response = null); // 꺼짐·통신 오류 = 안 보임
     }
@@ -178,29 +202,33 @@ class _AriFirstLineState extends State<AriFirstLine> {
     final none = action['type'] == null || action['type'] == 'none';
     final counts = _response?['counts'] as Map?;
     final summary = <List<String>>[];
-    if (counts != null && (counts['total'] as int? ?? 0) > 0) {
-      final upcoming = counts['upcoming'] as int? ?? 0;
-      summary.add([
-        '오늘 근무 ${counts['total']}',
-        '출근 ${counts['on_time']}',
-        '지각 ${counts['late']}',
-        '미출근 ${counts['not_in_yet']}',
-        if (upcoming > 0) '예정 $upcoming',
-      ]);
-      final alerts = [
-        if ((counts['missing_out'] as int? ?? 0) > 0) '퇴근 누락 ${counts['missing_out']}',
-        if ((counts['pending_checkin'] as int? ?? 0) > 0) '출근 요청 대기 ${counts['pending_checkin']}',
-      ];
-      if (alerts.isNotEmpty) summary.add(alerts);
+    if (counts != null && boardStatusLabels.keys.any((k) => (counts[k] ?? 0) > 0)) {
+      summary.add([for (final e in boardStatusLabels.entries) '${e.value} ${counts[e.key] ?? 0}']);
     }
-    if (none && widget.hideWhenEmpty && summary.isEmpty) return const SizedBox.shrink();
+    final reviews = _response?['reviews'] as int?;
+    final review = (reviews ?? 0) > 0;
+    final ended = action['type'] == 'confirm_end';
+    if (!review && (none || ended) && widget.hideWhenEmpty && summary.isEmpty) return const SizedBox.shrink();
     return _AriLine(
       label: '아리',
-      title: '${l['text']}',
+      title:
+          review
+              ? '확인할 것 $reviews건'
+              : ended
+              ? (reviews == null ? '출퇴근 기록 보기' : '확인할 일 없어요')
+              : '${l['text']}',
       summary: summary,
-      button: l['button'] as String?,
-      onTap: () => _open(action),
-      onAll: none ? null : () => _open(const {}),
+      button:
+          review
+              ? '확인'
+              : ended
+              ? null
+              : l['button'] as String?,
+      onTap:
+          review || ended || none
+              ? () => widget.onOpenWork?.call(review || (ended && reviews == null) ? 2 : 0)
+              : () => _open(action),
+      onAll: () => widget.onOpenWork?.call(0),
       margin: widget.margin,
     );
   }

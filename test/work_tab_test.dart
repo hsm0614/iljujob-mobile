@@ -125,6 +125,19 @@ void main() {
       );
       expect(find.textContaining('3시간 52분 지남'), findsOneWidget);
       expect(find.textContaining('계산 안 된'), findsNothing);
+      await tester.tap(find.text('출퇴근'));
+      await tester.pumpAndSettle();
+      final todayRow = find.widgetWithText(ListTile, '서준').first;
+      expect(
+        find.descendant(
+          of: todayRow,
+          matching: find.widgetWithText(
+            OutlinedButton,
+            elapsed == 0 ? '대타 찾기' : '연락해 보기',
+          ),
+        ),
+        findsOneWidget,
+      );
     });
   }
   testWidgets('종료 직전 공고 근무는 채팅을 열고 결근은 확인 후 기록한다', (tester) async {
@@ -178,7 +191,44 @@ void main() {
       findsNothing,
     );
     expect(find.text('계산 안 된 2건'), findsOneWidget);
+    expect(find.text('빈자리'), findsNothing);
+    expect(
+      tester.getCenter(find.text('지난주 그대로 복사')).dy,
+      tester.getCenter(find.text('근무 추가')).dy,
+    );
   });
+  testWidgets('먼저 볼 이유가 없는 확인 가능 기록은 띠를 숨긴다', (tester) async {
+    final api = FixtureService('one_site');
+    api.data['/board/week-records'] = {
+      'days': [
+        {'confirmable': true, 'reasons': []},
+      ],
+    };
+    await small(tester, WorkTab(service: api, initialTab: 2));
+    expect(find.textContaining('확인할 것'), findsNothing);
+    expect(find.text('어제'), findsOneWidget);
+  });
+
+  testWidgets('인건비 사유를 나누고 선택한 근무에 시급만 저장한다', (tester) async {
+    final api = FixtureService('one_site');
+    final shifts = api.data['/attendance']['shifts'];
+    shifts[0]['pay_status'] = 'no_wage';
+    shifts[2].addAll({'pay_status': 'pending', 'in_at': '2026-12-07T00:00Z'});
+    await small(
+      tester,
+      WorkTab(service: api, initialTab: 4, date: DateTime(2026, 12, 7)),
+    );
+    expect(find.text('민지님 시급이 없어요 · 1건'), findsOneWidget);
+    expect(find.text('시급제가 아니라 시간만 · 1건'), findsOneWidget);
+    expect(find.text('오늘 근무 중 · 1건'), findsOneWidget);
+    await tester.tap(find.text('시급 넣기'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '12000');
+    await tester.tap(find.text('저장'));
+    await tester.pumpAndSettle();
+    expect(api.bodies['PATCH /slots/1'], {'hourly_wage': 12000});
+  });
+
   testWidgets('지난주 확인 띠와 퇴근 누락 일수·날짜·시간', (tester) async {
     final api = FixtureService('one_site');
     final record = {
@@ -253,7 +303,8 @@ void main() {
     expect(inRow('민지', '지원자에서 뽑음'), findsOneWidget);
     expect(inRow('서준', '지원자에서 뽑음'), findsNothing);
     expect(inRow('서준', '출근 링크'), findsOneWidget);
-    await tester.tap(find.text('링크 보내기'));
+    expect(find.text('링크 보내기'), findsNothing);
+    await tester.tap(find.widgetWithText(OutlinedButton, '출근 링크').first);
     await tester.pumpAndSettle();
     expect(
       find.descendant(
@@ -262,8 +313,7 @@ void main() {
       ),
       findsNothing,
     );
-    await tester.tap(find.textContaining('서준').last);
-    await tester.pumpAndSettle();
+
     expect(shared, contains('서준님'));
     expect(shared, contains('https://example.test/checkin'));
   });
@@ -278,6 +328,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('이번 주 근무표가 비어 있어요'), findsOneWidget);
     expect(find.text('지난주 그대로 복사'), findsOneWidget);
+    expect(find.text('빈자리'), findsNothing);
+    expect(find.widgetWithText(OutlinedButton, '근무 추가'), findsOneWidget);
     await tester.tap(find.text('근무 추가'));
     await tester.pumpAndSettle();
     expect(find.text('저장'), findsOneWidget);

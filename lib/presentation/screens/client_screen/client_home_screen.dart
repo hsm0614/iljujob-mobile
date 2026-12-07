@@ -87,8 +87,9 @@ class ClientHomeScreen extends StatefulWidget {
   final AiApi api;
   // 미확인 지원자 배너 탭 시 지원자관리 탭으로 전환 (main_screen이 넘김)
   final VoidCallback? onOpenApplicants;
+  final ValueChanged<int>? onOpenWork;
 
-  const ClientHomeScreen({super.key, required this.api, this.onOpenApplicants});
+  const ClientHomeScreen({super.key, required this.api, this.onOpenApplicants, this.onOpenWork});
 
   @override
   State<ClientHomeScreen> createState() => _ClientHomeScreenState();
@@ -1989,7 +1990,12 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
         children: [
           // 아리 첫 줄(#419) — 공고가 없어도. 시범 가게가 아니면 안 보인다
-          AriFirstLine(key: ValueKey(_ariTick), margin: const EdgeInsets.only(bottom: 16), onOpenApplicants: widget.onOpenApplicants),
+          AriFirstLine(
+            key: ValueKey(_ariTick),
+            margin: const EdgeInsets.only(bottom: 16),
+            onOpenWork: widget.onOpenWork,
+            onOpenApplicants: widget.onOpenApplicants,
+          ),
           Text(
             '${companyName.isEmpty ? '' : '$companyName '}사장님,\n오늘 사람이 필요하세요?',
             style: AppTextStyles.h1.copyWith(fontWeight: FontWeight.w700, height: 1.4),
@@ -2064,6 +2070,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
               child: AriFirstLine(
                 key: ValueKey(_ariTick),
                 hideWhenEmpty: myJobs.any((j) => _isLive(j) && _publishTooLate(j)),
+                onOpenWork: widget.onOpenWork,
                 onOpenApplicants: widget.onOpenApplicants,
               ),
             ), // 아리 한 줄(#419·12-06 home-line)
