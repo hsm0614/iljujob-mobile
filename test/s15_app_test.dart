@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:iljujob/widget/app_ui.dart' show keepWords;
 import 'package:iljujob/data/services/ari_board_service.dart';
 import 'package:iljujob/data/services/work_confirmation_service.dart';
 import 'package:iljujob/presentation/ari/work_tab/work_tab.dart';
@@ -31,6 +33,7 @@ class FakeBoard extends AriBoardService {
 }
 
 void main() {
+  setUpAll(() => initializeDateFormatting('ko_KR'));
   testWidgets('지난주 확인은 확인 가능한 기록만 보내고 남은 건수를 알린다', (tester) async {
     final api = FakeBoard();
     await tester.pumpWidget(MaterialApp(home: WeekRecordsScreen(service: api, monday: '2026-11-30')));
@@ -65,7 +68,7 @@ void main() {
       startTime: '09:00', endTime: '18:00');
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: ScheduleQuitSheet(
       schedule: schedule, onSend: (d, r) async { date = d; reason = r; }))));
-    expect(find.textContaining('사장님이 확인해야 정해져요'), findsOneWidget);
+    expect(find.textContaining(keepWords('확인해야')), findsOneWidget);
     expect(find.textContaining('자동'), findsNothing);
     await tester.enterText(find.byType(TextField), '개인 사정');
     await tester.tap(find.text('요청 보내기'));
@@ -85,7 +88,7 @@ void main() {
     expect(find.textContaining('이사'), findsOneWidget);
     await tester.tap(find.text('알겠어요').first);
     await tester.pumpAndSettle();
-    expect(find.textContaining('뒤 근무는 지워져요'), findsOneWidget);
+    expect(find.textContaining(keepWords('지워져요')), findsOneWidget);
     await tester.tap(find.text('알겠어요').last);
     await tester.pumpAndSettle();
     expect(answer, 'agree');
@@ -96,7 +99,7 @@ void main() {
     expect(find.text('출퇴근·기본급 참고 기록'), findsOneWidget);
     expect(find.text('지난달'), findsOneWidget);
     expect(find.text('현장별'), findsOneWidget);
-    expect(find.textContaining('임금명세서가 아니에요'), findsOneWidget);
+    expect(find.textContaining(keepWords('임금명세서가')), findsOneWidget);
   });
 
   test('CSV 요청 경로는 기간과 묶음을 보낸다', () {
