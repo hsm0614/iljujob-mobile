@@ -46,6 +46,7 @@ class _WorkerMyPageScreenState extends State<WorkerMyPageScreen> {
   int _settlementRequest = 0;
   int? _settledAmount; // 정산 완료
   int _pendingAmount = 0; // 정산 예정
+  bool get _noMoney => _settledAmount == 0 && _pendingAmount == 0;
   int? _completedCount; // 누적 근무 완료 수 — 옛 서버 응답엔 없다(null이면 칸을 뺀다)
 
   // ===== Activity Score =====
@@ -510,8 +511,9 @@ class _WorkerMyPageScreenState extends State<WorkerMyPageScreen> {
                     ),
                   ],
                 ]),
+                // 돈이 0원이면 '정산 완료 0원'이 새 근무 기록(내 활동)과 겹쳐 헷갈렸다 → 일한 횟수만(12-07 퍼널)
                 TossCard(
-                  title: '${DateTime.now().month}월 정산 완료',
+                  title: '${DateTime.now().month}월 ${_noMoney ? '일한 기록' : '정산 완료'}',
                   action: widget.onGoCalendar == null ? null : TossHeaderLink('캘린더', onTap: widget.onGoCalendar),
                   children: [
                     Padding(
@@ -523,11 +525,13 @@ class _WorkerMyPageScreenState extends State<WorkerMyPageScreen> {
                               const Text('불러오지 못했어요'),
                               AppTextLink('다시 확인', onPressed: _refreshSettlementSummary),
                             ])
+                          : _noMoney
+                          ? Text('${_completedCount ?? 0}회 일했어요', style: _bigMoney)
                           : Text('${money.format(_settledAmount)}원', style: _bigMoney),
                     ),
                     // 돈 숫자 칸에 신뢰도 점수가 섞여 '150점'과 'S 최고 신뢰'의 관계가 안 보였다 → 돈은 돈끼리,
                     // 신뢰도는 점수·등급·다음 등급을 한 줄로(12-05 디자인 점수)
-                    if (_settledAmount != null) TossStats([
+                    if (_settledAmount != null && !_noMoney) TossStats([
                       TossStat.text('정산 예정', '${money.format(_pendingAmount)}원'),
                       // 서버가 안 주면(옛 응답) 이 칸은 뺀다
                       if (_completedCount case final n?) TossStat.text('일한 횟수', '$n회'),

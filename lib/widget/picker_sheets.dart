@@ -52,6 +52,8 @@ Future<DateTime?> pickDateSheet(
                   const SizedBox(height: 4),
                   TableCalendar(
                     locale: 'ko_KR',
+                    // 근무 달력과 같이 월요일부터(12-07 퍼널 — 제안 달력만 일요일 시작이었다)
+                    startingDayOfWeek: StartingDayOfWeek.monday,
                     // 토요일까지 빨강이던 것 — 한국 달력처럼 일요일만
                     weekendDays: const [DateTime.sunday],
                     daysOfWeekStyle: const DaysOfWeekStyle(
@@ -142,6 +144,8 @@ Future<List<DateTime>?> pickDatesSheet(
                   ),
                   TableCalendar(
                     locale: 'ko_KR',
+                    // 근무 달력과 같이 월요일부터(12-07 퍼널 — 제안 달력만 일요일 시작이었다)
+                    startingDayOfWeek: StartingDayOfWeek.monday,
                     weekendDays: const [DateTime.sunday],
                     daysOfWeekStyle: const DaysOfWeekStyle(
                       weekendStyle: TextStyle(color: AppColors.urgentCall),

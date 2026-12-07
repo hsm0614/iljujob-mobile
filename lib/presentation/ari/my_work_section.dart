@@ -474,9 +474,7 @@ class _MyWorkSectionState extends State<MyWorkSection> {
                 Expanded(
                   child: _stat(
                     '이번 주 일한 시간',
-                    _minutes(widget.week['work_min']) == 0
-                        ? '0시간 0분'
-                        : _length(widget.week['work_min']),
+                    _hours(_minutes(widget.week['work_min'])),
                   ),
                 ),
                 const SizedBox(width: 7),
