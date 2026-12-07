@@ -13,7 +13,8 @@ import 'package:iljujob/utils/chat_stage.dart';
 import 'package:iljujob/config/app_theme.dart';
 import 'chat_room_helpers.dart';
 import '../../data/services/work_confirmation_service.dart';
-import 'package:iljujob/widget/app_ui.dart' show keepWords, oneLine;
+import 'package:iljujob/widget/app_ui.dart' show keepWords, AppPrimaryButton;
+import 'package:iljujob/widget/app_kit.dart' show AppGrayButton, AppHeadPill;
 
 /// 확정된 여러 근무 중 오늘 이후 첫날. 날짜가 없는 옛 응답은 기존 문구를 쓴다.
 WorkConfirmation? nextAcceptedWork(
@@ -375,12 +376,6 @@ class _ClientActions extends StatelessWidget {
   Widget build(BuildContext context) {
     // 근무가 끝났고 아직 평가 전 — 한 번 누르면 알바생 프로필의 '또 부르고 싶대요'가 된다
     if (isCompleted && onEvaluate != null) {
-      final small = ButtonStyle(
-        minimumSize: const WidgetStatePropertyAll(Size(0, 40)),
-        textStyle: WidgetStatePropertyAll(
-          AppTextStyles.body2.copyWith(fontWeight: FontWeight.w600),
-        ),
-      );
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -391,14 +386,14 @@ class _ClientActions extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: OutlinedButton(
-                  style: small, onPressed: () => onEvaluate!(false), child: oneLine('아쉬웠어요'),
+                child: AppGrayButton(
+                  label: '아쉬웠어요', height: 40, onPressed: () => onEvaluate!(false),
                 ),
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: ElevatedButton(
-                  style: small, onPressed: () => onEvaluate!(true), child: oneLine('또 부를래요'),
+                child: AppPrimaryButton(
+                  label: '또 부를래요', height: 40, onPressed: () => onEvaluate!(true),
                 ),
               ),
             ],
@@ -485,19 +480,7 @@ class _ClientActions extends StatelessWidget {
           ),
         if (label != null) ...[
           const SizedBox(width: 12),
-          ElevatedButton(
-            onPressed: onTap,
-            style: ButtonStyle(
-              minimumSize: const WidgetStatePropertyAll(Size(64, 40)),
-              padding: const WidgetStatePropertyAll(
-                EdgeInsets.symmetric(horizontal: 16),
-              ),
-              textStyle: WidgetStatePropertyAll(
-                AppTextStyles.body2.copyWith(fontWeight: FontWeight.w600),
-              ),
-            ),
-            child: oneLine(label),
-          ),
+          AppHeadPill(label, onPressed: onTap),
         ],
       ],
     );
@@ -673,26 +656,12 @@ class _WorkerActions extends StatelessWidget {
       if (!ended && !_isCancelled && !_hireConfirmed) ('지원 취소', workLoading ? null : onCancelApplication),
     ];
 
-    final btnStyle = ButtonStyle(
-      minimumSize: const WidgetStatePropertyAll(Size(64, 40)),
-      padding: const WidgetStatePropertyAll(
-        EdgeInsets.symmetric(horizontal: 16),
-      ),
-      textStyle: WidgetStatePropertyAll(
-        AppTextStyles.body2.copyWith(fontWeight: FontWeight.w600),
-      ),
-    );
     Widget? button;
     if (action != null) {
-      final child =
-          action.loading
-              ? _loadingDot(action.primary ? Colors.white : AppColors.textSecondary)
-              : oneLine(action.label);
-      final onTap = action.loading ? null : action.onTap;
       button =
-          action.primary
-              ? ElevatedButton(style: btnStyle, onPressed: onTap, child: child)
-              : OutlinedButton(style: btnStyle, onPressed: onTap, child: child);
+          action.loading
+              ? _loadingDot(AppColors.textSecondary)
+              : AppHeadPill(action.label, onPressed: action.onTap, filled: action.primary);
     }
 
     return Column(
@@ -890,22 +859,7 @@ class ChatRoomCancelledBanner extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          TextButton(
-            onPressed: onPostJob,
-            style: TextButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              minimumSize: Size.zero,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              backgroundColor: AppColors.primary,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(999),
-              ),
-            ),
-            child: const Text(
-              '공고 더 쓰기', style: TextStyle(fontSize: AppFontSize.caption),
-            ),
-          ),
+          AppHeadPill('공고 더 쓰기', onPressed: onPostJob),
         ],
       ),
     );

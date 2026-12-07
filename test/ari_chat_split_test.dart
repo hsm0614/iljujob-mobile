@@ -251,7 +251,7 @@ void main() {
       await t.binding.setSurfaceSize(const Size(320, 568));
       addTearDown(() => t.binding.setSurfaceSize(null));
       await t.pumpWidget(room('client', asking, panel: true));
-      expect(find.widgetWithText(ElevatedButton, '채용 제안하기'), findsOneWidget);
+      expect(find.text('채용 제안하기'), findsOneWidget);
       expect(find.text('채용 제안'), findsNothing);
       expect(t.takeException(), isNull);
     });

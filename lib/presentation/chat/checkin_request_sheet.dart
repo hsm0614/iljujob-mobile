@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:iljujob/widget/app_ui.dart';
+import 'package:iljujob/widget/app_kit.dart';
 import '../../data/services/work_confirmation_service.dart';
 import 'chat_room_controller.dart';
-import '../ari/ari_attendance_ui.dart';
 
 enum _Action { measure, request, settings }
 
@@ -35,21 +35,18 @@ Future<void> runChatCheckin(
                 children: [
                   const Text('사장님께 출근 확인을 요청할까요?'),
                   if (failure.settings)
-                    TextButton(
+                    AppTextLink(
+                      '설정 열기',
                       onPressed: () => Navigator.pop(sheet, _Action.settings),
-                      child: oneLine('설정 열기'),
                     ),
                 ],
               ),
               bottom: Row(children: [
                 Expanded(
-                  child: SizedBox(
+                  child: AppGrayButton(
+                    label: '위치 다시 확인',
                     height: 52,
-                    child: OutlinedButton(
-                      style: ariSecondaryStyle.copyWith(padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 4))),
-                      onPressed: () => Navigator.pop(sheet, _Action.measure),
-                      child: oneLine('위치 다시 확인'),
-                    ),
+                    onPressed: () => Navigator.pop(sheet, _Action.measure),
                   ),
                 ),
                 const SizedBox(width: 8),

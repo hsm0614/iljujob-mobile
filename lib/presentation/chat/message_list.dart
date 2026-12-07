@@ -6,6 +6,7 @@
 // - PinnedWorkCard    : 알바생 채팅 맨 위 고정 근무 카드 한 장(사장님은 공고 줄을 눌러 근무 시트)
 
 import 'package:iljujob/widget/app_ui.dart';
+import 'package:iljujob/widget/app_kit.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../contract/contract_sheets.dart';
@@ -419,7 +420,6 @@ class PinnedWorkCard extends StatelessWidget {
     final total = answer ? proposalTotalText(open) : '';
     // 계약서가 붙은 제안 — [할게요]가 곧 서명 동의다. 카드에서 바로 눌러도 알게(§7-15)
     final contract = answer && onAcceptAll == null && open.any((x) => x.contractStatus == 'client_signed');
-    const small = appSmallButton;
     final totalText = Text(
       total,
       maxLines: 1,
@@ -481,9 +481,9 @@ class PinnedWorkCard extends StatelessWidget {
                     const SizedBox(height: 8),
                     Row(
                       children: [
-                        Expanded(child: OutlinedButton(style: small, onPressed: onReject, child: oneLine('어려워요'))),
+                        Expanded(child: AppGrayButton(label: '어려워요', height: 40, onPressed: onReject)),
                         const SizedBox(width: 6),
-                        Expanded(flex: 2, child: ElevatedButton(style: small, onPressed: onAccept, child: oneLine('동의하고 할게요'))),
+                        Expanded(flex: 2, child: AppPrimaryButton(label: '동의하고 할게요', height: 40, onPressed: onAccept)),
                       ],
                     ),
                     const SizedBox(height: 6),
@@ -501,11 +501,11 @@ class PinnedWorkCard extends StatelessWidget {
                       children: [
                         Expanded(child: totalText),
                         if (onAcceptAll != null)
-                          ElevatedButton(style: small, onPressed: onAcceptAll, child: oneLine('모두 할게요 (${open.length}일)'))
+                          AppHeadPill('모두 할게요 (${open.length}일)', onPressed: onAcceptAll)
                         else ...[
-                          OutlinedButton(style: small, onPressed: onReject, child: oneLine('어려워요')),
+                          AppHeadPill('어려워요', onPressed: onReject, filled: false),
                           const SizedBox(width: 6),
-                          ElevatedButton(style: small, onPressed: onAccept, child: oneLine('할게요')),
+                          AppHeadPill('할게요', onPressed: onAccept),
                         ],
                       ],
                     ),

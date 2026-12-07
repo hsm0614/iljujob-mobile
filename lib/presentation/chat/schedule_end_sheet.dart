@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../../config/app_theme.dart';
 import '../../data/services/work_confirmation_service.dart';
 import '../../widget/app_ui.dart';
+import '../../widget/app_kit.dart';
 import '../../widget/picker_sheets.dart';
 
 class ChatRoomMoreMenu extends StatelessWidget {
@@ -128,7 +129,9 @@ class _ScheduleQuitSheetState extends State<ScheduleQuitSheet> {
                 selected: DateUtils.isSameDay(last, nextDays[i]),
                 onSelected: (_) => setState(() => last = nextDays[i]),
               ),
-            OutlinedButton(
+            AppHeadPill(
+              '날짜 고르기',
+              filled: false,
               onPressed: () async {
                 final chosen = await pickDateSheet(
                   context,
@@ -139,7 +142,6 @@ class _ScheduleQuitSheetState extends State<ScheduleQuitSheet> {
                 );
                 if (chosen != null && mounted) setState(() => last = chosen);
               },
-              child: const Text('날짜 고르기'),
             ),
           ],
         ),
@@ -208,7 +210,8 @@ class ScheduleQuitCard extends StatelessWidget {
           if (isClient)
             Row(
               children: [
-                TextButton(
+                AppTextLink(
+                  '알겠어요',
                   onPressed: () async {
                     final ok = await showAppSheet(
                       context,
@@ -219,16 +222,15 @@ class ScheduleQuitCard extends StatelessWidget {
                     );
                     if (ok) await onAnswer('agree');
                   },
-                  child: const Text('알겠어요'),
                 ),
-                TextButton(
+                AppTextLink(
+                  '이야기해 볼게요',
                   onPressed: () => onAnswer('talk'),
-                  child: const Text('이야기해 볼게요'),
                 ),
               ],
             )
           else
-            TextButton(onPressed: onCancel, child: const Text('요청 취소')),
+            AppTextLink('요청 취소', gray: true, onPressed: onCancel),
         ],
       ),
     );
@@ -323,10 +325,7 @@ class _ScheduleEndSheetState extends State<ScheduleEndSheet> {
                   onSelected: (_) =>
                       setState(() => _lastDay = DateUtils.dateOnly(next)),
                 ),
-              OutlinedButton(
-                onPressed: _chooseDate,
-                child: const Text('날짜 고르기'),
-              ),
+              AppHeadPill('날짜 고르기', filled: false, onPressed: _chooseDate),
             ],
           ),
           const SizedBox(height: 8),

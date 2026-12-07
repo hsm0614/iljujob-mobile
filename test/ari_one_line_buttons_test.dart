@@ -34,7 +34,7 @@ void main() {
     final p = t.renderObject<RenderParagraph>(f);
     expect(p.didExceedMaxLines, isFalse, reason: label);
     final fontSize = p.text.style?.fontSize ?? 14;
-    expect(p.size.height, lessThan(fontSize * 1.15 * 2), reason: '$label 두 줄');
+    expect(p.size.height, lessThan(p.textScaler.scale(fontSize) * 2), reason: '$label 두 줄');
   }
 
   WorkConfirmation wc(String status, {String? contract}) => WorkConfirmation.fromJson({

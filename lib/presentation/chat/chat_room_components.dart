@@ -12,6 +12,7 @@ import 'package:iljujob/presentation/chat/chat_image_screen.dart';
 import '../../config/app_theme.dart';
 import '../../widget/app_motion.dart';
 import '../../widget/app_ui.dart' show Iljui, keepWords;
+import '../../widget/app_kit.dart' show AppGrayButton;
 
 // ─────────────────────────────────────────────
 // 지원 취소 확인 다이얼로그
@@ -124,19 +125,10 @@ class CancelApplicationDialog extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 8),
-                SizedBox(
+                AppGrayButton(
+                  label: '그냥 둘게요',
                   height: 44,
-                  child: OutlinedButton(
-                    onPressed: () => Navigator.of(context).pop(false),
-                    child: const Text(
-                      '그냥 둘게요',
-                      style: TextStyle(
-                        fontSize: AppFontSize.button,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                  ),
+                  onPressed: () => Navigator.of(context).pop(false),
                 ),
               ],
             ),

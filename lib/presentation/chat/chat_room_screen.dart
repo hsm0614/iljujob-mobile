@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:iljujob/widget/app_motion.dart';
 import 'dart:convert';
 import 'package:iljujob/widget/app_ui.dart';
+import 'package:iljujob/widget/app_kit.dart';
 import 'package:iljujob/config/constants.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
@@ -376,25 +377,14 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     if (pickedFile == null || !mounted) return;
 
     final imageFile = File(pickedFile.path);
-    final shouldSend = await showDialog<bool>(
-      context: context,
-      builder:
-          (_) => AlertDialog(
-            title: const Text('이미지 전송'),
-            content: Image.file(imageFile, height: 250),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: const Text('취소'),
-              ),
-              TextButton(
-                onPressed: () => Navigator.pop(context, true),
-                child: const Text('보내기'),
-              ),
-            ],
-          ),
+    final shouldSend = await showAppSheet(
+      context,
+      title: '이미지 전송',
+      child: Image.file(imageFile, height: 250),
+      cancelLabel: '취소',
+      confirmLabel: '보내기',
     );
-    if (shouldSend != true) return;
+    if (!shouldSend) return;
     await ctrl.sendImage(imageFile);
   }
 
@@ -778,11 +768,10 @@ class _ChatRoomViewState extends State<ChatRoomView> {
             ),
               ),
               actions: [
-                TextButton(
+                AppTextLink(
+                  '닫기',
+                  gray: true,
                   onPressed: () => Navigator.pop(context, false),
-                  child: const Text(
-                '닫기', style: TextStyle(color: AppColors.textSecondary),
-              ),
                 ),
                 TextButton(
                   onPressed: () => Navigator.pop(context, true),
@@ -812,45 +801,15 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     ChatRoomController ctrl,
     WorkConfirmation confirm,
   ) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder:
-          (_) => AlertDialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            title: const Text(
-              '노쇼 신고',
-              style: TextStyle(
-            fontSize: AppFontSize.buttonLg, fontWeight: FontWeight.w700,
-          ),
-            ),
-            content: const Text(
-              '해당 알바생이 출근하지 않았나요?\n노쇼 처리 시 알바생 신뢰도 점수가 크게 감소합니다.',
-              style: TextStyle(
-            fontSize: AppFontSize.button, color: AppColors.textSecondary,
-          ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: const Text(
-                  '취소',
-                  style: TextStyle(color: AppColors.textSecondary),
-                ),
-              ),
-              TextButton(
-                onPressed: () => Navigator.pop(context, true),
-                child: const Text(
-                  '노쇼 확정',
-                  style: TextStyle(
-                    color: AppColors.urgentCall,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
-          ),
+    final confirmed = await showAppSheet(
+      context,
+      title: '노쇼 신고',
+      message: '해당 알바생이 출근하지 않았나요?\n노쇼 처리 시 알바생 신뢰도 점수가 크게 감소합니다.',
+      cancelLabel: '취소',
+      confirmLabel: '노쇼 확정',
+      destructive: true,
     );
-    if (confirmed == true) {
+    if (confirmed) {
       await ctrl.respondToWorkConfirmation(confirm, 'no_show');
       if (!context.mounted) return;
       _showReplaceWorkerSheet(context, confirm);
@@ -1110,13 +1069,13 @@ class _ChatRoomViewState extends State<ChatRoomView> {
               style: AppTextStyles.body2,
             ),
             const SizedBox(height: 8),
-            TextButton(
+            AppTextLink(
+              '인사말 넣기',
               onPressed: () {
                 if (_messageController.text.trim().isEmpty) _messageController.text = greeting;
                 _scrollToBottom(force: true);
                 _inputFocusNode.requestFocus();
               },
-              child: const Text('인사말 넣기'),
             ),
           ],
         ),

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:iljujob/data/services/work_confirmation_service.dart';
 import 'package:iljujob/presentation/chat/work_confirmation_card.dart';
+import 'package:iljujob/widget/app_ui.dart' show AppPressScale;
 
 // 근무 카드(묶음 2a): 제안 보냄 → 답 기다림 → 확정 → 출근 → 완료, 지난 제안은 회색·버튼 없음
 void main() {
@@ -28,9 +29,9 @@ void main() {
     ),
   );
 
-  int checks(WidgetTester t) => t
-      .widgetList<AnimatedScale>(find.byType(AnimatedScale))
-      .where((s) => s.scale == 1)
+  // 버튼 누름 효과(AppPressScale)의 AnimatedScale은 단계 체크가 아니다
+  int checks(WidgetTester t) => find.byType(AnimatedScale).evaluate()
+      .where((e) => (e.widget as AnimatedScale).scale == 1 && e.findAncestorWidgetOfExactType<AppPressScale>() == null)
       .length;
 
   test('상태 → 단계', () {
