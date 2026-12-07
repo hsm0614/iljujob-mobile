@@ -1,9 +1,22 @@
 import 'package:flutter/material.dart';
+import 'package:iljujob/data/services/screen_analytics_service.dart';
 import 'package:iljujob/presentation/widgets/albailju_common.dart';
 import 'worker_map_view.dart';
 
-class WorkerMapScreen extends StatelessWidget {
+class WorkerMapScreen extends StatefulWidget {
   const WorkerMapScreen({super.key});
+
+  @override
+  State<WorkerMapScreen> createState() => _WorkerMapScreenState();
+}
+
+class _WorkerMapScreenState extends State<WorkerMapScreen> {
+  @override
+  void initState() {
+    super.initState();
+    // 지도 화면 조회수를 몰랐다 — 탭에서 빼도 되는지 4주 뒤 본다(12-07 출시 설계 §3)
+    ScreenAnalyticsService.instance.logScreenView('client_job_map');
+  }
 
   @override
   Widget build(BuildContext context) {
