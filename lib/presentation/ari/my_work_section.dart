@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
 
 import 'package:url_launcher/url_launcher.dart';
 
@@ -790,6 +791,10 @@ class _MyWorkSectionState extends State<MyWorkSection> {
     final workDays = rows.map((a) => (a['slot'] as Map?)?['work_date']).toSet().length;
     final shops = rows.map((a) => a['company_name']).toSet().length;
     final streak = _minutes(widget.streak['count']);
+    // 돈은 사장님 확인·시급 확인된 근무만 서버가 pay_krw로 준다(스위치 꺼져 있으면 늘 비어 있음, 12-07 앱 총괄)
+    final paid = rows.map((a) => (a['record'] as Map?)?['pay_krw']).whereType<num>();
+    final pay = paid.fold<num>(0, (n, v) => n + v).round();
+    final waiting = rows.where((a) => (a['record'] as Map?)?['owner_ok_at'] == null).length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -806,6 +811,15 @@ class _MyWorkSectionState extends State<MyWorkSection> {
                 const Iljui(size: 72, mood: IljuiMood.happy, motion: IljuiMotion.pop),
                 const SizedBox(height: 6),
                 Text('${_month.month}월 정리', style: AppTextStyles.body2.copyWith(fontWeight: FontWeight.w700)),
+                if (paid.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text('기본급 참고 ${NumberFormat('#,###').format(pay)}원', style: AppTextStyles.h2),
+                ],
+                if (waiting > 0)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text('$waiting건 사장님 확인 기다리는 중', style: AppTextStyles.caption),
+                  ),
                 const SizedBox(height: 12),
                 Row(
                   children: [

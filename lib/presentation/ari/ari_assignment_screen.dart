@@ -705,10 +705,12 @@ class _AriClockOutDoneState extends State<_AriClockOutDone> {
                     ],
                   ),
                 ),
-                if (brk > 0) ...[
-                  const SizedBox(height: 6),
-                  Text('답한 대로 쉰 $brk분 뺐어요', style: AppTextStyles.caption),
-                ],
+                const SizedBox(height: 6),
+                Text(
+                  [if (brk > 0) '답한 대로 쉰 $brk분 뺐어요', '사장님 확인 뒤 기본급 참고액이 보여요'].join(' · '),
+                  textAlign: TextAlign.center,
+                  style: AppTextStyles.caption,
+                ),
                 if (_count > 0) ...[
                   const SizedBox(height: 18),
                   Row(

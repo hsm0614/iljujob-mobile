@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:iljujob/widget/app_ui.dart' show keepWords;
 import 'package:iljujob/presentation/ari/my_work_section.dart';
 
 void main() {
@@ -111,7 +112,7 @@ void main() {
     ]);
     expect(find.text('달력'), findsOneWidget);
     expect(find.text('급여'), findsOneWidget);
-    expect(find.textContaining('오실 수 있어요?'), findsOneWidget);
+    expect(find.textContaining(keepWords('있어요?')), findsOneWidget); // 일주이 말풍선은 keepWords(12-07)
     expect(find.text('갈게요'), findsOneWidget);
     expect(find.text('못 가요'), findsOneWidget);
     await t.tap(find.text('급여'));
