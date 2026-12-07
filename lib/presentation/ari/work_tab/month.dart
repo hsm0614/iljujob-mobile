@@ -102,33 +102,6 @@ extension _WorkMonth on _WorkTabState {
         ),
     ];
     return [
-      Row(
-        children: [
-          IconButton(
-            tooltip: '이전 달',
-            onPressed: () {
-              monthOffset--;
-              refresh();
-            },
-            icon: const Icon(Icons.chevron_left),
-          ),
-          Expanded(
-            child: Text(
-              '${shownMonth.year}년 ${shownMonth.month}월',
-              textAlign: TextAlign.center,
-              style: KitText.cardTitle,
-            ),
-          ),
-          IconButton(
-            tooltip: '다음 달',
-            onPressed: () {
-              monthOffset++;
-              refresh();
-            },
-            icon: const Icon(Icons.chevron_right),
-          ),
-        ],
-      ),
       if (sites.length > 1)
         Align(
           alignment: Alignment.centerLeft,
