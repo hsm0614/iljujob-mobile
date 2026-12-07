@@ -9,6 +9,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../config/app_theme.dart';
 import '../../../data/services/ari_board_service.dart';
 import '../../../data/services/ari_service.dart';
+import '../../../data/services/work_confirmation_service.dart';
+import '../../chat/checkin_request_sheet.dart' show showRejectCheckin;
 import '../../../widget/app_ui.dart';
 import '../../../widget/app_kit.dart';
 import '../../../widget/picker_sheets.dart';
@@ -1049,6 +1051,50 @@ class _WorkTabState extends State<WorkTab> {
           ),
         ),
       for (final key in ['records', 'yesterday']) ...[
+        // 알바생 '출근 요청'(위치 밖) — 채팅까지 가지 않고 여기서 바로(12-07 퍼널 A1)
+        for (final q in boardRows(data[key]['checkin_requests']))
+          AppCard(
+            title: '확인해 주세요',
+            children: [
+              Text("${q['name']}님이 출근 확인을 요청했어요", style: KitText.name),
+              const SizedBox(height: 2),
+              Text(
+                [
+                  if (q['start'] != null) "${q['start']} 시작",
+                  if (q['requested_at'] != null) "${ariHm(q['requested_at'])}에 요청",
+                  if (q['reason'] != null) "${q['reason']}",
+                ].join(' · '),
+                style: KitText.meta,
+              ),
+              const SizedBox(height: 12),
+              Row(
+                spacing: 8,
+                children: [
+                  Expanded(
+                    child: AppGrayButton(
+                      label: '아니에요',
+                      onPressed: () async {
+                        final reason = await showRejectCheckin(context);
+                        if (reason == null) return;
+                        await run(() => WorkConfirmationService.decideCheckin(
+                          q['confirmation_id'], q['id'], rejectReason: reason,
+                        ));
+                      },
+                    ),
+                  ),
+                  Expanded(
+                    child: AppPrimaryButton(
+                      label: '출근 맞아요',
+                      height: 44,
+                      onPressed: () => run(() => WorkConfirmationService.decideCheckin(
+                        q['confirmation_id'], q['id'],
+                      )),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         for (final c in boardRows(data[key]['corrections']))
           AppCard(
             title: '확인해 주세요',

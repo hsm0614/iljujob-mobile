@@ -113,6 +113,17 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('출퇴근: 알바생 출근 요청은 맨 위에서 바로 [출근 맞아요]', (tester) async {
+    final service = FixtureService();
+    (service.data['/board/records'] as Map)['checkin_requests'] = [
+      {'id': 9, 'confirmation_id': 77, 'assignment_id': 1, 'name': '민지', 'reason': '거리 밖', 'start': '09:00', 'requested_at': '2026-12-07T00:05:00Z'},
+    ];
+    await pumpOwner(tester, service, initialTab: 2);
+    expect(find.text('민지님이 출근 확인을 요청했어요'), findsWidgets);
+    expect(find.text('출근 맞아요'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('급여: 확인된 시급 기본급만 표시', (tester) async {
     await pumpOwner(tester, FixtureService(), initialTab: 4);
     expect(find.text('기본급 참고'), findsOneWidget);
