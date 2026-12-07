@@ -3,6 +3,62 @@ part of 'work_tab.dart';
 enum _FillAction { ask, post, edit }
 
 extension _WorkActions on _WorkTabState {
+  Future<TimeOfDay?> _numberTime(BuildContext ctx, TimeOfDay initial) async {
+    var hour = initial.hour.toString().padLeft(2, '0');
+    var minute = initial.minute.toString().padLeft(2, '0');
+    return showModalBottomSheet<TimeOfDay>(
+      context: ctx,
+      isScrollControlled: true,
+      builder:
+          (sheet) => AppSheetFrame(
+            title: '시간 고르기',
+            body: Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    autofocus: true,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(2),
+                    ],
+                    decoration: const InputDecoration(labelText: '시'),
+                    controller: TextEditingController(text: hour),
+                    onChanged: (v) => hour = v,
+                  ),
+                ),
+                const Text(' : '),
+                Expanded(
+                  child: TextField(
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(2),
+                    ],
+                    decoration: const InputDecoration(labelText: '분'),
+                    controller: TextEditingController(text: minute),
+                    onChanged: (v) => minute = v,
+                  ),
+                ),
+              ],
+            ),
+            bottom: AppSheetFrame.actions(
+              confirmLabel: '고르기',
+              onConfirm: () {
+                final h = int.tryParse(hour), m = int.tryParse(minute);
+                if (h == null || h > 23 || m == null || m > 59) {
+                  ScaffoldMessenger.of(sheet).showSnackBar(
+                    const SnackBar(content: Text('시간은 0~23시, 0~59분으로 적어 주세요.')),
+                  );
+                  return;
+                }
+                Navigator.pop(sheet, TimeOfDay(hour: h, minute: m));
+              },
+            ),
+          ),
+    );
+  }
+
   Future<BoardJson?> chooseSlot(List<BoardJson> slots) async {
     if (slots.length < 2) return slots.firstOrNull;
     return showModalBottomSheet<BoardJson>(
@@ -115,8 +171,11 @@ extension _WorkActions on _WorkTabState {
                   "${_shortDay(s['date'])} ${s['name']} · ${_timeRange(s)}",
                 ),
                 for (final a in [
+                  '상세 보기',
                   '시간 바꾸기',
+                  '복사하기',
                   '대타 찾기',
+                  '메모 남기기',
                   // 근무표(매주 반복)로 생긴 칸이고 아직 출퇴근 기록이 없을 때만 — 그날만 쉬기(12-07 아리 창 버튼 이전)
                   if (s['schedule_id'] != null &&
                       s['has_record'] != true &&
@@ -134,6 +193,15 @@ extension _WorkActions on _WorkTabState {
                               )
                               : null,
                     ),
+                    subtitle: Text(switch (a) {
+                      '상세 보기' => '찍힌 시간과 수정 기록',
+                      '시간 바꾸기' => '출근·퇴근 시간을 고쳐요',
+                      '복사하기' => '다른 날짜에 같은 근무를 넣어요',
+                      '대타 찾기' => '내 사람에게 먼저 물어봐요',
+                      '메모 남기기' => '직원과 볼 메모를 적어요',
+                      '빼기' => '보내기를 눌러 직원에게 알려요',
+                      _ => '이날만 바꿔요',
+                    }),
                     onTap: () => Navigator.pop(ctx, a),
                   ),
               ],
@@ -141,6 +209,53 @@ extension _WorkActions on _WorkTabState {
           ),
     );
     if (!mounted || action == null) return;
+    if (action == '상세 보기') {
+      if (s['assignment_id'] != null)
+        await detail(s['assignment_id']);
+      else
+        notice('배정된 직원이 없는 근무예요.');
+      return;
+    }
+    if (action == '복사하기') {
+      final target = await showDatePicker(
+        context: context,
+        initialDate: DateTime.parse(
+          '${s['date']}',
+        ).add(const Duration(days: 1)),
+        firstDate: DateTime.parse('${s['date']}').add(const Duration(days: 1)),
+        lastDate: DateTime(2100),
+      );
+      if (target != null && mounted) {
+        await editSlot({
+          ...s,
+          'date': ariYmd(target),
+          'slot_id': null,
+          'assignment_id': null,
+        }, sites);
+      }
+      return;
+    }
+    if (action == '메모 남기기') {
+      final controller = TextEditingController(
+        text: s['memo']?.toString() ?? '',
+      );
+      final saved = await showAppSheet(
+        context,
+        title: '근무 메모',
+        confirmLabel: '저장',
+        cancelLabel: '취소',
+        child: TextField(
+          controller: controller,
+          maxLines: 3,
+          decoration: const InputDecoration(hintText: '직원과 볼 메모를 적어 주세요'),
+        ),
+      );
+      if (saved && s['slot_id'] != null) {
+        await api.update(s['slot_id'], {'memo': controller.text.trim()});
+      }
+      controller.dispose();
+      return;
+    }
     if (action == '시간 바꾸기') {
       await editSlot(s, sites);
       return;
@@ -188,6 +303,9 @@ extension _WorkActions on _WorkTabState {
     final editing = s['slot_id'] != null;
     var repeat = false;
     final selectedDays = <int>{DateTime.parse('${s['date']}').weekday};
+    final pickedDates = <String>{'${s['date']}'};
+    final staff = boardRows((await api.request('GET', '/staff'))['staff']);
+    var selectedStaff = s['staff_id'];
     final save = await showAppSheet(
       context,
       title:
@@ -197,7 +315,7 @@ extension _WorkActions on _WorkTabState {
               ? '시간 바꾸기'
               : '근무 추가',
       message: "${s['date']} · ${s['name'] ?? '빈자리'}",
-      confirmLabel: '저장',
+      confirmLabel: editing ? '저장' : '근무 넣기',
       cancelLabel: '취소',
       child:
           wageOnly
@@ -212,25 +330,40 @@ extension _WorkActions on _WorkTabState {
                     (ctx, set) => Column(
                       children: [
                         if (sites.length > 1)
-                          DropdownButton<int>(
-                            isExpanded: true,
-                            value: site,
-                            items: [
-                              for (final l in sites)
-                                DropdownMenuItem(
-                                  value: l['id'] as int,
-                                  child: Text(l['name']),
-                                ),
-                            ],
-                            onChanged: (v) => set(() => site = v),
-                          ),
+                          if (!editing && staff.isNotEmpty)
+                            Wrap(
+                              spacing: 6,
+                              children: [
+                                for (final person in staff)
+                                  ChoiceChip(
+                                    label: Text(person['name']),
+                                    selected: selectedStaff == person['id'],
+                                    onSelected:
+                                        (_) => set(
+                                          () => selectedStaff = person['id'],
+                                        ),
+                                  ),
+                              ],
+                            ),
+                        DropdownButton<int>(
+                          isExpanded: true,
+                          value: site,
+                          items: [
+                            for (final l in sites)
+                              DropdownMenuItem(
+                                value: l['id'] as int,
+                                child: Text(l['name']),
+                              ),
+                          ],
+                          onChanged: (v) => set(() => site = v),
+                        ),
                         for (final isStart in [true, false])
                           TextButton(
                             onPressed: () async {
                               final parts = (isStart ? start : end).split(':');
-                              final t = await showTimePicker(
-                                context: ctx,
-                                initialTime: TimeOfDay(
+                              final t = await _numberTime(
+                                ctx,
+                                TimeOfDay(
                                   hour: int.parse(parts[0]),
                                   minute: int.parse(parts[1]),
                                 ),
@@ -248,6 +381,20 @@ extension _WorkActions on _WorkTabState {
                               }
                             },
                             child: Text(isStart ? '시작 $start' : '끝 $end'),
+                          ),
+                        if (!editing)
+                          OutlinedButton(
+                            onPressed: () async {
+                              final picked = await showDatePicker(
+                                context: ctx,
+                                initialDate: DateTime.parse('${s['date']}'),
+                                firstDate: DateTime(2020),
+                                lastDate: DateTime(2100),
+                              );
+                              if (picked != null)
+                                set(() => pickedDates.add(ariYmd(picked)));
+                            },
+                            child: Text('날짜 고르기 · ${pickedDates.length}일'),
                           ),
                         if (!editing)
                           SwitchListTile(
@@ -302,16 +449,18 @@ extension _WorkActions on _WorkTabState {
         if (site != null && site > 0) 'site_id': site,
       });
     } else {
-      await api.addSlot({
-        ...times,
-        'work_date': s['date'],
-        if (s['staff_id'] != null) 'staff_id': s['staff_id'],
-        if (s['wage'] != null) 'hourly_wage': s['wage'],
-        if (repeat) 'repeat_weekdays': selectedDays.toList()..sort(),
-        'place':
-            sites.where((l) => l['id'] == site).firstOrNull?['address'] ??
-            sites.where((l) => l['id'] == site).firstOrNull?['name'],
-      }, sites.length > 1 ? site : null);
+      for (final date in pickedDates) {
+        await api.addSlot({
+          ...times,
+          'work_date': date,
+          if (selectedStaff != null) 'staff_id': selectedStaff,
+          if (s['wage'] != null) 'hourly_wage': s['wage'],
+          if (repeat) 'repeat_weekdays': selectedDays.toList()..sort(),
+          'place':
+              sites.where((l) => l['id'] == site).firstOrNull?['address'] ??
+              sites.where((l) => l['id'] == site).firstOrNull?['name'],
+        }, sites.length > 1 ? site : null);
+      }
     }
   }
 

@@ -196,14 +196,11 @@ void main() {
         expect(find.text('확인할 것 2건'), findsOneWidget);
         await t.pumpWidget(MaterialApp(home: Scaffold(body: WorkTab(date: DateTime(2026, 12, 7)))));
         await t.pumpAndSettle();
-        for (final e in labels.entries) {
-          final column = t
-              .widgetList<Column>(find.ancestor(of: find.text(e.key), matching: find.byType(Column)))
-              .firstWhere((c) => c.children.whereType<Text>().any((w) => w.data == e.key));
-          expect(column.children.whereType<Text>().first.data, '${e.value}');
-        }
+        expect(find.text('근무표'), findsOneWidget);
+        expect(find.text('급여'), findsOneWidget);
         await t.tap(find.text('출퇴근'));
         await t.pumpAndSettle();
+        expect(find.textContaining('기록 없음'), findsWidgets);
         expect(find.text('확인할 것 2건'), findsOneWidget);
       },
       () => MockClient(

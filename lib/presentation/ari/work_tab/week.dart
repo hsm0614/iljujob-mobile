@@ -19,6 +19,7 @@ extension _WorkWeek on _WorkTabState {
     }
   }
 
+  // ignore: unused_element
   List<Widget> weekSections(
     BoardJson week,
     List<BoardJson> sites,

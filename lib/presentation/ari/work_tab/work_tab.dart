@@ -18,6 +18,7 @@ part 'week.dart';
 part 'actions.dart';
 part 'week_records.dart';
 part 'record_export.dart';
+part 'month.dart';
 
 String _won(num n) => '${NumberFormat('#,###').format(n)}원';
 String _timeRange(BoardJson slot) {
@@ -46,7 +47,6 @@ Widget _card(List<Widget> children) => Container(
   decoration: BoxDecoration(
     color: AppColors.bgCard,
     borderRadius: BorderRadius.circular(AppRadius.lg),
-    boxShadow: AppShadows.card,
   ),
   child: Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -60,12 +60,12 @@ Widget _heading(String text) => Padding(
 String _status(Map r) => switch (r['status']) {
   'work' => '근무 중',
   'late' => (r['late_min'] ?? 0) > 0 ? '지각 ${r['late_min']}분' : '지각',
-  'no' => '결근',
+  'no' => '기록 없음',
   'done' => '퇴근',
   'ok' => '정상',
   'missing_out' => '퇴근 기록 없음',
   'pending_fix' => '확인 중',
-  'not_in' || 'absent' => '결근',
+  'not_in' || 'absent' => '기록 없음',
   'on_time' => '정상',
   'working' => '근무 중',
   _ => '예정',
@@ -90,7 +90,7 @@ Widget _statusPill(BoardJson row) {
 }
 
 const _introKey = 'work_tab_intro_v1';
-const _nothingToCheck = '확인할 일 없어요 · 오늘 기록은 저절로 정리돼요';
+const _nothingToCheck = '확인할 일 없어요 · 기록은 직원과 확인하며 정리해요';
 
 Future<bool> _showWorkIntro(BuildContext context) => showAppSheet(
   context,
@@ -102,7 +102,7 @@ Future<bool> _showWorkIntro(BuildContext context) => showAppSheet(
     children: [
       Text('근무표를 짜서 [보내기]하면 직원 휴대폰에 가요'),
       Text('직원은 출근·퇴근을 찍어요 — 앱·문자 링크·가게 QR 중 편한 걸로'),
-      Text("문제 있는 것만 '오늘' 맨 위에 떠요. 나머지는 저절로 정리돼요"),
+      Text('시간을 고치면 이유를 적고 상대가 [맞아요]를 눌러야 확정돼요'),
       Text('이번 주 인건비도 찍은 시간으로 계산해 드려요(참고 금액)', style: AppTextStyles.caption),
     ],
   ),
@@ -140,18 +140,23 @@ class WorkTab extends StatefulWidget {
 }
 
 class _WorkTabState extends State<WorkTab> {
-  static const tabs = ['오늘', '근무표', '출퇴근', '사람', '인건비'];
+  static const tabs = ['근무표', '출퇴근', '급여', '직원'];
   static const hints = [
-    '지금 누가 일하는지 봐요',
-    '이번 주 누가 언제 — 바꾸면 아래 [근무표 보내기]',
-    '직원이 찍은 시간이에요. 문제 있는 것만 할 일로 떠요',
-    '직원과 출근 방법',
-    '찍은 시간 × 시급, 기본급만 계산한 참고 금액',
+    '날짜를 눌러 그날 근무를 봐요',
+    '찍힌 시간을 보고 확인해요. 기록 없음은 결근이 아니에요',
+    '확인된 시급제 기록의 기본급 참고액이에요',
+    '함께 일하는 사람을 관리해요',
   ];
   int tab = 0;
   int? filter;
   bool weekBySite = true, payBySite = false, busy = false;
   int weekOffset = 0;
+  int monthOffset = 0;
+  int? selectedSite;
+  bool formerStaff = false;
+  String? clockFilter;
+  BoardJson? monthData;
+  List<BoardJson> currentSites = [];
   String payPeriod = '이번 달';
   late DateTime day;
   late Future<BoardJson> pending;
@@ -161,9 +166,9 @@ class _WorkTabState extends State<WorkTab> {
       .add(
         Duration(
           days:
-              tab == 1
+              tab == 0
                   ? 7 * weekOffset
-                  : tab == 4 && payPeriod == '지난주'
+                  : tab == 2 && payPeriod == '지난주'
                   ? -7
                   : 0,
         ),
@@ -172,7 +177,7 @@ class _WorkTabState extends State<WorkTab> {
   @override
   void initState() {
     super.initState();
-    tab = widget.initialTab;
+    tab = const [0, 0, 1, 3, 2][widget.initialTab.clamp(0, 4)];
     pending = load();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final prefs = await SharedPreferences.getInstance();
@@ -194,11 +199,24 @@ class _WorkTabState extends State<WorkTab> {
       'sites': api.sites(),
       'week': api.week(dateAt(0)),
     };
-    if (tab == 0 || tab == 2) requests['today'] = api.today(ariYmd(day));
-    if (tab == 0 || tab == 1) {
-      requests['attendance'] = api.attendance(dateAt(0));
+    if (tab == 1) requests['today'] = api.today(ariYmd(day));
+    if (tab == 0) {
+      final first = DateTime.utc(day.year, day.month + monthOffset);
+      final gridStart = first.subtract(Duration(days: first.weekday - 1));
+      for (var i = 0; i < 6; i++) {
+        requests['month$i'] = api.week(
+          ariYmd(gridStart.add(Duration(days: 7 * i))),
+        );
+      }
     }
     if (tab == 2) {
+      requests['attendance'] = api.attendance(dateAt(0));
+    }
+    if (tab == 1) {
+      requests['slotsToday'] = api.request(
+        'GET',
+        '/slots?from=${ariYmd(day)}&to=${ariYmd(day)}',
+      );
       requests['lastWeek'] = api.weekRecords(previousMonday(day));
       requests['records'] = api.records(ariYmd(day), filter);
       requests['yesterday'] = api.records(
@@ -207,7 +225,7 @@ class _WorkTabState extends State<WorkTab> {
       );
     }
     if (tab == 0 || tab == 3) requests['staff'] = api.request('GET', '/staff');
-    if (tab == 4) {
+    if (tab == 2) {
       final month = payPeriod == '이번 달';
       final from =
           month ? ariYmd(DateTime.utc(day.year, day.month)) : dateAt(0);
@@ -293,13 +311,47 @@ class _WorkTabState extends State<WorkTab> {
     children: [
       Material(
         color: AppColors.bgCard,
+        child: SafeArea(
+          bottom: false,
+          child: Row(
+            children: [
+              TextButton(
+                onPressed:
+                    currentSites.length > 1
+                        ? () => _chooseSite(currentSites)
+                        : null,
+                child: Text(
+                  currentSites
+                          .where((s) => s['id'] == selectedSite)
+                          .firstOrNull?['name'] ??
+                      (currentSites.isEmpty
+                              ? '우리 업장'
+                              : currentSites.first['name']) +
+                          ' ▾',
+                ),
+              ),
+              const Spacer(),
+              IconButton(
+                tooltip: '확인할 출퇴근 기록',
+                icon: const Icon(Icons.notifications_none),
+                onPressed: () {
+                  tab = 1;
+                  refresh();
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+      Material(
+        color: AppColors.bgCard,
         child: Row(
           children: [
             for (var i = 0; i < tabs.length; i++)
               Expanded(
                 child: InkWell(
                   onTap: () {
-                    if (tab != i && i == 1) weekOffset = 0;
+                    if (tab != i && i == 0) weekOffset = 0;
                     tab = i;
                     refresh();
                   },
@@ -347,11 +399,10 @@ class _WorkTabState extends State<WorkTab> {
             }
             final data = snap.requireData, week = data['week'] as BoardJson;
             final sites = boardRows(data['sites']['sites'] ?? week['sites']);
+            currentSites = sites;
             final shifts = boardRows(data['attendance']?['shifts']);
             final hint = Text(hints[tab], style: AppTextStyles.caption);
-            if (tab == 0 &&
-                weekSlots(week).isEmpty &&
-                data['today']['top_line'] == null) {
+            if (tab == 0 && boardRows(data['staff']?['staff']).isEmpty) {
               final hasStaff = boardRows(data['staff']?['staff']).isNotEmpty;
               return ListView(
                 padding: const EdgeInsets.all(12),
@@ -392,7 +443,10 @@ class _WorkTabState extends State<WorkTab> {
                     ),
                     const Text('③ 직원에게 맞는 출근 방법 보기'),
                     OutlinedButton(
-                      onPressed: () => setState(() => tab = 3),
+                      onPressed: () {
+                        tab = 3;
+                        refresh();
+                      },
                       child: const Text('출근 방법 보기'),
                     ),
                   ]),
@@ -404,11 +458,11 @@ class _WorkTabState extends State<WorkTab> {
               );
             }
             final sections = switch (tab) {
-              0 => todaySections(data['today'], week, sites, data),
-              1 => weekSections(week, sites, shifts),
-              2 => recordSections(data, sites),
+              0 => monthSections(data, sites),
+              1 => recordSections(data, sites),
+              2 => paySections(data, sites, shifts),
               3 => peopleSections(data, sites),
-              _ => paySections(data, sites, shifts),
+              _ => <Widget>[],
             };
             return Column(
               children: [
@@ -426,18 +480,18 @@ class _WorkTabState extends State<WorkTab> {
                     ),
                   ),
                 ),
-                if (tab == 1 && (week['unpublished'] ?? 0) > 0)
+                if (tab == 0 && monthUnpublished(data) > 0)
                   SafeArea(
                     top: false,
                     child: _card([
-                      Text('바꾼 근무 ${week['unpublished']}건 · 아직 직원에게 안 갔어요'),
+                      Text('바꾼 근무 ${monthUnpublished(data)}건 · 아직 직원에게 안 갔어요'),
                       AppPrimaryButton(
                         label: '근무표 보내기',
                         onPressed:
                             busy
                                 ? null
                                 : () => run(() async {
-                                  final result = await api.publish(dateAt(0));
+                                  final result = await publishMonth(data);
                                   if (mounted) {
                                     await showLinks(
                                       result['link_shares'],
@@ -703,7 +757,57 @@ class _WorkTabState extends State<WorkTab> {
     ];
   }
 
+  String _clockGroup(BoardJson row) {
+    if (row['in_at'] == null)
+      return row['status'] == 'plan' ? 'plan' : 'missing';
+    if (row['out_at'] != null) return 'done';
+    return 'work';
+  }
+
+  String _punchMethod(BoardJson data, Object? assignmentId) {
+    for (final slot in boardRows(data['slotsToday']?['slots'])) {
+      for (final a in boardRows(slot['assignments'])) {
+        if (a['id'] != assignmentId) continue;
+        final punch = a['punch_summary']?['in'];
+        if (punch is! Map) return '';
+        if (punch['side'] == 'owner') return '대신 적음';
+        return switch (punch['method']) {
+          'app' => '앱',
+          'qr' => 'QR',
+          'link' => '문자 링크',
+          _ => '',
+        };
+      }
+    }
+    return '';
+  }
+
   List<Widget> recordSections(BoardJson data, List<BoardJson> sites) => [
+    _card([
+      _heading('오늘 출퇴근'),
+      Wrap(
+        spacing: 6,
+        children: [
+          for (final entry in const [
+            ('plan', '출근 전'),
+            ('work', '일하는 중'),
+            ('done', '퇴근'),
+            ('missing', '기록 없음'),
+          ])
+            ChoiceChip(
+              label: Text(
+                '${entry.$2} ${boardRows(data['records']?['rows']).where((r) => _clockGroup(r) == entry.$1).length}',
+              ),
+              selected: clockFilter == entry.$1,
+              onSelected:
+                  (_) => setState(
+                    () =>
+                        clockFilter = clockFilter == entry.$1 ? null : entry.$1,
+                  ),
+            ),
+        ],
+      ),
+    ]),
     if (boardReviewCount(data['lastWeek']) > 0)
       Material(
         color: AppColors.bgCard,
@@ -757,254 +861,418 @@ class _WorkTabState extends State<WorkTab> {
         _heading(key == 'records' ? '오늘 ${ariDay(ariYmd(day))}' : '어제'),
         if (boardRows(data[key]['rows']).isEmpty) const Text('출퇴근 기록이 없어요.'),
         for (final r in boardRows(data[key]['rows']))
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(r['name']),
-            subtitle: Text(
-              [
-                if (sites.length > 1)
-                  sites
-                          .where((s) => s['id'] == r['site_id'])
-                          .firstOrNull?['name'] ??
-                      '',
-                r['in_at'] == null
-                    ? '${r['start']} 시작'
-                    : '${ariHm(r['in_at'])} 출근',
-                if (r['out_at'] != null) '${ariHm(r['out_at'])} 퇴근',
-              ].join(' · '),
-            ),
-            trailing: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _statusPill(r),
-                if (['no', 'absent', 'not_in'].contains(r['status']))
-                  Builder(
-                    builder: (_) {
-                      final date =
-                          key == 'records'
-                              ? day
-                              : day.subtract(const Duration(days: 1));
-                      final contact = _contactAbsent(
-                        ariYmd(date),
-                        r,
-                        ariKst(data['today']['now']),
-                      );
-                      return SizedBox(
-                        height: 28,
-                        child: OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 4),
-                            minimumSize: Size.zero,
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          if (clockFilter == null ||
+              key != 'records' ||
+              _clockGroup(r) == clockFilter)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(r['name']),
+              subtitle: Text(
+                [
+                  if (sites.length > 1)
+                    sites
+                            .where((s) => s['id'] == r['site_id'])
+                            .firstOrNull?['name'] ??
+                        '',
+                  r['in_at'] == null
+                      ? '${r['start']} 시작'
+                      : '${ariHm(r['in_at'])} 출근',
+                  if (r['out_at'] != null) '${ariHm(r['out_at'])} 퇴근',
+                  if (_punchMethod(data, r['assignment_id']).isNotEmpty)
+                    _punchMethod(data, r['assignment_id']),
+                ].join(' · '),
+              ),
+              trailing: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _statusPill(r),
+                  if (['no', 'absent', 'not_in'].contains(r['status']))
+                    Builder(
+                      builder: (_) {
+                        final date =
+                            key == 'records'
+                                ? day
+                                : day.subtract(const Duration(days: 1));
+                        final contact = _contactAbsent(
+                          ariYmd(date),
+                          r,
+                          ariKst(data['today']['now']),
+                        );
+                        return SizedBox(
+                          height: 28,
+                          child: OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                              ),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            onPressed:
+                                () => run(() async {
+                                  if (contact) {
+                                    await contactAbsent(
+                                      r['assignment_id'],
+                                      null,
+                                      data['week'],
+                                      data,
+                                    );
+                                    return;
+                                  }
+                                  final slot =
+                                      r['slot_id'] != null
+                                          ? {...r, 'date': ariYmd(date)}
+                                          : weekSlots(data['week'])
+                                              .where(
+                                                (s) =>
+                                                    s['assignment_id'] ==
+                                                    r['assignment_id'],
+                                              )
+                                              .firstOrNull;
+                                  if (slot != null) {
+                                    await fill(slot, data['week'], sites);
+                                  } else {
+                                    notice('근무표를 새로 확인해 주세요.');
+                                  }
+                                }),
+                            child: Text(contact ? '연락해 보기' : '대타 찾기'),
                           ),
-                          onPressed:
-                              () => run(() async {
-                                if (contact) {
-                                  await contactAbsent(
-                                    r['assignment_id'],
-                                    null,
-                                    data['week'],
-                                    data,
-                                  );
-                                  return;
-                                }
-                                final slot =
-                                    r['slot_id'] != null
-                                        ? {...r, 'date': ariYmd(date)}
-                                        : weekSlots(data['week'])
-                                            .where(
-                                              (s) =>
-                                                  s['assignment_id'] ==
-                                                  r['assignment_id'],
-                                            )
-                                            .firstOrNull;
-                                if (slot != null) {
-                                  await fill(slot, data['week'], sites);
-                                } else {
-                                  notice('근무표를 새로 확인해 주세요.');
-                                }
-                              }),
-                          child: Text(contact ? '연락해 보기' : '대타 찾기'),
-                        ),
-                      );
-                    },
-                  ),
-                if (r['status'] == 'missing_out')
-                  SizedBox(
-                    height: 28,
-                    child: OutlinedButton(
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
-                        minimumSize: Size.zero,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                      onPressed:
-                          () => run(
-                            () => detail(r['assignment_id'], missing: true),
-                          ),
-                      child: const Text('퇴근 시간 확인'),
+                        );
+                      },
                     ),
+                  if (r['in_at'] != null && r['out_at'] == null)
+                    SizedBox(
+                      height: 28,
+                      child: OutlinedButton(
+                        onPressed:
+                            () => run(
+                              () => detail(r['assignment_id'], missing: true),
+                            ),
+                        child: const Text('퇴근 찍기'),
+                      ),
+                    ),
+                ],
+              ),
+              onTap:
+                  () => run(
+                    () =>
+                        r['in_at'] == null && key == 'records'
+                            ? _missingSheet(r, data, sites)
+                            : detail(
+                              r['assignment_id'],
+                              missing: r['status'] == 'missing_out',
+                            ),
                   ),
-              ],
             ),
-            onTap:
-                () => run(
-                  () => detail(
-                    r['assignment_id'],
-                    missing: r['status'] == 'missing_out',
-                  ),
-                ),
-          ),
         for (final c in boardRows(data[key]['corrections']))
-          TextButton(
-            onPressed: () => run(() => detail(c['assignment_id'])),
-            child: Text("${c['name']} · 시간 고치기"),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text("${c['name']}님이 고쳐 달래요", style: AppTextStyles.body1),
+              Text(
+                c['reason']?.toString() ?? '고친 이유를 확인해 주세요.',
+                style: AppTextStyles.caption,
+              ),
+              Row(
+                children: [
+                  TextButton(
+                    onPressed:
+                        c['by'] == 'worker' && c['kind'] == 'open'
+                            ? () => run(() async {
+                              await api.request(
+                                'POST',
+                                "/corrections/${c['id']}/answer",
+                                {'answer': 'agree'},
+                              );
+                            })
+                            : null,
+                    child: const Text('맞아요'),
+                  ),
+                  TextButton(
+                    onPressed: () => run(() => detail(c['assignment_id'])),
+                    child: const Text('다르게 고치기'),
+                  ),
+                ],
+              ),
+            ],
           ),
       ]),
   ];
 
+  Future<void> _missingSheet(
+    BoardJson row,
+    BoardJson data,
+    List<BoardJson> sites,
+  ) async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      builder:
+          (ctx) => AppSheetFrame(
+            title: '${row['name']}님 출근 기록이 없어요',
+            subtitle: '아직 답이 없어요. 결근으로 치지 않아요.',
+            body: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final item in const [
+                  ('연락하기', Icons.chat_bubble_outline),
+                  ('대신 적기', Icons.edit_outlined),
+                  ('대타 찾기', Icons.person_search_outlined),
+                  ('쉰 걸로', Icons.event_busy_outlined),
+                ])
+                  ListTile(
+                    leading: Icon(item.$2),
+                    title: Text(item.$1),
+                    onTap: () => Navigator.pop(ctx, item.$1),
+                  ),
+              ],
+            ),
+          ),
+    );
+    if (action == null || !mounted) return;
+    final slot =
+        weekSlots(
+          data['week'],
+        ).where((s) => s['assignment_id'] == row['assignment_id']).firstOrNull;
+    if (action == '연락하기') {
+      await contactAbsent(row['assignment_id'], null, data['week'], data);
+    } else if (action == '대신 적기') {
+      await detail(row['assignment_id'], missing: true);
+    } else if (action == '대타 찾기' && slot != null) {
+      await fill(slot, data['week'], sites);
+    } else if (action == '쉰 걸로' && slot != null) {
+      final ok = await showAppSheet(
+        context,
+        title: '이날 쉬는 날로 적을까요?',
+        message: '직원에게 근무표를 다시 보내야 알려져요.',
+        confirmLabel: '쉬는 날로',
+        cancelLabel: '취소',
+      );
+      if (ok) {
+        if (slot['schedule_id'] != null) {
+          await AriService.scheduleOff(
+            (slot['schedule_id'] as num).toInt(),
+            '${slot['date']}',
+          );
+        } else {
+          await api.remove(slot['slot_id']);
+        }
+      }
+    }
+  }
+
   List<Widget> peopleSections(BoardJson data, List<BoardJson> sites) {
     final staff = boardRows(data['staff']['staff']);
-    final people = boardRows(data['week']['people']);
+    final people =
+        staff.map((s) {
+          final week =
+              boardRows(
+                data['week']['people'],
+              ).where((p) => p['staff_id'] == s['id']).firstOrNull;
+          return <String, dynamic>{
+            'staff_id': s['id'],
+            'name': s['name'],
+            'source': s['source'],
+            'worker_id': s['worker_id'],
+            ...?week,
+          };
+        }).toList();
     final staffById = {for (final s in staff) s['id']: s};
     bool usesApp(BoardJson p) =>
         (staffById[p['staff_id']]?['worker_id'] ?? p['worker_id']) != null;
     final weekShifts = weekSlots(data['week']).toList();
     return [
       _card([
-        _heading('출근 방법'),
-        const Text('앱이 있는 직원 → 앱에서 [출근하기]'),
-        const Text('앱이 없는 직원 → 아래 직원의 [출근 링크]를 문자로 보내세요'),
-        Row(
+        Wrap(
+          spacing: 8,
           children: [
-            const Expanded(child: Text('여러 명이 한곳에서 → 가게에 QR 붙여 두기')),
-            OutlinedButton(
-              style: _borderButton,
-              onPressed:
-                  () => Navigator.push(
-                    context,
-                    MaterialPageRoute<void>(
-                      builder: (_) => const AriQrScreen(),
-                    ),
-                  ),
-              child: const Text('출퇴근 QR'),
+            ChoiceChip(
+              label: Text('일하는 중 ${staff.length}'),
+              selected: !formerStaff,
+              onSelected: (_) => setState(() => formerStaff = false),
+            ),
+            ChoiceChip(
+              label: const Text('그만둔'),
+              selected: formerStaff,
+              onSelected: (_) => setState(() => formerStaff = true),
             ),
           ],
         ),
+        if (formerStaff) const Text('그만둔 직원 명단은 준비 중이에요.'),
       ]),
-      _card([
-        _heading("${sites.length > 1 ? '내 사람' : '우리 직원'} ${people.length}명"),
-        if (people.isEmpty) const Text('등록된 사람이 없어요.'),
-        for (final p in people)
-          Builder(
-            builder: (_) {
-              final s = staffById[p['staff_id']];
-              final slots =
-                  weekShifts
-                      .where((v) => v['staff_id'] == p['staff_id'])
-                      .toList();
-              final assignedSites = sites.where(
-                (site) => slots.any((v) => v['site_id'] == site['id']),
-              );
-              final color =
-                  (assignedSites.firstOrNull?['color_idx'] ?? 0) as int;
-              final name = p['name'] as String;
-              return ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: CircleAvatar(
-                  radius: 15,
-                  backgroundColor: workFills[color % 4],
-                  child: Text(
-                    name.characters.take(1).toString(),
-                    style: AppTextStyles.captionBold.copyWith(
-                      color: workColors[color % 4],
+      if (!formerStaff) ...[
+        _card([
+          _heading('출근 방법'),
+          const Text('앱이 있는 직원 → 앱에서 [출근하기]'),
+          const Text('앱이 없는 직원 → 아래 직원의 [출근 링크]를 문자로 보내세요'),
+          Row(
+            children: [
+              const Expanded(child: Text('여러 명이 한곳에서 → 가게에 QR 붙여 두기')),
+              OutlinedButton(
+                style: _borderButton,
+                onPressed:
+                    () => Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => const AriQrScreen(),
+                      ),
+                    ),
+                child: const Text('출퇴근 QR'),
+              ),
+            ],
+          ),
+        ]),
+        _card([
+          _heading("${sites.length > 1 ? '내 사람' : '우리 직원'} ${people.length}명"),
+          if (people.isEmpty) const Text('등록된 사람이 없어요.'),
+          for (final p in people)
+            Builder(
+              builder: (_) {
+                final s = staffById[p['staff_id']];
+                final slots =
+                    weekShifts
+                        .where((v) => v['staff_id'] == p['staff_id'])
+                        .toList();
+                final assignedSites = sites.where(
+                  (site) => slots.any((v) => v['site_id'] == site['id']),
+                );
+                final color =
+                    (assignedSites.firstOrNull?['color_idx'] ?? 0) as int;
+                final name = p['name'] as String;
+                return ListTile(
+                  onTap: () => _personSheet(p, s, slots),
+                  contentPadding: EdgeInsets.zero,
+                  leading: CircleAvatar(
+                    radius: 15,
+                    backgroundColor: workFills[color % 4],
+                    child: Text(
+                      name.characters.take(1).toString(),
+                      style: AppTextStyles.captionBold.copyWith(
+                        color: workColors[color % 4],
+                      ),
                     ),
                   ),
-                ),
-                title: Text(name),
-                subtitle: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      [
-                        if (p['role'] != null) p['role'],
-                        if (p['wage'] != null) '시급 ${_won(p['wage'])}',
-                        if (s?['phone'] != null)
-                          s!['phone'].toString().replaceFirstMapped(
-                            RegExp(r'^(01\d)(\d{3,4})(\d{4})$'),
-                            (m) => '${m[1]}-${m[2]}-${m[3]}',
-                          ),
-                        if (sites.length > 1)
-                          '이번 주 ${slots.map((v) => v['date']).toSet().length}일',
-                      ].join(' · '),
-                    ),
-                    if (sites.length > 1)
-                      Wrap(
-                        spacing: 3,
-                        children: [
-                          for (final site in assignedSites)
-                            Container(
+                  title: Text(name),
+                  subtitle: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        [
+                          if (p['role'] != null) p['role'],
+                          if (p['wage'] != null) '시급 ${_won(p['wage'])}',
+                          if (s?['phone'] != null)
+                            s!['phone'].toString().replaceFirstMapped(
+                              RegExp(r'^(01\d)(\d{3,4})(\d{4})$'),
+                              (m) => '${m[1]}-${m[2]}-${m[3]}',
+                            ),
+                          if (sites.length > 1)
+                            '이번 주 ${slots.map((v) => v['date']).toSet().length}일',
+                        ].join(' · '),
+                      ),
+                      if (sites.length > 1)
+                        Wrap(
+                          spacing: 3,
+                          children: [
+                            for (final site in assignedSites)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                  vertical: 2,
+                                ),
+                                color: workFills[(site['color_idx'] ?? 0) % 4],
+                                child: Text(
+                                  site['name'],
+                                  style: AppTextStyles.caption.copyWith(
+                                    color:
+                                        workColors[(site['color_idx'] ?? 0) %
+                                            4],
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      if (const {
+                        'hire',
+                        'confirmation',
+                      }.contains(s?['source'] ?? p['source']))
+                        const Text('지원자에서 뽑음', style: AppTextStyles.caption),
+                    ],
+                  ),
+                  trailing:
+                      usesApp(p)
+                          ? const Text('앱으로 출근해요', style: AppTextStyles.caption)
+                          : OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              side: const BorderSide(color: AppColors.border),
+                              textStyle: AppTextStyles.captionBold,
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 4,
-                                vertical: 2,
                               ),
-                              color: workFills[(site['color_idx'] ?? 0) % 4],
-                              child: Text(
-                                site['name'],
-                                style: AppTextStyles.caption.copyWith(
-                                  color:
-                                      workColors[(site['color_idx'] ?? 0) % 4],
-                                ),
-                              ),
+                              minimumSize: const Size(48, 44),
                             ),
-                        ],
-                      ),
-                    if (const {
-                      'hire',
-                      'confirmation',
-                    }.contains(s?['source'] ?? p['source']))
-                      const Text('지원자에서 뽑음', style: AppTextStyles.caption),
-                  ],
-                ),
-                trailing:
-                    usesApp(p)
-                        ? const Text('앱으로 출근해요', style: AppTextStyles.caption)
-                        : OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            side: const BorderSide(color: AppColors.border),
-                            textStyle: AppTextStyles.captionBold,
-                            padding: const EdgeInsets.symmetric(horizontal: 4),
-                            minimumSize: const Size(48, 44),
-                          ),
-                          child: const Text('출근 링크'),
-                          onPressed:
-                              () => run(
-                                () => attendanceLink(
-                                  slots
-                                      .where((v) => v['assignment_id'] != null)
-                                      .toList(),
+                            child: const Text('출근 링크'),
+                            onPressed:
+                                () => run(
+                                  () => attendanceLink(
+                                    slots
+                                        .where(
+                                          (v) => v['assignment_id'] != null,
+                                        )
+                                        .toList(),
+                                  ),
                                 ),
-                              ),
-                        ),
-              );
-            },
-          ),
-      ]),
-      AppPrimaryButton(
-        label: sites.length > 1 ? '사람 추가' : '직원 추가',
-        onPressed:
-            () => run(() async {
-              await showAriAddStaffSheet(context);
-            }),
-      ),
-      const SizedBox(height: 8),
-      OutlinedButton(
-        style: _borderButton,
-        onPressed: () => run(addSite),
-        child: const Text('다른 현장 추가'),
-      ),
+                          ),
+                );
+              },
+            ),
+        ]),
+        AppPrimaryButton(
+          label: sites.length > 1 ? '사람 추가' : '직원 추가',
+          onPressed:
+              () => run(() async {
+                await showAriAddStaffSheet(context);
+              }),
+        ),
+        const SizedBox(height: 8),
+        OutlinedButton(
+          style: _borderButton,
+          onPressed: () => run(addSite),
+          child: const Text('다른 현장 추가'),
+        ),
+      ],
     ];
   }
+
+  Future<void> _personSheet(
+    BoardJson person,
+    BoardJson? staff,
+    List<BoardJson> slots,
+  ) => showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    builder:
+        (ctx) => AppSheetFrame(
+          title: person['name']?.toString() ?? '직원',
+          body: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                title: const Text('근무 정보'),
+                subtitle: Text(
+                  '이번 주 ${slots.length}건 · ${staff?['phone'] ?? '전화번호 없음'}',
+                ),
+              ),
+              const ListTile(title: Text('근로계약서'), subtitle: Text('준비 중')),
+              const ListTile(title: Text('보건증 만료'), subtitle: Text('준비 중')),
+              const ListTile(title: Text('문서함'), subtitle: Text('준비 중')),
+              const ListTile(
+                title: Text('고친 기록'),
+                subtitle: Text('근무 상세에서 확인해요'),
+              ),
+              const ListTile(title: Text('그만둠 처리'), subtitle: Text('준비 중')),
+            ],
+          ),
+        ),
+  );
 
   List<Widget> payReasons(
     List<BoardJson> shifts,
@@ -1226,6 +1494,17 @@ class _WorkTabState extends State<WorkTab> {
                   amounts.isEmpty
                       ? null
                       : amounts.fold<int>(0, (a, b) => a + b),
+                  reason: rows
+                      .where((r) => confirmedBase(r) == null)
+                      .map((r) {
+                        return switch (r['pay_status']) {
+                          'no_wage' => '시급 없음',
+                          'not_hourly' => '시급제 아님',
+                          _ => '출퇴근 기록 확인 필요',
+                        };
+                      })
+                      .toSet()
+                      .join(' · '),
                 );
               },
             ),
@@ -1234,15 +1513,22 @@ class _WorkTabState extends State<WorkTab> {
   }
 }
 
-Widget _payRow(String name, int minutes, num? amount) => ListTile(
-  contentPadding: EdgeInsets.zero,
-  title: Text(name),
-  subtitle: Text(
-    amount == null ? '${ariMinutes(minutes)} · 계산 안 됨' : ariMinutes(minutes),
-  ),
-  trailing:
-      amount == null ? null : Text(_won(amount), style: AppTextStyles.body2),
-);
+Widget _payRow(String name, int minutes, num? amount, {String reason = ''}) =>
+    ListTile(
+      contentPadding: EdgeInsets.zero,
+      title: Text(name),
+      subtitle: Text(
+        [
+          ariMinutes(minutes),
+          if (reason.isNotEmpty) reason,
+          if (amount == null && reason.isEmpty) '계산 안 됨',
+        ].join(' · '),
+      ),
+      trailing:
+          amount == null
+              ? null
+              : Text(_won(amount), style: AppTextStyles.body2),
+    );
 
 class _Timeline extends StatelessWidget {
   final BoardJson person;
