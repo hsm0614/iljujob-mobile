@@ -29,8 +29,10 @@ import 'package:iljujob/main.dart' show openPendingAiTrial;
 
 class ClientMainScreen extends StatefulWidget {
   final int initialTabIndex;
+  /// 알림으로 근무 칸 안쪽 탭을 열 때(WorkTab.initialTab 값). 주면 근무 칸을 켠다
+  final int? workSubtab;
 
-  const ClientMainScreen({super.key, this.initialTabIndex = 2}); // 기본은 '내 공고'
+  const ClientMainScreen({super.key, this.initialTabIndex = 2, this.workSubtab}); // 기본은 '내 공고'
 
   @override
   State<ClientMainScreen> createState() => _ClientMainScreenState();
@@ -60,6 +62,10 @@ class _ClientMainScreenState extends State<ClientMainScreen>
     WidgetsBinding.instance.addObserver(this);
 
     _selectedIndex = widget.initialTabIndex;
+    if (widget.workSubtab != null) {
+      _workSubtab = widget.workSubtab!;
+      AriService.attendanceTab.value = true;
+    }
     _cachedScreens = _buildScreens();
     _refreshApplicantBadge();
 

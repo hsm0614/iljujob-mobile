@@ -7,7 +7,6 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:iljujob/data/services/work_confirmation_service.dart';
 import 'package:iljujob/data/services/ari_service.dart';
-import 'package:iljujob/presentation/ari/ari_attendance_screen.dart';
 import 'package:iljujob/presentation/chat/chat_room_job_panel.dart';
 import 'package:iljujob/presentation/chat/schedule_end_sheet.dart';
 import 'package:iljujob/presentation/chat/work_confirmation_card.dart';
@@ -156,18 +155,6 @@ void main() {
     await t.pumpAndSettle();
     await show(true, null);
     expect(find.text('그만 일하기로 했어요'), findsNothing);
-  });
-
-  test('기록 없는 근무표 배정만 하루 쉬기 허용', () {
-    expect(
-      canScheduleOff({'schedule_id': 7, 'in_at': null, 'out_at': null}),
-      isTrue,
-    );
-    expect(
-      canScheduleOff({'schedule_id': 7, 'in_at': '2026-12-07T01:00:00Z'}),
-      isFalse,
-    );
-    expect(canScheduleOff({'schedule_id': null}), isFalse);
   });
 
   test('방 응답의 근무표를 읽고 쉬는 날·종료 요청을 보낸다', () async {

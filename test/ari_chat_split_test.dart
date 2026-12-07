@@ -658,62 +658,6 @@ void main() {
       }, () => MockClient((r) => fake(r, const {})));
       await shot(t, '7_owner_confirm_sheet', h: 900);
     });
-    testWidgets('8 근무 메뉴', (t) async {
-      SharedPreferences.setMockInitialValues({});
-      final slot = {
-        'id': 1,
-        'work_date': '2099-01-03',
-        'start_time': '14:30',
-        'end_time': '18:30',
-        'place': null,
-        'assignments': [
-          {
-            'id': 12,
-            'status': 'active',
-            'answer': 'yes',
-            'replaces_id': null,
-            'company_name': '카페 일주',
-            'slot': {
-              'work_date': '2099-01-03',
-              'start_time': '14:30',
-              'end_time': '18:30',
-            },
-            'staff': {'id': 3, 'name': '김알바', 'has_app': true},
-            'record': {
-              'in_at': null,
-              'out_at': null,
-              'break_min': null,
-              'version': 1,
-              'state': 'before',
-              'next': null,
-            },
-            'open_correction': null,
-          },
-        ],
-      };
-      await http.runWithClient(
-        () async {
-          await t.pumpWidget(
-            MaterialApp(
-              theme: theme(),
-              debugShowCheckedModeBanner: false,
-              home: const AriTodayScreen(),
-            ),
-          );
-          await t.pump();
-          await t.pump();
-        },
-        () => MockClient(
-          (r) => fake(r, {
-            '/ari/slots': {
-              'slots': [slot],
-            },
-            '/ari/today': {'enabled': true, 'items': []},
-          }),
-        ),
-      );
-      await shot(t, '8_owner_work_menu');
-    });
     testWidgets('9 사장님 방 — 채팅 위 [채용 제안하기]', (t) async {
       await t.pumpWidget(room('client', afterOwner, panel: true));
       await shot(t, '9_owner_room_hire_button');

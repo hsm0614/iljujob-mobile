@@ -85,7 +85,6 @@ import 'package:iljujob/presentation/vacancy/vacancy_recovery_screen.dart';
 import 'package:iljujob/presentation/vacancy/vacancy_offers_screen.dart';
 import 'package:iljujob/presentation/ari/ari_assignment_screen.dart';
 import 'package:iljujob/presentation/ari/ari_hiring_screens.dart';
-import 'package:iljujob/presentation/ari/ari_owner_screens.dart' show AriTodayScreen;
 import 'package:iljujob/presentation/agent/job_rescue_screen.dart';
 import 'package:iljujob/presentation/agent/regulars_screen.dart';
 import 'package:iljujob/presentation/agent/ai_manager_screen.dart';
@@ -595,7 +594,7 @@ bool _openVacancy(NavigatorState? nav, Map<String, dynamic> data) {
     return true;
   }
   if (type == 'ari_owner_digest' || data['route'] == 'ari_home') {
-    nav?.push(MaterialPageRoute(builder: (_) => const AriTodayScreen()));
+    nav?.pushNamedAndRemoveUntil('/client_main', (_) => false, arguments: {'initialTabIndex': 1, 'workSubtab': 2}); // 근무 칸 출퇴근
     return true;
   }
   // 묶음 2b: 사장님 지원 알림 묶음 → 지원자 탭(공고별 지원자 카드 길이 맨 위)
@@ -1111,7 +1110,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
           if (args is Map && args['initialTabIndex'] is int) {
             initialTabIndex = args['initialTabIndex'];
           }
-          return ClientMainScreen(initialTabIndex: initialTabIndex);
+          final sub = args is Map && args['workSubtab'] is int ? args['workSubtab'] as int : null;
+          return ClientMainScreen(initialTabIndex: initialTabIndex, workSubtab: sub);
         },
         '/edit_job': (context) => const EditJobScreen(),
         '/mypage': (context) => const WorkerMyPageScreen(),
