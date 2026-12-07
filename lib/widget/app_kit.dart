@@ -103,6 +103,66 @@ class AppGrayButton extends StatelessWidget {
   );
 }
 
+/// 글자만 있는 버튼(다시 확인·채용 홍보 신청·로그아웃). Material TextButton 대신 — 물결 없이
+/// 누르면 살짝 작아진다. 보이는 글자는 작아도 누르는 칸은 40. [gray]면 회색 글자.
+class AppTextLink extends StatelessWidget {
+  final String label;
+  final VoidCallback? onPressed;
+  final bool gray;
+  final IconData? icon;
+  const AppTextLink(
+    this.label, {
+    super.key,
+    required this.onPressed,
+    this.gray = false,
+    this.icon,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final color =
+        onPressed == null
+            ? AppColors.textDisabled
+            : gray
+            ? AppColors.textSecondary
+            : AppColors.primary;
+    return Semantics(
+      button: true,
+      child: AppPressScale(
+        haptic: false,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onPressed,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 40),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (icon != null) ...[
+                    Icon(icon, size: 16, color: color),
+                    const SizedBox(width: 4),
+                  ],
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontFamily: 'NotoSansKR',
+                      fontSize: 14,
+                      fontWeight: gray ? FontWeight.w500 : FontWeight.w600,
+                      color: color,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// 카드 머리 오른쪽·줄 오른쪽에 붙는 작은 알약 버튼. [filled]면 파랑, 아니면 회색.
 class AppHeadPill extends StatelessWidget {
   final String label;

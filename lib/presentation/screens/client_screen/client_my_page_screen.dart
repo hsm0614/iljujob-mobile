@@ -1,5 +1,6 @@
 import 'dart:async'; // TimeoutException
 import 'package:flutter/material.dart';
+import 'package:iljujob/widget/app_kit.dart';
 import 'package:flutter/services.dart'; // Clipboard
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
@@ -356,7 +357,8 @@ class _ClientMyPageScreenState extends State<ClientMyPageScreen> {
               Text('소개받은 사장님이 가입하고 추천인에 내 번호를 넣은 뒤 첫 공고를 올리면, 두 분 모두 바로 공개 이용권 1장(8,900원 상당)을 받아요. 한 달에 10명까지.',
                   style: AppTextStyles.body1.copyWith(color: AppColors.textSecondary)),
               const SizedBox(height: 16),
-              ElevatedButton(
+              AppPrimaryButton(
+                label: '소개 문구 복사',
                 onPressed: myPhone.isEmpty
                     ? null
                     : () async {
@@ -364,7 +366,6 @@ class _ClientMyPageScreenState extends State<ClientMyPageScreen> {
                             text: '알바일주에서 단기 알바 구하고 있어요. 가입할 때 추천인에 제 번호 $myPhone 를 넣고 공고를 올리면 우리 둘 다 바로 공개 이용권 1장을 받아요. https://albailju.co.kr/app?src=owner_referral'));
                         setSheet(() => notice = '복사했어요. 카톡·문자에 붙여 넣어 보내 주세요.');
                       },
-                child: const Text('소개 문구 복사'),
               ),
               const SizedBox(height: 24),
               Text('나를 소개해 준 사장님이 있나요?', style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700)),
@@ -379,8 +380,10 @@ class _ClientMyPageScreenState extends State<ClientMyPageScreen> {
                 ),
                 const SizedBox(width: 8),
                 SizedBox(
-                  height: 52,
-                  child: OutlinedButton(
+                  width: 72,
+                  child: AppGrayButton(
+                  label: '적용',
+                  height: 48,
                   onPressed: () async {
                     final code = codeCtrl.text.replaceAll(RegExp(r'[^0-9]'), '');
                     if (code.length < 10) return;
@@ -395,7 +398,6 @@ class _ClientMyPageScreenState extends State<ClientMyPageScreen> {
                       setSheet(() => notice = '적용하지 못했어요. 잠시 후 다시 해 주세요.');
                     }
                   },
-                  child: const Text('적용'),
                   ),
                 ),
               ]),
@@ -420,7 +422,7 @@ class _ClientMyPageScreenState extends State<ClientMyPageScreen> {
     padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
     child: Wrap(
       crossAxisAlignment: WrapCrossAlignment.center,
-      children: [Text(message), TextButton(onPressed: retry, child: const Text('다시 확인', style: TextStyle(fontFamily: 'NotoSansKR')))],
+      children: [Text(message), AppTextLink('다시 확인', onPressed: retry)],
     ),
   );
 
@@ -503,16 +505,7 @@ class _ClientMyPageScreenState extends State<ClientMyPageScreen> {
                     padding: const EdgeInsets.fromLTRB(20, 4, 20, 18),
                     child: SizedBox(
                       height: 48,
-                      child: FilledButton(
-                        onPressed: _openPurchasePass,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.bgMuted,
-                          foregroundColor: AppColors.textPrimary,
-                          textStyle: const TextStyle(fontFamily: 'NotoSansKR', fontSize: 15, fontWeight: FontWeight.w700),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md)),
-                        ),
-                        child: const Text('이용권 사기'),
-                      ),
+                      child: AppGrayButton(label: '이용권 사기', height: 48, onPressed: _openPurchasePass),
                     ),
                   ),
                 ]),
@@ -552,7 +545,8 @@ class _ClientMyPageScreenState extends State<ClientMyPageScreen> {
                             runSpacing: 4,
                             children: [
                               Text(subActive ? '구독 관리' : '구독하기',
-                                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
+                                  // 색을 안 주면 본문 기본색(회색)이 와서 옆 줄보다 흐려 보였다
+                                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: AppColors.textPrimary)),
                               if (subActive) tossValue(_subLine()!)
                               else IntrinsicWidth(child: TossBlueChip(_lowestSubPrice())),
                             ],
@@ -588,23 +582,9 @@ class _ClientMyPageScreenState extends State<ClientMyPageScreen> {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      TextButton(
-                        onPressed: _confirmLogout,
-                        style: TextButton.styleFrom(
-                          foregroundColor: AppColors.textSecondary,
-                          textStyle: AppTextStyles.body2,
-                        ),
-                        child: const Text('로그아웃'),
-                      ),
+                      AppTextLink('로그아웃', gray: true, onPressed: _confirmLogout),
                       const Text('|', style: AppTextStyles.caption),
-                      TextButton(
-                        onPressed: _confirmWithdraw,
-                        style: TextButton.styleFrom(
-                          foregroundColor: AppColors.textSecondary,
-                          textStyle: AppTextStyles.body2,
-                        ),
-                        child: const Text('회원 탈퇴'),
-                      ),
+                      AppTextLink('회원 탈퇴', gray: true, onPressed: _confirmWithdraw),
                     ],
                   ),
                 ),

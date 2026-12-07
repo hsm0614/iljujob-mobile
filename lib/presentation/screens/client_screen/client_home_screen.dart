@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
+import 'package:iljujob/widget/app_kit.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -173,73 +174,14 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
   }
 
   Future<void> _showDeleteConfirm(Job job) async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      barrierDismissible: true,
-      builder:
-          (dCtx) => Dialog(
-            insetPadding: const EdgeInsets.symmetric(horizontal: 18),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadius.lg),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 46,
-                    height: 46,
-                    decoration: BoxDecoration(
-                      color: AppColors.error.withValues(alpha: 0.08),
-                      borderRadius: BorderRadius.circular(AppRadius.full),
-                    ),
-                    child: const Icon(
-                      Icons.delete_rounded,
-                      color: AppColors.error,
-                      size: 24,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    '공고 삭제',
-                    style: TextStyle(fontSize: AppFontSize.titleLg, fontWeight: FontWeight.w800),
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    '이 공고를 삭제할까요?\n삭제하면 되돌릴 수 없어요.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: AppFontSize.button,
-                      height: 1.35,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: () => Navigator.pop(dCtx, false),
-                          child: const Text('취소'),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: ElevatedButton(
-                          onPressed: () => Navigator.pop(dCtx, true),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.error,
-                          ),
-                          child: const Text('삭제'),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
+    // 확인은 바텀시트가 기본(AGENTS) — 가운데 Dialog·Material 버튼 두 개를 공용 시트로(12-07)
+    final confirm = await showAppSheet(
+      context,
+      title: '이 공고를 삭제할까요?',
+      message: '삭제하면 되돌릴 수 없어요.',
+      cancelLabel: '취소',
+      confirmLabel: '삭제',
+      destructive: true,
     );
 
     if (confirm == true) {
@@ -1710,12 +1652,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
                     Expanded(child: Wrap(spacing: 6, runSpacing: 6, children: chips)),
                     // 공고 퍼뜨리기(#462) — 공개된 공고만(공개 전 링크는 열어도 안 보인다)
                     if (!isClosed && !reserved)
-                      TextButton.icon(
-                        onPressed: () => showJobShareSheet(context, job, from: 'card'),
-                        style: TextButton.styleFrom(visualDensity: VisualDensity.compact, foregroundColor: AppColors.primaryDark),
-                        icon: const Icon(Icons.ios_share_rounded, size: 16),
-                        label: Text('퍼뜨리기', style: AppTextStyles.body2.copyWith(color: AppColors.primaryDark, fontWeight: FontWeight.w600)),
-                      ),
+                      AppTextLink('퍼뜨리기', icon: Icons.ios_share_rounded, onPressed: () => showJobShareSheet(context, job, from: 'card')),
                     IconButton(
                       tooltip: '공고 관리',
                       onPressed: () => _openJobActions(job),
@@ -1787,23 +1724,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
                           cell('조회', job.viewCount, null),
                           const SizedBox(width: 8),
                           // 할 일 하나 — 카드마다 꽉 찬 파란 버튼이 화면을 무겁게 했다 → 연파랑 작은 버튼(마감은 회색)
-                          AppPressScale(
-                            child: SizedBox(
-                              height: 38,
-                              child: FilledButton(
-                                onPressed: action.$2,
-                                style: FilledButton.styleFrom(
-                                  minimumSize: Size.zero,
-                                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
-                                  backgroundColor: isClosed ? AppColors.bgMuted : AppColors.primaryLight,
-                                  foregroundColor: isClosed ? AppColors.textPrimary : AppColors.primaryDark,
-                                  textStyle: AppTextStyles.body2.copyWith(fontWeight: FontWeight.w600),
-                                ),
-                                child: Text(action.$1),
-                              ),
-                            ),
-                          ),
+                          _CardAction(action.$1, onPressed: action.$2, gray: isClosed),
                         ],
                       ),
                     ],
@@ -2038,18 +1959,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
         brand: true,
         actions: [
           _mapButton(),
-          FilledButton.icon(
-            onPressed: _goToPostJobFlow,
-            icon: const Icon(Icons.add_rounded, size: 18),
-            label: const Text('공고 올리기'),
-            style: FilledButton.styleFrom(
-              backgroundColor: AppColors.primaryLight,
-              foregroundColor: AppColors.primary,
-              minimumSize: const Size(0, 36),
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              textStyle: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w600),
-            ),
-          ),
+          _CardAction('공고 올리기', icon: Icons.add_rounded, onPressed: _goToPostJobFlow),
           const SizedBox(width: 12),
         ],
       ),
@@ -2077,7 +1987,10 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
             SliverToBoxAdapter(child: _buildWhatsNew()),
             SliverToBoxAdapter(child: Align(
               alignment: Alignment.centerRight,
-              child: TextButton(onPressed: _openPromotion, child: const Text('채용 홍보 신청')),
+              child: Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: AppTextLink('채용 홍보 신청', onPressed: _openPromotion),
+              ),
             )),
             SliverToBoxAdapter(child: _buildFilterHeader()),
             SliverToBoxAdapter(child: _buildSearchBar()),
@@ -2133,11 +2046,44 @@ class OwnerJobMapButton extends StatelessWidget {
       button: true,
       onTap: onPressed,
       excludeSemantics: true,
-      child: TextButton.icon(
-        onPressed: onPressed,
-        icon: const Icon(Icons.location_on_outlined, size: 18),
-        label: const Text('지도'),
-      ),
+      child: AppTextLink('지도', icon: Icons.location_on_outlined, onPressed: onPressed),
     ),
   );
+}
+
+/// 카드 오른쪽 연파랑 작은 버튼(지원자 보기·다시 올리기·머리 '공고 올리기'). 마감 카드면 회색
+class _CardAction extends StatelessWidget {
+  final String label;
+  final VoidCallback? onPressed;
+  final bool gray;
+  final IconData? icon;
+  const _CardAction(this.label, {required this.onPressed, this.gray = false, this.icon});
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = gray ? AppColors.textPrimary : AppColors.primaryDark;
+    return AppPressScale(
+      haptic: false,
+      child: Material(
+        color: gray ? AppColors.bgMuted : AppColors.primaryLight,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+          onTap: onPressed,
+          child: Container(
+            height: 38,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            alignment: Alignment.center,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (icon != null) ...[Icon(icon, size: 18, color: fg), const SizedBox(width: 4)],
+                Text(label, style: AppTextStyles.body2.copyWith(fontWeight: FontWeight.w600, color: fg)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
