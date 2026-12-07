@@ -22,6 +22,7 @@ import 'worker_map_screen.dart';
 import '../../../data/services/ai_api.dart';
 import 'applicant_management_screen.dart';
 import '../../ari/work_tab/work_tab.dart';
+import '../../ari/ari_owner_screens.dart'; // 할 일 띠
 import '../../ari/ari_attendance_ui.dart';
 import '../../../data/services/ari_service.dart';
 import 'package:iljujob/widget/app_ui.dart';
@@ -639,7 +640,26 @@ class _ClientMainScreenState extends State<ClientMainScreen>
               // 근무 칸은 자기 머리줄(달 ▾·가게·🔔·☰)을 그린다. 공고는 (+) 메뉴 '빈자리 공고'(12-07 v7)
               ? WorkTab(initialTab: _workSubtab)
               : _cachedScreens[_selectedIndex],
-      bottomNavigationBar: _buildBottomNav(),
+      bottomNavigationBar: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // 할 일 띠 — 홈은 맨 위 아리 한 줄이 있어 뺀다. 할 일이 있을 때만 뜬다(12-08 승인 시안)
+          if (_selectedIndex != 2)
+            AriFirstLine(
+              key: ValueKey('strip_$_selectedIndex'),
+              strip: true,
+              onOpenApplicants: () => setState(() => _selectedIndex = 0),
+              onOpenWork: (tab) {
+                AriService.attendanceTab.value = true;
+                setState(() {
+                  _workSubtab = tab;
+                  _selectedIndex = 1;
+                });
+              },
+            ),
+          _buildBottomNav(),
+        ],
+      ),
     );
   }
 }

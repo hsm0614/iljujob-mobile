@@ -23,8 +23,6 @@ import 'package:iljujob/utils/pay_display.dart';
 import '../../../config/messages.dart';
 import '../../widgets/albailju_common.dart';
 import '../../ari/ari_assignment_screen.dart';
-import '../../ari/my_work_section.dart';
-import '../../../data/services/ari_service.dart';
 
 const kBrandBlue = AppColors.primary;
 
@@ -42,9 +40,6 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
   final Map<String, String> _replySpeedByJob = {};
   final Map<String, int> _assignmentByJob = {};
   final Set<String> _reviewableJobs = {};
-  List<Map<String, dynamic>> _ariAssignments = [];
-  Map _ariWeek = const {};
-  Map _ariStreak = const {};
   ApplyStage _stage(Job j) =>
       _stageByJob['${j.id}'] ?? applyStageOf(jobStatus: j.status);
 
@@ -101,23 +96,10 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
 
   Future<void> _loadAll() async {
     setState(() => isLoading = true);
-    await Future.wait([_loadAppliedJobs(), _loadBookmarkedJobs(), _loadAriWork()]);
+    await Future.wait([_loadAppliedJobs(), _loadBookmarkedJobs()]);
     if (!mounted) return;
     _applyFilters();
     setState(() => isLoading = false);
-  }
-
-  Future<void> _loadAriWork() async {
-    try {
-      final data = await AriService.meSummary();
-      if (!mounted) return;
-      _ariAssignments = (data['assignments'] as List? ?? const [])
-          .whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
-      _ariWeek = (data['week'] as Map?) ?? const {};
-      _ariStreak = (data['streak'] as Map?) ?? const {};
-    } catch (_) {
-      // 구버전 서버나 일시적인 통신 오류면 기존 내 활동을 유지한다.
-    }
   }
 
   Future<void> _loadHiddenIds() async {
@@ -999,7 +981,7 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
       child: Scaffold(
         backgroundColor: AppColors.bgPage,
         appBar: AlbailjuAppBar(
-          title: '내 활동',
+          title: '지원',
           brand: true,
           actions: [
             IconButton(
@@ -1015,25 +997,20 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
                 ? const AppSkeletonList()
                 : Column(
                   children: [
-                    if (_ariAssignments.isEmpty) _topTabs(),
+                    _topTabs(),
                     // 지원 0건이면 검색창·'0'짜리 숫자 칸 없이 빈 화면 안내만 (평가 2026-10)
-                    if (_ariAssignments.isEmpty && (appliedJobs.isNotEmpty || bookmarkedJobs.isNotEmpty))
+                    if (appliedJobs.isNotEmpty || bookmarkedJobs.isNotEmpty)
                       _headerSearch()
-                    else if (_ariAssignments.isEmpty)
+                    else
                       const SizedBox(height: 12),
                     Expanded(
                       child:
-                          list.isEmpty && !showStats && _ariAssignments.isEmpty
+                          list.isEmpty && !showStats
                               ? _emptyView(forBookmark: _tabIndex == 1)
                               : ListView(
                                 padding: const EdgeInsets.only(bottom: 24),
                                 children: [
-                                  if (_ariAssignments.isNotEmpty) ...[
-                                    MyWorkSection(assignments: _ariAssignments, week: _ariWeek, streak: _ariStreak, onChanged: _loadAll),
-                                    _topTabs(),
-                                    if (appliedJobs.isNotEmpty || bookmarkedJobs.isNotEmpty) _headerSearch(),
-                                  ],
-                                  if (_tabIndex == 0 && _ariAssignments.isEmpty && nextShift != null) _nextShiftCard(nextShift),
+                                  if (_tabIndex == 0 && nextShift != null) _nextShiftCard(nextShift),
                                   if (showStats) _statusStats(),
                                   if (list.isEmpty)
                                     SizedBox(height: 360, child: _emptyView(forBookmark: false))

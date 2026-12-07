@@ -2,7 +2,6 @@ import 'package:iljujob/widget/referral_ask_sheet.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
-import '../worker_calendar_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../data/services/job_service.dart';
 import 'job_detail_screen.dart';
@@ -20,6 +19,8 @@ import 'package:iljujob/widget/recommended_section.dart';
 import 'package:iljujob/config/app_theme.dart';
 import 'package:iljujob/widget/app_kit.dart';
 import 'package:iljujob/widget/app_ui.dart';
+import 'package:iljujob/presentation/ari/worker_work_tab.dart';
+import 'package:iljujob/presentation/ari/ari_owner_screens.dart'; // 할 일 띠(게스트는 불러오기 실패로 안 보임)
 import 'package:iljujob/widget/push_permission.dart';
 import 'package:iljujob/widget/worker_consent_sheet.dart';
 import 'package:iljujob/main.dart'; // sendFcmTokenUnified
@@ -337,9 +338,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _screenForIndex(int index) {
     return switch (index) {
-      0 => WorkerCalendarScreen(
+      0 => WorkerWorkTab(
         onGoHome: () => _onItemTapped(2),
-        onGoActivity: () => _onItemTapped(1),
+        onGoApply: () => _onItemTapped(1),
       ),
       1 => MyAppliedJobsScreen(onGoHome: () => _onItemTapped(2)),
       3 => ChatListScreen(onMessagesRead: _fetchUnreadCount),
@@ -365,7 +366,15 @@ class _HomeScreenState extends State<HomeScreen> {
           if (_selectedIndex != 2) _screenForIndex(_selectedIndex),
         ],
       ),
-      bottomNavigationBar: _buildBottomNav(),
+      bottomNavigationBar: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // 할 일 띠 — 홈·내 근무는 화면 안에 이미 있어 뺀다. 탭을 바꿀 때마다 새로 읽는다(12-08 승인 시안)
+          if (_selectedIndex != 0 && _selectedIndex != 2)
+            AriWorkerLine(key: ValueKey('strip_$_selectedIndex'), strip: true),
+          _buildBottomNav(),
+        ],
+      ),
     );
   }
 
@@ -388,13 +397,13 @@ class _HomeScreenState extends State<HomeScreen> {
                 index: 0,
                 icon: Icons.calendar_month_outlined,
                 activeIcon: Icons.calendar_month_rounded,
-                label: '캘린더',
+                label: '내 근무',
               ),
               _navItem(
                 index: 1,
-                icon: Icons.format_list_bulleted_rounded,
-                activeIcon: Icons.format_list_bulleted_rounded,
-                label: '내 활동',
+                icon: Icons.assignment_outlined,
+                activeIcon: Icons.assignment_rounded,
+                label: '지원',
               ),
               _navItem(
                 index: 2,

@@ -807,7 +807,7 @@ class _WorkerCalendarScreenState extends State<WorkerCalendarScreen> {
     return Scaffold(
       backgroundColor: kBg,
       appBar: AlbailjuAppBar(
-        title: '캘린더',
+        title: widget.onGoHome != null ? '내 근무' : '근무 기록', // 탭이면 '내 근무'(12-08 승인 시안)
         brand: true,
         actions: [
           IconButton(

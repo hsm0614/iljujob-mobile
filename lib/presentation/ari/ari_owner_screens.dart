@@ -28,7 +28,13 @@ class _AriLine extends StatelessWidget {
   final VoidCallback? onAll; // 할 일이 떠 있을 때도 근무 화면으로 갈 길
   final String? button; // 오른쪽 작은 버튼 글자([보기]·[확인]). 없으면 꺾쇠
   final EdgeInsets margin;
+
+  /// 탭마다 아래에 떠 있는 할 일 띠(12-08 승인 시안) — 파랑=할 일, 주황=내 답이 필요
+  final bool strip;
+  final bool urgent;
   const _AriLine({
+    this.strip = false,
+    this.urgent = false,
     required this.label,
     required this.title,
     this.body,
@@ -43,8 +49,11 @@ class _AriLine extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: margin,
     child: Material(
-      color: AppColors.bgSoft,
-      borderRadius: BorderRadius.circular(AppRadius.lg),
+      color: !strip ? AppColors.bgSoft : urgent ? AppColors.warningLight : AppColors.primaryLight,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        side: strip ? BorderSide(color: urgent ? AppColors.warningBorder : const Color(0xFFCFE2FF), width: 1.5) : BorderSide.none,
+      ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
@@ -67,7 +76,8 @@ class _AriLine extends StatelessWidget {
   Widget _actionRow() => Row(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      const Padding(padding: EdgeInsets.only(top: 2), child: Iljui(size: 30)),
+      // 처음 보일 때 한 번 톡 튄다(동작 줄이기 설정이면 멈춤)
+      Padding(padding: const EdgeInsets.only(top: 2), child: Iljui(size: strip ? 36 : 30, motion: IljuiMotion.pop)),
       const SizedBox(width: 12),
       Expanded(
         child: Column(
@@ -120,7 +130,11 @@ class AriFirstLine extends StatefulWidget {
   /// [보기]가 지원자일 때 — 지원자 탭으로 넘긴다(홈은 탭 안에 있어서 새 화면 대신 탭 바꾸기)
   final VoidCallback? onOpenApplicants;
   final ValueChanged<int>? onOpenWork;
+
+  /// 탭 아래 할 일 띠로 쓸 때 — 할 일이 있을 때만 뜬다
+  final bool strip;
   const AriFirstLine({
+    this.strip = false,
     this.onOpenWork,
     super.key,
     this.margin = const EdgeInsets.fromLTRB(16, 8, 16, 4),
@@ -218,8 +232,9 @@ class _AriFirstLineState extends State<AriFirstLine> {
     final reviews = _response?['reviews'] as int?;
     final review = (reviews ?? 0) > 0;
     final ended = action['type'] == 'confirm_end';
-    if (!review && (none || ended) && widget.hideWhenEmpty && summary.isEmpty) return const SizedBox.shrink();
+    if (!review && (none || ended) && (widget.strip || (widget.hideWhenEmpty && summary.isEmpty))) return const SizedBox.shrink();
     return _AriLine(
+      strip: widget.strip,
       label: '아리',
       title:
           review
@@ -227,7 +242,7 @@ class _AriFirstLineState extends State<AriFirstLine> {
               : ended
               ? (reviews == null ? '출퇴근 기록 보기' : '확인할 일 없어요')
               : '${l['text']}',
-      summary: summary,
+      summary: widget.strip ? const [] : summary,
       button:
           review
               ? '확인'
@@ -238,15 +253,17 @@ class _AriFirstLineState extends State<AriFirstLine> {
           review || ended || none
               ? () => widget.onOpenWork?.call(review || (ended && reviews == null) ? 2 : 0)
               : () => _open(action),
-      onAll: () => widget.onOpenWork?.call(0),
-      margin: widget.margin,
+      onAll: widget.strip ? null : () => widget.onOpenWork?.call(0),
+      margin: widget.strip ? const EdgeInsets.fromLTRB(12, 8, 12, 8) : widget.margin,
     );
   }
 }
 
 /// 알바생 홈 한 줄 — 가장 가까운 아리 근무. 없으면 안 보임
 class AriWorkerLine extends StatefulWidget {
-  const AriWorkerLine({super.key});
+  /// 탭 아래 할 일 띠로 쓸 때(12-08 승인 시안)
+  final bool strip;
+  const AriWorkerLine({super.key, this.strip = false});
   @override
   State<AriWorkerLine> createState() => _AriWorkerLineState();
 }
@@ -289,12 +306,16 @@ class _AriWorkerLineState extends State<AriWorkerLine> {
 
   @override
   Widget build(BuildContext context) {
+    if (_loadFailed && widget.strip) return const SizedBox.shrink();
     if (_loadFailed) return _AriLine(label: '내 근무', title: '근무를 불러오지 못했어요', button: '다시 불러오기', onTap: _load);
     final a = _a;
     if (a == null) return const SizedBox.shrink();
     final r = a['record'] as Map;
     final pending = a['answer'] == 'pending';
     return _AriLine(
+      strip: widget.strip,
+      urgent: pending || r['next'] == 'worker',
+      margin: widget.strip ? const EdgeInsets.fromLTRB(12, 8, 12, 8) : const EdgeInsets.fromLTRB(16, 8, 16, 4),
       label: '아리 · ${a['company_name']}',
       title: ariWhen(a['slot'] as Map),
       body:
