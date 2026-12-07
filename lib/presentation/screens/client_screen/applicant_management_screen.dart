@@ -779,7 +779,8 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
     return Scaffold(
       backgroundColor: AppColors.bgPage,
       appBar: AlbailjuAppBar(
-        titleWidget: const Text('지원자', style: AppTextStyles.h1),
+        title: '지원자', // 채팅·마이와 같은 탭 제목(12-07 대표)
+        brand: true,
         actions: [
           if (!_jobsView)
             Padding(

@@ -468,9 +468,10 @@ class _WorkTabState extends State<WorkTab> {
     }
   }
 
-  // 12-07 대표: 지원자 칸과 같은 앱바 — 제목 '근무', 달·현장은 탭 아래 알약으로 내린다
+  // 12-07 대표: 채팅·마이와 같은 탭 제목(파란 작은 글씨) — 달·현장은 탭 아래 알약으로 내린다
   Widget header() => AlbailjuAppBar(
-    titleWidget: const Text('근무', style: AppTextStyles.h1),
+    title: '근무',
+    brand: true,
     actions: [
       IconButton(
         tooltip: '확인할 출퇴근 기록',
