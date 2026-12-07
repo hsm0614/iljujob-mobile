@@ -14,9 +14,9 @@ const workFills = [
   Color(0xfffce8f1),
 ];
 Color statusColor(String status) => switch (status) {
-  'work' || 'done' => AppColors.badgeSameDay,
+  'work' || 'working' => AppColors.success,
   'late' => AppColors.badgeUrgent,
-  'no' => AppColors.error,
+  'no' || 'not_in' || 'absent' || 'missing_out' => AppColors.error,
   _ => AppColors.textTertiary,
 };
 

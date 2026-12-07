@@ -6,6 +6,7 @@ import 'package:iljujob/data/services/ari_board_service.dart';
 import 'package:iljujob/data/services/ari_service.dart';
 import 'package:iljujob/presentation/ari/my_work_section.dart';
 import 'package:iljujob/presentation/ari/work_tab/work_tab.dart';
+import 'package:iljujob/widget/app_ui.dart';
 
 class FixtureService extends AriBoardService {
   final BoardJson data;
@@ -35,9 +36,10 @@ Future<void> small(
   WidgetTester tester,
   Widget child, {
   Map<String, WidgetBuilder> routes = const {},
+  double width = 320,
 }) async {
   tester.view.devicePixelRatio = 1;
-  tester.view.physicalSize = const Size(320, 800);
+  tester.view.physicalSize = Size(width, 800);
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
   await tester.pumpWidget(
@@ -83,6 +85,7 @@ void main() {
         if (tab == '인건비') {
           expect(find.text('20,000원'), findsWidgets);
           expect(find.textContaining('180,000'), findsNothing);
+          expect(find.textContaining('계산 안 된 0건'), findsNothing);
           if (fixture == 'four_sites') {
             await tester.tap(find.text('현장별'));
             await tester.pumpAndSettle();
@@ -157,7 +160,7 @@ void main() {
     });
     await tester.tap(find.text('근무표'));
     await tester.pumpAndSettle();
-    final cell = find.text('09:00–13:00');
+    final cell = find.text('09').first;
     await tester.ensureVisible(cell);
     await tester.tap(cell);
     await tester.pumpAndSettle();
@@ -179,7 +182,97 @@ void main() {
     final api = FixtureService('one_site');
     api.data.clear();
     await small(tester, WorkTab(service: api));
-    expect(find.text('아직 오늘 근무가 없어요.'), findsOneWidget);
+    expect(find.text('근무 관리를 시작해 볼까요?'), findsOneWidget);
+    expect(find.text('① 직원 1명 넣기'), findsOneWidget);
+    expect(find.text('② 근무 1개 넣기'), findsOneWidget);
+    expect(find.text('③ 출근 링크 보내기'), findsOneWidget);
+    expect(find.text('공고로 사람 구하기'), findsOneWidget);
+  });
+  testWidgets('근무표 7일 · 320폭 빈칸 · 반복 요청', (tester) async {
+    final api = FixtureService('one_site');
+    await small(tester, WorkTab(service: api, date: DateTime(2026, 12, 7)));
+    await tester.tap(find.text('근무표'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Table), findsOneWidget);
+    expect(find.text('+'), findsNothing);
+    expect(tester.takeException(), isNull);
+    final empty = find.byKey(const ValueKey('empty-staff-1-1'));
+    await tester.ensureVisible(empty);
+    await tester.tap(empty);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('매주 반복'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('수').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('저장'));
+    await tester.pumpAndSettle();
+    expect(api.bodies['POST /slots']?['repeat_weekdays'], [2, 3]);
+  });
+  testWidgets('390폭 근무표도 가로 넘침 없음', (tester) async {
+    await small(
+      tester,
+      WorkTab(
+        service: FixtureService('four_sites'),
+        date: DateTime(2026, 12, 7),
+      ),
+      width: 390,
+    );
+    await tester.tap(find.text('근무표'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Table), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('지난주 복사 확인과 결과', (tester) async {
+    final api = FixtureService('one_site');
+    api.data['/week/copy'] = {'copied': 2, 'skipped': 1};
+    await small(tester, WorkTab(service: api, date: DateTime(2026, 12, 7)));
+    await tester.tap(find.text('근무표'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('지난주 그대로 복사'));
+    await tester.pumpAndSettle();
+    expect(find.text('복사하기'), findsOneWidget);
+    await tester.tap(find.text('복사하기'));
+    await tester.pumpAndSettle();
+    expect(api.bodies['POST /week/copy'], {'monday': '2026-12-07'});
+    expect(find.textContaining('2개 복사했어요'), findsOneWidget);
+  });
+  testWidgets('오늘 눈금 한 번과 밤샘 26시', (tester) async {
+    final api = FixtureService('one_site');
+    final today = api.data['/board/today'];
+    today['axis'] = {'from': '22:00', 'to': '26:00'};
+    for (final p in today['sites'][0]['people']) {
+      p['start'] = '22:00';
+      p['end'] = '02:00';
+    }
+    await small(tester, WorkTab(service: api, date: DateTime(2026, 12, 7)));
+    expect(find.text('22'), findsOneWidget);
+    expect(find.text('26'), findsOneWidget);
+    expect(find.textContaining('지금 '), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('출퇴근 상태 알약과 대타 · 사람 버튼', (tester) async {
+    final api = FixtureService('one_site');
+    api.data['/board/records']['rows'].add({
+      'assignment_id': 4,
+      'name': '퇴근 누락',
+      'start': '09:00',
+      'end': '13:00',
+      'status': 'missing_out',
+      'in_at': '2026-12-07T00:00:00.000Z',
+      'out_at': null,
+    });
+    await small(tester, WorkTab(service: api, date: DateTime(2026, 12, 7)));
+    await tester.tap(find.text('출퇴근'));
+    await tester.pumpAndSettle();
+    expect(find.text('정상'), findsWidgets);
+    expect(find.text('결근'), findsWidgets);
+    expect(find.text('대타 찾기'), findsWidgets);
+    expect(find.text('퇴근 시간 확인'), findsWidgets);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('사람'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppPrimaryButton, '직원 추가'), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, '다른 현장 추가'), findsOneWidget);
   });
   testWidgets('알바생 현장과 확인된 월 기록 · 320pt 글씨 1.3배', (tester) async {
     final assignments = boardRows(
