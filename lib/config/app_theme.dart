@@ -150,6 +150,10 @@ class AppFontSize {
 // ─────────────────────────────────────────────────────────
 // 텍스트 스타일 토큰
 // ─────────────────────────────────────────────────────────
+/// 버튼·앱바 제목·칩·입력 힌트처럼 TextStyle을 통째로 바꿔 끼우는 곳은 ThemeData.fontFamily를
+/// 물려받지 못해, 갤럭시에서 그 글자만 삼성 기본 글꼴로 나왔다(12-07 갤럭시). 그래서 스타일마다 글꼴을 박는다.
+const _font = 'NotoSansKR';
+
 class AppTextStyles {
   AppTextStyles._();
 
@@ -173,89 +177,89 @@ class AppTextStyles {
   );
 
   // 제목
-  static const h1 = TextStyle(
+  static const h1 = TextStyle(fontFamily: _font, 
     fontSize: 24, fontWeight: FontWeight.w800,
     color: AppColors.textPrimary, height: 1.2, letterSpacing: -0.5,
   );
-  static const h2 = TextStyle(
+  static const h2 = TextStyle(fontFamily: _font, 
     fontSize: 20, fontWeight: FontWeight.w700,
     color: AppColors.textPrimary, height: 1.3, letterSpacing: -0.4,
   );
-  static const h3 = TextStyle(
+  static const h3 = TextStyle(fontFamily: _font, 
     fontSize: 17, fontWeight: FontWeight.w700,
     color: AppColors.textPrimary, height: 1.3, letterSpacing: -0.25,
   );
 
   // 본문
-  static const body1 = TextStyle(
+  static const body1 = TextStyle(fontFamily: _font, 
     fontSize: 15, fontWeight: FontWeight.w400,
     color: AppColors.textPrimary, height: 1.5,
   );
-  static const body2 = TextStyle(
+  static const body2 = TextStyle(fontFamily: _font, 
     fontSize: 13, fontWeight: FontWeight.w400,
     color: AppColors.textSecondary, height: 1.5,
   );
 
   // 캡션
-  static const caption = TextStyle(
+  static const caption = TextStyle(fontFamily: _font, 
     fontSize: 11, fontWeight: FontWeight.w400,
     color: AppColors.textTertiary, height: 1.4,
   );
-  static const captionBold = TextStyle(
+  static const captionBold = TextStyle(fontFamily: _font, 
     fontSize: 11, fontWeight: FontWeight.w600,
     color: AppColors.textTertiary, height: 1.4,
   );
 
   // 버튼
-  static const btnLg = TextStyle(
+  static const btnLg = TextStyle(fontFamily: _font, 
     fontSize: 16, fontWeight: FontWeight.w700,
     color: Colors.white, height: 1.0,
   );
-  static const btnMd = TextStyle(
+  static const btnMd = TextStyle(fontFamily: _font, 
     fontSize: 14, fontWeight: FontWeight.w600,
     height: 1.0,
   );
-  static const btnSm = TextStyle(
+  static const btnSm = TextStyle(fontFamily: _font, 
     fontSize: 12, fontWeight: FontWeight.w600,
     height: 1.0,
   );
 
   // 공고 카드 전용
-  static const jobTitle = TextStyle(
+  static const jobTitle = TextStyle(fontFamily: _font, 
     fontSize: 15, fontWeight: FontWeight.w700,
     color: AppColors.textPrimary, height: 1.3,
   );
-  static const jobPay = TextStyle(
+  static const jobPay = TextStyle(fontFamily: _font, 
     fontSize: 18, fontWeight: FontWeight.w800,
     color: AppColors.textPrimary, height: 1.1, letterSpacing: -0.4,
     fontFeatures: [FontFeature.tabularFigures()],
   );
   /// 목록 급여 — 카드에서 가장 무거운 요소. 자릿수를 맞춰 위아래 금액이 정렬된다.
-  static const jobPayHero = TextStyle(
+  static const jobPayHero = TextStyle(fontFamily: _font, 
     fontSize: 17, fontWeight: FontWeight.w800,
     color: AppColors.textPrimary, height: 1.1, letterSpacing: -0.4,
     fontFeatures: [FontFeature.tabularFigures()],
   );
   /// 공고 상세 급여 — C안의 큰 숫자는 상세에서만 쓴다
-  static const jobPayDisplay = TextStyle(
+  static const jobPayDisplay = TextStyle(fontFamily: _font, 
     fontSize: 24, fontWeight: FontWeight.w800,
     color: AppColors.textPrimary, height: 1.1, letterSpacing: -0.8,
     fontFeatures: [FontFeature.tabularFigures()],
   );
-  static const jobPayUnit = TextStyle(
+  static const jobPayUnit = TextStyle(fontFamily: _font, 
     fontSize: 12, fontWeight: FontWeight.w700,
     color: AppColors.textSecondary,
   );
-  static const jobPayType = TextStyle(
+  static const jobPayType = TextStyle(fontFamily: _font, 
     fontSize: 12, fontWeight: FontWeight.w600,
     color: AppColors.primary,
   );
   // 회사명·거리·지원 N명은 지원 판단 정보 — 힌트 회색(#9CA3AF, 대비 2.5:1)이 아니라 본문 보조(4.8:1)
-  static const jobMeta = TextStyle(
+  static const jobMeta = TextStyle(fontFamily: _font, 
     fontSize: 12, fontWeight: FontWeight.w500,
     color: AppColors.textSecondary,
   );
-  static const jobLocation = TextStyle(
+  static const jobLocation = TextStyle(fontFamily: _font, 
     fontSize: 12, fontWeight: FontWeight.w500,
     color: AppColors.textTertiary,
   );
@@ -330,7 +334,7 @@ class AppTheme {
     shadowColor: Colors.transparent,
     minimumSize: const Size(64, 52),
     padding: const EdgeInsets.symmetric(horizontal: 20),
-    textStyle: const TextStyle(fontSize: AppFontSize.buttonLg, fontWeight: FontWeight.w600),
+    textStyle: const TextStyle(fontFamily: _font, fontSize: AppFontSize.buttonLg, fontWeight: FontWeight.w600),
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md)),
   );
 
@@ -384,7 +388,7 @@ class AppTheme {
           toolbarHeight: 52,
           centerTitle: false,
           systemOverlayStyle: systemUi,
-          titleTextStyle: TextStyle(
+          titleTextStyle: TextStyle(fontFamily: _font, 
             fontSize: 17,
             fontWeight: FontWeight.w700,
             color: AppColors.textPrimary,
@@ -417,14 +421,14 @@ class AppTheme {
             elevation: 0,
             minimumSize: const Size(64, 48),
             padding: const EdgeInsets.symmetric(horizontal: 18),
-            textStyle: const TextStyle(fontSize: AppFontSize.body1, fontWeight: FontWeight.w600),
+            textStyle: const TextStyle(fontFamily: _font, fontSize: AppFontSize.body1, fontWeight: FontWeight.w600),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md)),
           ),
         ),
         textButtonTheme: TextButtonThemeData(
           style: TextButton.styleFrom(
             foregroundColor: AppColors.primary,
-            textStyle: const TextStyle(fontSize: AppFontSize.body1, fontWeight: FontWeight.w600),
+            textStyle: const TextStyle(fontFamily: _font, fontSize: AppFontSize.body1, fontWeight: FontWeight.w600),
           ),
         ),
         // InputDecoration
@@ -446,7 +450,7 @@ class AppTheme {
             borderRadius: BorderRadius.circular(AppRadius.md),
             borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
           ),
-          hintStyle: const TextStyle(
+          hintStyle: const TextStyle(fontFamily: _font, 
             color: AppColors.textTertiary,
             fontSize: 14,
             fontWeight: FontWeight.w400,
@@ -456,7 +460,7 @@ class AppTheme {
         chipTheme: ChipThemeData(
           backgroundColor: AppColors.bgMuted,
           selectedColor: AppColors.primaryLight,
-          labelStyle: const TextStyle(
+          labelStyle: const TextStyle(fontFamily: _font, 
             fontSize: 12, fontWeight: FontWeight.w600,
             color: AppColors.textPrimary,
           ),
@@ -470,7 +474,7 @@ class AppTheme {
         // 토스식 토스트: 진회색 알약 + 흰 15 세미볼드, 화면 양옆 16 띄움
         snackBarTheme: SnackBarThemeData(
           backgroundColor: AppColors.textPrimary,
-          contentTextStyle: const TextStyle(
+          contentTextStyle: const TextStyle(fontFamily: _font, 
             color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600, height: 1.4,
           ),
           actionTextColor: AppColors.primaryMid,

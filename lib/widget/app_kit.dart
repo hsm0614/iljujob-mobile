@@ -9,6 +9,7 @@ import 'app_ui.dart' show AppPressScale;
 /// 부품 안 글자 — AppTextStyles에 없는 기그 결(한 단계 가볍게).
 abstract final class KitText {
   static const cardTitle = TextStyle(
+    fontFamily: 'NotoSansKR',
     fontSize: 14.5,
     fontWeight: FontWeight.w700,
     color: AppColors.textPrimary,
@@ -16,18 +17,21 @@ abstract final class KitText {
     letterSpacing: -0.2,
   );
   static const name = TextStyle(
+    fontFamily: 'NotoSansKR',
     fontSize: 14,
     fontWeight: FontWeight.w600,
     color: AppColors.textPrimary,
     height: 1.35,
   );
   static const meta = TextStyle(
+    fontFamily: 'NotoSansKR',
     fontSize: 12,
     fontWeight: FontWeight.w400,
     color: AppColors.textTertiary,
     height: 1.4,
   );
   static const value = TextStyle(
+    fontFamily: 'NotoSansKR',
     fontSize: 14,
     fontWeight: FontWeight.w700,
     color: AppColors.textPrimary,
@@ -35,6 +39,7 @@ abstract final class KitText {
     fontFeatures: [FontFeature.tabularFigures()],
   );
   static const big = TextStyle(
+    fontFamily: 'NotoSansKR',
     fontSize: 25,
     fontWeight: FontWeight.w700,
     color: AppColors.textPrimary,
@@ -43,6 +48,7 @@ abstract final class KitText {
     fontFeatures: [FontFeature.tabularFigures()],
   );
   static const label = TextStyle(
+    fontFamily: 'NotoSansKR',
     fontSize: 11,
     fontWeight: FontWeight.w400,
     color: AppColors.textTertiary,
