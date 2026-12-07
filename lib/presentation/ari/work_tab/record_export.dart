@@ -11,6 +11,8 @@ Future<void> showRecordExport(BuildContext context, AriBoardService service) =>
       builder: (_) => RecordExportSheet(service: service),
     );
 
+String _ko(DateTime d) => '${d.month}월 ${d.day}일';
+
 class RecordExportSheet extends StatefulWidget {
   final AriBoardService service;
   const RecordExportSheet({super.key, required this.service});
@@ -102,46 +104,41 @@ class _RecordExportSheetState extends State<RecordExportSheet> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text('기간', style: AppTextStyles.body2),
-        Wrap(
-          spacing: 8,
-          children: [
-            for (final p in ['지난달', '이번 달', '직접'])
-              ChoiceChip(
-                label: Text(p),
-                selected: period == p,
-                onSelected: (_) => selectPeriod(p),
-              ),
-          ],
+        const SizedBox(height: 6),
+        AppSegment<String>(
+          items: const [('지난달', '지난달'), ('이번 달', '이번 달'), ('직접', '직접')],
+          value: period,
+          onChanged: selectPeriod,
         ),
         if (period == '직접')
-          Row(
-            children: [
-              TextButton(
-                onPressed: () => choose(true),
-                child: Text(DateFormat('yyyy-MM-dd').format(from)),
-              ),
-              const Text('~'),
-              TextButton(
-                onPressed: () => choose(false),
-                child: Text(DateFormat('yyyy-MM-dd').format(to)),
-              ),
-            ],
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Row(
+              children: [
+                AppHeadPill(
+                  _ko(from),
+                  filled: false,
+                  onPressed: () => choose(true),
+                ),
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 8),
+                  child: Text('~'),
+                ),
+                AppHeadPill(
+                  _ko(to),
+                  filled: false,
+                  onPressed: () => choose(false),
+                ),
+              ],
+            ),
           ),
+        const SizedBox(height: 16),
         Text('묶음', style: AppTextStyles.body2),
-        Wrap(
-          spacing: 8,
-          children: [
-            ChoiceChip(
-              label: const Text('사람별'),
-              selected: by == 'person',
-              onSelected: (_) => setState(() => by = 'person'),
-            ),
-            ChoiceChip(
-              label: const Text('현장별'),
-              selected: by == 'site',
-              onSelected: (_) => setState(() => by = 'site'),
-            ),
-          ],
+        const SizedBox(height: 6),
+        AppSegment<String>(
+          items: const [('person', '사람별'), ('site', '현장별')],
+          value: by,
+          onChanged: (v) => setState(() => by = v),
         ),
         if (error != null)
           Text(

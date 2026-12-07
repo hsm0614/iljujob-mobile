@@ -55,14 +55,37 @@ extension _WorkMonth on _WorkTabState {
     return {'published': published, 'link_shares': shares};
   }
 
+  List<BoardJson> _slotsOn(List<BoardJson> slots, DateTime date) {
+    final ymd = ariYmd(date);
+    return slots
+        .where(
+          (s) =>
+              s['date'] == ymd &&
+              (selectedSite == null || s['site_id'] == selectedSite),
+        )
+        .toList();
+  }
+
   List<Widget> monthSections(BoardJson data, List<BoardJson> sites) {
     monthData = data;
     final slots = monthSlots(data);
     final staff = boardRows(data['staff']?['staff']);
     final start = gridStart;
-    final rows = <Widget>[];
-    for (var week = 0; week < 6; week++) {
-      rows.add(
+    final vacant =
+        slots
+            .where(
+              (s) =>
+                  s['staff_id'] == null &&
+                  s['date'].toString().startsWith(
+                    ariYmd(shownMonth).substring(0, 7),
+                  ) &&
+                  (selectedSite == null || s['site_id'] == selectedSite),
+            )
+            .toList()
+          ..sort((a, b) => '${a['date']}'.compareTo('${b['date']}'));
+    final firstVacant = vacant.firstOrNull;
+    final rows = <Widget>[
+      for (var week = 0; week < 6; week++)
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -77,97 +100,87 @@ extension _WorkMonth on _WorkTabState {
               ),
           ],
         ),
-      );
-    }
+    ];
     return [
-      _card([
-        Row(
-          children: [
-            IconButton(
-              tooltip: '이전 달',
-              onPressed: () {
-                monthOffset--;
-                refresh();
-              },
-              icon: const Icon(Icons.chevron_left),
-            ),
-            Expanded(
-              child: Text(
-                '${shownMonth.year}년 ${shownMonth.month}월',
-                textAlign: TextAlign.center,
-                style: AppTextStyles.h3,
-              ),
-            ),
-            IconButton(
-              tooltip: '다음 달',
-              onPressed: () {
-                monthOffset++;
-                refresh();
-              },
-              icon: const Icon(Icons.chevron_right),
-            ),
-          ],
-        ),
-        OutlinedButton(
-          style: _borderButton,
-          onPressed:
-              () => run(() async {
-                final target = ariYmd(shownMonth);
-                final source = ariYmd(
-                  DateTime.utc(shownMonth.year, shownMonth.month - 1),
-                );
-                final ok = await showAppSheet(
-                  context,
-                  title: '지난달 그대로 복사',
-                  message:
-                      '지난달 근무를 ${shownMonth.month}월로 복사할까요? 이미 있는 근무는 건너뛰어요.',
-                  confirmLabel: '복사하기',
-                  cancelLabel: '취소',
-                );
-                if (!ok) return;
-                final result = await api.copySlots(source, target, 'month');
-                if (mounted)
-                  notice(
-                    '${result['created'] ?? 0}개 복사했어요 · ${result['skipped'] ?? 0}개 건너뛰었어요',
-                  );
-              }),
-          child: const Text('지난달 그대로 복사'),
-        ),
-        if (sites.length > 1)
-          TextButton(
-            onPressed: () => _chooseSite(sites),
+      Row(
+        children: [
+          IconButton(
+            tooltip: '이전 달',
+            onPressed: () {
+              monthOffset--;
+              refresh();
+            },
+            icon: const Icon(Icons.chevron_left),
+          ),
+          Expanded(
             child: Text(
-              '${sites.where((s) => s['id'] == selectedSite).firstOrNull?['name'] ?? '모든 업장'} ▾',
+              '${shownMonth.year}년 ${shownMonth.month}월',
+              textAlign: TextAlign.center,
+              style: KitText.cardTitle,
             ),
           ),
-        Row(
-          children: [
-            for (var i = 0; i < 7; i++)
-              Expanded(
-                child: Center(
-                  child: Text(
-                    '월화수목금토일'[i],
-                    style: AppTextStyles.captionBold.copyWith(
-                      color: i == 6 ? AppColors.error : AppColors.textSecondary,
-                    ),
+          IconButton(
+            tooltip: '다음 달',
+            onPressed: () {
+              monthOffset++;
+              refresh();
+            },
+            icon: const Icon(Icons.chevron_right),
+          ),
+        ],
+      ),
+      if (sites.length > 1)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: AppHeadPill(
+            '${sites.where((s) => s['id'] == selectedSite).firstOrNull?['name'] ?? '모든 업장'} ▾',
+            filled: false,
+            onPressed: () => _chooseSite(sites),
+          ),
+        ),
+      if (firstVacant != null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: InkWell(
+            key: const ValueKey('work-vacant-strip'),
+            borderRadius: BorderRadius.circular(10),
+            onTap: () {
+              final d = DateTime.parse('${firstVacant['date']}');
+              _daySheet(d, _slotsOn(slots, d), sites, staff);
+            },
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFDF1DF),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                '${DateTime.parse('${firstVacant['date']}').month}월 ${DateTime.parse('${firstVacant['date']}').day}일 빈자리 ${vacant.length}곳',
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFFB45309),
+                ),
+              ),
+            ),
+          ),
+        ),
+      Row(
+        children: [
+          for (var i = 0; i < 7; i++)
+            Expanded(
+              child: Center(
+                child: Text(
+                  '월화수목금토일'[i],
+                  style: KitText.meta.copyWith(
+                    color: i == 6 ? AppColors.error : AppColors.textSecondary,
                   ),
                 ),
               ),
-          ],
-        ),
-        ...rows,
-      ]),
-      AppPrimaryButton(
-        label: '근무 넣기',
-        onPressed:
-            () => run(
-              () => editSlot({
-                'date': ariYmd(day),
-                if (staff.isNotEmpty) 'staff_id': staff.first['id'],
-                if (staff.isNotEmpty) 'name': staff.first['name'],
-              }, sites),
             ),
+        ],
       ),
+      ...rows,
     ];
   }
 
@@ -178,68 +191,90 @@ extension _WorkMonth on _WorkTabState {
     List<BoardJson> staff,
   ) {
     final ymd = ariYmd(date);
-    final matches =
-        slots
-            .where(
-              (s) =>
-                  s['date'] == ymd &&
-                  (selectedSite == null || s['site_id'] == selectedSite),
-            )
-            .toList();
+    final matches = _slotsOn(slots, date);
     final inMonth = date.month == shownMonth.month;
     final today = ymd == ariYmd(day);
+    final numColor =
+        today
+            ? Colors.white
+            : !inMonth
+            ? AppColors.textDisabled
+            : date.weekday == 7
+            ? AppColors.error
+            : AppColors.textPrimary;
     return InkWell(
       key: ValueKey('work-day-$ymd'),
       onTap: () => _daySheet(date, matches, sites, staff),
       child: Container(
-        constraints: const BoxConstraints(minHeight: 82),
-        margin: const EdgeInsets.only(top: 2, right: 1),
-        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
-        color: today ? AppColors.primaryLight : null,
+        constraints: const BoxConstraints(minHeight: 104),
+        padding: const EdgeInsets.fromLTRB(1.5, 4, 1.5, 4),
+        decoration: const BoxDecoration(
+          border: Border(top: BorderSide(color: AppColors.borderSub)),
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              '${date.day}',
-              textAlign: TextAlign.center,
-              style: AppTextStyles.captionBold.copyWith(
-                color:
-                    !inMonth
-                        ? AppColors.textTertiary
-                        : date.weekday == 7
-                        ? AppColors.error
-                        : AppColors.textPrimary,
-              ),
-            ),
-            for (final s in matches.take(2))
-              Container(
-                margin: const EdgeInsets.only(top: 2),
-                padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 2),
-                color:
-                    s['staff_id'] == null
-                        ? AppColors.warningLight
-                        : workFills[((s['staff_id'] as num?)?.toInt() ?? 0) %
-                            4],
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Container(
+                width: 20,
+                height: 20,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: today ? AppColors.primary : null,
+                  shape: BoxShape.circle,
+                ),
                 child: Text(
-                  s['name']?.toString() ?? '빈자리',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: AppTextStyles.caption.copyWith(
-                    color:
-                        s['staff_id'] == null
-                            ? AppColors.warningDark
-                            : workColors[((s['staff_id'] as num?)?.toInt() ??
-                                    0) %
-                                4],
+                  '${date.day}',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: numColor,
                   ),
                 ),
               ),
+            ),
+            for (final s in matches.take(2))
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child:
+                    s['staff_id'] == null
+                        ? CustomPaint(
+                          foregroundPainter: const WorkDashedBorder(
+                            AppColors.badgeUrgent,
+                          ),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 3,
+                              vertical: 1,
+                            ),
+                            child: const Text(
+                              '빈자리',
+                              maxLines: 1,
+                              softWrap: false,
+                              overflow: TextOverflow.clip,
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w500,
+                                color: Color(0xFFB45309),
+                                height: 1.3,
+                              ),
+                            ),
+                          ),
+                        )
+                        : AppPersonChip(
+                          s['name']?.toString() ?? '',
+                          id: s['staff_id'],
+                          dense: true,
+                        ),
+              ),
             if (matches.length > 2)
-              Text(
-                '+${matches.length - 2}',
-                textAlign: TextAlign.center,
-                style: AppTextStyles.caption,
+              Padding(
+                padding: const EdgeInsets.only(top: 2, left: 2),
+                child: Text(
+                  '+${matches.length - 2}',
+                  style: KitText.meta.copyWith(fontSize: 10),
+                ),
               ),
           ],
         ),
@@ -256,13 +291,11 @@ extension _WorkMonth on _WorkTabState {
             body: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                ListTile(
-                  title: const Text('모든 업장'),
-                  onTap: () => Navigator.pop(ctx, -1),
-                ),
+                AppRow(title: '모든 업장', onTap: () => Navigator.pop(ctx, -1)),
                 for (final s in sites)
-                  ListTile(
-                    title: Text(s['name']),
+                  AppRow(
+                    title: '${s['name']}',
+                    divider: true,
                     onTap: () => Navigator.pop(ctx, s['id']),
                   ),
               ],
@@ -275,6 +308,21 @@ extension _WorkMonth on _WorkTabState {
     }
   }
 
+  double _slotHours(BoardJson s) {
+    double t(Object? v) {
+      final p = '$v'.split(':');
+      if (p.length < 2) return 0;
+      return (int.tryParse(p[0]) ?? 0) + (int.tryParse(p[1]) ?? 0) / 60;
+    }
+
+    var h = t(s['end']) - t(s['start']);
+    if (h < 0) h += 24;
+    return h;
+  }
+
+  String _hoursText(double h) =>
+      h == h.roundToDouble() ? '${h.round()}' : h.toStringAsFixed(1);
+
   Future<void> _daySheet(
     DateTime date,
     List<BoardJson> slots,
@@ -284,32 +332,95 @@ extension _WorkMonth on _WorkTabState {
     final ymd = ariYmd(date);
     final pay = await api.pay(ymd, ymd, false);
     if (!mounted) return;
+    final total = (pay['total'] as num?) ?? 0;
+    final hours = slots.fold<double>(0, (a, s) => a + _slotHours(s));
+    void move(BuildContext ctx, int delta) {
+      final next = date.add(Duration(days: delta));
+      Navigator.pop(ctx);
+      _daySheet(
+        next,
+        _slotsOn(monthSlots(monthData ?? {}), next),
+        sites,
+        staff,
+      );
+    }
+
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       builder:
           (ctx) => AppSheetFrame(
-            title: '${date.month}월 ${date.day}일 근무',
+            closeButton: false,
             body: Column(
               mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  '기본급 참고 ${_won((pay['total'] as num?) ?? 0)}',
-                  style: AppTextStyles.h2,
-                ),
-                if (slots.isEmpty) const Text('이날 근무가 없어요.'),
-                for (final s in slots)
-                  ListTile(
-                    title: Text(s['name']?.toString() ?? '빈자리'),
-                    subtitle: Text(
-                      '${s['start']}–${s['end']}${s['kind'] == null || '${s['kind']}'.isEmpty ? '' : ' · ${s['kind']}'}',
+                Row(
+                  children: [
+                    IconButton(
+                      tooltip: '전날',
+                      onPressed: () => move(ctx, -1),
+                      icon: const Icon(Icons.chevron_left),
                     ),
-                    trailing: const Icon(Icons.chevron_right),
+                    Expanded(
+                      child: Text(
+                        '${date.month}월 ${date.day}일 ${'월화수목금토일'[date.weekday - 1]}',
+                        textAlign: TextAlign.center,
+                        style: AppTextStyles.h2,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: '다음날',
+                      onPressed: () => move(ctx, 1),
+                      icon: const Icon(Icons.chevron_right),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text('${_hoursText(hours)}시간 예정', style: KitText.big),
+                const SizedBox(height: 6),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: AppStatusChip(
+                    total > 0 ? '기본급 참고 ${_won(total)}' : '기본급 참고 · 계산 전',
+                  ),
+                ),
+                const SizedBox(height: 8),
+                if (slots.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 12),
+                    child: Text('이날 근무가 없어요.', style: KitText.meta),
+                  ),
+                for (var i = 0; i < slots.length; i++)
+                  AppRow(
+                    divider: i > 0,
+                    leading: AppPersonDot(
+                      id: slots[i]['staff_id'],
+                      name: slots[i]['name']?.toString(),
+                    ),
+                    title: slots[i]['name']?.toString() ?? '빈자리',
+                    subtitle:
+                        '${slots[i]['start']} – ${slots[i]['end']}${slots[i]['kind'] == null || '${slots[i]['kind']}'.isEmpty ? '' : ' · ${slots[i]['kind']}'}',
+                    trailing: Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          '${_hoursText(_slotHours(slots[i]))}시간',
+                          style: KitText.value,
+                        ),
+                        Text(
+                          slots[i]['staff_id'] == null ? '비어 있음' : '예정',
+                          style: KitText.meta,
+                        ),
+                      ],
+                    ),
                     onTap: () {
                       Navigator.pop(ctx);
-                      run(() => slotMenu(s, dataWeekFor(date), sites));
+                      run(() => slotMenu(slots[i], dataWeekFor(date), sites));
                     },
                   ),
+                const SizedBox(height: 12),
                 AppPrimaryButton(
                   label: '이날 근무 넣기',
                   onPressed: () {

@@ -98,7 +98,7 @@ void main() {
     );
     await tester.tap(find.byKey(const ValueKey('work-day-2026-12-07')));
     await tester.pumpAndSettle();
-    expect(find.text('12월 7일 근무'), findsOneWidget);
+    expect(find.text('12월 7일 월'), findsOneWidget);
     expect(find.textContaining('기본급 참고'), findsWidgets);
     expect(tester.takeException(), isNull);
   });

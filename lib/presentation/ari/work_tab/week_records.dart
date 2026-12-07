@@ -68,24 +68,19 @@ class _WeekRecordsScreenState extends State<WeekRecordsScreen> {
     final reasons =
         (d['reasons'] as List?)?.map((e) => '$e').toList() ?? const <String>[];
     final id = (d['id'] as num?)?.toInt();
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      title: Text(
-        '${d['name'] ?? ''} · ${_shortDay(d['work_date'])}',
-        style: AppTextStyles.body2,
-      ),
-      subtitle: Text(
-        [
-          '${d['start_time'] ?? ''}~${d['end_time'] ?? ''}',
-          if (reasons.isNotEmpty) reasons.join(' · '),
-          if (d['overdue'] == true) '확인 기한 지남',
-        ].join(' · '),
-        style: AppTextStyles.caption,
-      ),
+    return AppRow(
+      title: '${d['name'] ?? ''} · ${_shortDay(d['work_date'])}',
+      subtitle: [
+        '${d['start_time'] ?? ''}~${d['end_time'] ?? ''}',
+        if (reasons.isNotEmpty) reasons.join(' · '),
+        if (d['overdue'] == true) '확인 기한 지남',
+      ].join(' · '),
       trailing:
           id == null
               ? null
-              : TextButton(
+              : AppHeadPill(
+                '기록 보기',
+                filled: false,
                 onPressed: () async {
                   await Navigator.push(
                     context,
@@ -95,25 +90,20 @@ class _WeekRecordsScreenState extends State<WeekRecordsScreen> {
                   );
                   reload();
                 },
-                child: const Text('기록 보기'),
               ),
     );
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
+    backgroundColor: AppColors.bgPage,
     appBar: AppBar(title: const Text('지난주 확인')),
     body: FutureBuilder<BoardJson>(
       future: pending,
       builder: (context, snap) {
         if (!snap.hasData)
           return snap.hasError
-              ? Center(
-                child: TextButton(
-                  onPressed: reload,
-                  child: const Text('다시 불러오기'),
-                ),
-              )
+              ? Center(child: AppHeadPill('다시 불러오기', onPressed: reload))
               : const AppSkeletonList();
         final data = snap.requireData;
         final days = boardWeekDays(data);
@@ -132,7 +122,7 @@ class _WeekRecordsScreenState extends State<WeekRecordsScreen> {
                       result ?? '지난주 기록을 확인해 주세요.',
                       style: AppTextStyles.body2,
                     ),
-                    const Text('확인을 안 하셔도 저절로 확정되지 않아요.'),
+                    const Text('확인을 안 하셔도 저절로 확정되지 않아요.', style: KitText.meta),
                   ]),
                   if (needs.isNotEmpty)
                     _card([
@@ -141,12 +131,15 @@ class _WeekRecordsScreenState extends State<WeekRecordsScreen> {
                     ]),
                   _heading('사람별 기록'),
                   for (final p in people) ...[
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(
-                        "${p['name'] ?? ''} · ${workedDays(p)}일 · ${ariMinutes(p['work_min'] ?? 0)}",
-                        style: AppTextStyles.body2,
+                    AppRow(
+                      leading: AppPersonAvatar(
+                        '${p['name'] ?? ''}',
+                        id: p['staff_id'],
+                        size: 32,
                       ),
+                      title: "${p['name'] ?? ''}",
+                      subtitle:
+                          "${workedDays(p)}일 · ${ariMinutes(p['work_min'] ?? 0)}",
                       trailing: Icon(
                         expanded.contains(p['staff_id'])
                             ? Icons.expand_less

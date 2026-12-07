@@ -111,11 +111,11 @@ void main() {
         ..['answer'] = null,
     ]);
     expect(find.text('달력'), findsOneWidget);
-    expect(find.text('급여'), findsOneWidget);
+    expect(find.text('일한 시간'), findsOneWidget);
     expect(find.textContaining(keepWords('있어요?')), findsOneWidget); // 일주이 말풍선은 keepWords(12-07)
     expect(find.text('갈게요'), findsOneWidget);
     expect(find.text('못 가요'), findsOneWidget);
-    await t.tap(find.text('급여'));
+    await t.tap(find.text('일한 시간'));
     await t.pumpAndSettle();
     expect(find.textContaining('일한 시간'), findsWidgets);
     expect(find.textContaining('원'), findsNothing);

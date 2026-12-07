@@ -33,50 +33,54 @@ extension _WorkWeek on _WorkTabState {
     Widget block(
       String label,
       VoidCallback tap, {
-      int? color,
+      Object? color,
       bool vacant = false,
       Key? key,
-    }) => Padding(
-      padding: const EdgeInsets.all(2),
-      child: CustomPaint(
-        foregroundPainter:
-            vacant ? const WorkDashedBorder(AppColors.badgeUrgent) : null,
-        child: Material(
-          color:
-              vacant
-                  ? AppColors.warningLight
-                  : color == null
-                  ? Colors.transparent
-                  : workFills[color % 4],
-          borderRadius: BorderRadius.circular(AppRadius.xs),
-          child: InkWell(
-            key: key,
-            onTap: tap,
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 44),
-              alignment: Alignment.center,
-              padding: const EdgeInsets.symmetric(horizontal: 1),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  label,
-                  textAlign: TextAlign.center,
-                  style: AppTextStyles.captionBold.copyWith(
-                    fontSize: AppFontSize.caption,
-                    color:
-                        vacant
-                            ? AppColors.warningDark
-                            : color == null
-                            ? AppColors.primaryDark
-                            : workColors[color % 4],
+    }) {
+      final pc = color == null ? null : personColor(color, null);
+      return Padding(
+        padding: const EdgeInsets.all(2),
+        child: CustomPaint(
+          foregroundPainter:
+              vacant ? const WorkDashedBorder(AppColors.badgeUrgent) : null,
+          child: Material(
+            color:
+                vacant
+                    ? AppColors.warningLight
+                    : color == null
+                    ? Colors.transparent
+                    : pc!.$2,
+            borderRadius: BorderRadius.circular(AppRadius.xs),
+            child: InkWell(
+              key: key,
+              onTap: tap,
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 44),
+                alignment: Alignment.center,
+                padding: const EdgeInsets.symmetric(horizontal: 1),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: AppTextStyles.captionBold.copyWith(
+                      fontSize: AppFontSize.caption,
+                      color:
+                          vacant
+                              ? AppColors.warningDark
+                              : color == null
+                              ? AppColors.primaryDark
+                              : pc!.$1,
+                    ),
                   ),
                 ),
               ),
             ),
           ),
         ),
-      ),
-    );
+      );
+    }
+
     TableRow row(String name, Widget Function(int i) cell) => TableRow(
       children: [
         Padding(
@@ -85,7 +89,7 @@ extension _WorkWeek on _WorkTabState {
             name,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: AppTextStyles.caption.copyWith(fontSize: 10),
+            style: KitText.meta.copyWith(fontSize: 10),
           ),
         ),
         for (var i = 0; i < 7; i++) cell(i),
@@ -100,40 +104,42 @@ extension _WorkWeek on _WorkTabState {
         color:
             sites.length > 1
                 ? (site?['color_idx'] ?? 0)
-                : switch (role) {
-                  '주방' => 2,
-                  '마감' => 1,
-                  _ => 0,
-                },
+                : (s['staff_id'] ??
+                    switch (role) {
+                      '주방' => 2,
+                      '마감' => 1,
+                      _ => 0,
+                    }),
       );
     }
 
-    final addButton = OutlinedButton(
-      style: _borderButton,
+    final addButton = AppGrayButton(
+      label: '근무 추가',
       onPressed:
           () => run(
             () => editSlot({
               'date': weekOffset == 0 ? ariYmd(day) : dateAt(0),
             }, sites),
           ),
-      child: const Text('근무 추가'),
     );
     return [
       if (sites.length > 1) toggle(bySite, changeWeekView),
       _card([
         weekPicker(),
         if (slots.isEmpty)
-          Text(weekOffset == 0 ? '이번 주 근무표가 비어 있어요' : '선택한 주 근무표가 비어 있어요'),
+          Text(
+            weekOffset == 0 ? '이번 주 근무표가 비어 있어요' : '선택한 주 근무표가 비어 있어요',
+            style: KitText.meta,
+          ),
         Row(
           children: [
             if (slots.isEmpty ||
                 (weekOffset == 0 && slots.length < people.length * 7)) ...[
               Flexible(
                 flex: 3,
-                child: OutlinedButton(
-                  style: _borderButton,
+                child: AppGrayButton(
+                  label: '지난주 그대로 복사',
                   onPressed: () => run(() => copyLastWeek(week)),
-                  child: const Text('지난주 그대로 복사', textAlign: TextAlign.center),
                 ),
               ),
               const SizedBox(width: 8),

@@ -25,7 +25,6 @@ import '../../ari/work_tab/work_tab.dart';
 import '../../ari/ari_attendance_ui.dart';
 import '../../../data/services/ari_service.dart';
 import 'package:iljujob/widget/app_ui.dart';
-import 'package:iljujob/presentation/widgets/albailju_common.dart';
 import 'package:iljujob/main.dart' show openPendingAiTrial;
 
 class ClientMainScreen extends StatefulWidget {
@@ -630,22 +629,8 @@ class _ClientMainScreenState extends State<ClientMainScreen>
     return Scaffold(
       body:
           _selectedIndex == 1 && _att
-              ? Scaffold(
-                appBar: AlbailjuAppBar(
-                  title: '근무',
-                  brand: true, // 다른 탭(지원자·채팅·마이)과 같은 탭 제목 모양(12-06 갤럭시)
-                  actions: [
-                    const WorkTabHelpButton(),
-                    AlbailjuPostJobCta(
-                      label: '공고',
-                      onPressed:
-                          () => Navigator.pushNamed(context, '/post_job'),
-                    ),
-                    const SizedBox(width: 8),
-                  ],
-                ),
-                body: WorkTab(initialTab: _workSubtab),
-              )
+              // 근무 칸은 자기 머리줄(달 ▾·가게·🔔·☰)을 그린다. 공고는 (+) 메뉴 '빈자리 공고'(12-07 v7)
+              ? WorkTab(initialTab: _workSubtab)
               : _cachedScreens[_selectedIndex],
       bottomNavigationBar: _buildBottomNav(),
     );
