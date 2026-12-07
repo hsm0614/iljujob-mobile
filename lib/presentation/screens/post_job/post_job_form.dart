@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:iljujob/widget/app_ui.dart';
+import 'package:iljujob/widget/app_kit.dart';
 import 'package:iljujob/widget/job_share_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:async';
@@ -1611,6 +1612,29 @@ class _PostJobFormState extends State<PostJobForm>
   // ════════════════════════════════════════════════════════
   @override
   Widget build(BuildContext context) {
+    // 입력칸은 회색 덩어리 대신 밑줄(12-07 앱 총괄 '공고 올리기 회색 덩어리') — 근무 칸 AppField와 같은 모양
+    final theme = Theme.of(context);
+    return Theme(
+      data: theme.copyWith(
+        inputDecorationTheme: theme.inputDecorationTheme.copyWith(
+          filled: false,
+          contentPadding: const EdgeInsets.symmetric(vertical: 12),
+          border: _underlineBorder,
+          enabledBorder: _underlineBorder,
+          focusedBorder: const UnderlineInputBorder(
+            borderSide: BorderSide(color: AppColors.primary, width: 1.5),
+          ),
+        ),
+      ),
+      child: _scaffold(),
+    );
+  }
+
+  static const _underlineBorder = UnderlineInputBorder(
+    borderSide: BorderSide(color: AppColors.border, width: 1.5),
+  );
+
+  Widget _scaffold() {
     return Scaffold(
       resizeToAvoidBottomInset: true,
       backgroundColor: Colors.white,
@@ -1822,7 +1846,7 @@ class _PostJobFormState extends State<PostJobForm>
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   for (var i = 0; i < _q; i++) _doneRow(i),
-                  if (_q > 0) const SizedBox(height: 32),
+                  if (_q > 0) const SizedBox(height: 24),
                   KeyedSubtree(
                     key: _currentKey,
                     child: FadeTransition(
@@ -1840,7 +1864,7 @@ class _PostJobFormState extends State<PostJobForm>
                             const SizedBox(height: 8),
                             _subText(_qSubs[_q]),
                           ],
-                          const SizedBox(height: 24),
+                          const SizedBox(height: 20),
                           _buildQ(),
                         ],
                       ),
@@ -1890,7 +1914,7 @@ class _PostJobFormState extends State<PostJobForm>
     );
   }
 
-  static final _headStyle = AppTextStyles.h1.copyWith(fontWeight: FontWeight.w700, height: 1.4);
+  static final _headStyle = AppTextStyles.h2.copyWith(fontSize: 22, height: 1.35); // 24·800은 갤럭시에서 너무 컸다(12-07)
 
   /// 부제 — *별표* 사이를 진하게 (핵심 숫자 강조)
   Widget _subText(String s) {
@@ -1956,10 +1980,7 @@ class _PostJobFormState extends State<PostJobForm>
             color: AppColors.textSecondary,
             fontWeight: FontWeight.w400,
           ),
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 16,
-            vertical: 18,
-          ),
+          contentPadding: const EdgeInsets.symmetric(vertical: 14),
         ),
       ),
       // '알바'처럼 짧은 제목은 막지 않고 예시만 — 무슨 일인지 보여야 지원한다
@@ -2763,13 +2784,9 @@ class _PostJobFormState extends State<PostJobForm>
           },
           child: Container(
             width: double.infinity,
-            constraints: const BoxConstraints(minHeight: 56),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            decoration: BoxDecoration(
-              color: AppColors.bgMuted,
-              border: Border.all(color: AppColors.border),
-              borderRadius: BorderRadius.circular(AppRadius.md),
-            ),
+            constraints: const BoxConstraints(minHeight: 52),
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            decoration: _underlineBox,
             child: Row(
               children: [
                 const Icon(Icons.search_rounded, size: 20, color: AppColors.textTertiary),
@@ -2828,28 +2845,22 @@ class _PostJobFormState extends State<PostJobForm>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            _ToggleBtn(
-              '단기',
-              _isShortTerm,
-              () => setState(() {
-                _isShortTerm = true;
+        AppSegment<bool>(
+          items: const [(true, '단기'), (false, '장기 (1개월+)')],
+          value: _isShortTerm,
+          onChanged: (short) {
+            if (short == _isShortTerm) return;
+            setState(() {
+              _isShortTerm = short;
+              if (short) {
                 if (_payType == '월급') _payType = '시급';
-              }),
-            ),
-            const SizedBox(width: 10),
-            _ToggleBtn(
-              '장기 (1개월+)',
-              !_isShortTerm,
-              () => setState(() {
-                _isShortTerm = false;
+              } else {
                 _startDate = null;
                 _endDate = null;
                 _payType = '월급';
-              }),
-            ),
-          ],
+              }
+            });
+          },
         ),
         const SizedBox(height: 20),
 
@@ -2925,10 +2936,7 @@ class _PostJobFormState extends State<PostJobForm>
               decoration: InputDecoration(
                 hintText: '예) 주 3회, 주중 오후 가능',
                 hintStyle: const TextStyle(fontSize: AppFontSize.button, color: AppColors.textSecondary),
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 14,
-                ),
+                contentPadding: const EdgeInsets.symmetric(vertical: 12),
               ),
             ),
             const SizedBox(height: 6),
@@ -3101,44 +3109,15 @@ class _PostJobFormState extends State<PostJobForm>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // ── 급여 유형 탭
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children:
-              payTypes.map((t) {
-                final sel = _payType == t;
-                return Semantics(
-                  button: true,
-                  selected: sel,
-                  label: t,
-                  child: GestureDetector(
-                    onTap: () {
-                      // 단위만 바꾼다 — '월급 금액 아닌가요?'를 보고 단위를 고치면 금액을 다시 쳐야 했다
-                      setState(() => _payType = t);
-                      _validatePay();
-                    },
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 160),
-                      height: 38,
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: sel ? AppColors.primary : AppColors.bgCard,
-                        borderRadius: BorderRadius.circular(AppRadius.full),
-                        border: Border.all(color: sel ? AppColors.primary : AppColors.border),
-                      ),
-                      child: Text(
-                        t,
-                        style: AppTextStyles.body1.copyWith(
-                          fontWeight: sel ? FontWeight.w600 : FontWeight.w400,
-                          color: sel ? Colors.white : AppColors.textPrimary,
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              }).toList(),
+        // ── 급여 유형: 한 줄 칸 나누기 (알약 Wrap은 Container alignment 때문에 한 줄씩 꽉 찼다)
+        AppSegment<String>(
+          items: [for (final t in payTypes) (t, t)],
+          value: _payType,
+          onChanged: (t) {
+            // 단위만 바꾼다 — '월급 금액 아닌가요?'를 보고 단위를 고치면 금액을 다시 쳐야 했다
+            setState(() => _payType = t);
+            _validatePay();
+          },
         ),
         const SizedBox(height: 12),
 
@@ -3172,10 +3151,7 @@ class _PostJobFormState extends State<PostJobForm>
                       ? '월급은 최저 2,156,880원 이상 (209시간 기준)'
                       : null,
               helperStyle: AppTextStyles.body2,
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 18,
-              ),
+              contentPadding: const EdgeInsets.symmetric(vertical: 14),
             ),
             onChanged: (v) {
               final n = v.replaceAll(RegExp(r'[^0-9]'), '');
@@ -3328,8 +3304,9 @@ class _PostJobFormState extends State<PostJobForm>
         ),
         const SizedBox(height: 4),
         Container(
+          // 여러 줄 글은 밑줄 대신 흰 칸 + 얇은 테두리(회색 덩어리 빼기, 12-07)
           decoration: BoxDecoration(
-            color: AppColors.bgMuted,
+            color: AppColors.bgCard,
             border: Border.all(color: AppColors.border),
             borderRadius: BorderRadius.circular(AppRadius.md),
           ),
@@ -3737,12 +3714,7 @@ class _TimeInputCard extends StatelessWidget {
         onTap: onTap,
         child: Container(
           height: 52,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(
-            color: AppColors.bgMuted,
-            border: Border.all(color: AppColors.border),
-            borderRadius: BorderRadius.circular(AppRadius.md),
-          ),
+          decoration: _underlineBox,
           child: Row(
             children: [
               if (t != null) ...[
@@ -3775,41 +3747,6 @@ class _TimeInputCard extends StatelessWidget {
       ),
     );
   }
-}
-
-class _ToggleBtn extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-  const _ToggleBtn(this.label, this.selected, this.onTap);
-  @override
-  Widget build(BuildContext context) => Expanded(
-    child: Semantics(
-      button: true,
-      selected: selected,
-      label: label,
-      child: GestureDetector(
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 14),
-          decoration: BoxDecoration(
-            color: selected ? AppColors.primaryLight : AppColors.bgMuted,
-            borderRadius: BorderRadius.circular(AppRadius.md),
-            border: Border.all(color: selected ? AppColors.primary : Colors.transparent),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: AppFontSize.button,
-              fontWeight: FontWeight.w700,
-              color: selected ? AppColors.primary : AppColors.textSecondary,
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
 }
 
 class _SmallToggle extends StatelessWidget {
@@ -3982,14 +3919,7 @@ class _ExternalApplyOption extends StatelessWidget {
                   size: 18,
                   color: AppColors.textSecondary,
                 ),
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 13,
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                  borderSide: const BorderSide(color: AppColors.primary, width: 1.4),
-                ),
+                contentPadding: const EdgeInsets.symmetric(vertical: 12),
               ),
             ),
           ],
@@ -4767,12 +4697,8 @@ class _PublishSheetState extends State<_PublishSheet> {
         if (p != null) setState(() => _scheduledDate = p);
       },
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-        decoration: BoxDecoration(
-          color: AppColors.bgMuted,
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          border: Border.all(color: Colors.transparent),
-        ),
+        padding: const EdgeInsets.symmetric(vertical: 13),
+        decoration: _underlineBox,
         child: Row(
           children: [
             Icon(
@@ -4816,12 +4742,8 @@ class _PublishSheetState extends State<_PublishSheet> {
         if (p != null) setState(() => _scheduledTime = p);
       },
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-        decoration: BoxDecoration(
-          color: AppColors.bgMuted,
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          border: Border.all(color: Colors.transparent),
-        ),
+        padding: const EdgeInsets.symmetric(vertical: 13),
+        decoration: _underlineBox,
         child: Row(
           children: [
             Icon(
@@ -5002,3 +4924,7 @@ class _AiReplyCardState extends State<_AiReplyCard> {
   }
 }
 
+/// 밑줄 한 줄 칸(주소 검색·시간·공개 날짜) — 입력칸 밑줄과 같은 선
+const _underlineBox = BoxDecoration(
+  border: Border(bottom: BorderSide(color: AppColors.border, width: 1.5)),
+);
