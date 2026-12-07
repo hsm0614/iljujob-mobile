@@ -326,6 +326,7 @@ class WorkSchedule {
   final List<int> weekdays;
   final String startTime, endTime;
   final String? nextDate, endsOn;
+  final Map<String, dynamic>? quit;
   const WorkSchedule({
     required this.id,
     required this.weekdays,
@@ -333,6 +334,7 @@ class WorkSchedule {
     required this.endTime,
     this.nextDate,
     this.endsOn,
+    this.quit,
   });
 
   factory WorkSchedule.fromJson(Map<String, dynamic> j) {
@@ -348,6 +350,7 @@ class WorkSchedule {
       endTime: j['end_time']?.toString() ?? '',
       nextDate: j['next_date']?.toString(),
       endsOn: j['ends_on']?.toString(),
+      quit: j['quit'] is Map ? (j['quit'] as Map).cast<String, dynamic>() : null,
     );
   }
 }

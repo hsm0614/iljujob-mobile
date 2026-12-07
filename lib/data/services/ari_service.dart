@@ -20,7 +20,9 @@ class AriService {
     final r =
         method == 'GET'
             ? await AuthenticatedHttpClient.get(uri)
-            : await AuthenticatedHttpClient.postJson(uri, body: body);
+            : method == 'DELETE'
+                ? await AuthenticatedHttpClient.delete(uri)
+                : await AuthenticatedHttpClient.postJson(uri, body: body);
     Map<String, dynamic> m;
     try {
       m = (jsonDecode(r.body) as Map).cast<String, dynamic>();
@@ -65,6 +67,15 @@ class AriService {
   static Future<void> scheduleOff(int id, String date) async {
     await _call('POST', '/schedules/$id/off', {'date': date});
   }
+  static Future<Map<String, dynamic>> requestQuit(int id, String lastDate, String? reason) =>
+      _call('POST', '/schedules/$id/quit', {
+        'last_date': lastDate,
+        if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
+      });
+  static Future<Map<String, dynamic>> cancelQuit(int id) =>
+      _call('DELETE', '/schedules/$id/quit');
+  static Future<Map<String, dynamic>> answerQuit(int id, String answer) =>
+      _call('POST', '/schedules/$id/quit/answer', {'answer': answer});
 
   static Future<void> endSchedule(
     int id,

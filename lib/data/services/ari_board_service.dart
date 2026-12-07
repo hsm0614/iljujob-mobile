@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import '../../config/constants.dart';
 import 'ari_service.dart';
@@ -49,6 +50,19 @@ class AriBoardService {
     'GET',
     '/board/records?date=$day${site == null ? '' : '&site_id=$site'}',
   );
+  Future<BoardJson> weekRecords(String monday) =>
+      request('GET', '/board/week-records?monday=$monday');
+  Future<BoardJson> confirmRecords(List<BoardJson> items) =>
+      request('POST', '/records/confirm', {'items': items});
+  String exportPath(String from, String to, String by) =>
+      '/board/export?from=$from&to=$to&by=$by';
+  Future<Uint8List> exportRecords(String from, String to, String by) async {
+    final response = await AuthenticatedHttpClient.get(
+      Uri.parse('$baseUrl/api/ari${exportPath(from, to, by)}'),
+    );
+    if (response.statusCode >= 300) throw AriException('기록을 받지 못했어요. 다시 해 주세요.');
+    return response.bodyBytes;
+  }
   Future<BoardJson> pay(String from, String to, bool bySite) => request(
     'GET',
     '/board/pay?from=$from&to=$to&by=${bySite ? 'site' : 'person'}',

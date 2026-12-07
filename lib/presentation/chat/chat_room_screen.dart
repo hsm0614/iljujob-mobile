@@ -474,6 +474,26 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     }
   }
 
+  Future<void> _showQuitSchedule(ChatRoomController ctrl) async {
+    final schedule = ctrl.workSchedule;
+    if (schedule == null) return;
+    final sent = await showModalBottomSheet<bool>(
+      context: context, isScrollControlled: true, useSafeArea: true,
+      builder: (_) => ScheduleQuitSheet(schedule: schedule,
+        onSend: (date, reason) async { await AriService.requestQuit(schedule.id, date, reason); }),
+    );
+    if (sent == true && mounted) await ctrl.fetchWorkConfirmations();
+  }
+
+  Future<void> _updateQuit(ChatRoomController ctrl, Future<void> Function() action) async {
+    try {
+      await action();
+      if (mounted) await ctrl.fetchWorkConfirmations();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
   Future<void> _sendMessage(ChatRoomController ctrl) async {
     final content = _messageController.text.trim();
     if (content.isEmpty) return;
@@ -1292,7 +1312,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
             // 구현을 옮기지는 않고(프로필 화면이 이미 갖고 있다) 진입점만 연다.
             actions:
                 onProfileTap == null &&
-                    !(ctrl.isClient && ctrl.workSchedule != null)
+                    ctrl.workSchedule == null
                 ? null
                     : [
                       ChatRoomMoreMenu(
@@ -1302,6 +1322,8 @@ class _ChatRoomViewState extends State<ChatRoomView> {
                       onEndSchedule: ctrl.isClient && ctrl.workSchedule != null
                           ? () => _showEndSchedule(ctrl)
                           : null,
+                      onQuit: !ctrl.isClient && ctrl.workSchedule?.quit == null
+                          ? () => _showQuitSchedule(ctrl) : null,
                       ),
                     ],
             titleWidget: Row(
@@ -1348,6 +1370,17 @@ class _ChatRoomViewState extends State<ChatRoomView> {
           // ── 바디
           body: Column(
             children: [
+              if (ctrl.workSchedule?.quit?['status'] == 'notice')
+                ScheduleQuitCard(
+                  schedule: ctrl.workSchedule!, isClient: ctrl.isClient,
+                  workerName: targetName ?? '알바생',
+                  onCancel: () => _updateQuit(ctrl, () async {
+                    await AriService.cancelQuit(ctrl.workSchedule!.id);
+                  }),
+                  onAnswer: (answer) => _updateQuit(ctrl, () async {
+                    await AriService.answerQuit(ctrl.workSchedule!.id, answer);
+                  }),
+                ),
               if (typing)
                 _typingSummary(ctrl)
               else ...[
