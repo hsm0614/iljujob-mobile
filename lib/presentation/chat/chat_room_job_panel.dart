@@ -100,6 +100,7 @@ class ChatRoomJobPanel extends StatelessWidget {
   final bool workerWorkConfirmed;
   /// 시범 가게(아리 배정) 알바생: 출근(GPS·카드 어느 쪽이든) 뒤 [퇴근했어요]. 화면이 대상 근무·출근 여부를 골라 넘긴다
   final VoidCallback? onClockOut;
+  final bool clockedOut; // 오늘 근무 퇴근을 남겼다(사장님 확인 전) — '출근했어요'로 남았다(12-07 퍼널 07e)
   final VoidCallback? onOpenCalendar;
   final VoidCallback? onCancelWorkSession;
   final VoidCallback? onCheckin;
@@ -139,6 +140,7 @@ class ChatRoomJobPanel extends StatelessWidget {
     this.hasReviewed = false,
     this.workerWorkConfirmed = false,
     this.onClockOut,
+    this.clockedOut = false,
     this.onOpenCalendar,
     this.onCancelWorkSession,
     this.onCheckin,
@@ -324,6 +326,7 @@ class ChatRoomJobPanel extends StatelessWidget {
                   proposalWaiting: workConfirmationStatus == 'proposed',
                   nextWork: nextAcceptedWork(workConfirmations),
                   onClockOut: onClockOut,
+                  clockedOut: clockedOut,
                   onOpenCalendar: onOpenCalendar,
                   onCancelWorkSession: onCancelWorkSession,
                   onCheckin: onCheckin,
@@ -528,6 +531,7 @@ class _WorkerActions extends StatelessWidget {
   final bool proposalWaiting;
   /// 시범 가게(아리 배정): 출근 뒤 [퇴근했어요]. null이면 예전 그대로
   final VoidCallback? onClockOut;
+  final bool clockedOut; // 오늘 근무 퇴근을 남겼다(사장님 확인 전) — '출근했어요'로 남았다(12-07 퍼널 07e)
   final VoidCallback? onOpenCalendar;
   final VoidCallback? onCancelWorkSession;
   final VoidCallback? onCheckin;
@@ -553,6 +557,7 @@ class _WorkerActions extends StatelessWidget {
     this.workEnded = false,
     this.proposalWaiting = false,
     this.onClockOut,
+    this.clockedOut = false,
     this.onOpenCalendar,
     this.onCancelWorkSession,
     this.onCheckin,
@@ -601,6 +606,9 @@ class _WorkerActions extends StatelessWidget {
       action = (
         label: '퇴근했어요', onTap: onClockOut, loading: false, primary: true,
       );
+    } else if (clockedOut && !isCompleted) {
+      line = '퇴근했어요 · 사장님이 확인하면 끝나요';
+      icon = Icons.check_circle_rounded;
     } else if (!checkedIn && checkinRequest?.state == 'pending') {
       line = checkinRequest!.workerLine;
     } else if (canCheckin && checkinRequest?.state == 'rejected') {

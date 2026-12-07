@@ -692,7 +692,8 @@ class ChatRoomController extends ChangeNotifier {
       isCompleted = completed;
       roomWorkerId = wId;
       roomClientId = cId;
-      jobInfoDetail = {...jobInfo, ...ji};
+      // 앞서 받은 공고 상세(근무 시간 등)를 지우지 않는다 — 퇴근 뒤 다시 받으면 '시간 미정'이 됐다(12-07 퍼널 07e)
+      jobInfoDetail = {...jobInfo, ...?jobInfoDetail, ...ji};
     } catch (e) {
       debugPrint('❌ fetchChatRoomDetail error: $e');
     } finally {

@@ -91,7 +91,7 @@ void main() {
 
     testWidgets('시범 가게 알바생: 출근 뒤 [퇴근했어요] 하나, 아닌 가게는 그대로(12-06 대표)', (t) async {
       var out = false;
-      Widget panel({VoidCallback? clockOut}) => MaterialApp(
+      Widget panel({VoidCallback? clockOut, bool done = false}) => MaterialApp(
         home: Scaffold(
           body: ChatRoomJobPanel(
             jobSource: {'title': '홀', 'start_date': today, 'start_time': '00:00', 'end_time': '23:59'},
@@ -102,6 +102,7 @@ void main() {
             checkedIn: true,
             workConfirmationStatus: 'checked_in',
             onClockOut: clockOut,
+            clockedOut: done,
           ),
         ),
       );
@@ -112,6 +113,9 @@ void main() {
       await t.pumpWidget(panel());
       expect(find.text('퇴근했어요'), findsNothing);
       expect(find.text('출근했어요'), findsOneWidget);
+      await t.pumpWidget(panel(done: true)); // 퇴근 뒤엔 '출근했어요'로 남지 않는다(12-07 07e)
+      expect(find.text('퇴근했어요 · 사장님이 확인하면 끝나요'), findsOneWidget);
+      expect(find.text('시간 미정'), findsNothing);
     });
 
     testWidgets('알바생 말: 근무 제안이 왔어요 · 확정됐어요', (t) async {

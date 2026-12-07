@@ -1437,6 +1437,9 @@ class _ChatRoomViewState extends State<ChatRoomView> {
                       _ => null,
                     },
                     onOpenCalendar: () => _openWorkerCalendar(ctrl),
+                    clockedOut: _clockedOut || ctrl.workConfirmations.any(
+                          (c) => c.ariOutAt != null && c.status == 'checked_in',
+                        ),
                     onCancelWorkSession: ctrl.cancelWorkSession,
                     checkinRequest: checkinWork?.checkinRequest,
                     onCheckin: checkinChoices.length > 1
