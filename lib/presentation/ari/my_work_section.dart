@@ -1,14 +1,12 @@
 import 'package:flutter/material.dart';
 
-import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../config/app_theme.dart';
-import '../../data/services/ari_board_service.dart';
-import 'work_tab/work_colors.dart';
 import '../../data/services/ari_service.dart';
 import '../../widget/app_ui.dart';
 import 'ari_assignment_screen.dart';
+import 'ari_attendance_ui.dart';
 
 int _minutes(Object? value) =>
     value is num ? value.toInt() : int.tryParse('$value') ?? 0;
@@ -50,6 +48,60 @@ class MyWorkSection extends StatefulWidget {
 class _MyWorkSectionState extends State<MyWorkSection> {
   bool _expanded = false;
   bool _busy = false;
+  bool _payTab = false;
+  late DateTime _month = DateTime(
+    DateTime.now().toUtc().add(const Duration(hours: 9)).year,
+    DateTime.now().toUtc().add(const Duration(hours: 9)).month,
+  );
+
+  List<Map<String, dynamic>> get _active => widget.assignments
+      .where(
+        (a) =>
+            a['status'] == 'active' &&
+            a['answer'] != 'no' &&
+            (a['replaces_id'] == null || a['answer'] == 'yes'),
+      )
+      .toList();
+
+  Map<String, dynamic>? get _tomorrow {
+    final date = ariYmd(
+      DateTime.now().toUtc().add(const Duration(hours: 9, days: 1)),
+    );
+    for (final a in widget.assignments) {
+      if (a['status'] == 'active' &&
+          a['answer'] == null &&
+          (a['slot'] as Map?)?['work_date'] == date)
+        return a;
+    }
+    return null;
+  }
+
+  Future<void> _answerTomorrow(Map<String, dynamic> a, bool yes) async {
+    if (_busy) return;
+    if (a['confirmation_id'] != null) return _chat(a);
+    if (!yes) {
+      final ok = await showAriChoiceSheet(
+        context,
+        title: '못 간다고 할까요?',
+        message: '사장님께 알려요. 결근으로 남지 않아요.',
+        cancelLabel: '닫기',
+        confirmLabel: '못 가요',
+      );
+      if (ok != true || !mounted) return;
+    }
+    setState(() => _busy = true);
+    try {
+      await AriService.answer(_minutes(a['id']), yes);
+      await widget.onChanged();
+    } catch (e) {
+      if (mounted)
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('$e')));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   Map<String, dynamic>? get _next {
     final today = DateTime.now().toUtc().add(const Duration(hours: 9));
@@ -57,26 +109,24 @@ class _MyWorkSectionState extends State<MyWorkSection> {
         '${today.year.toString().padLeft(4, '0')}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}';
     final rows =
         widget.assignments.where((a) {
-            final slot = a['slot'] as Map? ?? const {};
-            final record = a['record'] as Map? ?? const {};
-            return a['status'] == 'active' &&
-                a['answer'] != 'no' &&
-                (a['replaces_id'] == null || a['answer'] == 'yes') &&
-                (slot['work_date']?.toString() ?? '').compareTo(ymd) >= 0 &&
-                record['owner_ok_at'] == null;
-          }).toList()
-          ..sort((a, b) {
-            final sa = a['slot'] as Map? ?? const {};
-            final sb = b['slot'] as Map? ?? const {};
-            return '${sa['work_date']} ${sa['start_time']}'.compareTo(
-              '${sb['work_date']} ${sb['start_time']}',
-            );
-          });
+          final slot = a['slot'] as Map? ?? const {};
+          final record = a['record'] as Map? ?? const {};
+          return a['status'] == 'active' &&
+              a['answer'] != 'no' &&
+              (a['replaces_id'] == null || a['answer'] == 'yes') &&
+              (slot['work_date']?.toString() ?? '').compareTo(ymd) >= 0 &&
+              record['owner_ok_at'] == null;
+        }).toList()..sort((a, b) {
+          final sa = a['slot'] as Map? ?? const {};
+          final sb = b['slot'] as Map? ?? const {};
+          return '${sa['work_date']} ${sa['start_time']}'.compareTo(
+            '${sb['work_date']} ${sb['start_time']}',
+          );
+        });
     if (rows.isNotEmpty) return rows.first;
-    final recent =
-        widget.assignments
-            .where((a) => a['status'] == 'active' && a['answer'] != 'no')
-            .toList();
+    final recent = widget.assignments
+        .where((a) => a['status'] == 'active' && a['answer'] != 'no')
+        .toList();
     return recent.lastOrNull;
   }
 
@@ -183,14 +233,13 @@ class _MyWorkSectionState extends State<MyWorkSection> {
         record['out_at'] == null &&
         state == 'needs_check';
     final bad = missing || state == 'needs_check' || state == 'disputed';
-    final label =
-        missing
-            ? '퇴근 비었어요'
-            : bad
-            ? '확인 필요'
-            : state == 'confirmed'
-            ? '확정'
-            : '확인 중';
+    final label = missing
+        ? '퇴근 비었어요'
+        : bad
+        ? '확인 필요'
+        : state == 'confirmed'
+        ? '확정'
+        : '확인 중';
     return Padding(
       padding: const EdgeInsets.only(bottom: 7),
       child: InkWell(
@@ -220,16 +269,14 @@ class _MyWorkSectionState extends State<MyWorkSection> {
                       vertical: 3,
                     ),
                     decoration: BoxDecoration(
-                      color:
-                          bad
-                              ? AppColors.errorLight
-                              : state == 'confirmed'
-                              ? AppColors.bgMuted
-                              : AppColors.bgCard,
-                      border:
-                          !bad && state != 'confirmed'
-                              ? Border.all(color: AppColors.border)
-                              : null,
+                      color: bad
+                          ? AppColors.errorLight
+                          : state == 'confirmed'
+                          ? AppColors.bgMuted
+                          : AppColors.bgCard,
+                      border: !bad && state != 'confirmed'
+                          ? Border.all(color: AppColors.border)
+                          : null,
                       borderRadius: BorderRadius.circular(AppRadius.xs),
                     ),
                     child: Text(
@@ -257,17 +304,41 @@ class _MyWorkSectionState extends State<MyWorkSection> {
   Widget build(BuildContext context) {
     if (widget.assignments.isEmpty) return const SizedBox.shrink();
     final next = _next;
-    final records = [...widget.assignments]..sort(
-      (a, b) => '${(b['slot'] as Map?)?['work_date'] ?? ''}'.compareTo(
-        '${(a['slot'] as Map?)?['work_date'] ?? ''}',
-      ),
-    );
+    final records = [...widget.assignments]
+      ..sort(
+        (a, b) => '${(b['slot'] as Map?)?['work_date'] ?? ''}'.compareTo(
+          '${(a['slot'] as Map?)?['work_date'] ?? ''}',
+        ),
+      );
+    final tomorrow = _tomorrow;
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (next != null)
+          const Text('내 근무', style: AppTextStyles.h2),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _tab(
+                  '달력',
+                  !_payTab,
+                  () => setState(() => _payTab = false),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _tab(
+                  '급여',
+                  _payTab,
+                  () => setState(() => _payTab = true),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (!_payTab && next != null)
             Builder(
               builder: (context) {
                 final slot = next['slot'] as Map? ?? const {};
@@ -276,10 +347,9 @@ class _MyWorkSectionState extends State<MyWorkSection> {
                     .add(const Duration(hours: 9))
                     .toIso8601String()
                     .substring(0, 10);
-                final date =
-                    slot['work_date'] == today
-                        ? '오늘'
-                        : _when(slot['work_date']);
+                final date = slot['work_date'] == today
+                    ? '오늘'
+                    : _when(slot['work_date']);
                 return Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
@@ -289,7 +359,10 @@ class _MyWorkSectionState extends State<MyWorkSection> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text('다음 근무', style: AppTextStyles.body2),
+                      Text(
+                        '다음 근무 · ${_cardState(next)}',
+                        style: AppTextStyles.body2,
+                      ),
                       Text(
                         '$date ${slot['start_time'] ?? '—'}–${slot['end_time'] ?? '—'}',
                         style: AppTextStyles.h2,
@@ -324,6 +397,11 @@ class _MyWorkSectionState extends State<MyWorkSection> {
                         AppPrimaryButton(
                           label: _actionLabel(next),
                           onPressed: _busy ? null : () => _act(next),
+                        ),
+                      if ((next['record'] as Map?)?['out_at'] != null)
+                        TextButton(
+                          onPressed: () => _open(next),
+                          child: const Text('시간이 달라요'),
                         ),
                       if (slot['place'] != null || slot['address'] != null) ...[
                         const SizedBox(height: 12),
@@ -366,37 +444,87 @@ class _MyWorkSectionState extends State<MyWorkSection> {
                 );
               },
             ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: _stat(
-                  '이번 주 일한 시간',
-                  _minutes(widget.week['work_min']) == 0
-                      ? '0시간 0분'
-                      : _length(widget.week['work_min']),
-                ),
+          if (!_payTab && tomorrow != null) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: AppColors.bgCard,
+                borderRadius: BorderRadius.circular(AppRadius.lg),
               ),
-              const SizedBox(width: 7),
-              Expanded(
-                child: _stat(
-                  '사장님 확인 중',
-                  '${_minutes(widget.week['waiting'])}건',
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    '내일 ${_when((tomorrow['slot'] as Map?)?['work_date'])} · 오실 수 있어요?',
+                    style: AppTextStyles.h3,
+                  ),
+                  Text(
+                    '${tomorrow['company_name'] ?? '가게'} · ${(tomorrow['slot'] as Map?)?['start_time'] ?? '—'}–${(tomorrow['slot'] as Map?)?['end_time'] ?? '—'}',
+                    style: AppTextStyles.body2,
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: _busy
+                              ? null
+                              : () => _answerTomorrow(tomorrow, false),
+                          child: const Text('못 가요'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: FilledButton(
+                          onPressed: _busy
+                              ? null
+                              : () => _answerTomorrow(tomorrow, true),
+                          child: const Text('갈게요'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
-            ],
-          ),
-          _calendarAndPay(),
+            ),
+          ],
+          if (!_payTab) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: _stat(
+                    '이번 주 일한 시간',
+                    _minutes(widget.week['work_min']) == 0
+                        ? '0시간 0분'
+                        : _length(widget.week['work_min']),
+                  ),
+                ),
+                const SizedBox(width: 7),
+                Expanded(
+                  child: _stat(
+                    '사장님 확인 중',
+                    '${_minutes(widget.week['waiting'])}건',
+                  ),
+                ),
+              ],
+            ),
+            _calendar(),
+          ],
+          if (_payTab) _timeSummary(),
           const SizedBox(height: 14),
-          Row(
-            children: [
-              const Expanded(child: Text('내 근무 기록', style: AppTextStyles.h3)),
-              Text('최근', style: AppTextStyles.body2),
-            ],
-          ),
+          if (!_payTab)
+            Row(
+              children: [
+                const Expanded(child: Text('내 근무 기록', style: AppTextStyles.h3)),
+                Text('최근', style: AppTextStyles.body2),
+              ],
+            ),
           const SizedBox(height: 8),
-          for (final a in (_expanded ? records : records.take(4))) _record(a),
-          if (records.length > 4)
+          if (!_payTab)
+            for (final a in (_expanded ? records : records.take(4))) _record(a),
+          if (!_payTab && records.length > 4)
             Center(
               child: TextButton(
                 onPressed: () => setState(() => _expanded = !_expanded),
@@ -411,30 +539,177 @@ class _MyWorkSectionState extends State<MyWorkSection> {
     );
   }
 
-  Widget _calendarAndPay() {
-    final today = DateTime.parse(ariTodayYmd());
-    final monday = today.subtract(Duration(days: today.weekday - 1));
-    final active = widget.assignments.where(
-      (a) =>
-          a['status'] == 'active' &&
-          a['answer'] != 'no' &&
-          (a['replaces_id'] == null || a['answer'] == 'yes'),
-    );
-    final month =
-        active.where((a) {
-          final date = a['slot']['work_date'] as String? ?? '';
-          return date.startsWith(ariYmd(today).substring(0, 7)) &&
-              date.compareTo(ariYmd(today)) <= 0;
-        }).toList();
-    final amounts =
-        month
-            .map((a) => confirmedBase(a['record'] ?? {}))
-            .whereType<int>()
-            .toList();
-    final sites = active.map((a) => a['slot']['place']).toSet().toList();
+  String _cardState(Map a) {
+    final r = a['record'] as Map? ?? const {};
+    if (r['out_at'] != null) return '퇴근';
+    if (r['in_at'] != null) return '일하는 중';
+    return '출근 전';
+  }
+
+  Widget _tab(String label, bool selected, VoidCallback onTap) => Material(
+    color: selected ? AppColors.bgCard : AppColors.bgMuted,
+    borderRadius: BorderRadius.circular(AppRadius.md),
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Text(
+          label,
+          textAlign: TextAlign.center,
+          style: AppTextStyles.body2.copyWith(
+            color: selected ? AppColors.primaryDark : AppColors.textSecondary,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Widget _calendar() {
+    final first = DateTime(_month.year, _month.month);
+    final days = DateTime(_month.year, _month.month + 1, 0).day;
+    final offset = first.weekday % 7;
+    final rows = _active
+        .where(
+          (a) =>
+              ((a['slot'] as Map?)?['work_date']?.toString() ?? '').startsWith(
+                '${_month.year}-${_month.month.toString().padLeft(2, '0')}',
+              ),
+        )
+        .toList();
+    final byDate = <int, List<Map<String, dynamic>>>{};
+    for (final a in rows) {
+      final day = int.tryParse(
+        '${(a['slot'] as Map)['work_date']}'.substring(8, 10),
+      );
+      if (day != null) byDate.putIfAbsent(day, () => []).add(a);
+    }
     return Container(
-      margin: const EdgeInsets.only(top: 8),
-      padding: const EdgeInsets.all(14),
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.bgCard,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              IconButton(
+                tooltip: '이전 달',
+                onPressed: () => setState(
+                  () => _month = DateTime(_month.year, _month.month - 1),
+                ),
+                icon: const Icon(Icons.chevron_left),
+              ),
+              Expanded(
+                child: Text(
+                  '${_month.year}년 ${_month.month}월',
+                  textAlign: TextAlign.center,
+                  style: AppTextStyles.h3,
+                ),
+              ),
+              IconButton(
+                tooltip: '다음 달',
+                onPressed: () => setState(
+                  () => _month = DateTime(_month.year, _month.month + 1),
+                ),
+                icon: const Icon(Icons.chevron_right),
+              ),
+            ],
+          ),
+          Row(
+            children: [
+              for (final d in '일월화수목금토'.split(''))
+                Expanded(
+                  child: Text(
+                    d,
+                    textAlign: TextAlign.center,
+                    style: AppTextStyles.caption,
+                  ),
+                ),
+            ],
+          ),
+          for (var start = 0; start < offset + days; start += 7)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (var col = 0; col < 7; col++)
+                  Expanded(
+                    child: _dayCell(
+                      start + col - offset + 1,
+                      days,
+                      byDate[start + col - offset + 1] ?? const [],
+                    ),
+                  ),
+              ],
+            ),
+          const SizedBox(height: 8),
+          const Text('최근 14일 전부터 받은 근무만 보여요.', style: AppTextStyles.caption),
+        ],
+      ),
+    );
+  }
+
+  Widget _dayCell(int day, int maxDay, List<Map<String, dynamic>> rows) {
+    if (day < 1 || day > maxDay) return const SizedBox(height: 66);
+    final isToday =
+        ariYmd(DateTime(_month.year, _month.month, day)) == ariTodayYmd();
+    return InkWell(
+      onTap: rows.isEmpty ? null : () => _open(rows.first),
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 66),
+        padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 1),
+        decoration: BoxDecoration(
+          color: isToday ? AppColors.bgMuted : null,
+          border: const Border(top: BorderSide(color: AppColors.borderSub)),
+        ),
+        child: Column(
+          children: [
+            Text('$day', style: AppTextStyles.captionBold),
+            for (final a in rows.take(2))
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(top: 3),
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                decoration: BoxDecoration(
+                  color: AppColors.bgSoft,
+                  borderRadius: BorderRadius.circular(AppRadius.xs),
+                ),
+                child: Text(
+                  '${(a['slot'] as Map?)?['start_time'] ?? '근무'}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: AppTextStyles.caption,
+                ),
+              ),
+            if (rows.length > 2)
+              Text('+${rows.length - 2}', style: AppTextStyles.caption),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _timeSummary() {
+    final key = '${_month.year}-${_month.month.toString().padLeft(2, '0')}';
+    final rows = _active
+        .where(
+          (a) =>
+              ((a['slot'] as Map?)?['work_date']?.toString() ?? '').startsWith(
+                key,
+              ) &&
+              (a['record'] as Map?)?['out_at'] != null,
+        )
+        .toList();
+    final minutes = rows.fold<int>(
+      0,
+      (n, a) => n + _minutes((a['record'] as Map?)?['work_min']),
+    );
+    return Container(
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: AppColors.bgCard,
         borderRadius: BorderRadius.circular(AppRadius.lg),
@@ -442,71 +717,27 @@ class _MyWorkSectionState extends State<MyWorkSection> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('이번 주', style: AppTextStyles.h3),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (var i = 0; i < 7; i++)
-                  Builder(
-                    builder: (_) {
-                      final date = monday.add(Duration(days: i)),
-                          rows = active.where(
-                            (a) => a['slot']['work_date'] == ariYmd(date),
-                          );
-                      return SizedBox(
-                        width: 62,
-                        child: Column(
-                          children: [
-                            Text(
-                              "${'월화수목금토일'[i]} ${date.day}",
-                              style: AppTextStyles.body2,
-                            ),
-                            if (rows.isEmpty)
-                              const Text('쉼', style: AppTextStyles.caption),
-                            for (final a in rows)
-                              Container(
-                                margin: const EdgeInsets.all(2),
-                                padding: const EdgeInsets.all(3),
-                                color:
-                                    workFills[(a['slot']['color_idx'] ??
-                                            sites.indexOf(a['slot']['place'])) %
-                                        4],
-                                child: Text(
-                                  a['slot']['place'] ??
-                                      a['company_name'] ??
-                                      '근무',
-                                  style: AppTextStyles.caption,
-                                ),
-                              ),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          const Text('이번 달 기본급 참고', style: AppTextStyles.h3),
-          if (today.day > 15)
-            const Text('최근 14일 전부터 조회한 기록 기준', style: AppTextStyles.body2),
-          Text(
-            [
-              "일한 날 ${month.where((a) => a['record']?['in_at'] != null || _minutes(a['record']?['work_min']) > 0).map((a) => a['slot']['work_date']).toSet().length}일",
-              ariMinutes(
-                month.fold<int>(
-                  0,
-                  (n, a) => n + _minutes(a['record']?['work_min']),
-                ),
-              ),
-              if (amounts.isNotEmpty)
-                "${NumberFormat('#,###').format(amounts.fold<int>(0, (a, b) => a + b))}원",
-              '계산 안 된 ${month.length - amounts.length}건',
-            ].join(' · '),
+          Text('${_month.month}월 일한 시간', style: AppTextStyles.h3),
+          const SizedBox(height: 8),
+          Text(_length(minutes), style: AppTextStyles.h2),
+          const Text(
+            '퇴근 기록이 있는 근무 기준 · 최근 14일 전부터 받은 기록',
             style: AppTextStyles.body2,
           ),
+          const SizedBox(height: 12),
+          for (final a in rows)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                '${a['company_name'] ?? '가게'} · ${_when((a['slot'] as Map?)?['work_date'])}',
+              ),
+              subtitle: Text(
+                '일한 시간 ${_length((a['record'] as Map?)?['work_min'])}',
+              ),
+              onTap: () => _open(a),
+            ),
+          if (rows.isEmpty)
+            const Text('아직 퇴근 기록이 없어요.', style: AppTextStyles.body2),
         ],
       ),
     );

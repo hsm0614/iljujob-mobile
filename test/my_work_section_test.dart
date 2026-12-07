@@ -102,4 +102,20 @@ void main() {
     });
   }
 
+  testWidgets('전날 응답과 달력·급여 시간만 표시한다', (t) async {
+    await show(t, [
+      assignment(date: ymd(today.add(const Duration(days: 1))))
+        ..['answer'] = null,
+    ]);
+    expect(find.text('달력'), findsOneWidget);
+    expect(find.text('급여'), findsOneWidget);
+    expect(find.textContaining('오실 수 있어요?'), findsOneWidget);
+    expect(find.text('갈게요'), findsOneWidget);
+    expect(find.text('못 가요'), findsOneWidget);
+    await t.tap(find.text('급여'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('일한 시간'), findsWidgets);
+    expect(find.textContaining('원'), findsNothing);
+    expect(find.textContaining('주휴'), findsNothing);
+  });
 }

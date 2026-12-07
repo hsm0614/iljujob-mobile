@@ -454,7 +454,7 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
           out.add(_note('근무가 끝났어요.'));
         case AriStep.review:
           // 알바생은 기록을 확인하지 않는다(사장님 [기록이 맞아요] 하나, 12-06 대표). 사장님이 고친 값에 답하기·고치기만
-          out.addAll(_corrections(a, 'worker') ?? [_link('기록이 틀려요', _correct)]);
+          out.addAll(_corrections(a, 'worker') ?? [_link('시간이 달라요', _correct)]);
       }
     }
     if (out.isEmpty) out.add(_note('근무일에 채팅에서 [출근 확인]을 눌러 주세요.'));
