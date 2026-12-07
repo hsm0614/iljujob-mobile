@@ -118,8 +118,8 @@ class _HomeNudgesState extends State<HomeNudges> with WidgetsBindingObserver {
               for (final p in _proposals)
                 _row(
                   title: '${p['company_name'] ?? '사장님'} · ${p['title'] ?? ''}',
-                  meta: _meta(p),
-                  action: '확인',
+                  meta: [if (p['kind'] == 'offer') '채용 제안', _meta(p)].where((t) => t.isNotEmpty).join(' · '),
+                  action: p['kind'] == 'offer' ? '답하기' : '확인',
                   onTap: () => _openProposal(p),
                 ),
             ],

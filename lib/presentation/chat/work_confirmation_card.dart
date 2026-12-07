@@ -1830,11 +1830,20 @@ class WorkConfirmationGroupCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            '${worker && open.isNotEmpty ? '근무 제안' : '근무'} · ${items.length}일',
-              style: AppTextStyles.body1.copyWith(
-              fontWeight: FontWeight.w700, color: AppColors.textPrimary,
-            ),
+          Row(
+            children: [
+              // 한 날 제안 카드와 같이 놀란 일주이(12-07 퍼널 — 여러 날 묶음엔 없었다)
+              if (worker && open.isNotEmpty) ...[
+                const Iljui(size: 30, mood: IljuiMood.surprised, motion: IljuiMotion.pop),
+                const SizedBox(width: 8),
+              ],
+              Text(
+                '${worker && open.isNotEmpty ? '근무 제안' : '근무'} · ${items.length}일',
+                style: AppTextStyles.body1.copyWith(
+                  fontWeight: FontWeight.w700, color: AppColors.textPrimary,
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 12),
           _Row(

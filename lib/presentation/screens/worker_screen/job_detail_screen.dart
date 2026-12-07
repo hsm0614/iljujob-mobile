@@ -838,7 +838,18 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
         setState(() => hasApplied = true);
       } else {
         debugPrint('지원 실패: ${response.body}');
-        _showSnack(Msg.applyFailed);
+        // 마감·숨김 공고(410)·정지·취소 한도는 서버가 이유를 준다 — '잠시 후 다시'로 덮었다(12-07 퍼널)
+        String? why;
+        try {
+          why = (jsonDecode(response.body) as Map)['message']?.toString();
+        } catch (_) {}
+        _showSnack(
+          response.statusCode == 410
+              ? '마감된 공고예요. 다른 공고를 찾아봐 주세요.'
+              : response.statusCode >= 400 && response.statusCode < 500 && why != null && why.isNotEmpty
+              ? why
+              : Msg.applyFailed,
+        );
       }
     } catch (e) {
       print('❌ 지원 중 예외: $e');
