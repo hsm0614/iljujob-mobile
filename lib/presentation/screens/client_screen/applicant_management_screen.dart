@@ -1,5 +1,6 @@
 // lib/presentation/screens/applicant_management_screen.dart
 import 'dart:convert';
+import 'dart:math' show max;
 import 'package:flutter/material.dart';
 import 'package:iljujob/widget/app_ui.dart';
 import 'package:iljujob/presentation/screens/worker_screen/worker_profile_screen.dart';
@@ -19,6 +20,10 @@ import '../../../config/app_theme.dart';
 import '../../../config/messages.dart';
 import '../../../utils/pay_display.dart';
 import '../../../utils/store_review.dart';
+import '../../../data/services/work_confirmation_service.dart';
+import '../worker_screen/job_insight_sheet.dart';
+
+part 'applicant_turns.dart';
 
 // ─── 모델 ────────────────────────────────────────────────────────
 
@@ -46,13 +51,17 @@ class ApplicantModel {
   final String? lastMessage;
   final DateTime? lastSentAt;
   final String? lastSenderType;
+
   /// 최신 근무 약속 상태 (proposed/accepted/…/completed/no_show)
   final String? workStatus;
+
   /// 'phone' = 공고의 [전화로 지원]으로 들어온 지원(#270)
   final String? applyChannel;
   // AI 응대(유료 공고) — asking·complete·handed_off·capped·failed·declined_minor
   final String? aiStatus;
   final String? aiSummary;
+  final Map<String, dynamic>? facts;
+  final DateTime? proposedAt;
 
   ApplicantModel({
     required this.applicationId,
@@ -77,12 +86,16 @@ class ApplicantModel {
     this.applyChannel,
     this.aiStatus,
     this.aiSummary,
+    this.facts,
+    this.proposedAt,
   });
 
   factory ApplicantModel.fromJson(Map<String, dynamic> j) {
     return ApplicantModel(
       applicationId: j['application_id'] ?? 0,
-      appliedAt: DateTime.tryParse(j['applied_at'] ?? '') ?? DateTime.now(),
+      appliedAt:
+          DateTime.tryParse(j['applied_at'] ?? '') ??
+          DateTime.fromMillisecondsSinceEpoch(0),
       isConfirmed: j['is_confirmed'] == true || j['is_confirmed'] == 1,
       isCompleted: j['is_completed'] == true || j['is_completed'] == 1,
       workerId: j['worker_id'] ?? 0,
@@ -104,17 +117,26 @@ class ApplicantModel {
       chatRoomId: int.tryParse('${j['chat_room_id'] ?? ''}'),
       unreadCount: int.tryParse('${j['unread_count'] ?? 0}') ?? 0,
       lastMessage: j['last_message']?.toString(),
-      lastSentAt: j['last_sent_at'] != null ? DateTime.tryParse('${j['last_sent_at']}') : null,
+      lastSentAt:
+          j['last_sent_at'] != null
+              ? DateTime.tryParse('${j['last_sent_at']}')
+              : null,
       lastSenderType: j['last_sender_type']?.toString(),
       workStatus: j['work_status']?.toString(),
       applyChannel: j['apply_channel']?.toString(),
       aiStatus: j['ai_status']?.toString(),
       aiSummary: j['ai_summary']?.toString(),
+      facts: j['facts'] is Map<String, dynamic> ? j['facts'] : null,
+      proposedAt: DateTime.tryParse('${j['proposed_at'] ?? ''}'),
     );
   }
 
   static const _confirmedWork = {
-    'accepted', 'scheduled', 'day_before_confirmed', 'day_of_confirmed', 'checked_in',
+    'accepted',
+    'scheduled',
+    'day_before_confirmed',
+    'day_of_confirmed',
+    'checked_in',
   };
 
   /// 단계 하나로 — 'pending'(채용 전) · 'proposed'(제안 보냄) · 'confirmed' · 'completed' · 'no_show' · 'canceled'
@@ -128,7 +150,8 @@ class ApplicantModel {
   }
 
   /// 사장님이 답할 차례 — 안 읽은 게 있거나 마지막 말이 알바생
-  bool get needsReply => !isCanceled && (unreadCount > 0 || lastSenderType == 'worker');
+  bool get needsReply =>
+      !isCanceled && (unreadCount > 0 || lastSenderType == 'worker');
 
   int get safeActivityScore => activityScore ?? 0;
 
@@ -166,7 +189,12 @@ class ApplicantModel {
   int get sortWeight {
     if (isCanceled) return 5; // 취소는 항상 맨 아래
     if (needsReply) return 0; // 답할 차례가 맨 위
-    return switch (stage) { 'pending' => 1, 'proposed' => 2, 'confirmed' => 3, _ => 4, };
+    return switch (stage) {
+      'pending' => 1,
+      'proposed' => 2,
+      'confirmed' => 3,
+      _ => 4,
+    };
   }
 }
 
@@ -252,8 +280,12 @@ const int _applicantsPreview = 3;
 final ariOpenApplicantsJob = ValueNotifier<int?>(null);
 
 class ApplicantManagementScreen extends StatefulWidget {
-  final VoidCallback? onGoHome; // 빈 화면 [내 공고 보기] → 홈 탭
-  const ApplicantManagementScreen({super.key, this.onGoHome});
+  final VoidCallback? onGoWork;
+  final ValueChanged<int>? onTurnCount;
+  const ApplicantManagementScreen({super.key, this.onGoWork, this.onTurnCount});
+
+  static Future<int> loadTurnCount() async =>
+      _Turns(await _loadApplicants()).mine;
 
   @override
   State<ApplicantManagementScreen> createState() =>
@@ -268,14 +300,15 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
   int _currentPage = 1;
   final Map<int, bool> _expanded = {};
   final Map<int, Set<int>> _selectedByJob = {};
+
   /// 여러 명에게 메시지 — 선택 중인 공고(한 번에 하나)
   int? _selectingJob;
-  /// 상태 필터: all · reply(답장할 차례) · pending · confirmed · completed
-  String _filter = 'all';
-  // 지원자 탭은 '사람' 중심 (시안 3번, 2026-11 — 공고 숫자는 홈이 맡는다). 'jobs'는 예전 공고별 보기(여러 명 메시지)
-  String _view = 'people';
-  String _peopleTab = 'todo'; // todo · scheduled · done
-  bool _sortByScore = false;
+  bool _jobsView = false;
+  int? _jobId;
+  final _sending = <int>{};
+  final _answered = <_MessageKey>{};
+  final _proposalTimes = <int, Future<DateTime?>>{};
+  int _fetchGeneration = 0;
   final Map<int, String> _visiblePhones = {};
   final Set<int> _phoneLoading = {};
 
@@ -329,53 +362,53 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
   ).then((_) => _fetch());
 
   Future<void> _fetch() async {
+    if (!mounted) return;
+    final generation = ++_fetchGeneration;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final clientId = prefs.getInt('userId') ?? 0;
-      if (clientId == 0) throw Exception('로그인이 필요합니다.');
-
-      final res = await AuthenticatedHttpClient.get(
-        // 취소 지원자는 명시적으로 요청할 때만 내려온다. 구버전 앱은 이 값을
-        // 안 보내서 취소 건을 아예 못 받는다 — is_canceled를 모르는 구버전이
-        // 취소자를 정상 지원자로 표시하는 걸 막기 위한 장치다.
-        Uri.parse(
-          '$baseUrl/api/applicants/by-client/$clientId?includeCanceled=1',
-        ),
-      ).timeout(const Duration(seconds: 10));
-
-      if (res.statusCode != 200) throw Exception(
-          '서버 오류 (${res.statusCode})',
-        ); // 노출 금지 — catch 에서 Msg 로 치환
-
-      final data = jsonDecode(res.body);
-      final groups =
-          (data['jobs'] as List? ?? [])
-              .map((j) => JobApplicantGroup.fromJson(j))
-              .toList();
-
+      final groups = await _loadApplicants();
+      if (generation != _fetchGeneration) return;
       if (!mounted) return;
       setState(() {
+        final selected = _selectedJob;
+        if (selected != null && !groups.any((g) => g.jobId == selected.jobId)) {
+          groups.add(
+            JobApplicantGroup(
+              jobId: selected.jobId,
+              jobTitle: selected.jobTitle,
+              jobStatus: selected.jobStatus,
+              applicants: [],
+            ),
+          );
+        }
         _groups = groups;
+        _answered.retainAll({
+          for (final g in groups)
+            for (final a in g.applicants) _messageKey((a, g)),
+        });
+        _proposalTimes.clear();
+        if (!groups.any((g) => g.jobId == _jobId)) _jobId = null;
         _loading = false;
         _currentPage = 1;
         _selectedByJob.clear();
         _selectingJob = null;
       });
+      _reportCount();
       _openAriFromHome(loaded: true);
       if (groups.any((g) => g.applicants.any((a) => !a.isCanceled))) {
         Future.delayed(const Duration(seconds: 2), maybeRequestStoreReview);
       }
       _ariIntro();
       // #259 노출: 화면 한 번에 1회 — 근무 약속 보내기 줄이 붙은 지원자 수
-      final promisable = groups
-          .where((g) => g.jobStatus == 'active')
-          .expand((g) => g.applicants)
-          .where((a) => a.stage == 'pending')
-          .length;
+      final promisable =
+          groups
+              .where((g) => g.jobStatus == 'active')
+              .expand((g) => g.applicants)
+              .where((a) => a.stage == 'pending')
+              .length;
       if (promisable > 0 && !_promiseNudgeLogged) {
         _promiseNudgeLogged = true;
         ClientTrackingService.instance.track(
@@ -386,38 +419,19 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
     } on AuthSessionExpiredException {
       _redirectToOnboarding();
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || generation != _fetchGeneration) return;
       setState(() {
-        _error = '잠시 후 다시 시도해 주세요.'; // 'Exception: 서버 오류 (500)'가 그대로 보이던 것. 제목이 이미 '불러오지 못했어요'
+        _error =
+            '잠시 후 다시 시도해 주세요.'; // 'Exception: 서버 오류 (500)'가 그대로 보이던 것. 제목이 이미 '불러오지 못했어요'
         _loading = false;
       });
     }
   }
 
-  bool _matches(ApplicantModel a) => switch (_filter) {
-    'reply' => a.needsReply,
-    'pending' => a.stage == 'pending' || a.stage == 'proposed',
-    'confirmed' => a.stage == 'confirmed',
-    'completed' => a.stage == 'completed' || a.stage == 'no_show',
-    _ => true,
-  };
+  List<JobApplicantGroup> get _visibleGroups => _groups;
 
-  List<ApplicantModel> _visibleApplicants(JobApplicantGroup g) {
-    final list = g.applicants.where(_matches).toList();
-    if (_sortByScore) {
-      list.sort((a, b) {
-        if (a.isCanceled != b.isCanceled) return a.isCanceled ? 1 : -1;
-        return b.safeActivityScore.compareTo(a.safeActivityScore);
-      });
-    }
-    return list;
-  }
-
-  // 필터를 걸면 해당 지원자가 없는 공고는 숨긴다 (전체일 땐 지원자 0명 공고도 보인다)
-  List<JobApplicantGroup> get _visibleGroups =>
-      _filter == 'all' ? _groups : _groups.where((g) => g.applicants.any(_matches)).toList();
-
-  int get _totalPages => (_visibleGroups.length / _jobsPerPage).ceil().clamp(1, 9999);
+  int get _totalPages =>
+      (_visibleGroups.length / _jobsPerPage).ceil().clamp(1, 9999);
 
   List<JobApplicantGroup> get _pagedGroups {
     final groups = _visibleGroups;
@@ -428,44 +442,49 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
 
   // 행에서 바로 [채용 제안] → 조건 확인 카드. 채팅방이 없으면 서버가 만든다(방 단위로 약속을 묶는다)
   Future<void> _proposeFromRow(
-    ApplicantModel applicant, JobApplicantGroup group,
+    ApplicantModel applicant,
+    JobApplicantGroup group,
   ) async {
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (_) => Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(20, 8, 20, 4),
-            child: Text(
-              '근무 제안을 보내요. 알바생이 수락하면 확정돼요.', style: AppTextStyles.body2,
-            ),
+      builder:
+          (_) => Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 8, 20, 4),
+                child: Text(
+                  '근무 제안을 보내요. 알바생이 수락하면 확정돼요.',
+                  style: AppTextStyles.body2,
+                ),
+              ),
+              Flexible(
+                child: ProposeWorkConfirmationSheet(
+                  chatRoomId: applicant.chatRoomId, // 없으면 서버가 공고·알바생 방을 찾거나 만든다
+                  jobId: group.jobId,
+                  workerId: applicant.workerId,
+                  jobLocation: group.location,
+                  defaultWage: group.pay, // 시트가 시급으로 바꾼다(일급 ÷ 근무시간)
+                  payType: group.payType,
+                  defaultDate: group.startDate,
+                  defaultStartTime: group.startTime,
+                  defaultEndTime: group.endTime,
+                  weekdays: group.weekdays,
+                  jobType: group.jobType,
+                  onPropose: (_) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('근무 제안을 보냈어요. 알바생이 수락하면 확정돼요.'),
+                      ),
+                    );
+                    _fetch();
+                  },
+                ),
+              ),
+            ],
           ),
-          Flexible(
-            child: ProposeWorkConfirmationSheet(
-              chatRoomId: applicant.chatRoomId, // 없으면 서버가 공고·알바생 방을 찾거나 만든다
-              jobId: group.jobId,
-              workerId: applicant.workerId,
-              jobLocation: group.location,
-              defaultWage: group.pay, // 시트가 시급으로 바꾼다(일급 ÷ 근무시간)
-              payType: group.payType,
-              defaultDate: group.startDate,
-              defaultStartTime: group.startTime,
-              defaultEndTime: group.endTime,
-              weekdays: group.weekdays,
-              jobType: group.jobType,
-              onPropose: (_) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('근무 제안을 보냈어요. 알바생이 수락하면 확정돼요.')),
-                );
-                _fetch();
-              },
-            ),
-          ),
-        ],
-      ),
     );
   }
 
@@ -534,7 +553,9 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
           body: {'workerId': applicant.workerId, 'jobId': group.jobId},
         );
         if (!mounted) return;
-        if (created.statusCode != 200 && created.statusCode != 201) throw Exception('채팅방 생성 실패');
+        if (created.statusCode != 200 && created.statusCode != 201) {
+          throw Exception('채팅방 생성 실패');
+        }
         await _goToChat(applicant, group, retried: true);
       } else {
         throw Exception('채팅방 조회 실패');
@@ -594,7 +615,7 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
       cancelLabel: '취소',
       confirmLabel: '확인하고 보기',
     );
-    if (agreed != true) return;
+    if (agreed != true || !mounted) return;
 
     setState(() => _phoneLoading.add(applicant.applicationId));
     try {
@@ -636,13 +657,16 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
     ).showSnackBar(const SnackBar(content: Text('연락처를 복사했어요.')));
   }
 
-  Future<void> _showBulkMessageSheet(JobApplicantGroup group) async {
-    final selected = _selectedSet(group.jobId).toList();
+  Future<void> _showBulkMessageSheet(
+    JobApplicantGroup group, {
+    Set<int>? recipients,
+  }) async {
+    final selected = (recipients ?? _selectedSet(group.jobId)).toList();
     if (selected.isEmpty || _bulkSending) return;
 
-    final controller = TextEditingController(
-      text: '안녕하세요. ${group.jobTitle} 공고 담당자입니다.\n지원해주셔서 감사합니다. 채팅 확인 부탁드려요.',
-    );
+    final initial =
+        '안녕하세요. ${group.jobTitle} 공고 담당자입니다.\n지원해주셔서 감사합니다. 채팅 확인 부탁드려요.';
+    var draft = initial;
     final message = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
@@ -660,8 +684,9 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
                 style: AppTextStyles.body2,
               ),
               const SizedBox(height: 12),
-              TextField(
-                controller: controller,
+              TextFormField(
+                initialValue: initial,
+                onChanged: (value) => draft = value,
                 minLines: 4,
                 maxLines: 7,
                 maxLength: 500,
@@ -674,7 +699,7 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
           bottom: AppPrimaryButton(
             label: '메시지 발송',
             onPressed: () {
-              final text = controller.text.trim();
+              final text = draft.trim();
               if (text.isEmpty) return;
               Navigator.pop(ctx, text);
             },
@@ -682,8 +707,7 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
         );
       },
     );
-    controller.dispose();
-    if (message == null || message.trim().isEmpty) return;
+    if (!mounted || message == null || message.trim().isEmpty) return;
     await _sendBulkMessage(group, selected, message.trim());
   }
 
@@ -754,18 +778,43 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
     return Scaffold(
       backgroundColor: AppColors.bgPage,
       appBar: AlbailjuAppBar(
-        title: '지원자',
-        brand: true,
+        titleWidget: const Text('지원자', style: AppTextStyles.h1),
         actions: [
-          AlbailjuPostJobCta(
-            label: '공고',
-            onPressed: () => Navigator.pushNamed(context, '/post_job'),
-          ),
-          IconButton(
-            tooltip: '새로고침',
-            icon: const Icon(Icons.refresh_rounded),
-            onPressed: _fetch,
-          ),
+          if (!_jobsView)
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: TextButton(
+                style: TextButton.styleFrom(
+                  foregroundColor:
+                      _jobId == null
+                          ? AppColors.textPrimary
+                          : AppColors.primaryDark,
+                  backgroundColor:
+                      _jobId == null
+                          ? AppColors.bgCard
+                          : AppColors.primaryLight,
+                  side: const BorderSide(color: AppColors.border),
+                  shape: const StadiumBorder(),
+                ),
+                onPressed: _loading ? null : _pickJob,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: MediaQuery.sizeOf(context).width * .42,
+                      ),
+                      child: Text(
+                        _selectedJob?.jobTitle ?? '모든 공고',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const Icon(Icons.arrow_drop_down),
+                  ],
+                ),
+              ),
+            ),
         ],
       ),
       body:
@@ -773,10 +822,8 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
               ? const AppSkeletonList(avatar: true)
               : _error != null
               ? _buildError()
-              : _groups.isEmpty
-              ? _buildEmpty()
-              : _view == 'people'
-              ? RefreshIndicator(onRefresh: _fetch, child: _buildPeopleView())
+              : !_jobsView
+              ? _peopleView()
               : RefreshIndicator(
                 onRefresh: _fetch,
                 child: Column(
@@ -786,17 +833,21 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
                         padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
                         children: [
                           TextButton.icon(
-                            onPressed: () => setState(() {
-                              _view = 'people';
-                              _selectingJob = null;
-                            }),
-                            icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                            onPressed:
+                                () => setState(() {
+                                  _jobsView = false;
+                                  _selectingJob = null;
+                                }),
+                            icon: const Icon(
+                              Icons.arrow_back_rounded,
+                              size: 18,
+                            ),
                             label: const Text('사람별로 보기'),
                             style: TextButton.styleFrom(
-                            foregroundColor: AppColors.textSecondary,
+                              foregroundColor: AppColors.textSecondary,
+                            ),
                           ),
-                          ),
-                          _buildSummaryRow(),
+
                           const SizedBox(height: 12),
                           ..._pagedGroups.map(_buildJobCard),
                         ],
@@ -811,13 +862,16 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
           selecting
               ? AppBottomBar(
                 child: AppPrimaryButton(
-                  label: selectedCount > 0 ? '$selectedCount명에게 메시지 보내기' : '메시지 보낼 사람을 골라 주세요',
+                  label:
+                      selectedCount > 0
+                          ? '$selectedCount명에게 메시지 보내기'
+                          : '메시지 보낼 사람을 골라 주세요',
                   loading: _bulkSending,
                   onPressed:
                       selectedCount > 0
                           ? () => _showBulkMessageSheet(
-                        _groups.firstWhere((g) => g.jobId == _selectingJob),
-                      )
+                            _groups.firstWhere((g) => g.jobId == _selectingJob),
+                          )
                           : null,
                 ),
               )
@@ -825,357 +879,332 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
     );
   }
 
-  // ─── 사람별 보기 (기본) ─────────────────────────────────────────
-  // 홈 = 공고(공개·노출·숫자), 지원자 탭 = 사람(답장 → 확정 → 출근). 모든 공고의 지원자를 한 줄로, 할 일 순서로
-  List<(ApplicantModel, JobApplicantGroup)> get _people => [
-    for (final g in _groups)
-      for (final a in g.applicants)
-        if (!a.isCanceled) (a, g),
-  ];
+  JobApplicantGroup? get _selectedJob =>
+      _groups.where((g) => g.jobId == _jobId).firstOrNull;
 
-  static DateTime? _ymd(String? s) {
-    final d = DateTime.tryParse((s ?? '').trim());
-    return d == null ? null : DateTime(d.year, d.month, d.day);
+  void _reportCount() =>
+      widget.onTurnCount?.call(_Turns(_groups, answered: _answered).mine);
+
+  Future<List<JobApplicantGroup>> _jobChoices() async {
+    final byId = {for (final g in _groups) g.jobId: g};
+    var page = 1;
+    try {
+      while (true) {
+        final response = await AuthenticatedHttpClient.get(
+          Uri.parse('$baseUrl/api/job/my-jobs?page=$page&limit=100'),
+        ).timeout(const Duration(seconds: 10));
+        if (response.statusCode != 200) throw Exception();
+        final data = jsonDecode(response.body);
+        for (final job in data['jobs'] as List) {
+          final id = job['id'] as int;
+          byId.putIfAbsent(
+            id,
+            () => JobApplicantGroup(
+              jobId: id,
+              jobTitle: job['title'] ?? '',
+              jobStatus: job['status'] ?? '',
+              applicants: [],
+            ),
+          );
+        }
+        if (page >= (data['pagination']?['totalPages'] ?? 1)) break;
+        page++;
+      }
+    } catch (_) {
+      if (mounted) _toast('공고 목록 일부를 불러오지 못했어요.');
+    }
+    return byId.values.toList();
   }
 
-  Widget _buildPeopleView() {
-    final all = _people;
-    final today = DateTime(
-      DateTime.now().year, DateTime.now().month, DateTime.now().day,
-    );
-    final reply = all.where((p) => p.$1.needsReply).toList()
-      ..sort((x, y) => y.$1.appliedAt.compareTo(x.$1.appliedAt));
-    final toConfirm = all
-        .where(
-              (p) => !p.$1.needsReply && p.$1.stage == 'pending' && p.$2.jobStatus == 'active',
-            )
-        .toList()
-      ..sort(
-            (x, y) => y.$1.safeActivityScore.compareTo(x.$1.safeActivityScore),
-          );
-    // 제안 보낸 사람은 알바생 차례 — '쓸지 정해 주세요'(사장님 할 일)에서 빼고 따로(12-07 대표 지원자 탭 확인)
-    final waiting = all
-        .where((p) => !p.$1.needsReply && p.$1.stage == 'proposed' && p.$2.jobStatus == 'active')
-        .toList();
-    final scheduled = all.where((p) => p.$1.stage == 'confirmed').toList();
-    final done = all
-        .where((p) => p.$1.stage == 'completed' || p.$1.stage == 'no_show')
-        .toList();
-    // 오늘·내일 출근 — 확정된 사람 중 공고 근무일이 오늘이나 내일
-    final soon = scheduled.where((p) {
-      final d = _ymd(p.$2.startDate);
-      return d != null && !d.isBefore(today) && d.difference(today).inDays <= 1;
-    }).toList();
+  void _toast(String text) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
 
-    Widget chip(String key, String label) => Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: ChoiceChip(
-        label: Text(label),
-        selected: _peopleTab == key,
-        showCheckmark: false,
-        onSelected: (_) => setState(() => _peopleTab = key),
-        labelStyle: AppTextStyles.body2.copyWith(
-          fontSize: AppFontSize.button,
-          fontWeight: FontWeight.w600,
-          color: _peopleTab == key ? Colors.white : AppColors.textPrimary,
-        ),
-        selectedColor: AppColors.primary,
-        backgroundColor: AppColors.bgCard,
-        side: BorderSide(
-          color: _peopleTab == key ? AppColors.primary : AppColors.border,
-        ),
-        shape: const StadiumBorder(),
-      ),
-    );
-
-    Widget section(
-      String title, List<(ApplicantModel, JobApplicantGroup)> list, {
-      bool accent = false,
-    }) {
-      if (list.isEmpty) return const SizedBox.shrink();
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 20, 4, 8),
-            child: Text.rich(
-              TextSpan(
-                children: [
-                TextSpan(text: '$title '),
-                TextSpan(
-                    text: '${list.length}', style: const TextStyle(color: AppColors.primary),
-                  ),
-                ],
-              ),
-              style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700),
-            ),
-          ),
-          Container(
-            decoration: BoxDecoration(
-              color: AppColors.bgCard, borderRadius: BorderRadius.circular(AppRadius.lg),
-            ),
-            clipBehavior: Clip.antiAlias,
+  Future<T?> _sheet<T>(
+    String title,
+    List<Widget> Function(BuildContext) rows, {
+    String? subtitle,
+  }) => showModalBottomSheet<T>(
+    context: context,
+    useSafeArea: true,
+    showDragHandle: true,
+    builder:
+        (ctx) => SafeArea(
+          child: SingleChildScrollView(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                for (final (i, (a, g)) in list.indexed) ...[
-                  // 어느 공고 지원자인지 — 사람 줄 위 작은 꼬리표
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 7, vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.bgMuted, borderRadius: BorderRadius.circular(AppRadius.xs),
-                        ),
-                        child: Text(
-                          g.jobTitle, maxLines: 1, overflow: TextOverflow.ellipsis,
-                            style: AppTextStyles.body2.copyWith(
-                            fontSize: AppFontSize.meta,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  _buildApplicantRow(a, g, isLast: i == list.length - 1),
-                ],
+                AppSheetHeader(title, subtitle: subtitle),
+                ...rows(ctx),
               ],
             ),
+          ),
+        ),
+  );
+
+  Future<void> _pickJob() async {
+    final jobs = await _jobChoices();
+    if (!mounted) return;
+    final selected = _selectedJob;
+    final choice = await _sheet<Object>('공고 고르기', (ctx) {
+      Widget item(
+        String label,
+        Object value, {
+        String? count,
+        bool checked = false,
+      }) => ListTile(
+        title: Text(label),
+        subtitle: count == null ? null : Text(count),
+        trailing:
+            checked ? const Icon(Icons.check, color: AppColors.primary) : null,
+        onTap: () => Navigator.pop(ctx, value),
+      );
+      return [
+        item(
+          '모든 공고',
+          'all',
+          count: '${_Turns(_groups).people.length}명',
+          checked: _jobId == null,
+        ),
+        for (final g in jobs)
+          item(
+            g.jobTitle,
+            g,
+            count: '${_Turns([g]).people.length}명',
+            checked: _jobId == g.jobId,
+          ),
+        if (selected != null) ...[
+          if (selected.activeApplicants.isNotEmpty)
+            item('이 공고 지원자에게 한 번에 메시지', 'bulk'),
+          item('이 공고 조회·지원 숫자', 'insight'),
+          if (_ariPilot) item('아리 정리 보기', 'ari'),
+        ],
+        item('공고별 보기', 'jobs'),
+      ];
+    }, subtitle: '고른 공고 지원자만 보여요');
+    if (!mounted || choice == null) return;
+    if (choice is JobApplicantGroup || choice == 'all') {
+      setState(() {
+        if (choice is JobApplicantGroup &&
+            !_groups.any((g) => g.jobId == choice.jobId)) {
+          _groups.add(choice);
+        }
+        _jobId = choice is JobApplicantGroup ? choice.jobId : null;
+      });
+    } else if (choice == 'jobs') {
+      setState(() => _jobsView = true);
+    } else if (selected != null) {
+      if (choice == 'bulk') {
+        await _showBulkMessageSheet(
+          selected,
+          recipients: selected.activeApplicants.map((a) => a.workerId).toSet(),
+        );
+      } else if (choice == 'insight') {
+        JobInsightSheet.show(
+          context,
+          jobId: selected.jobId,
+          jobTitle: selected.jobTitle,
+        );
+      } else if (choice == 'ari') {
+        _openAriCards(selected);
+      }
+    }
+  }
+
+  Future<void> _regulars() async {
+    var job = _selectedJob;
+    if (job == null) {
+      final jobs = await _jobChoices();
+      if (!mounted) return;
+      if (jobs.isEmpty) {
+        _toast('먼저 공고를 올려 주세요.');
+        Navigator.pushNamed(context, '/post_job');
+        return;
+      }
+      job =
+          jobs.length == 1
+              ? jobs.first
+              : await _sheet<JobApplicantGroup>(
+                '다시 부를 공고 고르기',
+                (ctx) => [
+                  for (final g in jobs)
+                    ListTile(
+                      title: Text(g.jobTitle),
+                      onTap: () => Navigator.pop(ctx, g),
+                    ),
+                ],
+              );
+    }
+    if (mounted && job != null) {
+      Navigator.pushNamed(context, '/regulars', arguments: job.jobId);
+    }
+  }
+
+  Future<void> _quick(_Entry entry, String message) async {
+    final a = entry.$1;
+    if (!_sending.add(a.workerId)) return;
+    setState(() {});
+    try {
+      var room = a.chatRoomId;
+      if (room == null) {
+        final response = await AuthenticatedHttpClient.get(
+          Uri.parse(
+            '$baseUrl/api/chat/get-room?jobId=${entry.$2.jobId}&workerId=${a.workerId}',
+          ),
+        );
+        if (response.statusCode == 200) {
+          room = int.tryParse('${jsonDecode(response.body)['chatRoomId']}');
+        }
+      }
+      if (room == null) throw Exception();
+      final response = await AuthenticatedHttpClient.postJson(
+        Uri.parse('$baseUrl/api/chat/send'),
+        body: {'roomId': room, 'message': message},
+      ).timeout(const Duration(seconds: 12));
+      if (response.statusCode != 200) throw Exception();
+      if (mounted) {
+        setState(() => _answered.add(_messageKey(entry)));
+        _reportCount();
+        _toast('"$message" 보냈어요.');
+      }
+      try {
+        await AuthenticatedHttpClient.postJson(
+          Uri.parse('$baseUrl/api/chat/mark-read'),
+          body: {'roomId': room},
+        );
+      } catch (_) {
+        /* 발송은 이미 끝났다. */
+      }
+    } catch (_) {
+      if (mounted) _toast(Msg.messageSendFailed);
+    } finally {
+      if (mounted) setState(() => _sending.remove(a.workerId));
+    }
+  }
+
+  Future<void> _offer(_Person person) async {
+    final eligible =
+        person.entries
+            .where((e) => e.$1.stage == 'pending' && e.$2.jobStatus == 'active')
+            .toList();
+    final pick =
+        eligible.length == 1
+            ? eligible.first
+            : await _sheet<_Entry>(
+              '채용 제안할 공고 고르기',
+              (ctx) => [
+                for (final e in eligible)
+                  ListTile(
+                    title: Text(e.$2.jobTitle),
+                    onTap: () => Navigator.pop(ctx, e),
+                  ),
+              ],
+            );
+    if (!mounted || pick == null) return;
+    ClientTrackingService.instance.track(
+      'work_promise_nudge_tap',
+      properties: {'surface': 'applicant_row'},
+    );
+    await _proposeFromRow(pick.$1, pick.$2);
+  }
+
+  Future<void> _menu(_Entry e) async {
+    final a = e.$1;
+    final action = await _sheet<String>(
+      a.workerName,
+      (ctx) => [
+        for (final label in ['프로필 보기', '전화 걸기', if (_ariPilot) '대기로 두기'])
+          ListTile(title: Text(label), onTap: () => Navigator.pop(ctx, label)),
+      ],
+    );
+    if (!mounted) return;
+    if (action == '프로필 보기') _goToWorkerProfile(a, e.$2);
+    if (action == '전화 걸기') {
+      if (!_visiblePhones.containsKey(a.applicationId)) {
+        await _showApplicantPhone(a);
+      }
+      final number = _visiblePhones[a.applicationId];
+      if (!mounted || number == null) return;
+      await _sheet<void>(
+        '지원자 연락처',
+        (ctx) => [
+          ListTile(
+            title: Text(number),
+            trailing: const Icon(Icons.copy),
+            onTap: () {
+              Navigator.pop(ctx);
+              _copyApplicantPhone(number);
+            },
           ),
         ],
       );
     }
-
-    final body = switch (_peopleTab) {
-      'scheduled' => [section('확정', scheduled)],
-      'done' => [section('함께 일한 사람', done)],
-      _ => [section('답장해 주세요', reply), section('쓸지 정해 주세요', toConfirm), section('알바생 답 기다리는 중', waiting)],
-    };
-    final empty = switch (_peopleTab) {
-      'scheduled' => scheduled.isEmpty,
-      'done' => done.isEmpty,
-      _ => reply.isEmpty && toConfirm.isEmpty && waiting.isEmpty,
-    };
-
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-      children: [
-        // Clip.none — 옆으로 밀린 칩이 여백(16) 선에서 파란 조각으로 잘리지 않고 화면 끝까지 흐른다(12-06 갤럭시)
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          clipBehavior: Clip.none,
-          child: Row(
-            children: [
-              chip('todo', '할 일 ${reply.length + toConfirm.length}'),
-              chip('scheduled', '확정 ${scheduled.length}'),
-              chip('done', '함께 일한 사람'),
-              ActionChip(
-                label: const Text('공고별로'),
-                onPressed: () => setState(() => _view = 'jobs'),
-                labelStyle: AppTextStyles.body2.copyWith(
-                  fontSize: AppFontSize.button, color: AppColors.textSecondary,
-                ),
-                backgroundColor: AppColors.bgCard,
-                side: const BorderSide(color: AppColors.border),
-                shape: const StadiumBorder(),
-              ),
-            ],
-          ),
-        ),
-        // 아리 시범 가게: 공고별 지원자 카드(지원 순서·확인된 사실만)
-        if (_ariPilot && _peopleTab == 'todo') ..._ariCardLinks(),
-        // 확정된 사람이 없으면 숨긴다 (사장님들이 출근 확정을 잘 안 눌러 대부분 비어 있다)
-        if (_peopleTab == 'todo' && soon.isNotEmpty)
-          Container(
-            margin: const EdgeInsets.only(top: 16),
-            padding: const EdgeInsets.fromLTRB(16, 14, 8, 6),
-            decoration: BoxDecoration(
-              color: AppColors.primaryLight, borderRadius: BorderRadius.circular(AppRadius.lg),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '오늘·내일 근무', style: AppTextStyles.body2.copyWith(
-                    fontWeight: FontWeight.w700, color: AppColors.primaryDark,
-                  ),
-                ),
-                for (final (a, g) in soon)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(
-                      '${a.workerName} · ${g.jobTitle}', maxLines: 1, overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.body1.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    subtitle: Text(
-                      [
-                        _ymd(g.startDate) == today ? '오늘' : '내일',
-                        if ((g.startTime ?? '').isNotEmpty) g.startTime!,
-                        if (a.workStatus == 'checked_in') '· 출근함',
-                      ].join(' '),
-                      style: AppTextStyles.body2,
-                    ),
-                    trailing: TextButton(
-                      onPressed: () => _goToChat(a, g), child: const Text('채팅'),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        // 아리 지원자 줄은 '할 일'(답장·쓸지 정하기)에 든 사람만 세서 '할 일 0'과 엇갈리지 않는다(12-06 대표)
-        if (empty)
-          Padding(
-            padding: const EdgeInsets.only(top: 48),
-            child: Text(
-              switch (_peopleTab) {
-                'scheduled' => '출근 확정한 사람이 아직 없어요',
-                'done' => '함께 일한 사람이 아직 없어요',
-                _ => '지금 할 일이 없어요. 새 지원이 오면 알려 드릴게요',
+    if (action == '대기로 두기') {
+      try {
+        await AriService.hold(e.$2.jobId, a.workerId, true);
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text('대기로 뒀어요. 마감 안내에서 빠져요.'),
+            action: SnackBarAction(
+              label: '되돌리기',
+              onPressed: () async {
+                try {
+                  await AriService.hold(e.$2.jobId, a.workerId, false);
+                } catch (_) {
+                  if (mounted) _toast(Msg.server);
+                }
               },
-              textAlign: TextAlign.center,
-              style: AppTextStyles.body2.copyWith(fontSize: AppFontSize.button),
             ),
-          )
-        else
-          ...body,
-        const SizedBox(height: 20),
-        // '홈에서 봐요'라고만 하고 갈 길이 없었다 → 바로가기(12-05 디자인 점수)
-        if (widget.onGoHome != null)
-          // 맨 아래 다른 화면 길 — 파랑은 지원자에게 할 행동 몫이라 회색 글자
-          Center(
-            child: TextButton(
-              onPressed: widget.onGoHome,
-              style: TextButton.styleFrom(
-                foregroundColor: AppColors.textSecondary,
-              ),
-              child: const Text('공고별 지원·조회 숫자 보기 ›'),
-            ),
-          )
-        else
-          Text(
-            '공고별 지원·조회 숫자는 홈에서 봐요', textAlign: TextAlign.center, style: AppTextStyles.body2,
           ),
-      ],
-    );
+        );
+      } catch (_) {
+        if (mounted) _toast(Msg.server);
+      }
+    }
   }
 
-  List<Widget> _ariCardLinks() {
-    // 아직 정할 사람만(확정·끝난 사람 빼고, 진행 중 공고) — 위 '할 일 N'의 '쓸지 정해 주세요'와 같은 기준
-    int undecided(JobApplicantGroup g) =>
-        g.jobStatus != 'active' ? 0 : g.activeApplicants
-              .where((a) => a.stage == 'pending' || a.stage == 'proposed')
-              .length;
-    final groups = _groups.where((g) => undecided(g) > 0).toList();
-    if (groups.isEmpty) return const [];
-    return [
-      Container(
-        margin: const EdgeInsets.only(top: 16),
-        padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
-        decoration: BoxDecoration(
-          color: AppColors.bgSoft, borderRadius: BorderRadius.circular(AppRadius.lg),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '아리가 정리한 지원자', style: AppTextStyles.body2.copyWith(fontWeight: FontWeight.w700),
-            ),
-            for (final g in groups)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(
-                  g.jobTitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTextStyles.body1,
-                ),
-                subtitle: Text(
-                  '지원자 ${undecided(g)}명', style: AppTextStyles.body2,
-                ),
-                trailing: const Icon(
-                  Icons.chevron_right_rounded, color: AppColors.textTertiary,
-                ),
-                onTap: () => _openAriCards(g),
-              ),
-          ],
-        ),
-      ),
-    ];
+  Future<DateTime?> _proposalTime(ApplicantModel a) async {
+    if (a.proposedAt != null || a.chatRoomId == null) return a.proposedAt;
+    return _proposalTimes.putIfAbsent(a.chatRoomId!, () async {
+      final room = await WorkConfirmationService.getByRoom(a.chatRoomId!);
+      final times =
+          room.confirmations
+              .where((w) => w.status == 'proposed')
+              .map((w) => w.proposedAt)
+              .nonNulls
+              .toList()
+            ..sort();
+      return times.lastOrNull;
+    });
   }
 
-  // ─── 필터·정렬 ─────────────────────────────────────────────────
-  // 요약 숫자 한 줄이던 것 → 누를 수 있는 상태 칩. '답장할 차례'가 사장님이 제일 먼저 볼 것
-  Widget _buildSummaryRow() {
-    final all = [
-      for (final g in _groups) ...g.applicants.where((a) => !a.isCanceled),
-    ];
-    int count(bool Function(ApplicantModel) f) => all.where(f).length;
-    final chips = <(String, String, int)>[
-      ('all', '전체', all.length),
-      ('reply', '답장할 차례', count((a) => a.needsReply)),
-      (
-        'pending', '채용 전', count((a) => a.stage == 'pending' || a.stage == 'proposed'),
-      ),
-      ('confirmed', '출근 확정', count((a) => a.stage == 'confirmed')),
-      (
-        'completed', '끝남', count((a) => a.stage == 'completed' || a.stage == 'no_show'),
-      ),
-    ];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              for (final (key, label, n) in chips)
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: ChoiceChip(
-                    label: Text('$label $n'),
-                    selected: _filter == key,
-                    showCheckmark: false,
-                    onSelected: (_) => setState(() {
-                      _filter = key;
-                      _currentPage = 1;
-                    }),
-                    labelStyle: AppTextStyles.body2.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: _filter == key ? Colors.white : AppColors.textPrimary,
-                    ),
-                    selectedColor: AppColors.primary,
-                    backgroundColor: AppColors.bgCard,
-                    side: BorderSide(
-                      color: _filter == key ? AppColors.primary : AppColors.border,
-                    ),
-                    shape: const StadiumBorder(),
-                  ),
-                ),
-            ],
-          ),
+  Widget _peopleView() => _TurnBoard(
+    turns: _Turns(
+      _selectedJob == null ? _groups : [_selectedJob!],
+      answered: _answered,
+    ),
+    onRefresh: _fetch,
+    onWork: widget.onGoWork,
+    onRegulars: _regulars,
+    onPublish:
+        () => Navigator.pushNamed(
+          context,
+          '/purchase-pass',
+          arguments: 'applicants_publish_now',
         ),
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton.icon(
-            onPressed: () => setState(() => _sortByScore = !_sortByScore),
-            icon: const Icon(Icons.swap_vert_rounded, size: 18),
-            label: Text(_sortByScore ? '신뢰도 높은 순' : '답장할 차례 먼저'),
-            style: TextButton.styleFrom(
-              foregroundColor: AppColors.textSecondary,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
+    onChat: (e) => _goToChat(e.$1, e.$2),
+    onOffer: _offer,
+    onQuick: _quick,
+    sending: _sending,
+    onMenu: _menu,
+    proposalTime: _proposalTime,
+  );
 
   // ─── 공고 카드 ───────────────────────────────────────────────────
 
   Widget _buildJobCard(JobApplicantGroup group) {
     final isExpanded = _expanded[group.jobId] ?? false;
-    final visible = _visibleApplicants(group);
+    final visible = group.applicants;
     final hasMore = visible.length > _applicantsPreview;
     final showList = isExpanded ? visible : visible.take(_applicantsPreview).toList();
 
@@ -1617,17 +1646,6 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
           color: c[1],
         ),
       ),
-    );
-  }
-
-  Widget _buildEmpty() {
-    return AppEmptyState(
-      icon: Icons.people_alt_outlined,
-      title: '아직 지원자가 없어요',
-      message: '공고를 올리면 알바생들이 지원할 거예요.',
-      actionLabel: '새로고침',
-      onAction: _fetch,
-      secondaryAction: true,
     );
   }
 

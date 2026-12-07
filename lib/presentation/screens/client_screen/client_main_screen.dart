@@ -41,6 +41,8 @@ class _ClientMainScreenState extends State<ClientMainScreen>
     with WidgetsBindingObserver {
   int _selectedIndex = 2;
   int unreadCount = 0;
+  int _applicantTurns = 0;
+  int _badgeGeneration = 0;
   String userPhone = '';
   String userType = 'client';
   Timer? _unreadTimer;
@@ -60,6 +62,7 @@ class _ClientMainScreenState extends State<ClientMainScreen>
 
     _selectedIndex = widget.initialTabIndex;
     _cachedScreens = _buildScreens();
+    _refreshApplicantBadge();
 
     _initialize();
     AriService.attendanceTab.addListener(_onAttendanceTab);
@@ -105,6 +108,7 @@ class _ClientMainScreenState extends State<ClientMainScreen>
     if (state == AppLifecycleState.resumed) {
       _initSocket();
       _refreshAttendance();
+      _refreshApplicantBadge();
       _fetchUnreadCount();
     }
   }
@@ -391,7 +395,10 @@ class _ClientMainScreenState extends State<ClientMainScreen>
       });
 
       socket!.on('new_chat_room', (_) {
-        if (mounted) _fetchUnreadCount();
+        if (mounted) {
+          _fetchUnreadCount();
+          _refreshApplicantBadge();
+        }
       });
 
       socket!.onConnectError((error) {
@@ -441,6 +448,7 @@ class _ClientMainScreenState extends State<ClientMainScreen>
     _unreadTimer = Timer.periodic(const Duration(seconds: 30), (_) {
       _fetchUnreadCount();
       if (_att) _refreshAttendance();
+      _refreshApplicantBadge();
     });
   }
 
@@ -470,13 +478,43 @@ class _ClientMainScreenState extends State<ClientMainScreen>
 
   final Widget _attendance = const WorkTab();
   bool get _att => AriService.attendanceTab.value;
+
+  Future<void> _refreshApplicantBadge() async {
+    if (_selectedIndex == 0) return;
+    final generation = ++_badgeGeneration;
+    try {
+      final count = await ApplicantManagementScreen.loadTurnCount();
+      if (mounted && generation == _badgeGeneration && _selectedIndex != 0) {
+        setState(() => _applicantTurns = count);
+      }
+    } catch (_) {
+      // 다음 조회 때 마지막으로 확인한 숫자를 갱신한다.
+    }
+  }
+
   void _onAttendanceTab() {
     if (mounted) setState(() {});
   }
 
   List<Widget> _buildScreens() {
     return [
-      ApplicantManagementScreen(onGoHome: () => _onItemTapped(2)),
+      ApplicantManagementScreen(
+        onGoWork: () {
+          if (_att) {
+            _onItemTapped(1);
+          } else {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('근무 칸은 현재 시범 가게에서 이용할 수 있어요.')),
+            );
+          }
+        },
+        onTurnCount: (count) {
+          _badgeGeneration++;
+          if (mounted && _applicantTurns != count) {
+            setState(() => _applicantTurns = count);
+          }
+        },
+      ),
       const WorkerMapScreen(),
       ClientHomeScreen(
         api: _api,
@@ -558,6 +596,10 @@ class _ClientMainScreenState extends State<ClientMainScreen>
       icon: icon,
       activeIcon: activeIcon,
       label: label,
+      badgeLabel:
+          index == 0 && _applicantTurns > 0
+              ? (_applicantTurns > 99 ? '99+' : '$_applicantTurns')
+              : null,
       onTap: () => _onItemTapped(index),
     );
   }
@@ -578,22 +620,24 @@ class _ClientMainScreenState extends State<ClientMainScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: _selectedIndex == 1 && _att
-          ? Scaffold(
-              appBar: AlbailjuAppBar(
-                title: '근무',
-                brand: true, // 다른 탭(지원자·채팅·마이)과 같은 탭 제목 모양(12-06 갤럭시)
-                actions: [
-                  AlbailjuPostJobCta(
-                    label: '공고',
-                    onPressed: () => Navigator.pushNamed(context, '/post_job'),
-                  ),
-                  const SizedBox(width: 8),
-                ],
-              ),
-              body: _attendance,
-            )
-          : _cachedScreens[_selectedIndex],
+      body:
+          _selectedIndex == 1 && _att
+              ? Scaffold(
+                appBar: AlbailjuAppBar(
+                  title: '근무',
+                  brand: true, // 다른 탭(지원자·채팅·마이)과 같은 탭 제목 모양(12-06 갤럭시)
+                  actions: [
+                    AlbailjuPostJobCta(
+                      label: '공고',
+                      onPressed:
+                          () => Navigator.pushNamed(context, '/post_job'),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                ),
+                body: _attendance,
+              )
+              : _cachedScreens[_selectedIndex],
       bottomNavigationBar: _buildBottomNav(),
     );
   }
