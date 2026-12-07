@@ -694,7 +694,7 @@ class _AriClockOutDoneState extends State<_AriClockOutDone> {
                       Text('일한 시간', style: AppTextStyles.captionBold.copyWith(color: AppColors.textSecondary)),
                       const SizedBox(height: 2),
                       Text(
-                        work > 0 ? '${work ~/ 60}시간 ${work % 60}분' : '—',
+                        work > 0 ? ariMinutes(work) : '—',
                         style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
                       ),
                     ],
@@ -702,7 +702,7 @@ class _AriClockOutDoneState extends State<_AriClockOutDone> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  [if (brk > 0) '답한 대로 쉰 $brk분 뺐어요', '사장님 확인 뒤 기본급 참고액이 보여요'].join(' · '),
+                  [if (brk > 0) '답한 대로 쉰 $brk분 뺐어요', '사장님이 확인하면 기록이 확정돼요'].join(' · '),
                   textAlign: TextAlign.center,
                   style: AppTextStyles.caption,
                 ),

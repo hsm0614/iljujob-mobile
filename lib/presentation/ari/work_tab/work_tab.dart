@@ -1055,6 +1055,9 @@ class _WorkTabState extends State<WorkTab> {
             children: [
               Text("${c['name']}님이 고쳐 달래요", style: KitText.name),
               const SizedBox(height: 2),
+              // 무엇이 바뀌는지(퇴근 22:29 → 22:35) — 이유만 보여 줬다(12-07 퍼널 08c)
+              if (correctionChanges(c).isNotEmpty)
+                Text(correctionChanges(c), style: KitText.name),
               Text(
                 c['reason']?.toString() ?? '고친 이유를 확인해 주세요.',
                 style: KitText.meta,
@@ -1962,3 +1965,14 @@ Widget _payRow(
     style: amount == null ? KitText.meta : KitText.value,
   ),
 );
+
+/// 고쳐 달래요 카드의 바뀌는 점: '출근 09:00 → 09:10 · 퇴근 22:29 → 22:35 · 쉰 시간 30분 → 없음'
+String correctionChanges(Map c) {
+  final b = (c['before'] as Map?) ?? const {}, a = (c['after'] as Map?) ?? const {};
+  String brk(Object? m) => m == null ? '—' : (m as num) == 0 ? '없음' : ariMinutes(m.toInt());
+  return [
+    for (final (label, key) in [('출근', 'in_at'), ('퇴근', 'out_at')])
+      if (a[key] != null && ariHm(a[key]) != ariHm(b[key])) '$label ${ariHm(b[key])} → ${ariHm(a[key])}',
+    if (a['break_min'] != b['break_min'] && a['break_min'] != null) '쉰 시간 ${brk(b['break_min'])} → ${brk(a['break_min'])}',
+  ].join(' · ');
+}

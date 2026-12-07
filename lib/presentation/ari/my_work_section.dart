@@ -19,7 +19,7 @@ int _minutes(Object? value) =>
     value is num ? value.toInt() : int.tryParse('$value') ?? 0;
 String _length(Object? value) {
   final minutes = _minutes(value);
-  return minutes <= 0 ? '—' : '${minutes ~/ 60}시간 ${minutes % 60}분';
+  return minutes <= 0 ? '—' : ariMinutes(minutes);
 }
 
 String _when(Object? value) {

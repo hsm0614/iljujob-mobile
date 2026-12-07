@@ -187,9 +187,9 @@ TimeOfDay? timeFromDigits(String b) {
   return h > 23 || m > 59 ? null : TimeOfDay(hour: h, minute: m);
 }
 
-/// '오후 15:30' — 오전/오후는 작게 덧붙이고 시각은 24시로(안드로이드·기그와 같게).
+/// '15:30' — 24시로만. '오후 22:29'처럼 오전/오후를 붙이면 겹쳐 헷갈렸다(12-07 퍼널 08a).
 String koTime(TimeOfDay t) =>
-    '${t.hour < 12 ? '오전' : '오후'} ${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+    '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
 /// 숫자판(1~9 · 지우기 · 0 · 00). 굴림 바퀴 대신 이것 하나로 시간을 넣는다(12-07 v7).
 class AppNumberPad extends StatelessWidget {
