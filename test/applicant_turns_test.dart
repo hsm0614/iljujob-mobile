@@ -144,29 +144,30 @@ void main() {
     );
   }
 
-  testWidgets('320pt·1.3배에서 사람 단위 차례, 오래 기다린 답장, 사실과 공고 선택', (t) async {
+  // 12-08 대표 승인 시안: 탭 셋 + 한 사람 한 줄(빠른 답장·접기·큰 숫자 칸 없앰)
+  Finder rich(String text) => find.text(text, findRichText: true);
+
+  testWidgets('320pt·1.3배: 탭 셋, 오래 기다린 답장이 먼저, 뽑을 사람 한 줄 사실과 [제안]', (t) async {
     await run(t, (sends, open, counts) async {
       expect(counts.last, 4);
-      expect(find.text('4명'), findsOneWidget);
-      expect(find.text('1명'), findsOneWidget);
-      expect(find.text('채팅에서 답장하기'), findsNWidgets(2));
-      expect(find.text('채용 제안'), findsNWidgets(2));
-      expect(find.text('박지원'), findsOneWidget);
-      expect(find.text('저녁 알바 · 오전 알바'), findsOneWidget);
-      expect(find.text('1.2km'), findsOneWidget);
-      expect(find.text('3/3'), findsOneWidget);
-      expect(find.text('처음'), findsOneWidget);
-      expect(find.text('—'), findsNWidgets(2));
-      expect(find.textContaining('제안 보낸 지'), findsOneWidget);
+      expect(rich('답장할 사람 2'), findsOneWidget);
+      expect(rich('뽑을 사람 2'), findsOneWidget);
+      expect(rich('제안 보낸 사람 1'), findsOneWidget);
+      expect(find.text('채팅에서 답장하기'), findsNothing);
+      expect(find.text('주차 가능해요?'), findsOneWidget);
       expect(
-        t.getTopLeft(find.text('김주차')).dy,
-        lessThan(t.getTopLeft(find.text('이질문')).dy),
+        t.getTopLeft(find.textContaining('김주차', findRichText: true)).dy,
+        lessThan(t.getTopLeft(find.textContaining('이질문', findRichText: true)).dy),
       );
+      await t.tap(rich('뽑을 사람 2'));
+      await t.pumpAndSettle();
+      expect(find.text('저녁 알바 외 1개'), findsOneWidget);
+      expect(find.text('1.2km · 지난 출근 3/3 · 1년'), findsOneWidget);
+      expect(find.text('첫 근무'), findsOneWidget);
       final offer = find.descendant(
         of: find.byKey(const ValueKey('applicant-3')),
-        matching: find.text('채용 제안'),
+        matching: find.text('제안'),
       );
-      await t.ensureVisible(offer);
       await t.tap(offer);
       await t.pumpAndSettle();
       expect(find.text('채용 제안할 공고 고르기'), findsOneWidget);
@@ -175,38 +176,22 @@ void main() {
     });
   });
 
-  testWidgets('접은 줄은 화면 재진입 뒤에도 유지되고 빠른 답은 해당 방에 한 번 보낸다', (t) async {
+  testWidgets('뽑을 사람 줄을 누르면 시트에서 제안·채팅, 제안 보낸 사람은 시간 칩', (t) async {
     await run(t, (sends, open, counts) async {
-      await t.tap(find.text('접기 ▴').first);
+      await t.ensureVisible(rich('제안 보낸 사람 1')); // 320pt·1.3배면 탭 줄이 옆으로 넘친다
       await t.pumpAndSettle();
-      expect(find.text('김주차'), findsNothing);
-      await t.pumpWidget(const SizedBox());
-      await open();
-      expect(find.text('김주차'), findsNothing);
-      await t.tap(find.text('펼치기 ▾'));
+      await t.tap(rich('제안 보낸 사람 1'));
       await t.pumpAndSettle();
-      await t.ensureVisible(find.text('네, 주차돼요'));
-      await t.tap(find.text('네, 주차돼요'));
+      expect(find.textContaining('정제안', findRichText: true), findsOneWidget);
+      expect(find.textContaining('제안 '), findsWidgets);
+      await t.tap(rich('뽑을 사람 2'));
       await t.pumpAndSettle();
-      expect(sends, [
-        {'roomId': 101, 'message': '네, 주차돼요'},
-      ]);
-      expect(find.text('채팅에서 답장하기'), findsOneWidget);
-      expect(find.text('채용 제안'), findsNWidgets(3));
-      expect(counts.last, 4);
-      expect(find.text('되돌리기'), findsNothing);
+      await t.tap(find.textContaining('윤처음', findRichText: true));
+      await t.pumpAndSettle();
+      expect(find.text('채용 제안하기'), findsOneWidget);
+      expect(find.text('채팅 보기'), findsOneWidget);
+      expect(sends, isEmpty);
     });
-  });
-
-  testWidgets('발송 실패는 카드를 남기고 다시 답할 수 있다', (t) async {
-    await run(t, (sends, open, counts) async {
-      await t.ensureVisible(find.text('그건 어려워요'));
-      await t.tap(find.text('그건 어려워요'));
-      await t.pumpAndSettle();
-      expect(sends.single, {'roomId': 102, 'message': '그건 어려워요'});
-      expect(find.text('채팅에서 답장하기'), findsNWidgets(2));
-      expect(find.byType(SnackBar), findsOneWidget);
-    }, fail: true);
   });
 
   testWidgets('공고를 고르면 그 공고만 보이고 공고별 도구와 빈 공고를 열 수 있다', (t) async {

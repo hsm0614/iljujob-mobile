@@ -306,7 +306,6 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
   int? _selectingJob;
   bool _jobsView = false;
   int? _jobId;
-  final _sending = <int>{};
   final _answered = <_MessageKey>{};
   final _proposalTimes = <int, Future<DateTime?>>{};
   int _fetchGeneration = 0;
@@ -797,6 +796,11 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
                           : AppColors.primaryLight,
                   side: const BorderSide(color: AppColors.border),
                   shape: const StadiumBorder(),
+                  // 근무 칸 알약과 같은 36(기본 48이라 탭 제목보다 컸다, 12-08)
+                  minimumSize: const Size(0, 36),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  padding: const EdgeInsets.fromLTRB(14, 0, 8, 0),
+                  textStyle: AppTextStyles.body2.copyWith(fontWeight: FontWeight.w600),
                 ),
                 onPressed: _loading ? null : _pickJob,
                 child: Row(
@@ -1036,48 +1040,6 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
     }
   }
 
-  Future<void> _quick(_Entry entry, String message) async {
-    final a = entry.$1;
-    if (!_sending.add(a.workerId)) return;
-    setState(() {});
-    try {
-      var room = a.chatRoomId;
-      if (room == null) {
-        final response = await AuthenticatedHttpClient.get(
-          Uri.parse(
-            '$baseUrl/api/chat/get-room?jobId=${entry.$2.jobId}&workerId=${a.workerId}',
-          ),
-        );
-        if (response.statusCode == 200) {
-          room = int.tryParse('${jsonDecode(response.body)['chatRoomId']}');
-        }
-      }
-      if (room == null) throw Exception();
-      final response = await AuthenticatedHttpClient.postJson(
-        Uri.parse('$baseUrl/api/chat/send'),
-        body: {'roomId': room, 'message': message},
-      ).timeout(const Duration(seconds: 12));
-      if (response.statusCode != 200) throw Exception();
-      if (mounted) {
-        setState(() => _answered.add(_messageKey(entry)));
-        _reportCount();
-        _toast('"$message" 보냈어요.');
-      }
-      try {
-        await AuthenticatedHttpClient.postJson(
-          Uri.parse('$baseUrl/api/chat/mark-read'),
-          body: {'roomId': room},
-        );
-      } catch (_) {
-        /* 발송은 이미 끝났다. */
-      }
-    } catch (_) {
-      if (mounted) _toast(Msg.messageSendFailed);
-    } finally {
-      if (mounted) setState(() => _sending.remove(a.workerId));
-    }
-  }
-
   Future<void> _offer(_Person person) async {
     final eligible =
         person.entries
@@ -1191,8 +1153,6 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
         ),
     onChat: (e) => _goToChat(e.$1, e.$2),
     onOffer: _offer,
-    onQuick: _quick,
-    sending: _sending,
     onMenu: _menu,
     proposalTime: _proposalTime,
   );
