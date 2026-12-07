@@ -9,6 +9,7 @@ import '../../../config/constants.dart';
 import '../../../data/services/authenticated_http_client.dart';
 import '../../../config/app_theme.dart';
 import '../../../widget/app_ui.dart';
+import '../../../widget/app_kit.dart';
 
 
 class ClientBusinessInfoScreen extends StatefulWidget {
@@ -304,17 +305,7 @@ class _ClientBusinessInfoScreenState extends State<ClientBusinessInfoScreen> {
                 ),
           ),
           actions: [
-            TextButton(
-              onPressed: _skip,
-              child: const Text(
-                '건너뛰기',
-                style: TextStyle(
-                  color: AppColors.textTertiary,
-                  fontSize: AppFontSize.button,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ),
+            AppTextLink('건너뛰기', onPressed: _skip, gray: true),
           ],
         ),
         body: SafeArea(
@@ -453,16 +444,10 @@ class _ClientBusinessInfoScreenState extends State<ClientBusinessInfoScreen> {
                 const SizedBox(height: 28),
 
                 // CTA 버튼
-                SizedBox(
-                  width: double.infinity,
-                  height: 52,
-                  child: ElevatedButton(
-                    onPressed:
-                        _loading ? null : (_verified ? _saveAndGo : _lookup),
-                    style: _primaryButtonStyle(),
-                    child: Text(
-                      _verified ? '공고 등록하기' : '사업자 확인하기'),
-                  ),
+                AppPrimaryButton(
+                  label: _verified ? '공고 등록하기' : '사업자 확인하기',
+                  onPressed:
+                      _loading ? null : (_verified ? _saveAndGo : _lookup),
                 ),
               ],
             ),
@@ -516,16 +501,6 @@ class _ClientBusinessInfoScreenState extends State<ClientBusinessInfoScreen> {
         borderRadius: BorderRadius.circular(AppRadius.sm),
         borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
       ),
-    );
-  }
-
-  ButtonStyle _primaryButtonStyle() {
-    return ElevatedButton.styleFrom(
-      backgroundColor: AppColors.primary,
-      disabledBackgroundColor: AppColors.primary.withOpacity(0.4),
-      foregroundColor: Colors.white,
-      elevation: 0,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md)),
     );
   }
 

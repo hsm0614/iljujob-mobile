@@ -25,6 +25,7 @@ import '../../ari/work_tab/work_tab.dart';
 import '../../ari/ari_attendance_ui.dart';
 import '../../../data/services/ari_service.dart';
 import 'package:iljujob/widget/app_ui.dart';
+import 'package:iljujob/widget/app_kit.dart';
 import 'package:iljujob/main.dart' show openPendingAiTrial;
 
 class ClientMainScreen extends StatefulWidget {
@@ -305,7 +306,8 @@ class _ClientMainScreenState extends State<ClientMainScreen>
                     children: [
                       // 일주일간 보지 않기
                       Expanded(
-                        child: OutlinedButton(
+                        child: AppGrayButton(
+                          label: checkboxLabel,
                           onPressed: () async {
                             final prefs = await SharedPreferences.getInstance();
                             final skipUntil = DateTime.now().add(
@@ -316,15 +318,14 @@ class _ClientMainScreenState extends State<ClientMainScreen>
                             // 서버와 동기화하고 싶으면: 이후 첫 /promo 호출 시 헤더 x-promo-skip-until 로 전달됨
                             if (mounted) Navigator.of(dialogCtx).pop();
                           },
-                          child: Text(checkboxLabel),
                         ),
                       ),
                       const SizedBox(width: 10),
                       // 닫기
                       Expanded(
-                        child: OutlinedButton(
+                        child: AppGrayButton(
+                          label: dismissLabel,
                           onPressed: () => Navigator.of(dialogCtx).pop(),
-                          child: Text(dismissLabel),
                         ),
                       ),
                     ],

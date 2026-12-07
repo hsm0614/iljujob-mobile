@@ -277,12 +277,10 @@ class _TurnBoardState extends State<_TurnBoard> {
                               ],
                             ),
                           ),
-                          TextButton(
+                          AppTextLink(
+                            closed.contains(t) ? '펼치기 ▾' : '접기 ▴',
                             onPressed: () => toggle(t),
-                            child: Text(
-                              closed.contains(t) ? '펼치기 ▾' : '접기 ▴',
-                              style: AppTextStyles.body2,
-                            ),
+                            gray: true,
                           ),
                         ],
                       ),
@@ -338,21 +336,9 @@ class _TurnBoardState extends State<_TurnBoard> {
   );
 
   Widget button(String label, VoidCallback? callback, {bool primary = false}) =>
-      AppPressScale(
-        child: FilledButton(
-          style: FilledButton.styleFrom(
-            minimumSize: const Size(0, 46),
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            backgroundColor: primary ? AppColors.primary : AppColors.bgMuted,
-            foregroundColor: primary ? AppColors.bgCard : AppColors.textPrimary,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadius.md),
-            ),
-          ),
-          onPressed: callback,
-          child: Text(label, textAlign: TextAlign.center),
-        ),
-      );
+      primary
+          ? AppPrimaryButton(label: label, onPressed: callback, height: 46)
+          : AppGrayButton(label: label, onPressed: callback, height: 46);
 
   Widget identity(_Person person, {Widget? trailing, bool showAge = true}) {
     final a = person.target.$1;
@@ -487,18 +473,13 @@ class _TurnBoardState extends State<_TurnBoard> {
           runSpacing: 4,
           children: [
             for (final text in quick)
-              OutlinedButton(
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(0, 46),
-                  foregroundColor: AppColors.textBody,
-                  shape: const StadiumBorder(),
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                ),
+              AppHeadPill(
+                text,
+                filled: false,
                 onPressed:
                     widget.sending.contains(a.workerId)
                         ? null
                         : () => widget.onQuick(person.target, text),
-                child: Text(text),
               ),
           ],
         ),

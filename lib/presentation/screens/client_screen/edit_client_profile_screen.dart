@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:iljujob/widget/app_ui.dart';
+import 'package:iljujob/widget/app_kit.dart';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -678,7 +679,7 @@ class _EditClientProfileScreenState extends State<EditClientProfileScreen> {
 
     return _SectionCard(
       title: '사업자등록증',
-      trailing: TextButton(onPressed: _showCertificatePickerOptions, child: const Text('파일 올리기')),
+      trailing: AppHeadPill('파일 올리기', onPressed: _showCertificatePickerOptions),
       children: [
         _certStatusBanner(),
         const SizedBox(height: 10),
@@ -687,11 +688,12 @@ class _EditClientProfileScreenState extends State<EditClientProfileScreen> {
         if (hasRemote || hasLocal)
           Row(
             children: [
-              if (hasRemote) TextButton(onPressed: _openCertificate, child: const Text('올린 파일 보기')),
+              if (hasRemote) AppTextLink('올린 파일 보기', onPressed: _openCertificate),
               if (hasLocal)
-                TextButton(
+                AppTextLink(
+                  '선택 취소',
                   onPressed: () => setState(() => selectedCertificateFile = null),
-                  child: const Text('선택 취소'),
+                  gray: true,
                 ),
             ],
           ),

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math' show max;
 import 'package:flutter/material.dart';
 import 'package:iljujob/widget/app_ui.dart';
+import 'package:iljujob/widget/app_kit.dart';
 import 'package:iljujob/presentation/screens/worker_screen/worker_profile_screen.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -832,20 +833,15 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
                       child: ListView(
                         padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
                         children: [
-                          TextButton.icon(
+                          AppTextLink(
+                            '사람별로 보기',
                             onPressed:
                                 () => setState(() {
                                   _jobsView = false;
                                   _selectingJob = null;
                                 }),
-                            icon: const Icon(
-                              Icons.arrow_back_rounded,
-                              size: 18,
-                            ),
-                            label: const Text('사람별로 보기'),
-                            style: TextButton.styleFrom(
-                              foregroundColor: AppColors.textSecondary,
-                            ),
+                            icon: Icons.arrow_back_rounded,
+                            gray: true,
                           ),
 
                           const SizedBox(height: 12),
@@ -1227,11 +1223,11 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
                     child: Text('아직 지원자가 없어요', style: AppTextStyles.body2),
                   ),
                   // 일주 매니저: 전에 함께 일한 알바생을 이 공고로 다시 부른다
-                  TextButton(
+                  AppTextLink(
+                    '단골 다시 부르기',
                     onPressed: () => Navigator.pushNamed(
                       context, '/regulars', arguments: group.jobId,
                     ),
-                    child: const Text('단골 다시 부르기'),
                   ),
                 ],
               ),
@@ -1311,7 +1307,9 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
           ),
           // 2명 이상일 때만 — 한 명이면 그냥 채팅하면 된다
           if (group.activeApplicants.length >= 2)
-            TextButton(
+            AppHeadPill(
+              selectingThis ? '선택 취소' : '여러 명에게 메시지',
+              filled: false,
               onPressed: () => setState(() {
                 if (selectingThis) {
                   _selectingJob = null;
@@ -1321,7 +1319,6 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
                   _selectingJob = group.jobId;
                 }
               }),
-              child: Text(selectingThis ? '선택 취소' : '여러 명에게 메시지'),
             ),
         ],
       ),
@@ -1672,17 +1669,16 @@ class ApplicantActions extends StatelessWidget {
   // 카드 안 버튼은 높이 40 — 주 행동은 파랑 채움, 채팅은 회색 채움. 파란 글자 버튼이 흩어져 있던 것(12-06 갤럭시)
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(top: 8),
-    child: Wrap(
-      spacing: 8,
-      runSpacing: 8,
+    child: Row(
       children: [
-        if (onPropose != null)
-          FilledButton(
-            style: appSmallButton, onPressed: onPropose, child: const Text('채용 제안하기'),
+        if (onPropose != null) ...[
+          Expanded(
+            flex: 2,
+            child: AppPrimaryButton(label: '채용 제안하기', onPressed: onPropose, height: 40),
           ),
-        OutlinedButton(
-          style: appSmallButton, onPressed: onChat, child: Text(chatLabel),
-        ),
+          const SizedBox(width: 8),
+        ],
+        Expanded(child: AppGrayButton(label: chatLabel, onPressed: onChat, height: 40)),
       ],
     ),
   );

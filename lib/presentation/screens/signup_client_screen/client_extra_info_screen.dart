@@ -4,6 +4,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:iljujob/config/constants.dart';
 import 'package:iljujob/data/services/authenticated_http_client.dart';
 import '../../../config/app_theme.dart';
+import '../../../widget/app_ui.dart';
+import '../../../widget/app_kit.dart';
 
 
 /// 소셜 로그인(카카오/애플)으로 기업 신규 가입 시
@@ -162,36 +164,16 @@ class _ClientExtraInfoScreenState extends State<ClientExtraInfoScreen> {
               const SizedBox(height: 32),
 
               // 완료 버튼
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    minimumSize: const Size.fromHeight(54),
-                  ),
-                  onPressed: _isLoading ? null : _submit,
-                  child:
-                      _isLoading
-                          ? const SizedBox(
-                            height: 22,
-                            width: 22,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                          : const Text(
-                            '완료하고 시작하기'),
-                ),
+              AppPrimaryButton(
+                label: '완료하고 시작하기',
+                height: 54,
+                loading: _isLoading,
+                onPressed: _isLoading ? null : _submit,
               ),
               if (widget.optional) ...[
                 const SizedBox(height: 8),
-                SizedBox(
-                  width: double.infinity,
-                  height: 48,
-                  child: TextButton(
-                    onPressed: _isLoading ? null : _skip,
-                    child: const Text('건너뛰기'),
-                  ),
+                Center(
+                  child: AppTextLink('건너뛰기', onPressed: _isLoading ? null : _skip, gray: true),
                 ),
               ],
             ],

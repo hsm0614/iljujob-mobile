@@ -1,4 +1,6 @@
 import 'package:iljujob/widget/referral_ask_sheet.dart';
+import 'package:iljujob/widget/app_ui.dart';
+import 'package:iljujob/widget/app_kit.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -312,16 +314,6 @@ class _SignupClientScreenState extends State<SignupClientScreen> {
     );
   }
 
-  ButtonStyle _primaryBtnStyle({bool enabled = true}) {
-    return ElevatedButton.styleFrom(
-      backgroundColor: enabled ? AppColors.primary : AppColors.bgMuted, // 비활성 = 회색(DESIGN.md)
-      foregroundColor: enabled ? Colors.white : AppColors.textTertiary,
-      elevation: 0,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md)),
-      minimumSize: const Size.fromHeight(52),
-    );
-  }
-
   // 상자 없이 내용만 (상자 속 상자를 없앴다)
   Widget _card({required Widget child}) => child;
 
@@ -370,7 +362,8 @@ class _SignupClientScreenState extends State<SignupClientScreen> {
             style: const TextStyle(fontSize: AppFontSize.button, color: AppColors.textSecondary),
           ),
         ),
-        TextButton(
+        AppTextLink(
+          '보기',
           onPressed:
               () => Navigator.push(
                 context,
@@ -380,14 +373,6 @@ class _SignupClientScreenState extends State<SignupClientScreen> {
                           TermsDetailScreen(filePath: assetPath, title: title),
                 ),
               ),
-          style: TextButton.styleFrom(
-            padding: EdgeInsets.zero,
-            minimumSize: const Size(36, 36),
-          ),
-          child: const Text(
-            '보기',
-            style: TextStyle(fontSize: AppFontSize.meta, color: AppColors.primary),
-          ),
         ),
       ],
     );
@@ -468,10 +453,10 @@ class _SignupClientScreenState extends State<SignupClientScreen> {
             const SizedBox(height: 16),
 
             // ✅ PASS 버튼
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                style: _primaryBtnStyle(enabled: !_isLoading),
+            AppPrimaryButton(
+                label: 'PASS 본인인증 하기',
+                icon: Icons.shield_outlined,
+                loading: _isLoading,
                 onPressed:
                     _isLoading
                         ? null
@@ -483,20 +468,6 @@ class _SignupClientScreenState extends State<SignupClientScreen> {
                           }
                           _startWebViewCertification();
                         },
-                icon: const Icon(Icons.shield_outlined),
-                label:
-                    _isLoading
-                        ? const SizedBox(
-                          height: 22,
-                          width: 22,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                        : const Text(
-                          'PASS 본인인증 하기'),
-              ),
             ),
           ],
         ),
@@ -656,27 +627,11 @@ class _SignupClientScreenState extends State<SignupClientScreen> {
 
             const SizedBox(height: 24),
 
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                style: _primaryBtnStyle(
-                  enabled: !_isLoading && _allRequiredAgreed,
-                ),
-                onPressed:
-                    (_isLoading || !_allRequiredAgreed) ? null : _submitSignup,
-                child:
-                    _isLoading
-                        ? const SizedBox(
-                          height: 22,
-                          width: 22,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                        : const Text(
-                          '동의하고 가입 완료'),
-              ),
+            AppPrimaryButton(
+              label: '동의하고 가입 완료',
+              loading: _isLoading,
+              onPressed:
+                  (_isLoading || !_allRequiredAgreed) ? null : _submitSignup,
             ),
             const SizedBox(height: 20),
           ],

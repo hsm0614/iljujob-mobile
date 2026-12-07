@@ -1045,10 +1045,9 @@ class _PostJobFormState extends State<PostJobForm>
                   // 공고 퍼뜨리기(#462) — 공개된 공고만. 등록 완료 시트 위에 열고, 닫으면 이 시트로 돌아온다
                   if (!isDelayed && jobId != null && userType == 'client') ...[
                     const SizedBox(height: 8),
-                    SizedBox(
-                      width: double.infinity,
+                    AppGrayButton(
+                      label: '단골·동네에 공고 퍼뜨리기',
                       height: 52,
-                      child: OutlinedButton.icon(
                       onPressed: () async {
                         final job = await JobService.fetchJobByIdWithToken(
                           jobId,
@@ -1058,9 +1057,6 @@ class _PostJobFormState extends State<PostJobForm>
                           await showJobShareSheet(sheetCtx, job, from: 'post_done');
                         }
                       },
-                      icon: const Icon(Icons.ios_share_rounded, size: 18),
-                      label: const Text('단골·동네에 공고 퍼뜨리기'),
-                    ),
                     ),
                   ],
                 ],
@@ -1825,11 +1821,11 @@ class _PostJobFormState extends State<PostJobForm>
                 if (_q == 0)
                   Positioned(
                     right: 4,
-                    child: TextButton(
+                    child: AppTextLink(
+                      '채용 홍보',
                       onPressed: () => Navigator.push(context,
                           MaterialPageRoute<void>(builder: (_) => const PromotionRequestScreen())),
-                      style: TextButton.styleFrom(foregroundColor: AppColors.textSecondary),
-                      child: const Text('채용 홍보'),
+                      gray: true,
                     ),
                   ),
               ],
@@ -2290,7 +2286,7 @@ class _PostJobFormState extends State<PostJobForm>
             ),
             child: Row(children: [
               Expanded(child: Text(openName, style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w600, color: AppColors.primary))),
-              TextButton(onPressed: () => setState(() => _catGridOpen = true), child: const Text('업종 바꾸기')),
+              AppTextLink('업종 바꾸기', onPressed: () => setState(() => _catGridOpen = true)),
             ]),
           )
         else
@@ -2468,28 +2464,10 @@ class _PostJobFormState extends State<PostJobForm>
     return out.join(' ');
   }
 
-  Widget _gpsButton() => SizedBox(
-    width: double.infinity,
-    child: OutlinedButton.icon(
-      onPressed: _gpsLoading ? null : _useCurrentLocation,
-      icon:
-          _gpsLoading
-              ? const SizedBox(
-                width: 16,
-                height: 16,
-                child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary),
-              )
-              : const Icon(Icons.my_location_rounded, size: 18, color: AppColors.primary),
-      label: Text(_gpsLoading ? '위치 찾는 중…' : '지금 있는 곳으로 찾기'),
-      style: OutlinedButton.styleFrom(
-        minimumSize: const Size.fromHeight(48),
-        foregroundColor: AppColors.textPrimary,
-        backgroundColor: AppColors.bgCard,
-        side: const BorderSide(color: AppColors.border),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md)),
-        textStyle: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w600),
-      ),
-    ),
+  Widget _gpsButton() => AppGrayButton(
+    label: _gpsLoading ? '위치 찾는 중…' : '지금 있는 곳으로 찾기',
+    onPressed: _gpsLoading ? null : _useCurrentLocation,
+    height: 48,
   );
 
   // 단기 근무 날짜 — 오늘부터 나흘 타일 + 그 밖은 달력 (급구 시안)
@@ -2723,23 +2701,9 @@ class _PostJobFormState extends State<PostJobForm>
               ),
             ),
           ),
-        // 높이를 36 으로 고정하면 버튼 기본 최소높이(40)·패딩과 부딪혀 글자가 잘렸다.
-        SizedBox(
-          width: double.infinity,
-          child: OutlinedButton.icon(
-            onPressed: canAdd ? _addExtraLocation : null,
-            icon: const Icon(Icons.add_rounded, size: 18),
-            label: Text(
-              canAdd ? '근무지 추가' : '최대 ${_maxExtraLocations + 1}곳까지 가능해요',
-            ),
-            style: OutlinedButton.styleFrom(
-              backgroundColor: Colors.white,
-              minimumSize: const Size.fromHeight(44),
-              textStyle: AppTextStyles.body2.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
+        AppGrayButton(
+          label: canAdd ? '근무지 추가' : '최대 ${_maxExtraLocations + 1}곳까지 가능해요',
+          onPressed: canAdd ? _addExtraLocation : null,
         ),
       ],
     );
@@ -3178,9 +3142,9 @@ class _PostJobFormState extends State<PostJobForm>
                 Expanded(
                   child: Text(msg, style: AppTextStyles.body2.copyWith(color: AppColors.textPrimary)),
                 ),
-                TextButton(
+                AppTextLink(
+                  '맞아요',
                   onPressed: () => setState(() => _payUnitAckFor = '$_payType:$_pay'),
-                  child: const Text('맞아요'),
                 ),
               ],
             ),
@@ -3192,12 +3156,8 @@ class _PostJobFormState extends State<PostJobForm>
           const SizedBox(height: 4),
           Align(
             alignment: Alignment.centerLeft,
-            child: TextButton(
-              style: TextButton.styleFrom(
-                padding: EdgeInsets.zero,
-                foregroundColor: AppColors.primary,
-                textStyle: AppTextStyles.body2.copyWith(fontWeight: FontWeight.w600),
-              ),
+            child: AppTextLink(
+              '이 업종 다른 공고는 얼마 주나요? >',
               onPressed: () async {
                 if (_subscriptionPlan == null) {
                   final go = await showAppSheet(
@@ -3224,7 +3184,6 @@ class _PostJobFormState extends State<PostJobForm>
                   ),
                 );
               },
-              child: const Text('이 업종 다른 공고는 얼마 주나요? >'),
             ),
           ),
         ],
@@ -3281,7 +3240,8 @@ class _PostJobFormState extends State<PostJobForm>
             ),
             if (!_isAIGenerating && _aiQuotaLoaded && _aiQuotaRemaining > 0)
               Text('이번 달 $_aiQuotaRemaining회', style: AppTextStyles.body2),
-            TextButton(
+            AppTextLink(
+              _isAIGenerating ? '쓰는 중…' : '대신 써 주기',
               onPressed:
                   _isAIGenerating
                       ? null
@@ -3294,11 +3254,6 @@ class _PostJobFormState extends State<PostJobForm>
                           _showAiPaywall();
                         }
                       },
-              style: TextButton.styleFrom(
-                foregroundColor: AppColors.primary,
-                textStyle: AppTextStyles.body1.copyWith(fontSize: AppFontSize.button, fontWeight: FontWeight.w600),
-              ),
-              child: Text(_isAIGenerating ? '쓰는 중…' : '대신 써 주기'),
             ),
           ],
         ),
@@ -4869,7 +4824,7 @@ class _AiReplyCardState extends State<_AiReplyCard> {
                     style: AppTextStyles.body2.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.w600)),
                 const SizedBox(height: 4),
                 for (final m in widget.missing) Text('· $m', style: AppTextStyles.body2),
-                TextButton(onPressed: widget.onFill, style: TextButton.styleFrom(padding: EdgeInsets.zero), child: const Text('채우러 가기')),
+                AppTextLink('채우러 가기', onPressed: widget.onFill),
               ],
               if (on) ...[
                 const SizedBox(height: 14),

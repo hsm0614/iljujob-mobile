@@ -10,6 +10,7 @@ import '../../../config/constants.dart';
 import '../../../data/services/authenticated_http_client.dart';
 import '../../../data/services/ad_banner_service.dart';
 import '../../../widget/app_ui.dart';
+import '../../../widget/app_kit.dart';
 import '../../widgets/albailju_common.dart';
 import '../../../data/services/ad_request_service.dart';
 import '../../../data/services/ad_store_purchase_service.dart';
@@ -663,12 +664,12 @@ class _PromotionRequestScreenState extends State<PromotionRequestScreen> {
     final status = _statusLabels[request.status] ?? request.status;
     Widget? action;
     if (request.status == 'changes_requested') {
-      action = TextButton(onPressed: () => _edit(request), child: const Text('고치기'));
+      action = AppHeadPill('고치기', onPressed: () => _edit(request));
     } else if (request.status == 'content_approved') {
       // 아이폰은 앱 결제 없이 문의로 결제를 안내한다 (대표 11-01)
       action = Platform.isAndroid
-          ? TextButton(onPressed: _busy ? null : () => _buyAd(request), child: const Text('결제하기'))
-          : TextButton(onPressed: () => _openInquiry(payFor: request), child: const Text('결제 문의하기'));
+          ? AppHeadPill('결제하기', onPressed: _busy ? null : () => _buyAd(request))
+          : AppHeadPill('결제 문의하기', onPressed: () => _openInquiry(payFor: request));
     }
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
@@ -753,10 +754,7 @@ class _PromotionRequestScreenState extends State<PromotionRequestScreen> {
                     if (mounted) setState(() => _submitted = false);
                   },
                 ),
-                TextButton(
-                  onPressed: () => _openInquiry(),
-                  child: const Text('광고 문의하기'),
-                ),
+                AppTextLink('광고 문의하기', onPressed: () => _openInquiry()),
               ],
             ),
           ),
@@ -821,14 +819,14 @@ class _PromotionRequestScreenState extends State<PromotionRequestScreen> {
                 if (_jobsLoading)
                   Text('게시 중인 공고 확인 중…', style: AppTextStyles.body2)
                 else if (_jobsFailed)
-                  TextButton(onPressed: _refreshJobs, child: const Text('공고를 불러오지 못했어요. 다시 시도'))
+                  AppTextLink('공고를 불러오지 못했어요. 다시 시도', onPressed: _refreshJobs)
                 else if (!hasJobs)
                   Row(
                     children: [
                       Expanded(child: Text('게시 중인 공고가 없어요. 먼저 공고를 올려 주세요.', style: AppTextStyles.body2)),
-                      TextButton(
+                      AppTextLink(
+                        '공고 올리기',
                         onPressed: () => Navigator.pushReplacementNamed(context, '/post_job'),
-                        child: const Text('공고 올리기'),
                       ),
                     ],
                   )
@@ -917,11 +915,7 @@ class _PromotionRequestScreenState extends State<PromotionRequestScreen> {
               const SizedBox(height: 8),
               _steps(),
               Center(
-                child: TextButton(
-                  onPressed: () => _openInquiry(),
-                  style: TextButton.styleFrom(foregroundColor: AppColors.textSecondary),
-                  child: const Text('광고 문의하기'),
-                ),
+                child: AppTextLink('광고 문의하기', onPressed: () => _openInquiry(), gray: true),
               ),
               const SizedBox(height: 8),
               AppPrimaryButton(label: '신청 내용 확인', height: 54, onPressed: _busy ? null : _preview),

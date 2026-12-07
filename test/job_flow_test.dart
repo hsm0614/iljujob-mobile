@@ -66,9 +66,9 @@ void main() {
         ),
       ),
     );
-    await t.tap(find.widgetWithText(FilledButton, '채용 제안하기'));
+    await t.tap(find.text('채용 제안하기'));
     expect(action, '제안');
-    await t.tap(find.widgetWithText(OutlinedButton, '채팅'));
+    await t.tap(find.text('채팅'));
     expect(action, '채팅');
   });
 

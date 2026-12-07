@@ -2,6 +2,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:iljujob/widget/app_ui.dart';
+import 'package:iljujob/widget/app_kit.dart';
 import 'package:intl/intl.dart';
 import '../../../data/services/ai_labor_service.dart';
 import '../../../config/app_theme.dart';
@@ -99,7 +100,7 @@ class _WageReportScreenState extends State<WageReportScreen> {
             style: const TextStyle(color: AppColors.textSecondary),
           ),
           const SizedBox(height: 16),
-          ElevatedButton(onPressed: _load, child: const Text('다시 시도')),
+          AppTextLink('다시 시도', onPressed: _load),
         ],
       ),
     );
@@ -145,13 +146,9 @@ class _WageReportScreenState extends State<WageReportScreen> {
               ),
             ),
             const SizedBox(height: 24),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: () => Navigator.pushNamed(context, '/subscribe', arguments: 'wage_report'),
-                child: const Text(
-                  '구독 플랜 보기'),
-              ),
+            AppPrimaryButton(
+              label: '구독 플랜 보기',
+              onPressed: () => Navigator.pushNamed(context, '/subscribe', arguments: 'wage_report'),
             ),
           ],
         ),

@@ -21,6 +21,7 @@ import 'package:iljujob/presentation/screens/signup_client_screen/signup_client_
 import 'package:iljujob/presentation/screens/signup_client_screen/client_extra_info_screen.dart';
 import '../../../config/app_theme.dart';
 import 'package:iljujob/widget/review_login_sheet.dart';
+import 'package:iljujob/widget/app_kit.dart';
 
 
 class SignupClientChoiceScreen extends StatefulWidget {
@@ -294,11 +295,10 @@ class _SignupClientChoiceScreenState extends State<SignupClientChoiceScreen> {
                           ),
                         const SizedBox(height: 12),
                         // 휴대폰은 보조 — 카카오·애플 옆에 파란 버튼이 하나 더 있어 셋이 경쟁했다
-                        OutlinedButton.icon(
+                        AppGrayButton(
+                          label: '휴대폰 번호로 시작하기',
                           onPressed: _loading ? null : _goPhone,
-                          icon: const Icon(Icons.phone_iphone),
-                          label: const Text('휴대폰 번호로 시작하기'),
-                          style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+                          height: 52,
                         ),
                       ],
                     ),
@@ -311,11 +311,7 @@ class _SignupClientChoiceScreenState extends State<SignupClientChoiceScreen> {
                   ),
                   const SizedBox(height: 8),
                   // 앱스토어 심사용(12-04 Guideline 2.1(a)) — 아이디·비밀번호는 서버에만
-                  TextButton(
-                    onPressed: _loading ? null : _reviewLogin,
-                    style: TextButton.styleFrom(minimumSize: const Size.fromHeight(44), foregroundColor: AppColors.textSecondary),
-                    child: const Text('아이디로 로그인'),
-                  ),
+                  AppTextLink('아이디로 로그인', onPressed: _loading ? null : _reviewLogin, gray: true),
                 ],
               ),
             ),

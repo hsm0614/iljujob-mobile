@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:iljujob/config/app_theme.dart';
+import 'package:iljujob/widget/app_ui.dart';
+import 'package:iljujob/widget/app_kit.dart';
 
 /// 가입 완료 직후 보여주는 웰컴 화면
 /// 핵심 목적: 첫 공고 등록 유도 (가장 중요한 전환 포인트)
@@ -99,10 +101,8 @@ class _ClientWelcomeScreenState extends State<ClientWelcomeScreen>
                   const Spacer(flex: 3),
 
                   // ✅ 메인 CTA — 공고 등록 (크고 강하게)
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+                  AppPrimaryButton(
+                      label: '첫 공고 올리기',
                       onPressed: () {
                       // ✅ 웰컴 화면 제거하고 메인 위에 post_job 쌓기
 Navigator.pushNamedAndRemoveUntil(
@@ -115,14 +115,13 @@ WidgetsBinding.instance.addPostFrameCallback((_) {
   Navigator.pushNamed(context, '/post_job');
 });
                       },
-                      icon: const SizedBox.shrink(),
-                      label: const Text('첫 공고 올리기'),
-                    ),
                   ),
                   const SizedBox(height: 12),
 
                   // 서브 CTA — 나중에 (작게)
-                  TextButton(
+                  AppTextLink(
+                    '나중에 올리기',
+                    gray: true,
                     onPressed: () {
                       Navigator.pushNamedAndRemoveUntil(
                         context,
@@ -130,14 +129,6 @@ WidgetsBinding.instance.addPostFrameCallback((_) {
                         (_) => false,
                       );
                     },
-                    style: TextButton.styleFrom(
-                      foregroundColor: AppColors.textTertiary,
-                      minimumSize: const Size.fromHeight(44),
-                    ),
-                    child: const Text(
-                      '나중에 올리기',
-                      style: TextStyle(fontSize: AppFontSize.button),
-                    ),
                   ),
 
                   const SizedBox(height: 8),
