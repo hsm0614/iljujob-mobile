@@ -132,7 +132,10 @@ class AriFirstLine extends StatefulWidget {
 }
 
 class _AriFirstLineState extends State<AriFirstLine> {
-  Map<String, dynamic>? _response;
+  // 세 번 불러 늦게 떠 화면이 밀렸다(12-07 퍼널) — 지난 답을 먼저 보이고, 처음엔 부드럽게 펼친다
+  // ponytail: 앱 실행 동안만 기억(계정 바꾸면 다음 불러오기 전 잠깐 옛 줄), 문제 되면 로그아웃 때 비우기
+  static Map<String, dynamic>? _last;
+  Map<String, dynamic>? _response = _last;
 
   @override
   void initState() {
@@ -153,7 +156,7 @@ class _AriFirstLineState extends State<AriFirstLine> {
         if (mounted) {
           setState(
             () =>
-                _response = {
+                _response = _last = {
                   'line': l['line'],
                   'counts': results[0]['counts'],
                   'reviews': results[1].isEmpty ? null : boardReviewCount(results[1]),
@@ -161,7 +164,7 @@ class _AriFirstLineState extends State<AriFirstLine> {
           );
         }
       } else if (mounted) {
-        setState(() => _response = null);
+        setState(() => _response = _last = null);
       }
     } catch (_) {
       if (mounted) setState(() => _response = null); // 꺼짐·통신 오류 = 안 보임
@@ -195,7 +198,14 @@ class _AriFirstLineState extends State<AriFirstLine> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => AnimatedSize(
+    duration: const Duration(milliseconds: 220),
+    curve: Curves.easeOut,
+    alignment: Alignment.topCenter,
+    child: _line(context),
+  );
+
+  Widget _line(BuildContext context) {
     final l = _response?['line'] as Map?;
     if (l == null) return const SizedBox.shrink();
     final action = (l['action'] as Map?) ?? const {};
