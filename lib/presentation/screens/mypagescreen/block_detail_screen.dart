@@ -1,10 +1,10 @@
 // lib/presentation/screens/mypagescreen/block_detail_screen.dart
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:iljujob/widget/app_kit.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../config/constants.dart'; // baseUrl이 정의되어 있다면 여기에 있어야 합니다.
 import 'dart:async';
-import '../../../config/app_theme.dart';
 import '../../../widget/app_ui.dart';
 import '../../../data/services/authenticated_http_client.dart';
 
@@ -85,15 +85,7 @@ class _BlockedUserListScreenState extends State<BlockedUserListScreen> {
                         AppMenuRow(
                           label: (user['name'] ?? '이름 없음').toString(),
                           subtitle: user['type'] == 'worker' ? '구직자' : '사장님',
-                          trailing: TextButton(
-                            style: TextButton.styleFrom(
-                              foregroundColor: AppColors.textSecondary,
-                              backgroundColor: AppColors.bgMuted,
-                              textStyle: AppTextStyles.btnSm,
-                            ),
-                            onPressed: () => _unblockUser(user),
-                            child: const Text('차단 해제'),
-                          ),
+                          trailing: AppHeadPill('차단 해제', filled: false, onPressed: () => _unblockUser(user)),
                         ),
                     ],
                   ),

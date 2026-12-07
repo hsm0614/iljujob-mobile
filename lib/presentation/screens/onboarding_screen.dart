@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:iljujob/widget/app_kit.dart';
 import '../../widget/dev_account_switch.dart';
 import 'package:iljujob/config/app_theme.dart';
 import '../../widget/app_ui.dart';
@@ -61,17 +62,15 @@ class OnboardingScreen extends StatelessWidget {
                 ),
                 const DevAccountSwitchButton(),
                 const Spacer(),
-                TextButton(
-                  onPressed: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const HomeMainScreen()),
+                Center(
+                  child: AppTextLink(
+                    '가입 없이 공고 먼저 볼게요',
+                    gray: true,
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const HomeMainScreen()),
+                    ),
                   ),
-                  style: TextButton.styleFrom(
-                    minimumSize: const Size.fromHeight(44),
-                    foregroundColor: AppColors.textPrimary,
-                    textStyle: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w600),
-                  ),
-                  child: const Text('가입 없이 공고 먼저 볼게요'),
                 ),
                 const Text(
                   '지원할 때 가입해도 돼요',

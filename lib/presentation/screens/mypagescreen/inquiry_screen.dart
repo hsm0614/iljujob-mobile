@@ -343,19 +343,10 @@ class _InquiryScreenState extends State<InquiryScreen>
               const SizedBox(height: 32),
               SizedBox(
                 height: 52,
-                child: FilledButton(
-                  onPressed: _isSubmitting ? null : _submitInquiry,
-                  child:
-                      _isSubmitting
-                          ? const SizedBox(
-                            height: 20,
-                            width: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                          : const Text('문의 보내기'),
+                child: AppPrimaryButton(
+                  onPressed: _submitInquiry,
+                  loading: _isSubmitting,
+                  label: '문의 보내기',
                 ),
               ),
             ],

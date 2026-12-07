@@ -32,9 +32,9 @@ class SupportScreen extends StatelessWidget {
                 const SizedBox(height: 20),
                 SizedBox(
                   height: 52,
-                  child: FilledButton(
+                  child: AppPrimaryButton(
                     onPressed: () => Navigator.pushNamed(context, '/inquiry'),
-                    child: const Text('1:1 문의하기'),
+                    label: '1:1 문의하기',
                   ),
                 ),
               ],

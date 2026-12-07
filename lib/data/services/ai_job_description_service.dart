@@ -8,6 +8,7 @@ import '../../config/constants.dart';
 import 'authenticated_http_client.dart';
 import '../../config/app_theme.dart';
 import '../../widget/app_ui.dart';
+import '../../widget/app_kit.dart';
 
 class AIJobDescriptionService {
   static Future<({int remaining, String? plan, String yearMonth})>
@@ -347,13 +348,9 @@ class _AIJobDescriptionWidgetState extends State<AIJobDescriptionWidget> {
                     Expanded(
                       child: SizedBox(
                         height: 52,
-                        child: FilledButton(
-                          style: FilledButton.styleFrom(
-                            backgroundColor: AppColors.bgMuted,
-                            foregroundColor: AppColors.textPrimary,
-                          ),
+                        child: AppGrayButton(
                           onPressed: isGenerating ? null : _generateDescription,
-                          child: const Text('다시 쓰기'),
+                          label: '다시 쓰기',
                         ),
                       ),
                     ),

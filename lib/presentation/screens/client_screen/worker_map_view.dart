@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:iljujob/widget/app_kit.dart';
 import 'package:kakao_maps_flutter/kakao_maps_flutter.dart' as km;
 import 'package:http/http.dart' as http;
 import 'package:geolocator/geolocator.dart';
@@ -1025,7 +1026,8 @@ class _WorkerMapViewState extends State<WorkerMapView> {
                       Expanded(
                         child: SizedBox(
                           height: 52,
-                          child: OutlinedButton(
+                          child: AppGrayButton(
+                            height: 52,
                             onPressed: () {
                               Navigator.pop(context);
                               Navigator.push(
@@ -1035,7 +1037,7 @@ class _WorkerMapViewState extends State<WorkerMapView> {
                                 ),
                               );
                             },
-                            child: const Text('프로필 보기'),
+                            label: '프로필 보기',
                           ),
                         ),
                       ),

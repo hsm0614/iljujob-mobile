@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:iljujob/widget/app_ui.dart';
 import 'package:flutter/material.dart';
+import 'package:iljujob/widget/app_kit.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:kpostal/kpostal.dart';
@@ -1054,10 +1055,7 @@ class _EditJobScreenState extends State<EditJobScreen> {
                   subtitle: '선택사항 · 현장 사진이 있으면 지원이 더 잘 와요',
                   icon: Icons.photo_library_outlined,
                   // 선택 항목이라 큰 파란 버튼 대신 글자 버튼
-                  trailing: TextButton(
-                    onPressed: _pickImages,
-                    child: const Text('사진 추가'),
-                  ),
+                  trailing: AppHeadPill('사진 추가', onPressed: _pickImages),
                   child: _imageThumbs(),
                 ),
 

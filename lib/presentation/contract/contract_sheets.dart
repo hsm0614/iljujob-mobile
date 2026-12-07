@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:iljujob/widget/app_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'dart:convert';
@@ -28,7 +29,7 @@ Future<void> showContractPreview(BuildContext context, String html) => Navigator
           bottomNavigationBar: SafeArea(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-              child: ElevatedButton(onPressed: () => Navigator.pop(ctx), child: const Text('닫고 계속 고치기')),
+              child: AppPrimaryButton(onPressed: () => Navigator.pop(ctx), label: '닫고 계속 고치기'),
             ),
           ),
         ),

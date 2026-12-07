@@ -5,6 +5,8 @@ import 'dart:io';
 import 'dart:ui' show DartPluginRegistrant;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:iljujob/widget/app_kit.dart';
+import 'package:iljujob/widget/app_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:app_links/app_links.dart';
@@ -1329,27 +1331,21 @@ class _AlbailjuUpgradeDialog extends StatelessWidget {
             Row(
               children: [
                 Expanded(
-                  child: OutlinedButton(
+                  child: AppGrayButton(
                     onPressed: force ? null : () => Navigator.pop(context),
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size.fromHeight(46),
-                    ),
-                    child: Text(
-                      force ? '필수 업데이트' : '나중에'),
+                    height: 46,
+                    label: force ? '필수 업데이트' : '나중에',
                   ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: ElevatedButton(
+                  child: AppPrimaryButton(
                     onPressed: () async {
                       await upgrader.sendUserToAppStore();
                       if (!force && context.mounted) Navigator.pop(context);
                     },
-                    style: ElevatedButton.styleFrom(
-                      minimumSize: const Size.fromHeight(46),
-                    ),
-                    child: const Text(
-                      '업데이트하기'),
+                    height: 46,
+                    label: '업데이트하기',
                   ),
                 ),
               ],
