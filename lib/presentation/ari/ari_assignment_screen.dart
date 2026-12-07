@@ -700,7 +700,7 @@ class _AriClockOutDoneState extends State<_AriClockOutDone> {
                       const SizedBox(height: 2),
                       Text(
                         work > 0 ? '${work ~/ 60}시간 ${work % 60}분' : '—',
-                        style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
+                        style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
                       ),
                     ],
                   ),
@@ -718,7 +718,7 @@ class _AriClockOutDoneState extends State<_AriClockOutDone> {
                     children: [
                       const Icon(Icons.local_fire_department_rounded, color: _flame, size: 22),
                       const SizedBox(width: 4),
-                      Text('$_count번 연속 약속 지켰어요', style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w800, color: _flame)),
+                      Text('$_count번 연속 약속 지켰어요', style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700, color: _flame)),
                     ],
                   ),
                 ],
@@ -762,7 +762,7 @@ class _AriClockOutDoneState extends State<_AriClockOutDone> {
           curve: Curves.easeOutCubic,
           builder: (_, v, __) => Text(
             '${v.round()}',
-            style: const TextStyle(fontSize: 64, fontWeight: FontWeight.w900, color: _flame, height: 1),
+            style: const TextStyle(fontSize: 64, fontWeight: FontWeight.w700, color: _flame, height: 1),
           ),
         ),
         const SizedBox(height: 4),
