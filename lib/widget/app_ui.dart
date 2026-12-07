@@ -971,6 +971,9 @@ class _AppSkeletonListState extends State<AppSkeletonList>
     return FadeTransition(
       opacity: Tween(begin: 1.0, end: 0.45).animate(_c),
       child: ListView.builder(
+        // 스크롤 안 하는 자리표시 — 내용 높이만큼만. 없으면 Column·시트 안에서 '높이 무한' 오류로
+        // 공고 올리기 [확인하고 올리기] 시트가 통째로 안 그려졌다(12-07 퍼널 점검)
+        shrinkWrap: true,
         physics: const NeverScrollableScrollPhysics(),
         padding: EdgeInsets.zero,
         itemCount: widget.rows,

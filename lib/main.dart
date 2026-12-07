@@ -117,6 +117,8 @@ Future<void> _initFirebaseAndAnalytics() async {
 
   // 이미지/지도 타일처럼 프레임워크가 복구한 오류는 비정상 종료로 집계하지 않는다.
   FlutterError.onError = (details) {
+    // 디버그판은 콘솔에도 — Crashlytics로만 보내면 화면이 안 그려져도 오류가 안 보였다(12-07 퍼널 점검)
+    if (kDebugMode) FlutterError.presentError(details);
     if (isRecoverableFlutterError(details)) {
       FirebaseCrashlytics.instance.recordFlutterError(details);
       return;
