@@ -108,6 +108,31 @@ extension _WorkMonth on _WorkTabState {
             ),
           ],
         ),
+        OutlinedButton(
+          style: _borderButton,
+          onPressed:
+              () => run(() async {
+                final target = ariYmd(shownMonth);
+                final source = ariYmd(
+                  DateTime.utc(shownMonth.year, shownMonth.month - 1),
+                );
+                final ok = await showAppSheet(
+                  context,
+                  title: '지난달 그대로 복사',
+                  message:
+                      '지난달 근무를 ${shownMonth.month}월로 복사할까요? 이미 있는 근무는 건너뛰어요.',
+                  confirmLabel: '복사하기',
+                  cancelLabel: '취소',
+                );
+                if (!ok) return;
+                final result = await api.copySlots(source, target, 'month');
+                if (mounted)
+                  notice(
+                    '${result['created'] ?? 0}개 복사했어요 · ${result['skipped'] ?? 0}개 건너뛰었어요',
+                  );
+              }),
+          child: const Text('지난달 그대로 복사'),
+        ),
         if (sites.length > 1)
           TextButton(
             onPressed: () => _chooseSite(sites),
@@ -276,7 +301,9 @@ extension _WorkMonth on _WorkTabState {
                 for (final s in slots)
                   ListTile(
                     title: Text(s['name']?.toString() ?? '빈자리'),
-                    subtitle: Text('${s['start']}–${s['end']}'),
+                    subtitle: Text(
+                      '${s['start']}–${s['end']}${s['kind'] == null || '${s['kind']}'.isEmpty ? '' : ' · ${s['kind']}'}',
+                    ),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () {
                       Navigator.pop(ctx);

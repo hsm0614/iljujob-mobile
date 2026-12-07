@@ -9,53 +9,52 @@ extension _WorkActions on _WorkTabState {
     return showModalBottomSheet<TimeOfDay>(
       context: ctx,
       isScrollControlled: true,
-      builder:
-          (sheet) => AppSheetFrame(
-            title: '시간 고르기',
-            body: Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    autofocus: true,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [
-                      FilteringTextInputFormatter.digitsOnly,
-                      LengthLimitingTextInputFormatter(2),
-                    ],
-                    decoration: const InputDecoration(labelText: '시'),
-                    controller: TextEditingController(text: hour),
-                    onChanged: (v) => hour = v,
-                  ),
-                ),
-                const Text(' : '),
-                Expanded(
-                  child: TextField(
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [
-                      FilteringTextInputFormatter.digitsOnly,
-                      LengthLimitingTextInputFormatter(2),
-                    ],
-                    decoration: const InputDecoration(labelText: '분'),
-                    controller: TextEditingController(text: minute),
-                    onChanged: (v) => minute = v,
-                  ),
-                ),
-              ],
+      builder: (sheet) => AppSheetFrame(
+        title: '시간 고르기',
+        body: Row(
+          children: [
+            Expanded(
+              child: TextField(
+                autofocus: true,
+                keyboardType: TextInputType.number,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(2),
+                ],
+                decoration: const InputDecoration(labelText: '시'),
+                controller: TextEditingController(text: hour),
+                onChanged: (v) => hour = v,
+              ),
             ),
-            bottom: AppSheetFrame.actions(
-              confirmLabel: '고르기',
-              onConfirm: () {
-                final h = int.tryParse(hour), m = int.tryParse(minute);
-                if (h == null || h > 23 || m == null || m > 59) {
-                  ScaffoldMessenger.of(sheet).showSnackBar(
-                    const SnackBar(content: Text('시간은 0~23시, 0~59분으로 적어 주세요.')),
-                  );
-                  return;
-                }
-                Navigator.pop(sheet, TimeOfDay(hour: h, minute: m));
-              },
+            const Text(' : '),
+            Expanded(
+              child: TextField(
+                keyboardType: TextInputType.number,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(2),
+                ],
+                decoration: const InputDecoration(labelText: '분'),
+                controller: TextEditingController(text: minute),
+                onChanged: (v) => minute = v,
+              ),
             ),
-          ),
+          ],
+        ),
+        bottom: AppSheetFrame.actions(
+          confirmLabel: '고르기',
+          onConfirm: () {
+            final h = int.tryParse(hour), m = int.tryParse(minute);
+            if (h == null || h > 23 || m == null || m > 59) {
+              ScaffoldMessenger.of(sheet).showSnackBar(
+                const SnackBar(content: Text('시간은 0~23시, 0~59분으로 적어 주세요.')),
+              );
+              return;
+            }
+            Navigator.pop(sheet, TimeOfDay(hour: h, minute: m));
+          },
+        ),
+      ),
     );
   }
 
@@ -63,21 +62,20 @@ extension _WorkActions on _WorkTabState {
     if (slots.length < 2) return slots.firstOrNull;
     return showModalBottomSheet<BoardJson>(
       context: context,
-      builder:
-          (ctx) => SafeArea(
-            child: ListView(
-              shrinkWrap: true,
-              children: [
-                for (final s in slots)
-                  ListTile(
-                    title: Text(
-                      "${s['name'] ?? '빈자리'} · ${s['date']} · ${s['start']}–${s['end']}",
-                    ),
-                    onTap: () => Navigator.pop(ctx, s),
-                  ),
-              ],
-            ),
-          ),
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            for (final s in slots)
+              ListTile(
+                title: Text(
+                  "${s['name'] ?? '빈자리'} · ${s['date']} · ${s['start']}–${s['end']}",
+                ),
+                onTap: () => Navigator.pop(ctx, s),
+              ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -162,51 +160,45 @@ extension _WorkActions on _WorkTabState {
   ) async {
     final action = await showModalBottomSheet<String>(
       context: context,
-      builder:
-          (ctx) => SafeArea(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _heading(
-                  "${_shortDay(s['date'])} ${s['name']} · ${_timeRange(s)}",
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _heading("${_shortDay(s['date'])} ${s['name']} · ${_timeRange(s)}"),
+            for (final a in [
+              '상세 보기',
+              '시간 바꾸기',
+              '복사하기',
+              '대타 찾기',
+              '메모 남기기',
+              // 근무표(매주 반복)로 생긴 칸이고 아직 출퇴근 기록이 없을 때만 — 그날만 쉬기(12-07 아리 창 버튼 이전)
+              if (s['schedule_id'] != null &&
+                  s['has_record'] != true &&
+                  s['in_at'] == null)
+                '이날 쉬는 날로',
+              '빼기',
+            ])
+              ListTile(
+                title: Text(
+                  a,
+                  style: a == '빼기'
+                      ? AppTextStyles.body1.copyWith(color: AppColors.error)
+                      : null,
                 ),
-                for (final a in [
-                  '상세 보기',
-                  '시간 바꾸기',
-                  '복사하기',
-                  '대타 찾기',
-                  '메모 남기기',
-                  // 근무표(매주 반복)로 생긴 칸이고 아직 출퇴근 기록이 없을 때만 — 그날만 쉬기(12-07 아리 창 버튼 이전)
-                  if (s['schedule_id'] != null &&
-                      s['has_record'] != true &&
-                      s['in_at'] == null)
-                    '이날 쉬는 날로',
-                  '빼기',
-                ])
-                  ListTile(
-                    title: Text(
-                      a,
-                      style:
-                          a == '빼기'
-                              ? AppTextStyles.body1.copyWith(
-                                color: AppColors.error,
-                              )
-                              : null,
-                    ),
-                    subtitle: Text(switch (a) {
-                      '상세 보기' => '찍힌 시간과 수정 기록',
-                      '시간 바꾸기' => '출근·퇴근 시간을 고쳐요',
-                      '복사하기' => '다른 날짜에 같은 근무를 넣어요',
-                      '대타 찾기' => '내 사람에게 먼저 물어봐요',
-                      '메모 남기기' => '직원과 볼 메모를 적어요',
-                      '빼기' => '보내기를 눌러 직원에게 알려요',
-                      _ => '이날만 바꿔요',
-                    }),
-                    onTap: () => Navigator.pop(ctx, a),
-                  ),
-              ],
-            ),
-          ),
+                subtitle: Text(switch (a) {
+                  '상세 보기' => '찍힌 시간과 수정 기록',
+                  '시간 바꾸기' => '출근·퇴근 시간을 고쳐요',
+                  '복사하기' => '다른 날짜에 같은 근무를 넣어요',
+                  '대타 찾기' => '내 사람에게 먼저 물어봐요',
+                  '메모 남기기' => '직원과 볼 메모를 적어요',
+                  '빼기' => '보내기를 눌러 직원에게 알려요',
+                  _ => '이날만 바꿔요',
+                }),
+                onTap: () => Navigator.pop(ctx, a),
+              ),
+          ],
+        ),
+      ),
     );
     if (!mounted || action == null) return;
     if (action == '상세 보기') {
@@ -299,6 +291,7 @@ extension _WorkActions on _WorkTabState {
     int? wage;
     var start = s['start'] as String? ?? '09:00',
         end = s['end'] as String? ?? '18:00';
+    var kind = s['kind']?.toString() ?? '';
     var site = s['site_id'] ?? sites.firstOrNull?['id'];
     final editing = s['slot_id'] != null;
     var repeat = false;
@@ -308,129 +301,127 @@ extension _WorkActions on _WorkTabState {
     var selectedStaff = s['staff_id'];
     final save = await showAppSheet(
       context,
-      title:
-          wageOnly
-              ? '시급 넣기'
-              : editing
-              ? '시간 바꾸기'
-              : '근무 추가',
+      title: wageOnly
+          ? '시급 넣기'
+          : editing
+          ? '시간 바꾸기'
+          : '근무 추가',
       message: "${s['date']} · ${s['name'] ?? '빈자리'}",
       confirmLabel: editing ? '저장' : '근무 넣기',
       cancelLabel: '취소',
-      child:
-          wageOnly
-              ? TextField(
-                decoration: const InputDecoration(labelText: '이 근무의 시급 (원)'),
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                onChanged: (value) => wage = int.tryParse(value),
-              )
-              : StatefulBuilder(
-                builder:
-                    (ctx, set) => Column(
-                      children: [
-                        if (sites.length > 1)
-                          if (!editing && staff.isNotEmpty)
-                            Wrap(
-                              spacing: 6,
-                              children: [
-                                for (final person in staff)
-                                  ChoiceChip(
-                                    label: Text(person['name']),
-                                    selected: selectedStaff == person['id'],
-                                    onSelected:
-                                        (_) => set(
-                                          () => selectedStaff = person['id'],
-                                        ),
-                                  ),
-                              ],
+      child: wageOnly
+          ? TextField(
+              decoration: const InputDecoration(labelText: '이 근무의 시급 (원)'),
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              onChanged: (value) => wage = int.tryParse(value),
+            )
+          : StatefulBuilder(
+              builder: (ctx, set) => Column(
+                children: [
+                  if (sites.length > 1)
+                    if (!editing && staff.isNotEmpty)
+                      Wrap(
+                        spacing: 6,
+                        children: [
+                          for (final person in staff)
+                            ChoiceChip(
+                              label: Text(person['name']),
+                              selected: selectedStaff == person['id'],
+                              onSelected: (_) =>
+                                  set(() => selectedStaff = person['id']),
                             ),
-                        DropdownButton<int>(
-                          isExpanded: true,
-                          value: site,
-                          items: [
-                            for (final l in sites)
-                              DropdownMenuItem(
-                                value: l['id'] as int,
-                                child: Text(l['name']),
-                              ),
-                          ],
-                          onChanged: (v) => set(() => site = v),
+                        ],
+                      ),
+                  DropdownButton<int>(
+                    isExpanded: true,
+                    value: site,
+                    items: [
+                      for (final l in sites)
+                        DropdownMenuItem(
+                          value: l['id'] as int,
+                          child: Text(l['name']),
                         ),
-                        for (final isStart in [true, false])
-                          TextButton(
-                            onPressed: () async {
-                              final parts = (isStart ? start : end).split(':');
-                              final t = await _numberTime(
-                                ctx,
-                                TimeOfDay(
-                                  hour: int.parse(parts[0]),
-                                  minute: int.parse(parts[1]),
-                                ),
-                              );
-                              if (t != null && ctx.mounted) {
-                                set(() {
-                                  final hm =
-                                      "${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}";
-                                  if (isStart) {
-                                    start = hm;
-                                  } else {
-                                    end = hm;
-                                  }
-                                });
+                    ],
+                    onChanged: (v) => set(() => site = v),
+                  ),
+                  TextFormField(
+                    initialValue: kind,
+                    decoration: const InputDecoration(
+                      labelText: '근무 종류 이름표 (선택)',
+                    ),
+                    maxLength: 20,
+                    onChanged: (value) => kind = value,
+                  ),
+                  for (final isStart in [true, false])
+                    TextButton(
+                      onPressed: () async {
+                        final parts = (isStart ? start : end).split(':');
+                        final t = await _numberTime(
+                          ctx,
+                          TimeOfDay(
+                            hour: int.parse(parts[0]),
+                            minute: int.parse(parts[1]),
+                          ),
+                        );
+                        if (t != null && ctx.mounted) {
+                          set(() {
+                            final hm =
+                                "${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}";
+                            if (isStart) {
+                              start = hm;
+                            } else {
+                              end = hm;
+                            }
+                          });
+                        }
+                      },
+                      child: Text(isStart ? '시작 $start' : '끝 $end'),
+                    ),
+                  if (!editing)
+                    OutlinedButton(
+                      onPressed: () async {
+                        final picked = await showDatePicker(
+                          context: ctx,
+                          initialDate: DateTime.parse('${s['date']}'),
+                          firstDate: DateTime(2020),
+                          lastDate: DateTime(2100),
+                        );
+                        if (picked != null)
+                          set(() => pickedDates.add(ariYmd(picked)));
+                      },
+                      child: Text('날짜 고르기 · ${pickedDates.length}일'),
+                    ),
+                  if (!editing)
+                    SwitchListTile(
+                      title: const Text('매주 반복'),
+                      value: repeat,
+                      onChanged: s['staff_id'] == null
+                          ? null
+                          : (v) => set(() => repeat = v),
+                    ),
+                  if (repeat)
+                    Wrap(
+                      spacing: 4,
+                      children: [
+                        for (var i = 1; i <= 7; i++)
+                          ChoiceChip(
+                            label: Text('월화수목금토일'[i - 1]),
+                            selected: selectedDays.contains(i),
+                            onSelected: (v) => set(() {
+                              if (v) {
+                                selectedDays.add(i);
+                              } else if (selectedDays.length > 1 ||
+                                  i != DateTime.parse('${s['date']}').weekday) {
+                                selectedDays.remove(i);
                               }
-                            },
-                            child: Text(isStart ? '시작 $start' : '끝 $end'),
-                          ),
-                        if (!editing)
-                          OutlinedButton(
-                            onPressed: () async {
-                              final picked = await showDatePicker(
-                                context: ctx,
-                                initialDate: DateTime.parse('${s['date']}'),
-                                firstDate: DateTime(2020),
-                                lastDate: DateTime(2100),
-                              );
-                              if (picked != null)
-                                set(() => pickedDates.add(ariYmd(picked)));
-                            },
-                            child: Text('날짜 고르기 · ${pickedDates.length}일'),
-                          ),
-                        if (!editing)
-                          SwitchListTile(
-                            title: const Text('매주 반복'),
-                            value: repeat,
-                            onChanged:
-                                s['staff_id'] == null
-                                    ? null
-                                    : (v) => set(() => repeat = v),
-                          ),
-                        if (repeat)
-                          Wrap(
-                            spacing: 4,
-                            children: [
-                              for (var i = 1; i <= 7; i++)
-                                ChoiceChip(
-                                  label: Text('월화수목금토일'[i - 1]),
-                                  selected: selectedDays.contains(i),
-                                  onSelected:
-                                      (v) => set(() {
-                                        if (v) {
-                                          selectedDays.add(i);
-                                        } else if (selectedDays.length > 1 ||
-                                            i !=
-                                                DateTime.parse(
-                                                  '${s['date']}',
-                                                ).weekday) {
-                                          selectedDays.remove(i);
-                                        }
-                                      }),
-                                ),
-                            ],
+                            }),
                           ),
                       ],
                     ),
+                ],
               ),
+            ),
     );
     if (!save) return;
     if (wageOnly) {
@@ -442,7 +433,11 @@ extension _WorkActions on _WorkTabState {
       return;
     }
     if (start == end) throw AriException('시작과 끝 시간을 다르게 골라 주세요.');
-    final times = {'start_time': start, 'end_time': end};
+    final times = {
+      'start_time': start,
+      'end_time': end,
+      'kind': kind.trim().isEmpty ? null : kind.trim(),
+    };
     if (editing) {
       await api.update(s['slot_id'], {
         ...times,
@@ -468,8 +463,9 @@ extension _WorkActions on _WorkTabState {
     final source = await api.week(
       ariYmd(monday.subtract(const Duration(days: 7))),
     );
-    final count =
-        weekSlots(source).where((s) => s['schedule_id'] == null).length;
+    final count = weekSlots(
+      source,
+    ).where((s) => s['schedule_id'] == null).length;
     if (!mounted) return;
     final ok = await showAppSheet(
       context,
@@ -479,22 +475,23 @@ extension _WorkActions on _WorkTabState {
       cancelLabel: '취소',
     );
     if (!ok) return;
-    final result = await api.request('POST', '/week/copy', {
-      'monday': dateAt(0),
-    });
+    final result = await api.copySlots(
+      ariYmd(monday.subtract(const Duration(days: 7))),
+      dateAt(0),
+      'week',
+    );
     if (mounted) {
       notice(
-        '${result['copied'] ?? 0}개 복사했어요 · ${result['skipped'] ?? 0}개는 이미 있어 건너뛰었어요',
+        '${result['created'] ?? 0}개 복사했어요 · ${result['skipped'] ?? 0}개는 이미 있어 건너뛰었어요',
       );
     }
   }
 
   Future<void> fill(BoardJson s, BoardJson week, List<BoardJson> sites) async {
     int? assignment = s['assignment_id'];
-    final candidates =
-        assignment == null
-            ? <String, dynamic>{}
-            : await api.candidates(assignment);
+    final candidates = assignment == null
+        ? <String, dynamic>{}
+        : await api.candidates(assignment);
     if (!candidates.containsKey('candidates')) assignment = null;
     final people = boardRows(candidates['candidates'] ?? week['people']);
     final selected = <BoardJson>{};
@@ -509,69 +506,66 @@ extension _WorkActions on _WorkTabState {
           "${site?['name'] ?? ''} · ${s['date']} · ${s['start']}–${s['end']}",
       confirmLabel: '닫기',
       child: StatefulBuilder(
-        builder:
-            (ctx, set) => Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _heading('1. 내 사람에게 먼저 물어보기'),
-                if (people.isEmpty) const Text('지금 물어볼 사람이 없어요.'),
-                for (final p in people)
-                  CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(p['name']),
-                    value: selected.contains(p),
-                    onChanged:
-                        selected.length >= 10 && !selected.contains(p)
-                            ? null
-                            : (v) => set(() {
-                              if (v == true) {
-                                selected.add(p);
-                              } else {
-                                selected.remove(p);
-                              }
-                            }),
-                  ),
-                AppPrimaryButton(
-                  label: '체크한 분께 물어보기',
-                  onPressed:
-                      selected.isEmpty
-                          ? null
-                          : () {
-                            action = _FillAction.ask;
-                            Navigator.pop(ctx, true);
-                          },
-                ),
-                const Text("먼저 '할게요' 한 분으로 정해져요.", style: AppTextStyles.body2),
-                const SizedBox(height: 16),
-                _heading('2. 내 사람 중에 없으면 공고로'),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    for (final v in [false, true])
-                      ChoiceChip(
-                        label: Text(v ? '바로 공개' : '무료'),
-                        selected: instant == v,
-                        onSelected: (_) => set(() => instant = v),
-                      ),
-                  ],
-                ),
-                OutlinedButton(
-                  onPressed: () {
-                    action = _FillAction.post;
-                    Navigator.pop(ctx, true);
-                  },
-                  child: const Text('이 조건으로 공고 올리기'),
-                ),
-                if (s['assignment_id'] == null)
-                  TextButton(
-                    onPressed: () {
-                      action = _FillAction.edit;
+        builder: (ctx, set) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _heading('1. 내 사람에게 먼저 물어보기'),
+            if (people.isEmpty) const Text('지금 물어볼 사람이 없어요.'),
+            for (final p in people)
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(p['name']),
+                value: selected.contains(p),
+                onChanged: selected.length >= 10 && !selected.contains(p)
+                    ? null
+                    : (v) => set(() {
+                        if (v == true) {
+                          selected.add(p);
+                        } else {
+                          selected.remove(p);
+                        }
+                      }),
+              ),
+            AppPrimaryButton(
+              label: '체크한 분께 물어보기',
+              onPressed: selected.isEmpty
+                  ? null
+                  : () {
+                      action = _FillAction.ask;
                       Navigator.pop(ctx, true);
                     },
-                    child: const Text('빈자리 시간·현장 바꾸기'),
+            ),
+            const Text("먼저 '할게요' 한 분으로 정해져요.", style: AppTextStyles.body2),
+            const SizedBox(height: 16),
+            _heading('2. 내 사람 중에 없으면 공고로'),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final v in [false, true])
+                  ChoiceChip(
+                    label: Text(v ? '바로 공개' : '무료'),
+                    selected: instant == v,
+                    onSelected: (_) => set(() => instant = v),
                   ),
               ],
             ),
+            OutlinedButton(
+              onPressed: () {
+                action = _FillAction.post;
+                Navigator.pop(ctx, true);
+              },
+              child: const Text('이 조건으로 공고 올리기'),
+            ),
+            if (s['assignment_id'] == null)
+              TextButton(
+                onPressed: () {
+                  action = _FillAction.edit;
+                  Navigator.pop(ctx, true);
+                },
+                child: const Text('빈자리 시간·현장 바꾸기'),
+              ),
+          ],
+        ),
       ),
     );
     if (!mounted || !ok || action == null) return;

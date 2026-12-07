@@ -22,8 +22,9 @@ void main() {
 
   Future<void> show(
     WidgetTester t,
-    List<Map<String, dynamic>> assignments,
-  ) async {
+    List<Map<String, dynamic>> assignments, {
+    Future<Map<String, dynamic>> Function(DateTime)? loadMonth,
+  }) async {
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = const Size(320, 800);
     addTearDown(t.view.resetPhysicalSize);
@@ -44,6 +45,7 @@ void main() {
                 assignments: assignments,
                 week: const {'work_min': 70, 'waiting': 2},
                 onChanged: () async {},
+                loadMonth: loadMonth,
               ),
             ],
           ),
@@ -117,5 +119,21 @@ void main() {
     expect(find.textContaining('일한 시간'), findsWidgets);
     expect(find.textContaining('원'), findsNothing);
     expect(find.textContaining('주휴'), findsNothing);
+  });
+
+  testWidgets('달 이동은 선택한 달 전체를 다시 요청한다', (t) async {
+    final months = <DateTime>[];
+    await show(
+      t,
+      [assignment()],
+      loadMonth: (month) async {
+        months.add(month);
+        return {'assignments': <Map<String, dynamic>>[]};
+      },
+    );
+    await t.tap(find.byTooltip('이전 달'));
+    await t.pumpAndSettle();
+    expect(months, hasLength(1));
+    expect(months.single.month, DateTime(today.year, today.month - 1).month);
   });
 }

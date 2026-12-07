@@ -17,12 +17,11 @@ class AriService {
     Map<String, dynamic>? body,
   ]) async {
     final uri = Uri.parse('$baseUrl/api/ari$path');
-    final r =
-        method == 'GET'
-            ? await AuthenticatedHttpClient.get(uri)
-            : method == 'DELETE'
-                ? await AuthenticatedHttpClient.delete(uri)
-                : await AuthenticatedHttpClient.postJson(uri, body: body);
+    final r = method == 'GET'
+        ? await AuthenticatedHttpClient.get(uri)
+        : method == 'DELETE'
+        ? await AuthenticatedHttpClient.delete(uri)
+        : await AuthenticatedHttpClient.postJson(uri, body: body);
     Map<String, dynamic> m;
     try {
       m = (jsonDecode(r.body) as Map).cast<String, dynamic>();
@@ -59,19 +58,23 @@ class AriService {
   static Future<Map<String, dynamic>> attendance(
     String range, {
     String? date,
-  }) =>
-      _call(
-    'GET', '/attendance?range=${Uri.encodeQueryComponent(range)}${date == null ? '' : '&date=${Uri.encodeQueryComponent(date)}'}',
+  }) => _call(
+    'GET',
+    '/attendance?range=${Uri.encodeQueryComponent(range)}${date == null ? '' : '&date=${Uri.encodeQueryComponent(date)}'}',
   );
 
   static Future<void> scheduleOff(int id, String date) async {
     await _call('POST', '/schedules/$id/off', {'date': date});
   }
-  static Future<Map<String, dynamic>> requestQuit(int id, String lastDate, String? reason) =>
-      _call('POST', '/schedules/$id/quit', {
-        'last_date': lastDate,
-        if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
-      });
+
+  static Future<Map<String, dynamic>> requestQuit(
+    int id,
+    String lastDate,
+    String? reason,
+  ) => _call('POST', '/schedules/$id/quit', {
+    'last_date': lastDate,
+    if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
+  });
   static Future<Map<String, dynamic>> cancelQuit(int id) =>
       _call('DELETE', '/schedules/$id/quit');
   static Future<Map<String, dynamic>> answerQuit(int id, String answer) =>
@@ -160,7 +163,11 @@ class AriService {
   static Future<List<Map<String, dynamic>>> me() async =>
       _list((await _call('GET', '/me'))['assignments']);
 
-  static Future<Map<String, dynamic>> meSummary() => _call('GET', '/me');
+  static String meRangePath(DateTime month) =>
+      '/me?from=${ariYmd(DateTime(month.year, month.month))}&to=${ariYmd(DateTime(month.year, month.month + 1, 0))}';
+
+  static Future<Map<String, dynamic>> meSummary({DateTime? month}) =>
+      _call('GET', month == null ? '/me' : meRangePath(month));
 
   /// [reason]은 선택. 지금 서버는 저장하지 않고 받기만 한다
   static Future<Map<String, dynamic>> answer(
@@ -213,7 +220,8 @@ class AriService {
   /// [기록이 맞아요]. 화면을 연 뒤 판 번호만 바뀌고 출근·퇴근·쉰 시간은 그대로면(예: 알림 표시) 한 번 다시 보낸다.
   /// 시간이 바뀌었으면 다시 보내지 않는다 — 사장님이 못 본 기록을 승인하면 안 된다(12-06 점검). 화면이 새로 받아 다시 묻는다
   static Future<Map<String, dynamic>> confirm(
-    int id, Map shown, {
+    int id,
+    Map shown, {
     bool? includeOutside,
   }) async {
     try {
@@ -256,13 +264,12 @@ class AriService {
   static Future<void> setAiReply(int jobId, bool on) async {
     final r = await AuthenticatedHttpClient.patchJson(
       Uri.parse('$baseUrl/api/job/$jobId/ai-reply'),
-      body:
-          on
-              ? {
-                'enabled': true,
-                'checks': ['date', 'experience'],
-              }
-              : {'enabled': false},
+      body: on
+          ? {
+              'enabled': true,
+              'checks': ['date', 'experience'],
+            }
+          : {'enabled': false},
     );
     if (r.statusCode < 300) return;
     Map m = const {};
@@ -369,12 +376,11 @@ String ariAt(Map slot, String hm) {
   final start = at(wd, '${slot['start_time']}');
   var end = at(wd, '${slot['end_time']}');
   if (!end.isAfter(start)) end = end.add(const Duration(days: 1));
-  int gap(DateTime c) =>
-      c.isBefore(start)
-          ? start.difference(c).inMinutes
-          : c.isAfter(end)
-          ? c.difference(end).inMinutes
-          : 0;
+  int gap(DateTime c) => c.isBefore(start)
+      ? start.difference(c).inMinutes
+      : c.isAfter(end)
+      ? c.difference(end).inMinutes
+      : 0;
   final best = [-1, 0, 1]
       .map((n) => at(wd.add(Duration(days: n)), hm))
       .reduce((a, b) => gap(b) < gap(a) ? b : a);
@@ -419,16 +425,16 @@ String ariMinutes(int m) {
 String ariWorkTime(Object? min) {
   final m = (min as num?)?.toInt() ?? 0;
   return [
-    if (m ~/ 60 > 0) '${m ~/ 60}시간', if (m % 60 > 0 || m == 0) '${m % 60}분',
+    if (m ~/ 60 > 0) '${m ~/ 60}시간',
+    if (m % 60 > 0 || m == 0) '${m % 60}분',
   ].join(' ');
 }
 
-String ariBreak(Object? min) =>
-    min == null
-        ? '아직 답 없음'
-        : min == 0
-        ? '못 쉬었어요'
-        : ariMinutes((min as num).toInt());
+String ariBreak(Object? min) => min == null
+    ? '아직 답 없음'
+    : min == 0
+    ? '못 쉬었어요'
+    : ariMinutes((min as num).toInt());
 
 const ariAnswerLabel = {'pending': '답 기다리는 중', 'yes': '갈게요', 'no': '못 가요'};
 

@@ -95,7 +95,7 @@ extension _WorkWeek on _WorkTabState {
       final site = sites.where((x) => x['id'] == s['site_id']).firstOrNull;
       final role = s['role'];
       return block(
-        _timeRange(s),
+        '${_timeRange(s)}${s['kind'] == null || '${s['kind']}'.isEmpty ? '' : '\n${s['kind']}'}',
         () => run(() => slotMenu(s, week, sites)),
         color:
             sites.length > 1

@@ -34,11 +34,13 @@ class MyWorkSection extends StatefulWidget {
   final List<Map<String, dynamic>> assignments;
   final Map week;
   final Future<void> Function() onChanged;
+  final Future<Map<String, dynamic>> Function(DateTime month)? loadMonth;
   const MyWorkSection({
     super.key,
     required this.assignments,
     required this.week,
     required this.onChanged,
+    this.loadMonth,
   });
 
   @override
@@ -49,19 +51,52 @@ class _MyWorkSectionState extends State<MyWorkSection> {
   bool _expanded = false;
   bool _busy = false;
   bool _payTab = false;
+  List<Map<String, dynamic>>? _monthAssignments;
+  bool _monthLoading = false;
   late DateTime _month = DateTime(
     DateTime.now().toUtc().add(const Duration(hours: 9)).year,
     DateTime.now().toUtc().add(const Duration(hours: 9)).month,
   );
 
-  List<Map<String, dynamic>> get _active => widget.assignments
-      .where(
-        (a) =>
-            a['status'] == 'active' &&
-            a['answer'] != 'no' &&
-            (a['replaces_id'] == null || a['answer'] == 'yes'),
-      )
-      .toList();
+  List<Map<String, dynamic>> get _active =>
+      (_monthAssignments ?? widget.assignments)
+          .where(
+            (a) =>
+                a['status'] == 'active' &&
+                a['answer'] != 'no' &&
+                (a['replaces_id'] == null || a['answer'] == 'yes'),
+          )
+          .toList();
+
+  Future<void> _moveMonth(int delta) async {
+    final month = DateTime(_month.year, _month.month + delta);
+    setState(() {
+      _month = month;
+      _monthLoading = true;
+    });
+    try {
+      final data =
+          await (widget.loadMonth?.call(month) ??
+              AriService.meSummary(month: month));
+      if (mounted && _month == month) {
+        setState(
+          () =>
+              _monthAssignments =
+                  (data['assignments'] as List? ?? [])
+                      .whereType<Map>()
+                      .map((row) => Map<String, dynamic>.from(row))
+                      .toList(),
+        );
+      }
+    } catch (e) {
+      if (mounted)
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('달 근무를 불러오지 못했어요. $e')));
+    } finally {
+      if (mounted && _month == month) setState(() => _monthLoading = false);
+    }
+  }
 
   Map<String, dynamic>? get _tomorrow {
     final date = ariYmd(
@@ -109,24 +144,26 @@ class _MyWorkSectionState extends State<MyWorkSection> {
         '${today.year.toString().padLeft(4, '0')}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}';
     final rows =
         widget.assignments.where((a) {
-          final slot = a['slot'] as Map? ?? const {};
-          final record = a['record'] as Map? ?? const {};
-          return a['status'] == 'active' &&
-              a['answer'] != 'no' &&
-              (a['replaces_id'] == null || a['answer'] == 'yes') &&
-              (slot['work_date']?.toString() ?? '').compareTo(ymd) >= 0 &&
-              record['owner_ok_at'] == null;
-        }).toList()..sort((a, b) {
-          final sa = a['slot'] as Map? ?? const {};
-          final sb = b['slot'] as Map? ?? const {};
-          return '${sa['work_date']} ${sa['start_time']}'.compareTo(
-            '${sb['work_date']} ${sb['start_time']}',
-          );
-        });
+            final slot = a['slot'] as Map? ?? const {};
+            final record = a['record'] as Map? ?? const {};
+            return a['status'] == 'active' &&
+                a['answer'] != 'no' &&
+                (a['replaces_id'] == null || a['answer'] == 'yes') &&
+                (slot['work_date']?.toString() ?? '').compareTo(ymd) >= 0 &&
+                record['owner_ok_at'] == null;
+          }).toList()
+          ..sort((a, b) {
+            final sa = a['slot'] as Map? ?? const {};
+            final sb = b['slot'] as Map? ?? const {};
+            return '${sa['work_date']} ${sa['start_time']}'.compareTo(
+              '${sb['work_date']} ${sb['start_time']}',
+            );
+          });
     if (rows.isNotEmpty) return rows.first;
-    final recent = widget.assignments
-        .where((a) => a['status'] == 'active' && a['answer'] != 'no')
-        .toList();
+    final recent =
+        widget.assignments
+            .where((a) => a['status'] == 'active' && a['answer'] != 'no')
+            .toList();
     return recent.lastOrNull;
   }
 
@@ -233,13 +270,14 @@ class _MyWorkSectionState extends State<MyWorkSection> {
         record['out_at'] == null &&
         state == 'needs_check';
     final bad = missing || state == 'needs_check' || state == 'disputed';
-    final label = missing
-        ? '퇴근 비었어요'
-        : bad
-        ? '확인 필요'
-        : state == 'confirmed'
-        ? '확정'
-        : '확인 중';
+    final label =
+        missing
+            ? '퇴근 비었어요'
+            : bad
+            ? '확인 필요'
+            : state == 'confirmed'
+            ? '확정'
+            : '확인 중';
     return Padding(
       padding: const EdgeInsets.only(bottom: 7),
       child: InkWell(
@@ -269,14 +307,16 @@ class _MyWorkSectionState extends State<MyWorkSection> {
                       vertical: 3,
                     ),
                     decoration: BoxDecoration(
-                      color: bad
-                          ? AppColors.errorLight
-                          : state == 'confirmed'
-                          ? AppColors.bgMuted
-                          : AppColors.bgCard,
-                      border: !bad && state != 'confirmed'
-                          ? Border.all(color: AppColors.border)
-                          : null,
+                      color:
+                          bad
+                              ? AppColors.errorLight
+                              : state == 'confirmed'
+                              ? AppColors.bgMuted
+                              : AppColors.bgCard,
+                      border:
+                          !bad && state != 'confirmed'
+                              ? Border.all(color: AppColors.border)
+                              : null,
                       borderRadius: BorderRadius.circular(AppRadius.xs),
                     ),
                     child: Text(
@@ -302,14 +342,15 @@ class _MyWorkSectionState extends State<MyWorkSection> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.assignments.isEmpty) return const SizedBox.shrink();
+    if (widget.assignments.isEmpty && _monthAssignments == null) {
+      return const SizedBox.shrink();
+    }
     final next = _next;
-    final records = [...widget.assignments]
-      ..sort(
-        (a, b) => '${(b['slot'] as Map?)?['work_date'] ?? ''}'.compareTo(
-          '${(a['slot'] as Map?)?['work_date'] ?? ''}',
-        ),
-      );
+    final records = [...widget.assignments]..sort(
+      (a, b) => '${(b['slot'] as Map?)?['work_date'] ?? ''}'.compareTo(
+        '${(a['slot'] as Map?)?['work_date'] ?? ''}',
+      ),
+    );
     final tomorrow = _tomorrow;
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
@@ -347,9 +388,10 @@ class _MyWorkSectionState extends State<MyWorkSection> {
                     .add(const Duration(hours: 9))
                     .toIso8601String()
                     .substring(0, 10);
-                final date = slot['work_date'] == today
-                    ? '오늘'
-                    : _when(slot['work_date']);
+                final date =
+                    slot['work_date'] == today
+                        ? '오늘'
+                        : _when(slot['work_date']);
                 return Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
@@ -468,18 +510,20 @@ class _MyWorkSectionState extends State<MyWorkSection> {
                     children: [
                       Expanded(
                         child: OutlinedButton(
-                          onPressed: _busy
-                              ? null
-                              : () => _answerTomorrow(tomorrow, false),
+                          onPressed:
+                              _busy
+                                  ? null
+                                  : () => _answerTomorrow(tomorrow, false),
                           child: const Text('못 가요'),
                         ),
                       ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: FilledButton(
-                          onPressed: _busy
-                              ? null
-                              : () => _answerTomorrow(tomorrow, true),
+                          onPressed:
+                              _busy
+                                  ? null
+                                  : () => _answerTomorrow(tomorrow, true),
                           child: const Text('갈게요'),
                         ),
                       ),
@@ -570,14 +614,15 @@ class _MyWorkSectionState extends State<MyWorkSection> {
     final first = DateTime(_month.year, _month.month);
     final days = DateTime(_month.year, _month.month + 1, 0).day;
     final offset = first.weekday % 7;
-    final rows = _active
-        .where(
-          (a) =>
-              ((a['slot'] as Map?)?['work_date']?.toString() ?? '').startsWith(
-                '${_month.year}-${_month.month.toString().padLeft(2, '0')}',
-              ),
-        )
-        .toList();
+    final rows =
+        _active
+            .where(
+              (a) => ((a['slot'] as Map?)?['work_date']?.toString() ?? '')
+                  .startsWith(
+                    '${_month.year}-${_month.month.toString().padLeft(2, '0')}',
+                  ),
+            )
+            .toList();
     final byDate = <int, List<Map<String, dynamic>>>{};
     for (final a in rows) {
       final day = int.tryParse(
@@ -598,9 +643,7 @@ class _MyWorkSectionState extends State<MyWorkSection> {
             children: [
               IconButton(
                 tooltip: '이전 달',
-                onPressed: () => setState(
-                  () => _month = DateTime(_month.year, _month.month - 1),
-                ),
+                onPressed: () => _moveMonth(-1),
                 icon: const Icon(Icons.chevron_left),
               ),
               Expanded(
@@ -612,13 +655,12 @@ class _MyWorkSectionState extends State<MyWorkSection> {
               ),
               IconButton(
                 tooltip: '다음 달',
-                onPressed: () => setState(
-                  () => _month = DateTime(_month.year, _month.month + 1),
-                ),
+                onPressed: () => _moveMonth(1),
                 icon: const Icon(Icons.chevron_right),
               ),
             ],
           ),
+          if (_monthLoading) const LinearProgressIndicator(),
           Row(
             children: [
               for (final d in '일월화수목금토'.split(''))
@@ -695,15 +737,15 @@ class _MyWorkSectionState extends State<MyWorkSection> {
 
   Widget _timeSummary() {
     final key = '${_month.year}-${_month.month.toString().padLeft(2, '0')}';
-    final rows = _active
-        .where(
-          (a) =>
-              ((a['slot'] as Map?)?['work_date']?.toString() ?? '').startsWith(
-                key,
-              ) &&
-              (a['record'] as Map?)?['out_at'] != null,
-        )
-        .toList();
+    final rows =
+        _active
+            .where(
+              (a) =>
+                  ((a['slot'] as Map?)?['work_date']?.toString() ?? '')
+                      .startsWith(key) &&
+                  (a['record'] as Map?)?['out_at'] != null,
+            )
+            .toList();
     final minutes = rows.fold<int>(
       0,
       (n, a) => n + _minutes((a['record'] as Map?)?['work_min']),
@@ -720,10 +762,7 @@ class _MyWorkSectionState extends State<MyWorkSection> {
           Text('${_month.month}월 일한 시간', style: AppTextStyles.h3),
           const SizedBox(height: 8),
           Text(_length(minutes), style: AppTextStyles.h2),
-          const Text(
-            '퇴근 기록이 있는 근무 기준 · 최근 14일 전부터 받은 기록',
-            style: AppTextStyles.body2,
-          ),
+          const Text('퇴근 기록이 있는 근무 기준 · 선택한 달 기록', style: AppTextStyles.body2),
           const SizedBox(height: 12),
           for (final a in rows)
             ListTile(

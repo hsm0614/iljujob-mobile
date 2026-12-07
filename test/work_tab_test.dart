@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:iljujob/data/services/ari_board_service.dart';
+import 'package:iljujob/data/services/ari_service.dart';
 import 'package:iljujob/presentation/ari/work_tab/work_tab.dart';
 
 class FixtureService extends AriBoardService {
@@ -13,6 +14,7 @@ class FixtureService extends AriBoardService {
     File('test/fixtures/work_tab/one_site.json').readAsStringSync(),
   );
   final requests = <String>[];
+  final bodies = <BoardJson?>[];
 
   @override
   Future<BoardJson> request(
@@ -21,6 +23,26 @@ class FixtureService extends AriBoardService {
     BoardJson? body,
   ]) async {
     requests.add('$method $path');
+    bodies.add(body);
+    if (path == '/staff/1')
+      return {
+        'id': 1,
+        'name': '민지',
+        'phone': '01012345678',
+        'status': 'active',
+        'health_cert_until': null,
+        'memo': null,
+        'schedules': [],
+        'recent': [],
+        'corrections': [],
+        'contract': null,
+      };
+    if (path == '/staff?status=left')
+      return {
+        'staff': [
+          {'id': 4, 'name': '지민', 'status': 'left', 'ended_on': '2026-12-01'},
+        ],
+      };
     return data[Uri.parse(path).path] ?? {};
   }
 }
@@ -101,14 +123,58 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('직원: 현재 명단과 사람 화면의 준비 중 표시', (tester) async {
-    await pumpOwner(tester, FixtureService(), initialTab: 3);
+  testWidgets('직원: 상태 전환과 사람 상세', (tester) async {
+    final service = FixtureService();
+    await pumpOwner(tester, service, initialTab: 3);
     expect(find.text('일하는 중 3'), findsOneWidget);
     await tester.tap(find.text('민지').first);
     await tester.pumpAndSettle();
-    expect(find.text('보건증 만료'), findsOneWidget);
+    expect(find.text('보건증 만료일'), findsOneWidget);
     expect(find.text('문서함'), findsOneWidget);
-    expect(find.text('준비 중'), findsWidgets);
+    expect(find.text('준비 중'), findsOneWidget);
+    expect(service.requests, contains('GET /staff/1'));
+    await tester.tap(find.text('메모'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).last, '다음 달 연락');
+    await tester.tap(find.text('저장'));
+    await tester.pumpAndSettle();
+    expect(service.requests, contains('PATCH /staff/1'));
+    expect(service.bodies[service.requests.indexOf('PATCH /staff/1')], {
+      'memo': '다음 달 연락',
+    });
+    await tester.tap(find.text('그만둔'));
+    await tester.pumpAndSettle();
+    expect(service.requests, contains('GET /staff?status=left'));
+    expect(find.text('지민'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  test('복사 본문과 달 조회 경로', () async {
+    final service = FixtureService();
+    await service.copySlots('2026-11-01', '2026-12-01', 'month');
+    expect(service.requests.last, 'POST /slots/copy');
+    expect(service.bodies.last, {
+      'source_from': '2026-11-01',
+      'target_from': '2026-12-01',
+      'unit': 'month',
+    });
+    await service.updateStaff(4, {
+      'status': 'left',
+      'ended_on': '2026-12-07',
+      'rehire': 'maybe',
+    });
+    expect(service.requests.last, 'PATCH /staff/4');
+    expect(service.bodies.last, {
+      'status': 'left',
+      'ended_on': '2026-12-07',
+      'rehire': 'maybe',
+    });
+    await service.update(9, {'kind': '주방'});
+    expect(service.requests.last, 'PATCH /slots/9');
+    expect(service.bodies.last, {'kind': '주방'});
+    expect(
+      AriService.meRangePath(DateTime(2026, 12)),
+      '/me?from=2026-12-01&to=2026-12-31',
+    );
   });
 }

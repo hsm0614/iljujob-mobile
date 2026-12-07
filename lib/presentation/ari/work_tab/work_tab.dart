@@ -224,7 +224,11 @@ class _WorkTabState extends State<WorkTab> {
         filter,
       );
     }
-    if (tab == 0 || tab == 3) requests['staff'] = api.request('GET', '/staff');
+    if (tab == 0 || tab == 3) {
+      requests['staff'] = api.staff(
+        tab == 3 && formerStaff ? 'left' : 'active',
+      );
+    }
     if (tab == 2) {
       final month = payPeriod == '이번 달';
       final from =
@@ -1086,41 +1090,47 @@ class _WorkTabState extends State<WorkTab> {
           spacing: 8,
           children: [
             ChoiceChip(
-              label: Text('일하는 중 ${staff.length}'),
+              label: Text('일하는 중${formerStaff ? '' : ' ${staff.length}'}'),
               selected: !formerStaff,
-              onSelected: (_) => setState(() => formerStaff = false),
+              onSelected: (_) {
+                setState(() => formerStaff = false);
+                refresh();
+              },
             ),
             ChoiceChip(
-              label: const Text('그만둔'),
+              label: Text('그만둔${formerStaff ? ' ${staff.length}' : ''}'),
               selected: formerStaff,
-              onSelected: (_) => setState(() => formerStaff = true),
+              onSelected: (_) {
+                setState(() => formerStaff = true);
+                refresh();
+              },
             ),
           ],
         ),
-        if (formerStaff) const Text('그만둔 직원 명단은 준비 중이에요.'),
       ]),
-      if (!formerStaff) ...[
-        _card([
-          _heading('출근 방법'),
-          const Text('앱이 있는 직원 → 앱에서 [출근하기]'),
-          const Text('앱이 없는 직원 → 아래 직원의 [출근 링크]를 문자로 보내세요'),
-          Row(
-            children: [
-              const Expanded(child: Text('여러 명이 한곳에서 → 가게에 QR 붙여 두기')),
-              OutlinedButton(
-                style: _borderButton,
-                onPressed:
-                    () => Navigator.push(
-                      context,
-                      MaterialPageRoute<void>(
-                        builder: (_) => const AriQrScreen(),
+      ...[
+        if (!formerStaff)
+          _card([
+            _heading('출근 방법'),
+            const Text('앱이 있는 직원 → 앱에서 [출근하기]'),
+            const Text('앱이 없는 직원 → 아래 직원의 [출근 링크]를 문자로 보내세요'),
+            Row(
+              children: [
+                const Expanded(child: Text('여러 명이 한곳에서 → 가게에 QR 붙여 두기')),
+                OutlinedButton(
+                  style: _borderButton,
+                  onPressed:
+                      () => Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) => const AriQrScreen(),
+                        ),
                       ),
-                    ),
-                child: const Text('출퇴근 QR'),
-              ),
-            ],
-          ),
-        ]),
+                  child: const Text('출퇴근 QR'),
+                ),
+              ],
+            ),
+          ]),
         _card([
           _heading("${sites.length > 1 ? '내 사람' : '우리 직원'} ${people.length}명"),
           if (people.isEmpty) const Text('등록된 사람이 없어요.'),
@@ -1139,7 +1149,7 @@ class _WorkTabState extends State<WorkTab> {
                     (assignedSites.firstOrNull?['color_idx'] ?? 0) as int;
                 final name = p['name'] as String;
                 return ListTile(
-                  onTap: () => _personSheet(p, s, slots),
+                  onTap: () => run(() => _personSheet(p, slots)),
                   contentPadding: EdgeInsets.zero,
                   leading: CircleAvatar(
                     radius: 15,
@@ -1158,7 +1168,10 @@ class _WorkTabState extends State<WorkTab> {
                       Text(
                         [
                           if (p['role'] != null) p['role'],
-                          if (p['wage'] != null) '시급 ${_won(p['wage'])}',
+                          if (s?['hourly_wage'] != null)
+                            '시급 ${_won(s!['hourly_wage'])}',
+                          if (formerStaff && s?['ended_on'] != null)
+                            '마지막 날 ${s!['ended_on']}',
                           if (s?['phone'] != null)
                             s!['phone'].toString().replaceFirstMapped(
                               RegExp(r'^(01\d)(\d{3,4})(\d{4})$'),
@@ -1198,7 +1211,9 @@ class _WorkTabState extends State<WorkTab> {
                     ],
                   ),
                   trailing:
-                      usesApp(p)
+                      formerStaff
+                          ? null
+                          : usesApp(p)
                           ? const Text('앱으로 출근해요', style: AppTextStyles.caption)
                           : OutlinedButton(
                             style: OutlinedButton.styleFrom(
@@ -1225,54 +1240,210 @@ class _WorkTabState extends State<WorkTab> {
               },
             ),
         ]),
-        AppPrimaryButton(
-          label: sites.length > 1 ? '사람 추가' : '직원 추가',
-          onPressed:
-              () => run(() async {
-                await showAriAddStaffSheet(context);
-              }),
-        ),
-        const SizedBox(height: 8),
-        OutlinedButton(
-          style: _borderButton,
-          onPressed: () => run(addSite),
-          child: const Text('다른 현장 추가'),
-        ),
+        if (!formerStaff)
+          AppPrimaryButton(
+            label: sites.length > 1 ? '사람 추가' : '직원 추가',
+            onPressed:
+                () => run(() async {
+                  await showAriAddStaffSheet(context);
+                }),
+          ),
+        if (!formerStaff) const SizedBox(height: 8),
+        if (!formerStaff)
+          OutlinedButton(
+            style: _borderButton,
+            onPressed: () => run(addSite),
+            child: const Text('다른 현장 추가'),
+          ),
       ],
     ];
   }
 
-  Future<void> _personSheet(
-    BoardJson person,
-    BoardJson? staff,
-    List<BoardJson> slots,
-  ) => showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    builder:
-        (ctx) => AppSheetFrame(
-          title: person['name']?.toString() ?? '직원',
-          body: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                title: const Text('근무 정보'),
-                subtitle: Text(
-                  '이번 주 ${slots.length}건 · ${staff?['phone'] ?? '전화번호 없음'}',
-                ),
-              ),
-              const ListTile(title: Text('근로계약서'), subtitle: Text('준비 중')),
-              const ListTile(title: Text('보건증 만료'), subtitle: Text('준비 중')),
-              const ListTile(title: Text('문서함'), subtitle: Text('준비 중')),
-              const ListTile(
-                title: Text('고친 기록'),
-                subtitle: Text('근무 상세에서 확인해요'),
-              ),
-              const ListTile(title: Text('그만둠 처리'), subtitle: Text('준비 중')),
-            ],
-          ),
+  Future<void> _editStaffText(
+    int id,
+    String key,
+    String title,
+    String? value,
+  ) async {
+    var text = value ?? '';
+    final ok = await showAppSheet(
+      context,
+      title: title,
+      confirmLabel: '저장',
+      cancelLabel: '취소',
+      child: TextFormField(
+        initialValue: text,
+        maxLength: key == 'memo' ? 300 : null,
+        decoration: InputDecoration(
+          hintText: key == 'memo' ? '사장님만 보는 메모예요' : null,
         ),
-  );
+        onChanged: (v) => text = v,
+      ),
+    );
+    if (ok) {
+      await api.updateStaff(id, {key: text.trim()});
+      if (mounted) {
+        Navigator.pop(context);
+        refresh();
+      }
+    }
+  }
+
+  Future<void> _leaveStaff(int id) async {
+    final last = await showDatePicker(
+      context: context,
+      initialDate: DateTime.now(),
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2100),
+    );
+    if (last == null || !mounted) return;
+    String? rehire;
+    await showModalBottomSheet<void>(
+      context: context,
+      builder:
+          (sheet) => AppSheetFrame(
+            title: '다시 함께 일하고 싶나요?',
+            body: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final choice in [
+                  ('yes', '네'),
+                  ('maybe', '나중에'),
+                  ('no', '아니요'),
+                ])
+                  ListTile(
+                    title: Text(choice.$2),
+                    onTap: () {
+                      rehire = choice.$1;
+                      Navigator.pop(sheet);
+                    },
+                  ),
+              ],
+            ),
+          ),
+    );
+    if (rehire == null || !mounted) return;
+    await api.updateStaff(id, {
+      'status': 'left',
+      'ended_on': ariYmd(last),
+      'rehire': rehire,
+    });
+    if (mounted) {
+      Navigator.pop(context);
+      refresh();
+    }
+  }
+
+  Future<void> _personSheet(BoardJson person, List<BoardJson> slots) async {
+    final id = (person['staff_id'] as num).toInt();
+    final detail = await api.staffDetail(id);
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder:
+          (ctx) => AppSheetFrame(
+            title: detail['name']?.toString() ?? '직원',
+            body: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ListTile(
+                  title: const Text('근무 정보'),
+                  subtitle: Text(
+                    '이번 주 ${slots.length}건 · ${detail['phone'] ?? '전화번호 없음'}'
+                    '${detail['hourly_wage'] == null ? '' : ' · 시급 ${_won(detail['hourly_wage'])}'}',
+                  ),
+                ),
+                ListTile(
+                  title: const Text('근로계약서'),
+                  subtitle: Text(
+                    detail['contract'] == null
+                        ? '계약서 없음'
+                        : '${(detail['contract'] as Map)['status']}',
+                  ),
+                ),
+                ListTile(
+                  title: const Text('보건증 만료일'),
+                  subtitle: Text('${detail['health_cert_until'] ?? '날짜 없음'}'),
+                  onTap: () async {
+                    final picked = await showDatePicker(
+                      context: ctx,
+                      initialDate:
+                          DateTime.tryParse('${detail['health_cert_until']}') ??
+                          DateTime.now(),
+                      firstDate: DateTime(2020),
+                      lastDate: DateTime(2100),
+                    );
+                    if (picked == null) return;
+                    await api.updateStaff(id, {
+                      'health_cert_until': ariYmd(picked),
+                    });
+                    if (ctx.mounted) {
+                      Navigator.pop(ctx);
+                      refresh();
+                    }
+                  },
+                ),
+                const ListTile(title: Text('문서함'), subtitle: Text('준비 중')),
+                ListTile(
+                  title: const Text('메모'),
+                  subtitle: Text(
+                    '${detail['memo'] == null || '${detail['memo']}'.isEmpty ? '' : '${detail['memo']}\n'}사장님만 보는 메모예요',
+                  ),
+                  onTap:
+                      () => _editStaffText(
+                        id,
+                        'memo',
+                        '메모',
+                        detail['memo']?.toString(),
+                      ),
+                ),
+                ListTile(
+                  title: const Text('근무표'),
+                  subtitle: Text('${boardRows(detail['schedules']).length}건'),
+                ),
+                for (final schedule in boardRows(detail['schedules']))
+                  Text(
+                    '${schedule['weekdays']} · ${schedule['start_time']}–${schedule['end_time']}',
+                  ),
+                ListTile(
+                  title: const Text('최근 기록'),
+                  subtitle: Text('${boardRows(detail['recent']).length}건'),
+                ),
+                for (final record in boardRows(detail['recent']))
+                  Text(
+                    '${record['work_date']} · ${record['start_time']}–${record['end_time']}',
+                  ),
+                ListTile(
+                  title: const Text('고친 기록'),
+                  subtitle: Text('${boardRows(detail['corrections']).length}건'),
+                ),
+                for (final correction in boardRows(detail['corrections']))
+                  Text(
+                    '${correction['status']} · ${correction['reason'] ?? ''}',
+                  ),
+                if (detail['status'] == 'left')
+                  ListTile(
+                    title: const Text('그만둔 날'),
+                    subtitle: Text(
+                      '${detail['ended_on'] ?? '—'} · 다시 함께 ${switch (detail['rehire']) {
+                        'yes' => '네',
+                        'maybe' => '나중에',
+                        'no' => '아니요',
+                        _ => '미정',
+                      }}',
+                    ),
+                  )
+                else
+                  ListTile(
+                    title: const Text('그만둠 처리'),
+                    onTap: () => _leaveStaff(id),
+                  ),
+              ],
+            ),
+          ),
+    );
+  }
 
   List<Widget> payReasons(
     List<BoardJson> shifts,

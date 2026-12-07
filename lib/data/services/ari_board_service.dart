@@ -99,6 +99,17 @@ class AriBoardService {
   );
   Future<BoardJson> publish(String from) =>
       request('POST', '/week/publish', {'from': from});
+  Future<BoardJson> staff(String status) =>
+      request('GET', '/staff?status=$status');
+  Future<BoardJson> staffDetail(int id) => request('GET', '/staff/$id');
+  Future<BoardJson> updateStaff(int id, BoardJson fields) =>
+      request('PATCH', '/staff/$id', fields);
+  Future<BoardJson> copySlots(String source, String target, String unit) =>
+      request('POST', '/slots/copy', {
+        'source_from': source,
+        'target_from': target,
+        'unit': unit,
+      });
   Future<BoardJson> update(int id, BoardJson fields) =>
       request('PATCH', '/slots/$id', fields);
   Future<BoardJson> remove(int id) => request('DELETE', '/slots/$id');
@@ -129,18 +140,18 @@ class AriBoardService {
     return assignment == null
         ? request('POST', '/slots/$slot/ask', {'staff_ids': staff})
         : request('POST', '/assignments/$assignment/replace', {
-          'staff_ids': staff,
-          'worker_ids': [
-            for (final p in people)
-              if (p['staff_id'] == null) p['worker_id'],
-          ],
-        });
+            'staff_ids': staff,
+            'worker_ids': [
+              for (final p in people)
+                if (p['staff_id'] == null) p['worker_id'],
+            ],
+          });
   }
 }
 
 int? confirmedBase(Map record) =>
     record['pay_status'] == 'ok' &&
-            (record['pay_type'] == null || record['pay_type'] == '시급') &&
-            record['pay_krw'] is num
-        ? (record['pay_krw'] as num).toInt()
-        : null;
+        (record['pay_type'] == null || record['pay_type'] == '시급') &&
+        record['pay_krw'] is num
+    ? (record['pay_krw'] as num).toInt()
+    : null;
