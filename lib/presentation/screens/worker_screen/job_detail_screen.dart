@@ -1073,6 +1073,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                               ? null
                               : _phoneApply,
                           label: '전화로 지원',
+                          icon: Icons.call_outlined,
                       ),
                     )
                   else
@@ -1881,6 +1882,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                     () =>
                         _openKakaoDirections(lat, lng, name: widget.job.title),
                 label: '길찾기',
+                icon: Icons.directions_outlined,
               ),
             ),
             const SizedBox(width: 10),
@@ -1888,6 +1890,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
               child: AppGrayButton(
                 onPressed: () => _copyAddress(copyText),
                 label: '주소 복사',
+                icon: Icons.copy_rounded,
               ),
             ),
           ],

@@ -63,12 +63,18 @@ class AppGrayButton extends StatelessWidget {
   final String label;
   final VoidCallback? onPressed;
   final double height;
+  /// 글자 앞 작은 선 아이콘(길찾기·전화·공유처럼 무엇을 하는지 아이콘이 돕는 버튼만)
+  final IconData? icon;
   const AppGrayButton({
     super.key,
     required this.label,
     required this.onPressed,
     this.height = 44,
+    this.icon,
   });
+
+  Color get _fg =>
+      onPressed == null ? AppColors.textDisabled : AppColors.textBody;
 
   @override
   Widget build(BuildContext context) => AppPressScale(
@@ -83,18 +89,27 @@ class AppGrayButton extends StatelessWidget {
           borderRadius: BorderRadius.circular(10),
           onTap: onPressed,
           child: Center(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color:
-                    onPressed == null
-                        ? AppColors.textDisabled
-                        : AppColors.textBody,
-              ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (icon != null) ...[
+                  Icon(icon, size: 17, color: _fg),
+                  const SizedBox(width: 5),
+                ],
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: 'NotoSansKR',
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: _fg,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),

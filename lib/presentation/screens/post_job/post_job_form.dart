@@ -1047,6 +1047,7 @@ class _PostJobFormState extends State<PostJobForm>
                     const SizedBox(height: 8),
                     AppGrayButton(
                       label: '단골·동네에 공고 퍼뜨리기',
+                      icon: Icons.ios_share_rounded,
                       height: 52,
                       onPressed: () async {
                         final job = await JobService.fetchJobByIdWithToken(
@@ -2466,6 +2467,7 @@ class _PostJobFormState extends State<PostJobForm>
 
   Widget _gpsButton() => AppGrayButton(
     label: _gpsLoading ? '위치 찾는 중…' : '지금 있는 곳으로 찾기',
+    icon: Icons.my_location_rounded,
     onPressed: _gpsLoading ? null : _useCurrentLocation,
     height: 48,
   );
@@ -2703,6 +2705,7 @@ class _PostJobFormState extends State<PostJobForm>
           ),
         AppGrayButton(
           label: canAdd ? '근무지 추가' : '최대 ${_maxExtraLocations + 1}곳까지 가능해요',
+          icon: canAdd ? Icons.add_rounded : null,
           onPressed: canAdd ? _addExtraLocation : null,
         ),
       ],

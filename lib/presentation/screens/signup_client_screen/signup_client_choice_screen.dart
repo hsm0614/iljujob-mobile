@@ -297,6 +297,7 @@ class _SignupClientChoiceScreenState extends State<SignupClientChoiceScreen> {
                         // 휴대폰은 보조 — 카카오·애플 옆에 파란 버튼이 하나 더 있어 셋이 경쟁했다
                         AppGrayButton(
                           label: '휴대폰 번호로 시작하기',
+                          icon: Icons.phone_iphone,
                           onPressed: _loading ? null : _goPhone,
                           height: 52,
                         ),
