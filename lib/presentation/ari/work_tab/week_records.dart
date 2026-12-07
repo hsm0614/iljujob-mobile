@@ -5,8 +5,10 @@ List<BoardJson> _weekDays(BoardJson data) {
   if (records.isNotEmpty) return records;
   final direct = boardRows(data['days']);
   if (direct.isNotEmpty) return direct;
-  return [for (final p in boardRows(data['people']))
-    for (final d in boardRows(p['days'])) {'name': p['name'], ...d}];
+  return [
+    for (final p in boardRows(data['people']))
+      for (final d in boardRows(p['days'])) {'name': p['name'], ...d},
+  ];
 }
 
 class WeekRecordsScreen extends StatefulWidget {
@@ -43,7 +45,9 @@ class _WeekRecordsScreenState extends State<WeekRecordsScreen> {
       var confirmed = 0;
       for (var i = 0; i < items.length; i += 100) {
         final end = i + 100 < items.length ? i + 100 : items.length;
-        final response = await widget.service.confirmRecords(items.sublist(i, end));
+        final response = await widget.service.confirmRecords(
+          items.sublist(i, end),
+        );
         confirmed += boardRows(response['confirmed']).length;
       }
       final remaining = days.length - confirmed;
@@ -60,6 +64,17 @@ class _WeekRecordsScreenState extends State<WeekRecordsScreen> {
     }
   }
 
+  int workedDays(BoardJson person) {
+    final dates =
+        boardRows(person['days'])
+            .where((d) => d['in_at'] != null)
+            .map((d) => d['work_date'])
+            .whereType<String>()
+            .toSet();
+    final reported = person['worked_days'] as int? ?? 0;
+    return dates.length > reported ? dates.length : reported;
+  }
+
   Widget dayRow(BoardJson d) {
     final reasons =
         (d['reasons'] as List?)?.map((e) => '$e').toList() ?? const <String>[];
@@ -67,7 +82,7 @@ class _WeekRecordsScreenState extends State<WeekRecordsScreen> {
     return ListTile(
       contentPadding: EdgeInsets.zero,
       title: Text(
-        '${d['name'] ?? ''} · ${d['work_date'] ?? ''}',
+        '${d['name'] ?? ''} · ${_shortDay(d['work_date'])}',
         style: AppTextStyles.body2,
       ),
       subtitle: Text(
@@ -78,20 +93,21 @@ class _WeekRecordsScreenState extends State<WeekRecordsScreen> {
         ].join(' · '),
         style: AppTextStyles.caption,
       ),
-      trailing: id == null
-          ? null
-          : TextButton(
-              onPressed: () async {
-                await Navigator.push(
-                  context,
-                  MaterialPageRoute<void>(
-                    builder: (_) => AriAssignmentScreen(id: id),
-                  ),
-                );
-                reload();
-              },
-              child: const Text('기록 보기'),
-            ),
+      trailing:
+          id == null
+              ? null
+              : TextButton(
+                onPressed: () async {
+                  await Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => AriAssignmentScreen(id: id),
+                    ),
+                  );
+                  reload();
+                },
+                child: const Text('기록 보기'),
+              ),
     );
   }
 
@@ -104,20 +120,20 @@ class _WeekRecordsScreenState extends State<WeekRecordsScreen> {
         if (!snap.hasData)
           return snap.hasError
               ? Center(
-                  child: TextButton(
-                    onPressed: reload,
-                    child: const Text('다시 불러오기'),
-                  ),
-                )
+                child: TextButton(
+                  onPressed: reload,
+                  child: const Text('다시 불러오기'),
+                ),
+              )
               : const AppSkeletonList();
         final data = snap.requireData;
         final days = _weekDays(data);
-        final needs = days
-            .where((d) => (d['reasons'] as List?)?.isNotEmpty == true)
-            .toList();
-        final confirmable = days
-            .where((d) => d['confirmable'] == true)
-            .toList();
+        final needs =
+            days
+                .where((d) => (d['reasons'] as List?)?.isNotEmpty == true)
+                .toList();
+        final confirmable =
+            days.where((d) => d['confirmable'] == true).toList();
         final people = boardRows(data['people']);
         return Column(
           children: [
@@ -138,48 +154,48 @@ class _WeekRecordsScreenState extends State<WeekRecordsScreen> {
                       for (final d in needs) dayRow(d),
                     ]),
                   _heading('사람별 기록'),
-                  for (final p in people)
-                    _card([
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(
-                          '${p['name'] ?? ''}',
-                          style: AppTextStyles.body2,
-                        ),
-                        subtitle: Text(
-                          '${p['worked_days'] ?? 0}일 · ${p['work_min'] ?? 0}분',
-                          style: AppTextStyles.caption,
-                        ),
-                        trailing: Icon(
-                          expanded.contains(p['staff_id'])
-                              ? Icons.expand_less
-                              : Icons.expand_more,
-                        ),
-                        onTap: () => setState(
-                          () => expanded.contains(p['staff_id'])
-                              ? expanded.remove(p['staff_id'])
-                              : expanded.add(p['staff_id']),
-                        ),
+                  for (final p in people) ...[
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                        "${p['name'] ?? ''} · ${workedDays(p)}일 · ${ariMinutes(p['work_min'] ?? 0)}",
+                        style: AppTextStyles.body2,
                       ),
-                      if (expanded.contains(p['staff_id']))
-                        for (final d in boardRows(p['days'])) dayRow({'name': p['name'], ...d}),
-                    ]),
+                      trailing: Icon(
+                        expanded.contains(p['staff_id'])
+                            ? Icons.expand_less
+                            : Icons.expand_more,
+                      ),
+                      onTap:
+                          () => setState(
+                            () =>
+                                expanded.contains(p['staff_id'])
+                                    ? expanded.remove(p['staff_id'])
+                                    : expanded.add(p['staff_id']),
+                          ),
+                    ),
+                    if (expanded.contains(p['staff_id']))
+                      for (final d in boardRows(p['days']))
+                        dayRow({'name': p['name'], ...d}),
+                  ],
                 ],
               ),
             ),
-            SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: AppPrimaryButton(
-                  label: '나머지 ${confirmable.length}건 모두 맞아요',
-                  onPressed: confirmable.isEmpty || busy
-                      ? null
-                      : () => confirm(days),
-                  loading: busy,
+            if (confirmable.isNotEmpty)
+              SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: AppPrimaryButton(
+                    label: '나머지 ${confirmable.length}건 모두 맞아요',
+                    onPressed:
+                        confirmable.isEmpty || busy
+                            ? null
+                            : () => confirm(days),
+                    loading: busy,
+                  ),
                 ),
               ),
-            ),
           ],
         );
       },

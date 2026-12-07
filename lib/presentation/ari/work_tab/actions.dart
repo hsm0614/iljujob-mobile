@@ -111,7 +111,9 @@ extension _WorkActions on _WorkTabState {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                _heading("${s['name']} · ${s['start']}–${s['end']}"),
+                _heading(
+                  "${_shortDay(s['date'])} ${s['name']} · ${_timeRange(s)}",
+                ),
                 for (final a in [
                   '시간 바꾸기',
                   '대타 찾기',
@@ -122,7 +124,18 @@ extension _WorkActions on _WorkTabState {
                     '이날 쉬는 날로',
                   '빼기',
                 ])
-                  ListTile(title: Text(a), onTap: () => Navigator.pop(ctx, a)),
+                  ListTile(
+                    title: Text(
+                      a,
+                      style:
+                          a == '빼기'
+                              ? AppTextStyles.body1.copyWith(
+                                color: AppColors.error,
+                              )
+                              : null,
+                    ),
+                    onTap: () => Navigator.pop(ctx, a),
+                  ),
               ],
             ),
           ),

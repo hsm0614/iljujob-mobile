@@ -28,7 +28,7 @@ extension _WorkWeek on _WorkTabState {
         open = boardRows(week['open']),
         slots = weekSlots(week).toList();
     final bySite = sites.length > 1 && weekBySite;
-    final compact = MediaQuery.sizeOf(context).width <= 320;
+    final missing = shifts.where((s) => confirmedBase(s) == null).length;
     Widget block(
       String label,
       VoidCallback tap, {
@@ -45,7 +45,7 @@ extension _WorkWeek on _WorkTabState {
               vacant
                   ? AppColors.warningLight
                   : color == null
-                  ? AppColors.bgSoft
+                  ? Colors.transparent
                   : workFills[color % 4],
           borderRadius: BorderRadius.circular(AppRadius.xs),
           child: InkWell(
@@ -54,20 +54,21 @@ extension _WorkWeek on _WorkTabState {
             child: Container(
               constraints: const BoxConstraints(minHeight: 44),
               alignment: Alignment.center,
-              padding: const EdgeInsets.all(3),
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: AppTextStyles.captionBold.copyWith(
-                  fontSize: compact ? 9 : 10,
-                  color:
-                      vacant
-                          ? AppColors.warningDark
-                          : color == null
-                          ? AppColors.primaryDark
-                          : workColors[color % 4],
+              padding: const EdgeInsets.symmetric(horizontal: 1),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  style: AppTextStyles.captionBold.copyWith(
+                    fontSize: AppFontSize.caption,
+                    color:
+                        vacant
+                            ? AppColors.warningDark
+                            : color == null
+                            ? AppColors.primaryDark
+                            : workColors[color % 4],
+                  ),
                 ),
               ),
             ),
@@ -92,11 +93,8 @@ extension _WorkWeek on _WorkTabState {
     Widget slotBlock(BoardJson s) {
       final site = sites.where((x) => x['id'] == s['site_id']).firstOrNull;
       final role = s['role'];
-      String shortTime(Object? value) => '${value ?? ''}'.split(':').first;
       return block(
-        compact
-            ? shortTime(s['start'])
-            : '${shortTime(s['start'])}–${shortTime(s['end'])}',
+        _timeRange(s),
         () => run(() => slotMenu(s, week, sites)),
         color:
             sites.length > 1
@@ -261,20 +259,20 @@ extension _WorkWeek on _WorkTabState {
                       );
                       final bases =
                           rows.map(confirmedBase).whereType<int>().toList();
-                      return Text(
-                        [
+                      return FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
                           bases.isEmpty
                               ? '—'
-                              : _won(bases.fold<int>(0, (a, b) => a + b)),
-                          if (bases.length < rows.length)
-                            '계산 안 된 ${rows.length - bases.length}건',
-                        ].join('\n'),
-                        style: AppTextStyles.caption,
+                              : "${NumberFormat('0.#').format(bases.fold<int>(0, (a, b) => a + b) / 10000)}만",
+                          style: AppTextStyles.caption,
+                        ),
                       );
                     }),
                   ],
                 ),
           ),
+        if (missing > 0) Text('계산 안 된 $missing건', style: AppTextStyles.caption),
       ]),
       if (slots.isNotEmpty) addButton,
     ];
