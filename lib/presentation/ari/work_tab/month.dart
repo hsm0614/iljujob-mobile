@@ -102,15 +102,6 @@ extension _WorkMonth on _WorkTabState {
         ),
     ];
     return [
-      if (sites.length > 1)
-        Align(
-          alignment: Alignment.centerLeft,
-          child: AppHeadPill(
-            '${sites.where((s) => s['id'] == selectedSite).firstOrNull?['name'] ?? '모든 업장'} ▾',
-            filled: false,
-            onPressed: () => _chooseSite(sites),
-          ),
-        ),
       if (firstVacant != null)
         Padding(
           padding: const EdgeInsets.only(bottom: 8),
@@ -264,7 +255,7 @@ extension _WorkMonth on _WorkTabState {
             body: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                AppRow(title: '모든 업장', onTap: () => Navigator.pop(ctx, -1)),
+                AppRow(title: '모든 현장', onTap: () => Navigator.pop(ctx, -1)),
                 for (final s in sites)
                   AppRow(
                     title: '${s['name']}',

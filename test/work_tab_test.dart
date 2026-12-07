@@ -90,7 +90,8 @@ void main() {
     for (final tab in ['근무표', '출퇴근', '급여', '직원']) {
       expect(find.text(tab), findsOneWidget);
     }
-    expect(find.text('2026.12'), findsOneWidget);
+    expect(find.text('2026년 12월'), findsOneWidget);
+    expect(find.text('근무'), findsOneWidget); // 지원자 칸과 같은 앱바 제목(12-07)
     expect(find.byKey(const ValueKey('work-day-2026-12-07')), findsOneWidget);
     expect(
       service.requests.where((s) => s.contains('/board/week?')).length,

@@ -492,33 +492,28 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
         ..add(_gap);
     }
     // 대신 적기·고치기는 '기록이 틀려요' 뒤로. 기록이 빈 채 끝난 근무(needs_check)는 고칠 것뿐이라 바로 보인다
-    final needIn = a['status'] == 'active' && !mine.any((p) => p['kind'] == 'in');
-    final needOut = a['status'] == 'active' && !mine.any((p) => p['kind'] == 'out');
+    // 이미 찍힌 시각은 다시 '대신 적기'로 묻지 않는다 — 틀렸으면 [고치기](12-07 대표 "버튼·UI 별로")
+    final needIn = a['status'] == 'active' && r['in_at'] == null && !mine.any((p) => p['kind'] == 'in');
+    final needOut = a['status'] == 'active' && r['out_at'] == null && !mine.any((p) => p['kind'] == 'out');
     final ownOpen = (a['open_correction'] as Map?)?['by_side'] == 'owner' && a['open_correction']['status'] == 'open';
     if (_fixOpen || r['state'] == 'needs_check') {
-      if (needIn || needOut) {
-        out
-          ..add(
-            Row(
-              children: [
-                if (needIn) Expanded(child: _outline('출근 대신 적기', () => _ownerPunch('in'))),
-                if (needIn && needOut) const SizedBox(width: 8),
-                if (needOut) Expanded(child: _outline('퇴근 대신 적기', () => _ownerPunch('out'))),
-              ],
-            ),
-          )
-          ..add(_gap);
+      // 빈 시각 적기가 주 버튼(파랑) 하나, 고치기는 회색 글자
+      if (needIn && needOut) {
+        out.add(_pair(_outline('출근 시각 적기', () => _ownerPunch('in')), _primary('퇴근 시각 적기', () => _ownerPunch('out'))));
+      } else if (needIn || needOut) {
+        out.add(_primary(needIn ? '출근 시각 적기' : '퇴근 시각 적기', () => _ownerPunch(needIn ? 'in' : 'out')));
       }
-      if (!ownOpen) out.add(_outline('고치기', _correct));
+      if (!ownOpen) {
+        out.add(needIn || needOut ? _link('찍힌 시간 고치기', _correct) : _primary('시간 고치기', _correct));
+      }
     } else if (needIn || needOut || !ownOpen) {
       out.add(_link('기록이 틀려요', () => setState(() => _fixOpen = true)));
     }
     // 공고로 뽑은 알바생(근무 카드에 붙음)은 앱으로 지원한 사람 — 링크 안내는 직원 근무표만(12-06 시험)
     if (staff['has_app'] != true && a['confirmation_id'] == null) {
       out
-        ..add(_gap)
         ..add(_note('앱이 없는 분이라 링크로 답해요.'))
-        ..add(_outline('링크 보내기', () => _share(a['link_url'] as String?)));
+        ..add(_link('확인 링크 보내기', () => _share(a['link_url'] as String?)));
     }
     return out;
   }
