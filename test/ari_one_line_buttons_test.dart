@@ -85,7 +85,7 @@ void main() {
 
     await t.pumpWidget(small(panel('client', confirm: () {})));
     expect(t.takeException(), isNull);
-    expectOneLine(t, '확인');
+    expectOneLine(t, '근무 칸'); // 12-07: 채팅엔 근무 칸 길만
   });
 
   testWidgets('폭 320에서 출근 대기는 버튼을 대신하고 큰 글씨에서도 사장님 결정은 한 줄', (t) async {

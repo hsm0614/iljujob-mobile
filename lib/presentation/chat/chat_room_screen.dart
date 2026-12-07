@@ -40,6 +40,7 @@ import '../../data/services/work_confirmation_service.dart';
 import '../../data/services/ari_service.dart';
 import '../../utils/chat_stage.dart' show inShiftWindow, isPoliteKo, isWorkDateToday, isWorkDatePast;
 import '../screens/worker_calendar_screen.dart';
+import '../screens/worker_screen/home_screen.dart';
 
 class ChatRoomScreen extends StatelessWidget {
   final int chatRoomId;
@@ -1391,22 +1392,13 @@ class _ChatRoomViewState extends State<ChatRoomView> {
                     workDone: ctrl.openWorkConfirmation == null && ctrl.workConfirmations.any(
                           (c) => c.status == 'completed',
                         ),
-                    onConfirmRecord: switch (ariId) {
-                      final id? when ctrl.userType == 'client' => () async {
-                        // [기록이 맞아요]로 끝나면 이 화면으로 바로 돌아온다 → 아래 '또 부르고 싶으세요?'가 바로 보인다
-                        await Navigator.push(
-                          context,
-                          MaterialPageRoute<bool>(
-                            builder: (_) => AriAssignmentScreen(id: id, fromChat: true),
-                          ),
-                        );
-                        // [맞아요]로 끝났으면 위 줄도 '근무 완료'로 — 방 정보(is_completed)까지 다시 받는다(12-06 시험)
-                        await ctrl.fetchChatRoomDetail();
-                        await ctrl.fetchWorkConfirmations();
-                        await ctrl.fetchWorkState();
-                      },
-                      _ => null,
-                    },
+                    // 근무 칸이 있는 근무는 출퇴근 확인·완료를 근무 칸 출퇴근에서(12-07 대표 "채팅에서는 제안과 수락 이것만")
+                    onConfirmRecord: ariId != null && ctrl.userType == 'client'
+                        ? () => Navigator.of(context, rootNavigator: true).pushNamedAndRemoveUntil(
+                            '/client_main', (_) => false,
+                            arguments: {'initialTabIndex': 1, 'workSubtab': 2},
+                          )
+                        : null,
                     onEvaluate:
                         ctrl.userType == 'client' && !ctrl.evaluatedByMe
                             ? (good) => ctrl
@@ -1437,6 +1429,12 @@ class _ChatRoomViewState extends State<ChatRoomView> {
                       _ => null,
                     },
                     onOpenCalendar: () => _openWorkerCalendar(ctrl),
+                    onGoMyWork: !ctrl.isClient && (outConf?.ariAssignmentId != null || checkinWork?.ariAssignmentId != null)
+                        ? () => Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
+                            MaterialPageRoute<void>(builder: (_) => const HomeScreen(initialTabIndex: 1)),
+                            (_) => false,
+                          )
+                        : null,
                     clockedOut: _clockedOut || ctrl.workConfirmations.any(
                           (c) => c.ariOutAt != null && c.status == 'checked_in',
                         ),

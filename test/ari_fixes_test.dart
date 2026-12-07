@@ -113,6 +113,13 @@ void main() {
       await t.pumpWidget(panel());
       expect(find.text('퇴근했어요'), findsNothing);
       expect(find.text('출근했어요'), findsOneWidget);
+      await t.pumpWidget(MaterialApp(home: Scaffold(body: ChatRoomJobPanel(
+        jobSource: {'title': '홀', 'start_date': today, 'start_time': '00:00', 'end_time': '23:59'},
+        userType: 'worker', isConfirmed: true, isCompleted: false, status: 'active', checkedIn: true,
+        workConfirmationStatus: 'checked_in', onClockOut: () {}, onGoMyWork: () {},
+      )))); // 근무 칸이 있으면 퇴근도 '내 근무'에서(12-07 대표)
+      expect(find.text('퇴근했어요'), findsNothing);
+      expect(find.text('내 근무'), findsOneWidget);
       await t.pumpWidget(panel(done: true)); // 퇴근 뒤엔 '출근했어요'로 남지 않는다(12-07 07e)
       expect(find.text('퇴근했어요 · 사장님이 확인하면 끝나요'), findsOneWidget);
       expect(find.text('시간 미정'), findsNothing);
@@ -137,7 +144,7 @@ void main() {
       expect(find.text('확정됐어요 · 근무일에 알림이 가요'), findsOneWidget);
     });
 
-    testWidgets('시범 가게 사장님: 근무 끝은 [완료 처리] 대신 [확인] 하나(12-06 §0)', (t) async {
+    testWidgets('시범 가게 사장님: 채팅엔 [근무 칸] 하나 — 출퇴근 확인·완료는 근무 칸에서(12-07 대표)', (t) async {
       var opened = false;
       Widget panel({VoidCallback? confirm, WorkConfirmation? open}) => MaterialApp(
         home: Scaffold(
@@ -156,17 +163,12 @@ void main() {
       );
       await t.pumpWidget(panel(confirm: () => opened = true));
       expect(find.text('근무 끝났어요'), findsNothing);
-      await t.tap(find.text('확인'));
-      expect(opened, isTrue);
-      // 근무 끝 시각 전엔 [확인] 없이 한 줄만(12-06 대표)
-      await t.pumpWidget(panel(confirm: () {}, open: wc('accepted', date: '2099-01-01')));
       expect(find.text('확인'), findsNothing);
-      expect(find.text(keepWords('확정됐어요 · 근무일에 알림이 가요')), findsOneWidget);
-      await t.pumpWidget(panel(confirm: () {}, open: wc('checked_in', date: '2099-01-01')));
-      expect(find.text(keepWords('출근했어요')), findsOneWidget);
+      await t.tap(find.text('근무 칸'));
+      expect(opened, isTrue);
       await t.pumpWidget(panel(confirm: () {}, open: wc('checked_in', date: '2020-01-01')));
-      expect(find.text('확인'), findsOneWidget);
-      await t.pumpWidget(panel()); // 아리 배정이 없는 가게는 [근무 끝났어요](누르면 한 번 묻는다)
+      expect(find.text(keepWords('출근했어요 · 출퇴근은 근무 칸에서 확인해요')), findsOneWidget);
+      await t.pumpWidget(panel()); // 아리 배정이 없는 가게는 서버를 열기 전까지 [근무 끝났어요] 그대로
       expect(find.text('근무 끝났어요'), findsOneWidget);
     });
 

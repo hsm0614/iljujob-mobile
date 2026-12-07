@@ -100,6 +100,8 @@ class ChatRoomJobPanel extends StatelessWidget {
   final bool workerWorkConfirmed;
   /// 시범 가게(아리 배정) 알바생: 출근(GPS·카드 어느 쪽이든) 뒤 [퇴근했어요]. 화면이 대상 근무·출근 여부를 골라 넘긴다
   final VoidCallback? onClockOut;
+  /// 근무 칸이 있는 근무(아리 배정) — 출근·퇴근은 채팅이 아니라 '내 근무'에서(12-07 대표)
+  final VoidCallback? onGoMyWork;
   final bool clockedOut; // 오늘 근무 퇴근을 남겼다(사장님 확인 전) — '출근했어요'로 남았다(12-07 퍼널 07e)
   final VoidCallback? onOpenCalendar;
   final VoidCallback? onCancelWorkSession;
@@ -140,6 +142,7 @@ class ChatRoomJobPanel extends StatelessWidget {
     this.hasReviewed = false,
     this.workerWorkConfirmed = false,
     this.onClockOut,
+    this.onGoMyWork,
     this.clockedOut = false,
     this.onOpenCalendar,
     this.onCancelWorkSession,
@@ -326,6 +329,7 @@ class ChatRoomJobPanel extends StatelessWidget {
                   proposalWaiting: workConfirmationStatus == 'proposed',
                   nextWork: nextAcceptedWork(workConfirmations),
                   onClockOut: onClockOut,
+                  onGoMyWork: onGoMyWork,
                   clockedOut: clockedOut,
                   onOpenCalendar: onOpenCalendar,
                   onCancelWorkSession: onCancelWorkSession,
@@ -433,18 +437,11 @@ class _ClientActions extends StatelessWidget {
       label = '채용 제안하기';
       onTap = onProposeWorkConfirmation;
     } else if ((isConfirmed || isCheckedIn) && onConfirmRecord != null) {
-      // [확인]은 근무 끝 시각이 지난 뒤에만(12-06 대표) — 그 전엔 누를 게 없다. 근무를 모르면 예전처럼 바로
-      final w = openWork;
-      if (w == null || workShiftEnded(
-            w.workDate, startTime: w.startTime, endTime: w.endTime,
-          )) {
-        line = isCheckedIn ? '출근했어요 · 끝나면 출퇴근 시간을 확인해 주세요' : '근무가 끝나면 출퇴근 시간을 확인해 주세요';
-        label = '확인';
-        onTap = onConfirmRecord;
-      } else {
-        line = isCheckedIn ? '출근했어요' : '확정됐어요 · 근무일에 알림이 가요';
-        icon = isCheckedIn ? Icons.check_circle_rounded : Icons.event_available_rounded;
-      }
+      // 채팅엔 제안·수락만 — 출퇴근 확인·근무 완료는 근무 칸에서(12-07 대표 "채팅에서는 제안과 수락 이것만")
+      line = isCheckedIn ? '출근했어요 · 출퇴근은 근무 칸에서 확인해요' : '확정됐어요 · 출퇴근은 근무 칸에서 봐요';
+      icon = isCheckedIn ? Icons.check_circle_rounded : Icons.event_available_rounded;
+      label = '근무 칸';
+      onTap = onConfirmRecord;
     } else if (isConfirmed || isCheckedIn) {
       line = isCheckedIn ? '출근 확인됐어요 · 끝나면 눌러 주세요' : '근무가 끝나면 눌러 주세요';
       label = '근무 끝났어요';
@@ -531,6 +528,8 @@ class _WorkerActions extends StatelessWidget {
   final bool proposalWaiting;
   /// 시범 가게(아리 배정): 출근 뒤 [퇴근했어요]. null이면 예전 그대로
   final VoidCallback? onClockOut;
+  /// 근무 칸이 있는 근무(아리 배정) — 출근·퇴근은 채팅이 아니라 '내 근무'에서(12-07 대표)
+  final VoidCallback? onGoMyWork;
   final bool clockedOut; // 오늘 근무 퇴근을 남겼다(사장님 확인 전) — '출근했어요'로 남았다(12-07 퍼널 07e)
   final VoidCallback? onOpenCalendar;
   final VoidCallback? onCancelWorkSession;
@@ -557,6 +556,7 @@ class _WorkerActions extends StatelessWidget {
     this.workEnded = false,
     this.proposalWaiting = false,
     this.onClockOut,
+    this.onGoMyWork,
     this.clockedOut = false,
     this.onOpenCalendar,
     this.onCancelWorkSession,
@@ -600,17 +600,22 @@ class _WorkerActions extends StatelessWidget {
     if (_isCancelled) {
       line = '지원을 취소했어요';
     } else if (onClockOut != null && !isCompleted) {
-      // 시범 가게: 출근 → 퇴근 버튼 하나(12-06 대표). GPS·카드 출근 어느 쪽이든 — 화면이 출근한 근무에만 넘긴다
-      line = '출근했어요 · 끝나면 눌러 주세요';
+      // 시범 가게: 퇴근은 '내 근무'에서(12-07 대표 — 채팅엔 제안·수락만)
+      line = onGoMyWork == null ? '출근했어요 · 끝나면 눌러 주세요' : '출근했어요 · 퇴근은 내 근무에서 남겨요';
       icon = Icons.check_circle_rounded;
-      action = (
-        label: '퇴근했어요', onTap: onClockOut, loading: false, primary: true,
-      );
+      action = onGoMyWork == null
+          ? (label: '퇴근했어요', onTap: onClockOut, loading: false, primary: true)
+          : (label: '내 근무', onTap: onGoMyWork, loading: false, primary: false);
     } else if (clockedOut && !isCompleted) {
       line = '퇴근했어요 · 사장님이 확인하면 끝나요';
       icon = Icons.check_circle_rounded;
     } else if (!checkedIn && checkinRequest?.state == 'pending') {
       line = checkinRequest!.workerLine;
+    } else if (canCheckin && onGoMyWork != null) {
+      line = checkinRequest?.state == 'rejected'
+          ? checkinRequest!.workerLine
+          : '근무지에 도착하면 내 근무에서 출근을 남겨요';
+      action = (label: '내 근무', onTap: onGoMyWork, loading: false, primary: false);
     } else if (canCheckin && checkinRequest?.state == 'rejected') {
       line = checkinRequest!.workerLine;
       action = (

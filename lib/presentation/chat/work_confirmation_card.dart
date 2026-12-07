@@ -155,7 +155,8 @@ class WorkConfirmationCard extends StatelessWidget {
     final workerNext =
         userType == 'worker' && onWorkerStatus != null && !arrived && !waiting && !rejected ? _workerNext() : null;
     // 시범 가게(아리): 출발·도착은 채팅 위 [출근 확인] → [퇴근했어요] 한 길 — 카드에는 '갈게요'(전날 확인)·'못 가요'만 남긴다
-    final ariPunch = ariId != null && workerNext?.$2 == 'day_of_confirmed';
+    // 12-07 대표 "채팅에서는 제안과 수락 이것만": 근무 칸이 있는 근무는 전날 확인·출발도 '내 근무'에서 — 카드엔 [못 가요]만
+    final ariPunch = ariId != null && workerNext != null;
     void openAri() => Navigator.push(
       context,
       MaterialPageRoute<void>(
@@ -254,7 +255,8 @@ class WorkConfirmationCard extends StatelessWidget {
             if (requestLine != null) ...[
               const SizedBox(height: 12),
               Text(requestLine),
-              if (!worker && waiting) ...[
+              // 근무 칸이 있는 근무: 사장님 [출근 맞아요]는 근무 칸 출퇴근 맨 위에서(12-07 A1·대표)
+              if (!worker && waiting && ariId == null) ...[
                 const SizedBox(height: 8),
                 Row(
                   children: [
@@ -271,7 +273,7 @@ class WorkConfirmationCard extends StatelessWidget {
                     ),
                   ],
                 ),
-              ] else if (worker && rejected && inShiftWindow(
+              ] else if (worker && rejected && ariId == null && inShiftWindow(
                     confirm.workDate, startTime: confirm.startTime, endTime: confirm.endTime,
                   ))
                 AppGrayButton(
