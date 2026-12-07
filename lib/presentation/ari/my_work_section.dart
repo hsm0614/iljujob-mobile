@@ -125,7 +125,8 @@ class _MyWorkSectionState extends State<MyWorkSection> {
 
   Future<void> _answerTomorrow(Map<String, dynamic> a, bool yes) async {
     if (_busy) return;
-    if (a['confirmation_id'] != null) return _chat(a);
+    // 채용 근무도 여기서 바로 — 채팅엔 이제 전날 확인 버튼이 없다(12-07 대표 "채팅에서는 제안과 수락 이것만")
+    final cid = (a['confirmation_id'] as num?)?.toInt();
     if (!yes) {
       final ok = await showAriChoiceSheet(
         context,
@@ -138,7 +139,11 @@ class _MyWorkSectionState extends State<MyWorkSection> {
     }
     setState(() => _busy = true);
     try {
-      await AriService.answer(_minutes(a['id']), yes);
+      if (cid != null) {
+        await WorkConfirmationService.updateStatus(cid, yes ? 'day_before_confirmed' : 'cancelled');
+      } else {
+        await AriService.answer(_minutes(a['id']), yes);
+      }
       if (yes && mounted)
         showIljuiSnack(context, IljuiMood.fight, '좋아요! 내일 만나요.\n사장님께 알렸어요.');
       await widget.onChanged();
@@ -631,7 +636,11 @@ class _MyWorkSectionState extends State<MyWorkSection> {
 
   Widget _tomorrowCard(Map<String, dynamic> tomorrow) {
     final slot = tomorrow['slot'] as Map? ?? const {};
-    if (tomorrow['answer'] == 'yes') {
+    // 채용 근무는 근무 약속 상태로 답했는지 본다(배정 answer는 채용 때 이미 yes)
+    final answered = tomorrow['confirmation_id'] != null
+        ? !const {'accepted', 'scheduled'}.contains(tomorrow['work_status'])
+        : tomorrow['answer'] == 'yes';
+    if (answered) {
       return AppCard(
         children: [
           Row(

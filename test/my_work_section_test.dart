@@ -127,6 +127,23 @@ void main() {
     expect(find.textContaining('퇴근 예정'), findsNothing);
   });
 
+  testWidgets('채용 근무 내일: 답 전엔 [갈게요]/[못 가요], 답한 뒤엔 못 가게 됐어요만', (t) async {
+    final tomorrow = ymd(today.add(const Duration(days: 1)));
+    await show(t, [
+      assignment(date: tomorrow)
+        ..['confirmation_id'] = 7
+        ..['work_status'] = 'accepted',
+    ]);
+    expect(find.text('갈게요'), findsOneWidget);
+    await show(t, [
+      assignment(date: tomorrow)
+        ..['confirmation_id'] = 7
+        ..['work_status'] = 'day_before_confirmed',
+    ]);
+    expect(find.text('갈게요'), findsNothing);
+    expect(find.text('못 가게 됐어요'), findsOneWidget);
+  });
+
   testWidgets('전날 응답과 달력·급여 시간만 표시한다', (t) async {
     await show(t, [
       assignment(date: ymd(today.add(const Duration(days: 1))))
