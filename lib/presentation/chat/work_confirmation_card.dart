@@ -671,12 +671,16 @@ String workStatusHint(
 }) {
   final client = userType == 'client';
   final today = isWorkDateToday(c.workDate, now: now);
+  // 전날 18시가 이미 지났으면 '전날 18시에 물어봐요'는 지킬 수 없다(12-07 퍼널)
+  final lateTomorrow = _pastEveBeforeWork(c.workDate, now);
   if (arrived) return client ? '알바생이 출근했어요. 근무가 끝나면 확인해 주세요.' : '출근했어요.';
   return switch (c.status) {
     'proposed' when client => '알바생이 [할게요]를 누르면 근무가 확정돼요.',
     'proposed' => '[할게요]를 누르면 근무가 확정돼요.',
     'accepted' || 'scheduled' when today =>
       client ? '오늘 근무예요. 알바생이 도착해 출근을 남기면 여기서 보여요.' : '오늘 근무예요. 도착하면 출근을 남겨 주세요.',
+    'accepted' || 'scheduled' when lateTomorrow =>
+      client ? '내일 근무예요. 알바생이 도착해 출근을 남기면 여기서 보여요.' : '내일 근무예요. 도착하면 출근을 남겨 주세요.',
     'accepted' || 'scheduled' when client => '알바생이 아직 출근 확인 전이에요. 전날 18시에 알바생에게 물어봐요.',
     'accepted' || 'scheduled' => '근무가 확정됐어요. 전날 18시에 출근 확인을 물어봐요.',
     'day_before_confirmed' when today => '출근하겠다고 답했어요. 오늘 근무예요.',
@@ -709,7 +713,15 @@ String proposalPayText({
 String acceptedReminderText(String workDate, {DateTime? now}) =>
     isWorkDateToday(workDate, now: now)
         ? '오늘 근무예요. 도착하면 출근을 남겨 주세요.'
+        : _pastEveBeforeWork(workDate, now)
+        ? '내일 근무예요. 시작 3시간 전에 알림으로 다시 알려드려요.'
         : '근무 전날과 3시간 전에 알림으로 다시 알려드려요.';
+
+/// 근무가 내일이고 지금이 18시 이후인가(전날 18시 알림이 이미 지나감)
+bool _pastEveBeforeWork(String? workDate, DateTime? now) {
+  final n = now ?? DateTime.now();
+  return n.hour >= 18 && isWorkDateToday(workDate, now: n.add(const Duration(days: 1)));
+}
 
 /// 알바생 [어려워요] 한 번 확인
 Future<bool> confirmDeclineProposal(BuildContext context) => showAppSheet(

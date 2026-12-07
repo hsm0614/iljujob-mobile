@@ -114,8 +114,9 @@ class _MyWorkSectionState extends State<MyWorkSection> {
       DateTime.now().toUtc().add(const Duration(hours: 9, days: 1)),
     );
     for (final a in widget.assignments) {
+      // [갈게요] 뒤에도 남긴다 — [못 가요]가 사라져 못 가게 돼도 알릴 길이 없었다(12-07 퍼널)
       if (a['status'] == 'active' &&
-          a['answer'] == null &&
+          a['answer'] != 'no' &&
           (a['slot'] as Map?)?['work_date'] == date)
         return a;
     }
@@ -632,6 +633,27 @@ class _MyWorkSectionState extends State<MyWorkSection> {
 
   Widget _tomorrowCard(Map<String, dynamic> tomorrow) {
     final slot = tomorrow['slot'] as Map? ?? const {};
+    if (tomorrow['answer'] == 'yes') {
+      return AppCard(
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '내일 ${_when(slot['work_date'])} 가기로 했어요',
+                  style: KitText.meta,
+                ),
+              ),
+              AppTextLink(
+                '못 가게 됐어요',
+                gray: true,
+                onPressed: _busy ? null : () => _answerTomorrow(tomorrow, false),
+              ),
+            ],
+          ),
+        ],
+      );
+    }
     return AppCard(
       children: [
         AriSay(

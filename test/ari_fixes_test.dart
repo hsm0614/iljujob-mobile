@@ -258,6 +258,10 @@ void main() {
       expect(workStatusHint(wc('accepted', date: '2099-01-01'), 'worker'), contains('전날 18시'));
       expect(acceptedReminderText(today), isNot(contains('전날')));
       expect(acceptedReminderText('2099-01-01'), contains('전날'));
+      final eve = DateTime(2099, 1, 1, 19);
+      expect(workStatusHint(wc('accepted', date: '2099-01-02'), 'worker', now: eve), isNot(contains('전날')));
+      expect(acceptedReminderText('2099-01-02', now: eve), isNot(contains('전날')));
+      expect(workStatusHint(wc('accepted', date: '2099-01-02'), 'worker', now: DateTime(2099, 1, 1, 10)), contains('전날 18시'));
     });
 
     testWidgets('알바생 제안 카드: 총 금액·[할게요]만, 단계·조건 확인·매장 묻기 없음. 사장님은 단계 그대로(12-06 대표)', (t) async {
