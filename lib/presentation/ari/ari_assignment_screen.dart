@@ -483,6 +483,18 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
         )
         ..add(_gap);
     }
+    // 아리에게 맡기기(12-08): 끝났는데 퇴근이 비었으면 아리가 알바생에게 묻는다(사장님이 누름). 기록은 알바생이 적고 사장님이 확인
+    final agent = a['agent_missing'];
+    if (agent != null && agent != 'off' && r['in_at'] != null && r['out_at'] == null &&
+        a['open_correction'] == null && !const {'before', 'working'}.contains(r['state'])) {
+      out
+        ..add(a['missing_asked_at'] != null
+            ? _note('아리가 ${ariHm(a['missing_asked_at'])}에 퇴근 시각을 물어봤어요. 답이 오면 여기서 확인해요.')
+            : staff['has_app'] == true
+            ? _primary('아리가 퇴근 시각 물어보기', _askMissing)
+            : _note('앱이 없는 분이라 아리가 물어볼 수 없어요. 링크를 보내 주세요.'))
+        ..add(_gap);
+    }
     final corr = _corrections(a, 'owner');
     if (corr != null) {
       out.addAll(corr);
@@ -517,6 +529,11 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
     }
     return out;
   }
+
+  Future<void> _askMissing() => _run(() async {
+    await AriService.askMissing(widget.id);
+    return '아리가 알바생에게 퇴근 시각을 물어봤어요.';
+  });
 
   /// 사장님 [기록이 맞아요] = 근무 끝(서버 completed, 12-06 §0 '[확인] 하나'). 채팅에서 왔으면 바로 채팅으로(평가 줄)
   Future<void> _confirm() async {

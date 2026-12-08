@@ -47,6 +47,14 @@ class AriService {
   // ── 사장님 ──
   static Future<Map<String, dynamic>> today() => _call('GET', '/today');
 
+  /// 아리에게 맡기기(12-08) — {available, evening, missing}, 단계 off·ask·auto
+  static Future<Map<String, dynamic>> agent() => _call('GET', '/agent');
+  static Future<Map<String, dynamic>> setAgent(String job, String level) =>
+      _call('POST', '/agent', {'job': job, 'level': level});
+  /// 빠진 퇴근을 알바생에게 아리가 묻기(사장님이 누름)
+  static Future<Map<String, dynamic>> askMissing(int id) =>
+      _call('POST', '/assignments/$id/ask-missing');
+
   /// 사장님 하단 두 번째 칸을 '출퇴근'으로 쓰는지(시범 가게). 켜지면 공고 지도는 홈 위 버튼으로 간다
   static final attendanceTab = ValueNotifier<bool>(false);
   static Future<void> checkAttendanceTab() async {

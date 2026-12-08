@@ -17,6 +17,7 @@ import '../../../widget/picker_sheets.dart';
 import '../../widgets/albailju_common.dart';
 import '../ari_assignment_screen.dart';
 import '../ari_owner_screens.dart';
+import '../ari_agent_screen.dart';
 import 'work_colors.dart';
 part 'week.dart';
 part 'actions.dart';
@@ -385,6 +386,7 @@ class _WorkTabState extends State<WorkTab> {
                     '근무 기록 받기',
                     '기간을 골라 파일로',
                   ),
+                  ('agent', Icons.auto_awesome_outlined, '아리에게 맡기기', '저녁 하루 정리 · 빠진 퇴근 챙기기'),
                   ('site_add', Icons.add_business_outlined, '다른 현장 추가', ''),
                   ('help', Icons.help_outline_rounded, '사용법 다시 보기', ''),
                 ])
@@ -415,6 +417,8 @@ class _WorkTabState extends State<WorkTab> {
         await showAttendanceMethods();
       case 'export':
         await showRecordExport(context, api);
+      case 'agent':
+        await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const AriAgentScreen()));
       case 'site_add':
         await run(addSite);
       case 'help':
