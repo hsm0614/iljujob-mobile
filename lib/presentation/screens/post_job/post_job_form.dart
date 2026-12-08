@@ -31,7 +31,6 @@ import 'package:iljujob/config/app_theme.dart';
 import 'package:table_calendar/table_calendar.dart';
 import '../../../data/services/client_tracking_service.dart';
 import 'post_job_controller.dart' show getCurrentLocation;
-import 'promotion_request_screen.dart';
 import 'package:iljujob/utils/pay_display.dart';
 import 'package:iljujob/utils/date_ymd.dart';
 import 'package:iljujob/widget/picker_sheets.dart';
@@ -2072,16 +2071,7 @@ class _PostJobFormState extends State<PostJobForm>
         ),
       ),
       ],
-      const SizedBox(height: 8),
-      Align(
-        alignment: Alignment.centerLeft,
-        child: AppTextLink(
-          '채용 홍보만 맡기기 ›',
-          gray: true,
-          onPressed: () => Navigator.push(context,
-              MaterialPageRoute<void>(builder: (_) => const PromotionRequestScreen())),
-        ),
-      ),
+      // '채용 홍보만 맡기기' 줄은 홈 [공고 올리기] 고르기 창의 '광고 하기'로 옮김(12-09)
     ];
 
   Widget _recentJobCard(Map<String, dynamic> j) {

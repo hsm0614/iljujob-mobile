@@ -732,7 +732,7 @@ class _PromotionRequestScreenState extends State<PromotionRequestScreen> {
   Widget build(BuildContext context) {
     if (_submitted)
       return Scaffold(
-        appBar: const AlbailjuAppBar(title: '채용 홍보'),
+        appBar: const AlbailjuAppBar(title: '광고 하기'),
         body: SafeArea(
           child: Padding(
             padding: const EdgeInsets.all(24),
@@ -763,7 +763,7 @@ class _PromotionRequestScreenState extends State<PromotionRequestScreen> {
     final hasJobs = _jobs.isNotEmpty;
     return Scaffold(
       backgroundColor: AppColors.bgCard,
-      appBar: const AlbailjuAppBar(title: '채용 홍보'),
+      appBar: const AlbailjuAppBar(title: '광고 하기'),
       body: SafeArea(
         child: Form(
           key: _formKey,

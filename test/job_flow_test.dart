@@ -29,9 +29,16 @@ void main() {
             expect(find.text('공고를 올리고, 지원자와 근무 조건을 정하세요'), findsOneWidget);
             expect(find.text('이렇게 진행돼요'), findsNothing);
           }
-          expect(find.text(hasJobs ? '채용 홍보 신청' : '채용 홍보'), findsOneWidget);
+          expect(find.text(hasJobs ? '채용 홍보 신청' : '광고 하기'), findsOneWidget);
           await t.tap(find.text('공고 올리기').first);
           await t.pumpAndSettle();
+          if (hasJobs) {
+            // 머리 [공고 올리기]는 공고·광고 고르기 창부터(12-09)
+            expect(find.text('무엇을 할까요?'), findsOneWidget);
+            expect(find.text('광고 하기'), findsOneWidget);
+            await t.tap(find.text('공고 올리기').last);
+            await t.pumpAndSettle();
+          }
           expect(find.text('작성 첫 단계'), findsOneWidget);
           expect(find.text('무엇을 올릴까요?'), findsNothing);
           await t.pumpWidget(const SizedBox());

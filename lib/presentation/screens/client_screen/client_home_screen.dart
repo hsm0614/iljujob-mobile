@@ -1127,7 +1127,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
               title: '첫 공고를 올려 보세요',
               message: '공고를 올리면 근처 알바생이 지원하고, 여기서 바로 확인할 수 있어요.',
               actionLabel: '공고 올리기',
-              onAction: _goToPostJobFlow,
+              onAction: _askPostOrAd,
             ),
       ),
     );
@@ -1771,6 +1771,46 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     if (mounted) await _loadMyJobs(page: currentPage);
   }
 
+  /// 머리 [공고 올리기] → 공고(무료)·광고(유료) 고르기(12-09 대표 승인 시안 post-choice — 맨 아래 '채용 홍보만 맡기기'가 안 보여서).
+  /// 공고가 하나도 없는 홈은 이미 두 카드라 이걸 안 쓴다.
+  Future<void> _askPostOrAd() async {
+    final go = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => AppSheetFrame(
+        title: '무엇을 할까요?',
+        closeButton: false,
+        body: Column(mainAxisSize: MainAxisSize.min, children: [
+          _choiceCard(
+            primary: true,
+            icon: Icons.description_outlined,
+            title: '공고 올리기',
+            sub: freeRemaining == null ? '알바생이 보고 지원해요' : '알바생이 보고 지원해요 · 이번 달 무료 $freeRemaining회',
+            onTap: () => Navigator.pop(ctx, 'post'),
+          ),
+          const SizedBox(height: 10),
+          _choiceCard(
+            primary: false,
+            icon: Icons.campaign_outlined,
+            title: '광고 하기',
+            sub: '알바생 홈에 30일 동안 크게 보여요 · 5만 원부터',
+            onTap: () => Navigator.pop(ctx, 'ad'),
+          ),
+          const SizedBox(height: 8),
+          AppTextLink('쓰기 어려우세요? 카카오톡으로 대신 올려 드려요 · 첫 1건 무료',
+              gray: true, onPressed: () => Navigator.pop(ctx, 'kakao')),
+        ]),
+      ),
+    );
+    if (!mounted) return;
+    ScreenAnalyticsService.instance.logEvent('client_post_choice', params: {'go': go ?? 'close'});
+    if (go == 'post') await _goToPostJobFlow();
+    if (go == 'ad') _openPromotion();
+    if (go == 'kakao') {
+      await launchUrl(Uri.parse(kakaoChannelChatUrl('app_post_choice')), mode: LaunchMode.externalApplication);
+    }
+  }
+
 
   // ════════════════════════════════════════════════════════
   //  홈 (2026-11) — 공고 중심. 지원자 이야기는 '지원자' 탭이 한다(대표: 둘이 겹친다).
@@ -1935,8 +1975,8 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
           _choiceCard(
             primary: false,
             icon: Icons.campaign_outlined,
-            title: '채용 홍보',
-            sub: '내 공고를 알바생 홈에 30일 동안 크게 보여요',
+            title: '광고 하기',
+            sub: '내 공고를 알바생 홈에 30일 동안 크게 보여요 · 5만 원부터',
             onTap: _openPromotion,
           ),
           const SizedBox(height: 16),
@@ -1959,7 +1999,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
         brand: true,
         actions: [
           _mapButton(),
-          _CardAction('공고 올리기', icon: Icons.add_rounded, onPressed: _goToPostJobFlow),
+          _CardAction('공고 올리기', icon: Icons.add_rounded, onPressed: _askPostOrAd),
           const SizedBox(width: 12),
         ],
       ),
