@@ -11,6 +11,7 @@ extension _WorkWeek on _WorkTabState {
             ...s,
             'name': p['name'],
             'staff_id': p['staff_id'],
+            'staff_status': p['staff_status'],
             'date': dateAt(i),
             'wage': p['wage'],
           };

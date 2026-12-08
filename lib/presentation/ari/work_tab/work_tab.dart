@@ -100,6 +100,10 @@ class WorkTabHelpButton extends StatelessWidget {
   );
 }
 
+/// 지난 근무자(staff_status done·left)는 달력·기록에서 흐리게(12-08 근무 칸 가격, 웹 795b2f7c)
+bool pastStaff(Map r) => const {'done', 'left'}.contains(r['staff_status']);
+Widget dimIfPast(Map r, Widget child) => pastStaff(r) ? Opacity(opacity: 0.45, child: child) : child;
+
 class WorkTab extends StatefulWidget {
   final AriBoardService service;
   final DateTime? date;
@@ -918,8 +922,9 @@ class _WorkTabState extends State<WorkTab> {
     // 12-07 대표 "출퇴근 안 버튼·UI 별로" — 사람마다 큰 카드+꽉 찬 회색 버튼 → 직원 목록과 같은 줄
     return AppRow(
       divider: !first,
-      leading: AppPersonAvatar('${r['name']}', id: r['staff_id'], size: 40),
+      leading: dimIfPast(r, AppPersonAvatar('${r['name']}', id: r['staff_id'], size: 40)),
       title: '${r['name']}',
+      titleColor: pastStaff(r) ? AppColors.textSecondary : null,
       titleTail: _statusPill(r),
       subtitle: [
         if (siteName.isNotEmpty) siteName,

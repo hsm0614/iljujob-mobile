@@ -132,12 +132,16 @@ class _WeekRecordsScreenState extends State<WeekRecordsScreen> {
                   _heading('사람별 기록'),
                   for (final p in people) ...[
                     AppRow(
-                      leading: AppPersonAvatar(
-                        '${p['name'] ?? ''}',
-                        id: p['staff_id'],
-                        size: 32,
+                      leading: dimIfPast(
+                        p,
+                        AppPersonAvatar(
+                          '${p['name'] ?? ''}',
+                          id: p['staff_id'],
+                          size: 32,
+                        ),
                       ),
                       title: "${p['name'] ?? ''}",
+                      titleColor: pastStaff(p) ? AppColors.textSecondary : null,
                       subtitle:
                           "${workedDays(p)}일 · ${ariMinutes(p['work_min'] ?? 0)}",
                       trailing: Icon(

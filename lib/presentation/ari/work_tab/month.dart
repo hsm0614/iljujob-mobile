@@ -20,6 +20,7 @@ extension _WorkMonth on _WorkTabState {
               ...s,
               'name': p['name'],
               'staff_id': p['staff_id'],
+              'staff_status': p['staff_status'],
               'date': ariYmd(monday.add(Duration(days: i))),
               'wage': p['wage'],
             });
@@ -226,10 +227,13 @@ extension _WorkMonth on _WorkTabState {
                             ),
                           ),
                         )
-                        : AppPersonChip(
-                          s['name']?.toString() ?? '',
-                          id: s['staff_id'],
-                          dense: true,
+                        : dimIfPast(
+                          s,
+                          AppPersonChip(
+                            s['name']?.toString() ?? '',
+                            id: s['staff_id'],
+                            dense: true,
+                          ),
                         ),
               ),
             if (matches.length > 2)
@@ -359,11 +363,15 @@ extension _WorkMonth on _WorkTabState {
                 for (var i = 0; i < slots.length; i++)
                   AppRow(
                     divider: i > 0,
-                    leading: AppPersonDot(
-                      id: slots[i]['staff_id'],
-                      name: slots[i]['name']?.toString(),
+                    leading: dimIfPast(
+                      slots[i],
+                      AppPersonDot(
+                        id: slots[i]['staff_id'],
+                        name: slots[i]['name']?.toString(),
+                      ),
                     ),
                     title: slots[i]['name']?.toString() ?? '빈자리',
+                    titleColor: pastStaff(slots[i]) ? AppColors.textSecondary : null,
                     subtitle:
                         '${slots[i]['start']} – ${slots[i]['end']}${slots[i]['kind'] == null || '${slots[i]['kind']}'.isEmpty ? '' : ' · ${slots[i]['kind']}'}',
                     trailing: Column(

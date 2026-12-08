@@ -118,6 +118,15 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('출퇴근: 지난 근무자(done·left)는 이름을 흐리게', (tester) async {
+    final service = FixtureService();
+    final rows = (service.data['/board/records'] as Map)['rows'] as List;
+    (rows.first as Map)['staff_status'] = 'done';
+    await pumpOwner(tester, service, initialTab: 2);
+    expect(find.byWidgetPredicate((w) => w is Opacity && w.opacity == 0.45), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('출퇴근: 알바생 출근 요청은 맨 위에서 바로 [출근 맞아요]', (tester) async {
     final service = FixtureService();
     (service.data['/board/records'] as Map)['checkin_requests'] = [
