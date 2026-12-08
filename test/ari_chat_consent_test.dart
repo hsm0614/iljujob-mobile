@@ -41,6 +41,10 @@ void main() {
       expect(find.text(q), findsOneWidget, reason: q);
     }
     expect(find.textContaining('90일'), findsOneWidget);
+    // 챗봇인 걸 알 수 있게(12-08 대표): 머리에 'AI 비서' 표시, 할 수 있는 것·못 하는 것 소개
+    expect(find.text('AI 비서'), findsOneWidget);
+    expect(find.text('아리는 알바일주의 AI 비서예요'), findsOneWidget);
+    expect(find.textContaining('직접 눌러야'), findsOneWidget);
   });
 
   testWidgets('아리 대화방: 알바생은 알바생 추천 질문', (t) async {

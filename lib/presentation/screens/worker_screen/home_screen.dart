@@ -23,7 +23,7 @@ import 'package:iljujob/presentation/ari/worker_work_tab.dart';
 import 'package:iljujob/presentation/ari/ari_owner_screens.dart'; // 할 일 띠(게스트는 불러오기 실패로 안 보임)
 import 'package:iljujob/widget/push_permission.dart';
 import 'package:iljujob/widget/worker_consent_sheet.dart';
-import 'package:iljujob/presentation/ari/ari_ask_sheet.dart' show AriFab;
+import 'package:iljujob/presentation/ari/ari_ask_sheet.dart' show AriFab, ariFabScroll;
 import 'package:iljujob/main.dart'; // sendFcmTokenUnified
 
 class HomeScreen extends StatefulWidget {
@@ -365,19 +365,23 @@ class _HomeScreenState extends State<HomeScreen> {
                   return true;
                 },
               ),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          if (_homeOpened)
-            Offstage(
-              offstage: _selectedIndex != 2,
-              child: TickerMode(
-                enabled: _selectedIndex == 2,
-                child: _homeMainScreen,
+      // 목록을 내리면 아리 버튼이 동그라미로 작아진다(12-08 시안 ②)
+      body: NotificationListener<ScrollNotification>(
+        onNotification: ariFabScroll,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (_homeOpened)
+              Offstage(
+                offstage: _selectedIndex != 2,
+                child: TickerMode(
+                  enabled: _selectedIndex == 2,
+                  child: _homeMainScreen,
+                ),
               ),
-            ),
-          if (_selectedIndex != 2) _screenForIndex(_selectedIndex),
-        ],
+            if (_selectedIndex != 2) _screenForIndex(_selectedIndex),
+          ],
+        ),
       ),
       bottomNavigationBar: Column(
         mainAxisSize: MainAxisSize.min,

@@ -6,7 +6,6 @@ import '../../widget/app_kit.dart';
 import '../../widget/app_ui.dart';
 import '../widgets/albailju_common.dart';
 import '../screens/worker_calendar_screen.dart';
-import 'ari_ask_sheet.dart';
 import 'my_work_section.dart';
 
 /// 알바생 '내 근무' 탭(12-08 승인 시안) — 옛 캘린더 탭과 내 활동 위 근무 칸을 합쳤다.
@@ -73,8 +72,6 @@ class _WorkerWorkTabState extends State<WorkerWorkTab> {
         child: ListView(
           padding: const EdgeInsets.only(bottom: 24),
           children: [
-            // 알바생 아리(12-08 F): 내 근무·이번 달 시간·내 지원·노무(참고) 묻기 — 시범 가게 직원만 보인다
-            const AriAskBar(worker: true, margin: EdgeInsets.fromLTRB(16, 12, 16, 0)),
             MyWorkSection(
               assignments: assignments,
               week: (_data?['week'] as Map?) ?? const {},

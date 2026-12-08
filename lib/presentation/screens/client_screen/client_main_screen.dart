@@ -27,7 +27,7 @@ import '../../ari/ari_attendance_ui.dart';
 import '../../../data/services/ari_service.dart';
 import 'package:iljujob/widget/app_ui.dart';
 import 'package:iljujob/widget/app_kit.dart';
-import 'package:iljujob/presentation/ari/ari_ask_sheet.dart' show AriFab;
+import 'package:iljujob/presentation/ari/ari_ask_sheet.dart' show AriFab, ariFabScroll;
 import 'package:iljujob/main.dart' show openPendingAiTrial;
 
 class ClientMainScreen extends StatefulWidget {
@@ -656,11 +656,15 @@ class _ClientMainScreenState extends State<ClientMainScreen>
     return Scaffold(
       // 채팅 탭은 입력칸과 겹쳐서 뺀다
       floatingActionButton: _selectedIndex == 3 ? null : AriFab(onOpen: _ariOpen),
-      body:
-          _selectedIndex == 1 && _att
-              // 근무 칸은 자기 머리줄(달 ▾·가게·🔔·☰)을 그린다. 공고는 (+) 메뉴 '빈자리 공고'(12-07 v7)
-              ? WorkTab(initialTab: _workSubtab)
-              : _cachedScreens[_selectedIndex],
+      // 목록을 내리면 아리 버튼이 동그라미로 작아진다(12-08 시안 ②)
+      body: NotificationListener<ScrollNotification>(
+        onNotification: ariFabScroll,
+        child:
+            _selectedIndex == 1 && _att
+                // 근무 칸은 자기 머리줄(달 ▾·가게·🔔·☰)을 그린다. 공고는 (+) 메뉴 '빈자리 공고'(12-07 v7)
+                ? WorkTab(initialTab: _workSubtab)
+                : _cachedScreens[_selectedIndex],
+      ),
       bottomNavigationBar: Column(
         mainAxisSize: MainAxisSize.min,
         children: [

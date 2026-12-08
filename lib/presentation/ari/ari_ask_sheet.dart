@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../config/app_theme.dart';
 import '../../data/services/ai_consent.dart';
@@ -9,74 +10,10 @@ import '../screens/client_screen/client_main_screen.dart';
 import '../screens/worker_screen/home_screen.dart';
 import '../screens/worker_screen/labor_consult_screen.dart';
 
-/// 아리에게 부탁하기(12-08 아리 비서·에이전트 C·F) — 입력창 한 줄·떠 있는 아리 버튼 → 아리 대화방(답·확인 카드).
+/// 아리에게 부탁하기(12-08 아리 비서·에이전트 C·F) — 오른쪽 아래 '아리에게 물어보기 · AI' 버튼 → 아리 대화방(답·확인 카드).
 /// 채팅 탭에 섞지 않는다(사장님↔알바생 채팅과 구분, 12-06 대표). 마이크는 OS 받아쓰기(키보드 마이크)를 쓴다.
-/// 켜짐은 서버가 정한다(근무 칸과 같은 시범 가게 판정) — 꺼진 사람에겐 [AriAskBar]가 아무것도 그리지 않는다.
-class AriAskBar extends StatefulWidget {
-  final bool worker;
-
-  /// 화면 열기를 부르는 쪽이 직접 처리하고 싶을 때(탭 바꾸기 등). true를 돌려주면 처리한 것
-  final bool Function(String route, Map<String, dynamic> args)? onOpen;
-  final EdgeInsetsGeometry margin;
-  const AriAskBar({super.key, this.worker = false, this.onOpen, this.margin = const EdgeInsets.only(bottom: 12)});
-
-  @override
-  State<AriAskBar> createState() => _AriAskBarState();
-}
-
-class _AriAskBarState extends State<AriAskBar> {
-  bool _on = false;
-
-  @override
-  void initState() {
-    super.initState();
-    AriAskService.enabled().then((v) {
-      if (mounted && v) setState(() => _on = true);
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (!_on) return const SizedBox.shrink();
-    final hint = widget.worker ? '아리에게 묻기 · "내일 몇 시야?"' : '아리에게 부탁하기 · "내일 홀 2명 구해 줘"';
-    return Padding(
-      padding: widget.margin,
-      child: Semantics(
-        button: true,
-        label: '아리에게 부탁하기',
-        child: GestureDetector(
-          onTap: () => showAriAskSheet(context, worker: widget.worker, onOpen: widget.onOpen),
-          child: AppPressScale(
-            child: Container(
-              height: 48,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              decoration: BoxDecoration(
-                color: AppColors.primaryLight,
-                borderRadius: BorderRadius.circular(AppRadius.lg),
-                border: Border.all(color: const Color(0xFFCFE2FF), width: 1.5),
-              ),
-              child: Row(
-                children: [
-                  const Iljui(size: 28, mood: IljuiMood.happy),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      hint,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTextStyles.body2.copyWith(color: AppColors.textSecondary),
-                    ),
-                  ),
-                  const Icon(Icons.mic_none_rounded, size: 20, color: AppColors.primary),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
+/// 켜짐은 서버가 정한다(근무 칸과 같은 시범 가게 판정) — 꺼진 사람에겐 [AriFab]이 아무것도 그리지 않는다.
+/// 홈·근무 칸의 입력칸은 12-08 대표 "홈이 난잡해질 수도"로 뺐다 — 들어가는 곳은 버튼 하나.
 
 /// 아리 대화방을 연다(12-08 대표 "대화방으로 키우긴 해야지") — 입력칸·떠 있는 아리 버튼·아리 한 줄이 모두 같은 방으로.
 /// 카드로 화면 열기를 고르면 방을 닫고 그 화면으로 간다([onOpen]이 먼저 처리할 수 있다).
@@ -95,52 +32,167 @@ Future<void> showAriAskSheet(
   ariOpenRoute(context, picked.$1, picked.$2);
 }
 
-/// 오른쪽 아래 떠 있는 아리(12-08 대표 "봇처럼 오른쪽 하단") — 시범 가게·그 직원에게만 보인다
+/// 오른쪽 아래 떠 있는 아리(12-08 대표 "봇처럼 오른쪽 하단", 시안 ②) — 이름표 버튼 '아리에게 물어보기 · AI'.
+/// 처음 한 번 말풍선으로 알려 주고, 목록을 내리면([small]) 동그라미로 작아진다. 시범 가게·그 직원에게만 보인다.
 class AriFab extends StatefulWidget {
   final bool worker;
   final bool Function(String route, Map<String, dynamic> args)? onOpen;
   const AriFab({super.key, this.worker = false, this.onOpen});
 
+  /// 화면 쪽 스크롤이 내려가면 true — 메인 화면이 [ariFabScroll]로 바꾼다
+  static final small = ValueNotifier<bool>(false);
+
   @override
   State<AriFab> createState() => _AriFabState();
 }
 
+/// 메인 화면 body를 감싸서, 목록을 내리면 아리 버튼을 동그라미로 줄인다
+bool ariFabScroll(ScrollNotification n) {
+  if (n.metrics.axis == Axis.vertical && n.depth <= 3) AriFab.small.value = n.metrics.pixels > 40;
+  return false;
+}
+
 class _AriFabState extends State<AriFab> {
-  bool _on = false;
+  static const _tipKey = 'ari_fab_tip_seen';
+  bool _on = false, _tip = false;
 
   @override
   void initState() {
     super.initState();
-    AriAskService.enabled().then((v) {
-      if (mounted && v) setState(() => _on = true);
+    AriAskService.enabled().then((v) async {
+      if (!mounted || !v) return;
+      final p = await SharedPreferences.getInstance();
+      if (mounted) setState(() => (_on = true, _tip = p.getBool(_tipKey) != true));
     });
+    AriFab.small.addListener(_shrunk);
+  }
+
+  @override
+  void dispose() {
+    AriFab.small.removeListener(_shrunk);
+    super.dispose();
+  }
+
+  void _shrunk() {
+    if (AriFab.small.value && _tip) _hideTip();
+    if (mounted) setState(() {});
+  }
+
+  void _hideTip() {
+    if (mounted) setState(() => _tip = false);
+    SharedPreferences.getInstance().then((p) => p.setBool(_tipKey, true));
+  }
+
+  void _open() {
+    _hideTip();
+    showAriAskSheet(context, worker: widget.worker, onOpen: widget.onOpen);
   }
 
   @override
   Widget build(BuildContext context) {
     if (!_on) return const SizedBox.shrink();
-    return Semantics(
-      button: true,
-      label: '아리에게 부탁하기',
-      child: GestureDetector(
-        onTap: () => showAriAskSheet(context, worker: widget.worker, onOpen: widget.onOpen),
-        child: AppPressScale(
-          child: Container(
-            width: 58,
-            height: 58,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: AppColors.bgCard,
-              shape: BoxShape.circle,
-              border: Border.all(color: const Color(0xFFCFE2FF), width: 1.5),
-              boxShadow: AppShadows.cardElevated,
+    final small = AriFab.small.value;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        if (_tip) ...[
+          Container(
+            constraints: const BoxConstraints(maxWidth: 240),
+            padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
+            decoration: BoxDecoration(color: AppColors.textPrimary, borderRadius: BorderRadius.circular(12)),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Flexible(
+                  child: Text(
+                    widget.worker ? '궁금한 건 저한테 물어보세요. 내 근무·시간·지원을 찾아 드려요.' : '궁금한 건 저한테 물어보세요. 근무·직원·공고 일을 대신 찾아 드려요.',
+                    style: AppTextStyles.body2.copyWith(color: Colors.white, height: 1.45),
+                  ),
+                ),
+                Semantics(
+                  button: true,
+                  label: '알림 닫기',
+                  child: GestureDetector(
+                    onTap: _hideTip,
+                    child: const Padding(
+                      padding: EdgeInsets.all(4),
+                      child: Icon(Icons.close_rounded, size: 16, color: Colors.white70),
+                    ),
+                  ),
+                ),
+              ],
             ),
-            child: const Iljui(size: 44, mood: IljuiMood.happy),
+          ),
+          const SizedBox(height: 8),
+        ],
+        Semantics(
+          button: true,
+          label: '아리에게 물어보기, AI 비서',
+          child: GestureDetector(
+            onTap: _open,
+            child: AppPressScale(
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOut,
+                height: 52,
+                padding: EdgeInsets.fromLTRB(6, 6, small ? 6 : 14, 6),
+                decoration: BoxDecoration(
+                  color: AppColors.primary,
+                  borderRadius: BorderRadius.circular(26),
+                  boxShadow: const [BoxShadow(color: Color(0x593B8AFF), blurRadius: 20, offset: Offset(0, 8))],
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      alignment: Alignment.center,
+                      decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                      child: const Iljui(size: 34, mood: IljuiMood.happy),
+                    ),
+                    if (!small) ...[
+                      const SizedBox(width: 8),
+                      Text(
+                        '아리에게 물어보기',
+                        style: AppTextStyles.body1.copyWith(color: Colors.white, fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(width: 6),
+                      const _AiBadge(onBlue: true),
+                    ],
+                  ],
+                ),
+              ),
+            ),
           ),
         ),
-      ),
+      ],
     );
   }
+}
+
+class _AiBadge extends StatelessWidget {
+  final bool onBlue;
+  final String label;
+  const _AiBadge({this.onBlue = false, this.label = 'AI'});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+    decoration: BoxDecoration(
+      color: onBlue ? Colors.white.withValues(alpha: 0.22) : AppColors.primaryLight,
+      borderRadius: BorderRadius.circular(6),
+    ),
+    child: Text(
+      label,
+      style: AppTextStyles.caption.copyWith(
+        fontWeight: FontWeight.w800,
+        color: onBlue ? Colors.white : AppColors.primaryDark,
+      ),
+    ),
+  );
 }
 
 /// 아리 카드의 화면 이름 → 앱 화면. 서버 lib/ariTools.js OWNER_SCREENS·WORKER_SCREENS와 같은 이름
@@ -320,73 +372,233 @@ class _AriChatScreenState extends State<AriChatScreen> {
     }
   }
 
+  // 사람에게 보이는 날짜 줄 — 서버 created_at(UTC ISO)을 폰 시간으로
+  static DateTime? _at(Map m) => DateTime.tryParse('${m['created_at'] ?? ''}')?.toLocal();
+  static String _day(DateTime d) =>
+      '${d.month}월 ${d.day}일 (${const ['월', '화', '수', '목', '금', '토', '일'][d.weekday - 1]})';
+  static String _hm(DateTime d) => '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+
+  Future<void> _aiSetting() => showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    builder:
+        (_) => const AppSheetFrame(title: '외부 AI 사용', subtitle: '끄면 아리·답장 추천·번역 같은 AI 기능만 멈춰요', body: AiConsentRow()),
+  );
+
+  Widget _intro() {
+    final items =
+        widget.worker
+            ? const [
+              (Icons.search_rounded, '내 근무·시간·지원을 찾아 답해요'),
+              (Icons.balance_rounded, '노무 질문은 참고로만 답해요 (정확한 건 1350)'),
+              (Icons.chat_bubble_outline_rounded, '사장님께 할 말은 채팅에서 직접 해요'),
+            ]
+            : const [
+              (Icons.search_rounded, '근무·출퇴근·지원자 기록을 찾아 답해요'),
+              (Icons.edit_note_rounded, '근무 넣기·대타 묻기·공고는 초안을 만들어요'),
+              (Icons.back_hand_outlined, '사람에게 보내는 건 사장님이 직접 눌러야 해요'),
+            ];
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.bgCard,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.primaryMid, width: 1.5),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Iljui(size: 30, mood: IljuiMood.happy),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text('아리는 알바일주의 AI 비서예요', style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          for (final (icon, text) in items)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Icon(icon, size: 17, color: AppColors.primary),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(text, style: AppTextStyles.body2.copyWith(color: AppColors.textBody))),
+                ],
+              ),
+            ),
+          const SizedBox(height: 2),
+          Text('대화는 90일 동안 남아요 · 마이 > 외부 AI 사용(아리)에서 끌 수 있어요', style: AppTextStyles.caption),
+        ],
+      ),
+    );
+  }
+
+  Widget _dayLine(DateTime d) => Center(
+    child: Container(
+      margin: const EdgeInsets.symmetric(vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+      decoration: BoxDecoration(color: const Color(0xFFE4E7EB), borderRadius: BorderRadius.circular(10)),
+      child: Text(_day(d), style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary)),
+    ),
+  );
+
   Widget _bubble(Map<String, dynamic> m) {
     if (m['role'] == 'me') {
       return Align(
         alignment: Alignment.centerRight,
         child: Container(
-          margin: const EdgeInsets.only(bottom: 10, left: 48),
-          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
-          decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(16)),
-          child: Text('${m['text']}', style: AppTextStyles.body1.copyWith(color: Colors.white)),
+          margin: const EdgeInsets.only(bottom: 12, left: 56),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: const BoxDecoration(
+            color: AppColors.primary,
+            borderRadius: BorderRadius.only(
+              topLeft: Radius.circular(16),
+              topRight: Radius.circular(16),
+              bottomLeft: Radius.circular(16),
+              bottomRight: Radius.circular(4),
+            ),
+          ),
+          child: Text('${m['text']}', style: AppTextStyles.body1.copyWith(color: Colors.white, height: 1.45)),
         ),
       );
     }
     final cards = ((m['cards'] as List?) ?? const []).whereType<Map>().map((e) => e.cast<String, dynamic>()).toList();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AriSay(mood: IljuiMood.normal, size: 40, motion: IljuiMotion.none, text: '${m['text']}'),
-        const SizedBox(height: 10),
-        for (final c in cards)
-          AriConfirmCard(
-            key: ValueKey('${m['id']}_${c['id']}'),
-            card: c,
-            onOpen: _open,
-            onState:
-                m['id'] == null
-                    ? null
-                    : (s) {
-                      c['state'] = s; // 위로 올렸다 내려와도 그대로
-                      AriAskService.cardState(m['id'], c['id'], s).catchError((_) {});
-                    },
+    final at = _at(m);
+    final first = m['source'] != null && m['source'] != 'ask'; // 아리가 먼저 보낸 것(아침·저녁 정리, 빠진 퇴근 등)
+    final basis = '${m['basis'] ?? ''}';
+    final detail = '${m['detail'] ?? ''}';
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _AriRow(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (first)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Text(
+                      '아리가 먼저 알려요${at != null ? ' · ${_hm(at)}' : ''}',
+                      style: AppTextStyles.captionBold.copyWith(color: AppColors.primaryDark),
+                    ),
+                  ),
+                Text(
+                  '${m['text']}',
+                  style: AppTextStyles.body1.copyWith(
+                    color: m['local'] == true ? AppColors.error : AppColors.textPrimary,
+                    height: 1.5,
+                  ),
+                ),
+                if (detail.isNotEmpty) _AriDetail(detail),
+                if (basis.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.fact_check_outlined, size: 13, color: AppColors.textTertiary),
+                        const SizedBox(width: 4),
+                        Flexible(child: Text(basis, style: AppTextStyles.caption)),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
           ),
-      ],
+          if (cards.isNotEmpty) const SizedBox(height: 8),
+          for (final c in cards)
+            Padding(
+              padding: const EdgeInsets.only(left: 38),
+              child: AriConfirmCard(
+                key: ValueKey('${m['id']}_${c['id']}'),
+                card: c,
+                onOpen: _open,
+                onState:
+                    m['id'] == null
+                        ? null
+                        : (s) {
+                          c['state'] = s; // 위로 올렸다 내려와도 그대로
+                          AriAskService.cardState(m['id'], c['id'], s).catchError((_) {});
+                        },
+              ),
+            ),
+        ],
+      ),
     );
   }
 
-  Widget _chipRow() => SizedBox(
-    height: 40,
-    child: ListView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: 12),
+  Widget _chip(String label, String ask) => Padding(
+    padding: const EdgeInsets.only(right: 6, bottom: 6),
+    child: ActionChip(
+      label: Text(label, style: AppTextStyles.body2.copyWith(color: AppColors.textPrimary)),
+      backgroundColor: AppColors.bgCard,
+      shape: const StadiumBorder(side: BorderSide(color: AppColors.border)),
+      onPressed: _busy ? null : () => _send(ask),
+    ),
+  );
+
+  PreferredSizeWidget _head() => AppBar(
+    backgroundColor: AppColors.bgCard,
+    surfaceTintColor: Colors.transparent,
+    titleSpacing: 0,
+    shape: const Border(bottom: BorderSide(color: AppColors.borderSub)),
+    title: Row(
       children: [
-        for (final (label, ask) in _chips)
-          Padding(
-            padding: const EdgeInsets.only(right: 6),
-            child: ActionChip(
-              label: Text(label, style: AppTextStyles.body2),
-              backgroundColor: AppColors.bgCard,
-              side: const BorderSide(color: AppColors.border),
-              onPressed: _busy ? null : () => _send(ask),
-            ),
+        const Iljui(size: 36, mood: IljuiMood.happy),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Row(children: [Text('아리', style: AppTextStyles.h3), SizedBox(width: 6), _AiBadge(label: 'AI 비서')]),
+              Text(
+                widget.worker ? '내 근무 기록으로만 답해요' : '내 가게 기록으로만 답해요 · 보내기는 직접 눌러요',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary, fontSize: 12),
+              ),
+            ],
           ),
+        ),
       ],
     ),
+    actions: [
+      PopupMenuButton<String>(
+        tooltip: '더 보기',
+        icon: const Icon(Icons.more_horiz_rounded, color: AppColors.textSecondary),
+        onSelected: (v) => v == 'clear' ? _clear() : _aiSetting(),
+        itemBuilder:
+            (_) => [
+              const PopupMenuItem(value: 'ai', child: Text('외부 AI 사용 설정')),
+              PopupMenuItem(
+                value: 'clear',
+                enabled: _msgs.isNotEmpty,
+                child: const Text('대화 지우기', style: TextStyle(color: AppColors.error)),
+              ),
+            ],
+      ),
+    ],
   );
 
   @override
   Widget build(BuildContext context) {
     final empty = !_loading && _msgs.isEmpty;
+    final intro = !_older; // 맨 처음까지 다 불러왔으면 맨 위에 소개 카드
+    final n = _msgs.length + (_busy ? 1 : 0) + (intro ? 1 : 0);
     return Scaffold(
       backgroundColor: AppColors.bgPage,
-      appBar: AppBar(
-        title: const Text('아리'),
-        actions: [
-          if (_msgs.isNotEmpty)
-            IconButton(tooltip: '대화 지우기', icon: const Icon(Icons.delete_outline_rounded), onPressed: _clear),
-        ],
-      ),
+      appBar: _head(),
       body: Column(
         children: [
           Expanded(
@@ -395,91 +607,117 @@ class _AriChatScreenState extends State<AriChatScreen> {
                     ? const Center(child: Iljui(size: 48, mood: IljuiMood.normal, animate: true))
                     : empty
                     ? ListView(
-                      padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
                       children: [
-                        AriSay(
-                          mood: IljuiMood.happy,
-                          motion: IljuiMotion.wave,
-                          blue: true,
-                          size: 48,
-                          text:
-                              widget.worker
-                                  ? '안녕하세요, 아리예요. 내 근무·이번 달 시간·내 지원을 물어보세요.'
-                                  : '안녕하세요, 아리예요. 근무·직원·공고 일을 말하듯 적어 주세요. 사람에게 보내는 일은 확인 카드를 눌러야 보내요.',
-                        ),
-                        const SizedBox(height: 12),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            for (final (label, ask) in _chips)
-                              ActionChip(
-                                label: Text(label, style: AppTextStyles.body2),
-                                backgroundColor: AppColors.bgCard,
-                                side: const BorderSide(color: AppColors.border),
-                                onPressed: () => _send(ask),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 16),
-                        Text('대화는 90일 동안 남고, 위 휴지통으로 지울 수 있어요.', style: AppTextStyles.caption),
+                        _intro(),
+                        Text('이렇게 물어보세요', style: AppTextStyles.captionBold.copyWith(color: AppColors.textSecondary)),
+                        const SizedBox(height: 8),
+                        Wrap(children: [for (final (label, ask) in _chips) _chip(label, ask)]),
                       ],
                     )
                     : ListView.builder(
                       controller: _scroll,
                       reverse: true, // 새 말이 아래, 위로 올리면 지난 대화
                       padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                      itemCount: _msgs.length + (_busy ? 1 : 0),
+                      itemCount: n,
                       itemBuilder: (_, i) {
                         if (_busy && i == 0) {
                           return const Padding(
-                            padding: EdgeInsets.only(top: 4, bottom: 8),
-                            child: Row(
-                              children: [
-                                Iljui(size: 32, mood: IljuiMood.normal, animate: true),
-                                SizedBox(width: 8),
-                                Text('아리가 보는 중…', style: AppTextStyles.body2),
-                              ],
+                            padding: EdgeInsets.only(bottom: 12),
+                            child: _AriRow(
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  SizedBox(
+                                    width: 14,
+                                    height: 14,
+                                    child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary),
+                                  ),
+                                  SizedBox(width: 8),
+                                  Text('아리가 기록을 보는 중…', style: AppTextStyles.body2),
+                                ],
+                              ),
                             ),
                           );
                         }
-                        return _bubble(_msgs[_msgs.length - 1 - (i - (_busy ? 1 : 0))]);
+                        final k = _msgs.length - 1 - (i - (_busy ? 1 : 0)); // 오래된 것부터 센 자리
+                        if (k < 0) return _intro();
+                        final m = _msgs[k], d = _at(m), prev = k > 0 ? _at(_msgs[k - 1]) : null;
+                        final newDay =
+                            d != null &&
+                            (prev == null || prev.year != d.year || prev.month != d.month || prev.day != d.day);
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [if (newDay) _dayLine(d), _bubble(m)],
+                        );
                       },
                     ),
           ),
-          if (!empty) _chipRow(),
-          SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 6, 8, 8),
-              child: Row(
+          Container(
+            decoration: const BoxDecoration(
+              color: AppColors.bgCard,
+              border: Border(top: BorderSide(color: AppColors.borderSub)),
+            ),
+            child: SafeArea(
+              top: false,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _ctrl,
-                      maxLength: 300,
-                      minLines: 1,
-                      maxLines: 3,
-                      textInputAction: TextInputAction.send,
-                      onSubmitted: _send,
-                      decoration: InputDecoration(
-                        counterText: '',
-                        hintText: '말하듯 적어 주세요 (키보드 마이크로 말해도 돼요)',
-                        filled: true,
-                        fillColor: AppColors.bgCard,
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(AppRadius.lg),
-                          borderSide: const BorderSide(color: AppColors.border),
-                        ),
+                  if (!empty)
+                    SizedBox(
+                      height: 46,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                        children: [for (final (label, ask) in _chips) _chip(label, ask)],
                       ),
                     ),
-                  ),
-                  IconButton(
-                    tooltip: '보내기',
-                    onPressed: _busy ? null : () => _send(_ctrl.text),
-                    icon: const Icon(Icons.arrow_upward_rounded),
-                    color: AppColors.primary,
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 10, 8),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _ctrl,
+                            maxLength: 300,
+                            minLines: 1,
+                            maxLines: 4,
+                            textInputAction: TextInputAction.send,
+                            onSubmitted: _send,
+                            decoration: InputDecoration(
+                              counterText: '',
+                              hintText: '아리에게 말하기 (키보드 마이크도 돼요)',
+                              hintStyle: AppTextStyles.body2.copyWith(color: AppColors.textTertiary),
+                              filled: true,
+                              fillColor: AppColors.bgPage,
+                              isDense: true,
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(22),
+                                borderSide: BorderSide.none,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Semantics(
+                          button: true,
+                          label: '보내기',
+                          child: GestureDetector(
+                            onTap: _busy ? null : () => _send(_ctrl.text),
+                            child: Container(
+                              width: 40,
+                              height: 40,
+                              decoration: BoxDecoration(
+                                color: _busy ? AppColors.textDisabled : AppColors.primary,
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(Icons.arrow_upward_rounded, color: Colors.white, size: 22),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -489,4 +727,77 @@ class _AriChatScreenState extends State<AriChatScreen> {
       ),
     );
   }
+}
+
+/// 아리 말풍선 한 줄 — 왼쪽 얼굴 + 흰 풍선
+class _AriRow extends StatelessWidget {
+  final Widget child;
+  const _AriRow({required this.child});
+
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const Padding(padding: EdgeInsets.only(top: 2), child: Iljui(size: 30, mood: IljuiMood.normal)),
+      const SizedBox(width: 8),
+      Flexible(
+        child: Container(
+          margin: const EdgeInsets.only(right: 32),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+          decoration: const BoxDecoration(
+            color: AppColors.bgCard,
+            borderRadius: BorderRadius.only(
+              topLeft: Radius.circular(4),
+              topRight: Radius.circular(16),
+              bottomLeft: Radius.circular(16),
+              bottomRight: Radius.circular(16),
+            ),
+          ),
+          child: child,
+        ),
+      ),
+    ],
+  );
+}
+
+/// 아리가 본 기록 목록(도구가 만든 줄) — 답 아래 '자세히 보기'로 접어 둔다
+class _AriDetail extends StatefulWidget {
+  final String text;
+  const _AriDetail(this.text);
+
+  @override
+  State<_AriDetail> createState() => _AriDetailState();
+}
+
+class _AriDetailState extends State<_AriDetail> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      GestureDetector(
+        onTap: () => setState(() => _open = !_open),
+        behavior: HitTestBehavior.opaque,
+        child: Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(_open ? '접기' : '자세히 보기', style: AppTextStyles.body2.copyWith(color: AppColors.primary)),
+              Icon(_open ? Icons.expand_less_rounded : Icons.expand_more_rounded, size: 18, color: AppColors.primary),
+            ],
+          ),
+        ),
+      ),
+      if (_open)
+        Container(
+          width: double.infinity,
+          margin: const EdgeInsets.only(top: 6),
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(color: AppColors.bgSoft, borderRadius: BorderRadius.circular(10)),
+          child: Text(widget.text, style: AppTextStyles.body2.copyWith(color: AppColors.textBody, height: 1.5)),
+        ),
+    ],
+  );
 }

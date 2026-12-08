@@ -39,7 +39,6 @@ import 'package:iljujob/main.dart'; // sendFcmTokenUnified
 import 'package:iljujob/data/services/screen_analytics_service.dart';
 import 'package:iljujob/presentation/screens/post_job/promotion_request_screen.dart';
 import 'package:iljujob/presentation/ari/ari_owner_screens.dart';
-import 'package:iljujob/presentation/ari/ari_ask_sheet.dart';
 
 DateTime _nowLocal() => DateTime.now();
 
@@ -1985,24 +1984,6 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
                 onOpenApplicants: widget.onOpenApplicants,
               ),
             ), // 아리 한 줄(#419·12-06 home-line)
-            // 아리에게 부탁하기(12-08 아리 비서·에이전트 C) — 시범 가게에만 보인다. 화면 열기는 이 탭 안에서
-            SliverToBoxAdapter(
-              child: AriAskBar(
-                margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                onOpen: (route, _) {
-                  const work = {'work_week': 0, 'work_today': 2, 'work_records': 2, 'work_staff': 3, 'work_pay': 4};
-                  if (work.containsKey(route) && widget.onOpenWork != null) {
-                    widget.onOpenWork!(work[route]!);
-                    return true;
-                  }
-                  if (route == 'applicants' && widget.onOpenApplicants != null) {
-                    widget.onOpenApplicants!();
-                    return true;
-                  }
-                  return false;
-                },
-              ),
-            ),
             SliverToBoxAdapter(child: _buildWhatsNew()),
             SliverToBoxAdapter(child: Align(
               alignment: Alignment.centerRight,

@@ -18,7 +18,6 @@ import '../../widgets/albailju_common.dart';
 import '../ari_assignment_screen.dart';
 import '../ari_owner_screens.dart';
 import '../ari_agent_screen.dart';
-import '../ari_ask_sheet.dart';
 import '../work_tab_paywall.dart';
 import 'work_colors.dart';
 part 'week.dart';
@@ -608,19 +607,6 @@ class _WorkTabState extends State<WorkTab> {
   Widget build(BuildContext context) => Column(
     children: [
       header(),
-      // 아리에게 부탁하기(12-08 아리 비서·에이전트 C) — 시범 가게에만 보인다. 근무 칸 화면은 이 탭 안에서 연다
-      Container(
-        color: AppColors.bgCard,
-        child: AriAskBar(
-          margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-          onOpen: (route, _) {
-            const sub = {'work_week': 0, 'work_today': 1, 'work_records': 1, 'work_pay': 2, 'work_staff': 3};
-            if (!sub.containsKey(route)) return false;
-            goTab(sub[route]!);
-            return true;
-          },
-        ),
-      ),
       tabRow(),
       FutureBuilder<BoardJson>(
         future: pending,
