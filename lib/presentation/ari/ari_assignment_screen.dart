@@ -906,8 +906,8 @@ class AriRecordCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final r = (a['record'] as Map?) ?? const {};
-    // 알바생이 퇴근한 뒤 = 급여 시간 큰 숫자 + 계산 칸(12-08 대표 승인 시안 '내 출퇴근')
-    if (!owner && r['in_at'] != null && r['out_at'] != null) return _WorkerRecord(a: a, onChat: onChat);
+    // 알바생은 출근 전·일하는 중·퇴근 뒤 모두 '내 출퇴근' 시안 모양(12-08 승인, 12-09 대표 "다가오는 근무 누르면 나오는 창도")
+    if (!owner) return _WorkerRecord(a: a, onChat: onChat, footer: footer);
     final slot = (a['slot'] as Map?) ?? const {};
     final staff = (a['staff'] as Map?) ?? const {};
     final state = '${a['state'] ?? r['state']}'; // 배정 state가 있으면 그것(못 와요·대타 찾는 중·닫힘)
@@ -1076,7 +1076,8 @@ Future<bool> openAriWorkChat(BuildContext context, Map a, {bool owner = false}) 
 class _WorkerRecord extends StatelessWidget {
   final Map a;
   final VoidCallback? onChat;
-  const _WorkerRecord({required this.a, this.onChat});
+  final List<Widget> footer;
+  const _WorkerRecord({required this.a, this.onChat, this.footer = const []});
 
   static int? _min(String? hm) {
     final p = (hm ?? '').split(':');
@@ -1085,14 +1086,17 @@ class _WorkerRecord extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final r = a['record'] as Map;
+    final r = (a['record'] as Map?) ?? const {};
     final slot = (a['slot'] as Map?) ?? const {};
     final pay = (r['pay'] as Map?) ?? const {};
     final oc = a['open_correction'] as Map?;
     final ok = r['owner_ok_at'] != null && oc == null;
     final ownerFixed = oc != null && oc['by_side'] == 'owner';
-    final inHm = ariHm(r['in_at']), outHm = ariHm(r['out_at']);
-    final worked = DateTime.parse('${r['out_at']}').difference(DateTime.parse('${r['in_at']}')).inMinutes;
+    final before = r['in_at'] == null, working = !before && r['out_at'] == null;
+    final inHm = before ? '' : ariHm(r['in_at']), outHm = before || working ? '' : ariHm(r['out_at']);
+    final worked = before
+        ? 0
+        : (working ? DateTime.now() : DateTime.parse('${r['out_at']}')).difference(DateTime.parse('${r['in_at']}')).inMinutes;
     final paid = (pay['paid_min'] as num?)?.toInt();
     final outside = (pay['outside_min'] as num?)?.toInt() ?? 0;
     final brk = (r['break_min'] as num?)?.toInt();
@@ -1104,14 +1108,29 @@ class _WorkerRecord extends StatelessWidget {
       final early = (s0 - i0).clamp(0, 1440), late = (out - end).clamp(0, 1440);
       if (early + late == outside) split = [if (early > 0) '일찍 $early분', if (late > 0) '늦게 $late분'].join(' · ');
     }
-    final (chip, tone) = ok
+    final state = '${a['state'] ?? r['state'] ?? ''}';
+    final s1 = _min('${slot['start_time']}'), e1 = _min('${slot['end_time']}');
+    final planned = s1 == null || e1 == null ? null : (e1 <= s1 ? e1 + 1440 : e1) - s1;
+    final (chip, tone) = before || working
+        ? (ariStateLabel[state] ?? (working ? '일하는 중' : '출근 전'),
+           switch (state) {
+             'confirmed' => TossBadgeTone.green,
+             'finding' => TossBadgeTone.blue,
+             'cant_come' || 'disputed' => TossBadgeTone.orange,
+             _ => working ? TossBadgeTone.blue : TossBadgeTone.neutral,
+           })
+        : ok
         ? ('확인 끝', TossBadgeTone.green)
         : ownerFixed
         ? ('답해 주세요', TossBadgeTone.orange)
         : oc != null
         ? ('고쳐 달라고 보냄', TossBadgeTone.blue)
         : ('사장님 확인 전', TossBadgeTone.neutral);
-    final sub = ok
+    final sub = before
+        ? '출근하면 여기서 시간이 쌓여요'
+        : working
+        ? '$inHm 출근 · 퇴근하면 사장님께 확인을 보내요'
+        : ok
         ? '사장님이 ${ariHm(r['owner_ok_at'])}에 확인했어요'
         : ownerFixed
         ? '사장님이 시간을 고쳤어요'
@@ -1194,21 +1213,38 @@ class _WorkerRecord extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 16),
-              Text('급여 시간', style: KitText.meta.copyWith(fontWeight: FontWeight.w700)),
-              if (paid != null) Text.rich(ariBigTime(paid, '', ink)) else Text('계산 전', style: KitText.name),
+              Text(before ? '근무 시간' : working ? '일한 시간' : '급여 시간', style: KitText.meta.copyWith(fontWeight: FontWeight.w700)),
+              if (before && planned != null)
+                Text.rich(ariBigTime(planned, '', ink))
+              else if (working)
+                Text.rich(ariBigTime(worked, '', ink))
+              else if (paid != null)
+                Text.rich(ariBigTime(paid, '', ink))
+              else
+                Text('계산 전', style: KitText.name),
               Text(sub, style: AppTextStyles.body2.copyWith(color: AppColors.textSecondary)),
               const SizedBox(height: 18),
-              ariTrack(
-                ('출근', inHm, 'done'),
-                ('퇴근', outHm, 'done'),
-                ('사장님 확인', ok ? ariHm(r['owner_ok_at']) : ownerFixed ? '내 답 기다림' : '기다리는 중', ok ? 'done' : ownerFixed ? 'late' : 'now'),
-                1,
-                ok ? 1 : 0,
-              ),
+              if (before || working)
+                ariTrack(
+                  ('출근', before ? '${slot['start_time'] ?? ''}' : inHm, before ? 'now' : 'done'),
+                  ('퇴근', '${slot['end_time'] ?? ''}', working ? 'now' : ''),
+                  ('사장님 확인', '', ''),
+                  working ? 0.5 : 0,
+                  0,
+                )
+              else
+                ariTrack(
+                  ('출근', inHm, 'done'),
+                  ('퇴근', outHm, 'done'),
+                  ('사장님 확인', ok ? ariHm(r['owner_ok_at']) : ownerFixed ? '내 답 기다림' : '기다리는 중', ok ? 'done' : ownerFixed ? 'late' : 'now'),
+                  1,
+                  ok ? 1 : 0,
+                ),
             ],
           ),
         ),
-        if (paid != null)
+        if (footer.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 10), child: Column(children: footer)),
+        if (!before && !working && paid != null)
           box(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
