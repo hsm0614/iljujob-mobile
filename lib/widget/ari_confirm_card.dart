@@ -1,0 +1,163 @@
+import 'package:flutter/material.dart';
+
+import '../config/app_theme.dart';
+import '../data/services/ari_ask_service.dart';
+import 'app_kit.dart';
+import 'app_ui.dart';
+
+/// 아리 확인 카드 하나의 모양(12-08 아리 비서·에이전트 B) — 무엇을·누구에게·언제 + [보내기] [고치기] [안 해요].
+/// 아리가 사람에게 보내거나 기록을 바꾸는 일은 예외 없이 이 카드를 거친다. 서버는 실행하지 않고 카드 데이터만 준다.
+/// card: { type: 'confirm'|'open', title, lines: [[이름, 값]], button, request?: {method, path, body}, route?, args?, edit?: {route, args} }
+/// - request가 있으면 [button]을 누를 때 기존 API를 부른다(근무 칸 가격 402도 그대로 — 그 안내를 카드에 보여 준다)
+/// - route만 있으면 그 화면을 연다([onOpen])
+typedef AriOpen = void Function(String route, Map<String, dynamic> args);
+
+class AriConfirmCard extends StatefulWidget {
+  final Map<String, dynamic> card;
+  final AriOpen onOpen;
+
+  /// 보내기가 끝났을 때(목록 새로 고침 등)
+  final VoidCallback? onDone;
+  const AriConfirmCard({super.key, required this.card, required this.onOpen, this.onDone});
+
+  @override
+  State<AriConfirmCard> createState() => _AriConfirmCardState();
+}
+
+class _AriConfirmCardState extends State<AriConfirmCard> {
+  bool _busy = false, _done = false, _dismissed = false;
+  String? _error;
+
+  Map<String, dynamic> get c => widget.card;
+  Map<String, dynamic> _args(Object? v) => (v as Map?)?.cast<String, dynamic>() ?? const {};
+
+  Future<void> _primary() async {
+    final request = c['request'] as Map?;
+    if (request == null) {
+      widget.onOpen('${c['route']}', _args(c['args']));
+      return;
+    }
+    setState(() => (_busy = true, _error = null));
+    try {
+      await AriAskService.runCard(request);
+      if (!mounted) return;
+      setState(() => (_busy = false, _done = true));
+      widget.onDone?.call();
+    } catch (e) {
+      if (mounted) setState(() => (_busy = false, _error = '$e'));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_dismissed) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Text(
+          '안 하기로 했어요 · ${c['title'] ?? ''}',
+          style: AppTextStyles.caption.copyWith(color: AppColors.textTertiary),
+        ),
+      );
+    }
+    final lines = ((c['lines'] as List?) ?? const []).whereType<List>().where((l) => l.length >= 2).toList();
+    if (c['type'] == 'open') {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: AppGrayButton(
+          label: '${c['button'] ?? '열기'}',
+          icon: Icons.arrow_forward_rounded,
+          onPressed: () => widget.onOpen('${c['route']}', _args(c['args'])),
+        ),
+      );
+    }
+    final edit = c['edit'] as Map?;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.bgCard,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        border: Border.all(color: _done ? AppColors.primary : AppColors.border, width: 1.5),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Iljui(size: 22, mood: IljuiMood.happy),
+              const SizedBox(width: 6),
+              Text(
+                '아리가 · ',
+                style: AppTextStyles.caption.copyWith(color: AppColors.primary, fontWeight: FontWeight.w700),
+              ),
+              Expanded(child: Text('${c['title'] ?? ''}', style: KitText.cardTitle)),
+              if (_done) const AppStatusChip('했어요'),
+            ],
+          ),
+          const SizedBox(height: 10),
+          for (final l in lines)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: 64,
+                    child: Text('${l[0]}', style: AppTextStyles.body2.copyWith(color: AppColors.textSecondary)),
+                  ),
+                  Expanded(
+                    child: Text(
+                      '${l[1]}',
+                      style: AppTextStyles.body2.copyWith(
+                        color: l[0] == '주의' ? AppColors.error : AppColors.textPrimary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          if (_error != null) ...[
+            const SizedBox(height: 4),
+            Text(_error!, style: AppTextStyles.body2.copyWith(color: AppColors.error)),
+          ],
+          if (!_done) ...[
+            const SizedBox(height: 8),
+            AppPrimaryButton(height: 44, loading: _busy, label: '${c['button'] ?? '보내기'}', onPressed: _primary),
+            const SizedBox(height: 6),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (edit != null) ...[
+                  AppTextLink(
+                    '고치기',
+                    gray: true,
+                    onPressed: () => widget.onOpen('${edit['route']}', _args(edit['args'])),
+                  ),
+                  const SizedBox(width: 16),
+                ],
+                AppTextLink('안 해요', gray: true, onPressed: _busy ? null : () => setState(() => _dismissed = true)),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// 아리 표시(12-08 아리 비서·에이전트 E) — 앱 곳곳의 AI 버튼을 '아리' 얼굴 하나로(일주이 얼굴 + '아리가'·'아리 추천')
+class AriMark extends StatelessWidget {
+  final String label;
+  const AriMark([this.label = '아리가', Key? key]) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      const Iljui(size: 20, mood: IljuiMood.happy),
+      const SizedBox(width: 4),
+      Text(label, style: AppTextStyles.caption.copyWith(color: AppColors.primary, fontWeight: FontWeight.w700)),
+    ],
+  );
+}

@@ -2016,7 +2016,7 @@ class _PostJobFormState extends State<PostJobForm>
             padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
             child: Row(
               children: [
-                const Icon(Icons.photo_camera_outlined, color: AppColors.textSecondary),
+                const Iljui(size: 32, mood: IljuiMood.happy), // 아리 표시로 통일(12-08 E)
                 const SizedBox(width: 12),
                 const Expanded(
                   child: Column(
@@ -2024,7 +2024,7 @@ class _PostJobFormState extends State<PostJobForm>
                     children: [
                       Text('전단·메모 사진으로 채우기', style: AppTextStyles.body1),
                       SizedBox(height: 2),
-                      Text('사진 속 글자를 AI가 읽어 칸을 채워요 · AI 공고 작성 1회', style: AppTextStyles.caption),
+                      Text('사진 속 글자를 아리가 읽어 칸을 채워요 · AI 공고 작성 1회', style: AppTextStyles.caption),
                     ],
                   ),
                 ),
@@ -3201,7 +3201,7 @@ class _PostJobFormState extends State<PostJobForm>
             if (!_isAIGenerating && _aiQuotaLoaded && _aiQuotaRemaining > 0)
               Text('이번 달 $_aiQuotaRemaining회', style: AppTextStyles.body2),
             AppTextLink(
-              _isAIGenerating ? '쓰는 중…' : '대신 써 주기',
+              _isAIGenerating ? '아리가 쓰는 중…' : '아리가 대신 써 주기', // 아리 표시로 통일(12-08 E)
               onPressed:
                   _isAIGenerating
                       ? null

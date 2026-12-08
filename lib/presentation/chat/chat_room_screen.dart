@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:iljujob/widget/app_motion.dart';
 import 'dart:convert';
 import 'package:iljujob/widget/app_ui.dart';
+import 'package:iljujob/widget/ari_confirm_card.dart';
 import 'package:iljujob/widget/app_kit.dart';
 import 'package:iljujob/config/constants.dart';
 import 'package:image_picker/image_picker.dart';
@@ -161,7 +162,8 @@ class _ChatRoomViewState extends State<ChatRoomView> {
         (_) => _maybeFetchSuggestions(ctrl),
       );
       // 바로 보내지 않고 입력창에 넣는다 — 고쳐서 보낼 수 있게. [채용 제안하기]는 공고 줄 한 곳에만(12-06 대표)
-      return _chipRow([for (final s in _suggestions) (s, () => _fillInput(s))]);
+      // 아리 표시로 통일(12-08 아리 비서·에이전트 E) — 기능은 그대로
+      return _chipRow([for (final s in _suggestions) (s, () => _fillInput(s))], lead: const AriMark('아리 추천'));
     }
     // 알바생: 아리가 묻고 아직 답 안 했으면 빠른 답(12-06 대표). 무엇이든 보내면 사라진다
     if (!ctrl.aiAsking || !_ariWaitingForWorker(ctrl)) return const SizedBox.shrink();
@@ -191,7 +193,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     _inputFocusNode.requestFocus();
   }
 
-  Widget _chipRow(List<(String, VoidCallback)> chips) {
+  Widget _chipRow(List<(String, VoidCallback)> chips, {Widget? lead}) {
     if (chips.isEmpty) return const SizedBox.shrink();
     return SizedBox(
       height: 44,
@@ -199,6 +201,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
         children: [
+          if (lead != null) Padding(padding: const EdgeInsets.only(left: 4, right: 8), child: Center(child: lead)),
           for (final (label, onTap) in chips)
             Padding(
               padding: const EdgeInsets.only(right: 6),

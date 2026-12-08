@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../config/app_theme.dart';
+import '../../data/services/ari_ask_service.dart';
 import '../../data/services/ari_service.dart';
 import '../../widget/app_kit.dart';
 import '../../widget/app_ui.dart';
@@ -19,6 +20,7 @@ class AriAgentScreen extends StatefulWidget {
 class _AriAgentScreenState extends State<AriAgentScreen> {
   Map<String, dynamic>? _s;
   String? _error;
+  List<Map<String, dynamic>>? _done; // 아리가 한 일(12-08 B)
 
   @override
   void initState() {
@@ -30,6 +32,8 @@ class _AriAgentScreenState extends State<AriAgentScreen> {
     try {
       final s = await AriService.agent();
       if (mounted) setState(() => (_s = s, _error = null));
+      final done = await AriAskService.actions().catchError((_) => <Map<String, dynamic>>[]);
+      if (mounted) setState(() => _done = done);
     } catch (e) {
       if (mounted) setState(() => _error = '$e');
     }
@@ -100,6 +104,17 @@ class _AriAgentScreenState extends State<AriAgentScreen> {
                   ),
                   help: _missingHelp['${s['missing'] ?? 'ask'}'],
                 ),
+                _job(
+                  icon: Icons.wb_sunny_outlined,
+                  title: '아침 근무 브리핑',
+                  body: '아침 8시에 오늘 근무·답 없는 분·못 오는 분을 한 번에 알려 드려요.',
+                  enabled: available,
+                  control: AppSegment<String>(
+                    items: const [('off', '안 해요'), ('auto', '받을게요')],
+                    value: s['morning'] == 'off' ? 'off' : 'auto',
+                    onChanged: (v) => _set('morning', v),
+                  ),
+                ),
                 _job(icon: Icons.call_outlined, title: '전화 지원 대신 받기', body: '바쁠 때 아리가 전화를 받아 이름·되는 날·경험을 정리해요.'),
                 _job(icon: Icons.phone_forwarded_outlined, title: '내일 근무 확인 전화', body: '앱이 없는 알바생에게 "내일 오시죠?"를 전화로 물어요.'),
                 const SizedBox(height: 8),
@@ -107,9 +122,62 @@ class _AriAgentScreenState extends State<AriAgentScreen> {
                   '아리가 하지 않는 일 — 채용 확정·거절, 근무 시간 확정, 돈 보내기, 사장님 이름으로 약속하기',
                   style: AppTextStyles.caption.copyWith(color: AppColors.textTertiary),
                 ),
+                if (available) ...[const SizedBox(height: 24), _doneList()],
               ],
             ),
     );
+  }
+
+  static const _kindIcon = {
+    'evening': Icons.nightlight_outlined,
+    'morning': Icons.wb_sunny_outlined,
+    'ask_missing': Icons.schedule_outlined,
+  };
+
+  /// 아리가 한 일 — 아리가 보낸 질문·정리, 사장님이 확인 카드로 한 일. 되돌릴 수 있는 건 [취소]
+  Widget _doneList() {
+    final list = _done;
+    return AppCard(
+      title: '아리가 한 일',
+      margin: EdgeInsets.zero,
+      children: [
+        if (list == null)
+          const Text('불러오는 중…', style: AppTextStyles.body2)
+        else if (list.isEmpty)
+          const Text('아직 없어요. 아리에게 부탁하거나 맡기면 여기에 남아요.', style: AppTextStyles.body2)
+        else
+          for (final (i, a) in list.indexed)
+            AppRow(
+              divider: i < list.length - 1,
+              leading: Icon(_kindIcon[a['kind']] ?? Icons.check_circle_outline, size: 20,
+                  color: a['status'] == 'cancelled' ? AppColors.textTertiary : AppColors.primary),
+              title: '${a['summary'] ?? ''}',
+              titleColor: a['status'] == 'cancelled' ? AppColors.textTertiary : null,
+              subtitle: '${_when(a['created_at'])}${a['status'] == 'cancelled' ? ' · 취소함' : ''}',
+              trailing: a['undo'] == null ? null : AppTextLink('취소', gray: true, onPressed: () => _undo(a)),
+            ),
+      ],
+    );
+  }
+
+  static String _when(Object? iso) {
+    final t = DateTime.tryParse('${iso ?? ''}')?.toLocal();
+    if (t == null) return '';
+    final now = DateTime.now();
+    final hm = '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+    return t.year == now.year && t.month == now.month && t.day == now.day ? '오늘 $hm' : '${t.month}/${t.day} $hm';
+  }
+
+  Future<void> _undo(Map<String, dynamic> a) async {
+    final ok = await showAppSheet(context, title: '되돌릴까요?', message: '${a['summary']}', confirmLabel: '되돌리기', cancelLabel: '그대로 두기');
+    if (!ok || !mounted) return;
+    try {
+      await AriAskService.undo(a);
+      final done = await AriAskService.actions();
+      if (mounted) setState(() => _done = done);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
   }
 
   /// [control]이 없으면 '준비 중'
