@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:iljujob/widget/app_ui.dart' show keepWords;
 import 'package:iljujob/presentation/ari/my_work_section.dart';
 
 void main() {
@@ -46,7 +45,7 @@ void main() {
                 assignments: assignments,
                 week: const {'work_min': 70, 'waiting': 2},
                 onChanged: () async {},
-                loadMonth: loadMonth,
+                loadMonth: loadMonth ?? (_) async => {'assignments': assignments},
               ),
             ],
           ),
@@ -63,12 +62,11 @@ void main() {
   });
 
   for (final case_ in [
-    ('before', '채팅에서 일정 확인'),
     ('working', '퇴근했어요'),
     ('break', '쉰 시간 답하기'),
     ('done', '기록 보기'),
   ]) {
-    testWidgets('다음 근무 버튼 ${case_.$2}·돈 표시 없음', (t) async {
+    testWidgets('오늘 카드 버튼 ${case_.$2}·돈 표시 없음', (t) async {
       final record = switch (case_.$1) {
         'working' => {
           'state': 'working',
@@ -81,26 +79,15 @@ void main() {
           'out_at': '2026-12-06T09:00:00Z',
           'break_min': null,
         },
-        'done' => {
+        _ => {
           'state': 'confirmed',
           'in_at': '2026-12-06T00:00:00Z',
           'out_at': '2026-12-06T09:00:00Z',
           'break_min': 30,
         },
-        _ => {'state': 'before'},
       };
-      await show(t, [
-        assignment(
-          date:
-              case_.$1 == 'before'
-                  ? ymd(today.add(const Duration(days: 1)))
-                  : null,
-          record: record,
-        ),
-      ]);
+      await show(t, [assignment(record: record)]);
       expect(find.text(case_.$2), findsOneWidget);
-      expect(find.text('1시간 10분'), findsOneWidget);
-      expect(find.text('2건'), findsOneWidget);
       expect(find.textContaining('원'), findsNothing);
     });
   }
@@ -127,14 +114,16 @@ void main() {
     expect(find.textContaining('퇴근 예정'), findsNothing);
   });
 
-  testWidgets('채용 근무 내일: 답 전엔 [갈게요]/[못 가요], 답한 뒤엔 못 가게 됐어요만', (t) async {
+  testWidgets('내일 근무: 답 전엔 할 일에 [갈게요]/[못 가요], 답한 뒤엔 못 가게 됐어요만', (t) async {
     final tomorrow = ymd(today.add(const Duration(days: 1)));
     await show(t, [
       assignment(date: tomorrow)
         ..['confirmation_id'] = 7
         ..['work_status'] = 'accepted',
     ]);
+    expect(find.text('내가 할 일 1개'), findsOneWidget);
     expect(find.text('갈게요'), findsOneWidget);
+    expect(find.text('못 가요'), findsOneWidget);
     await show(t, [
       assignment(date: tomorrow)
         ..['confirmation_id'] = 7
@@ -144,21 +133,38 @@ void main() {
     expect(find.text('못 가게 됐어요'), findsOneWidget);
   });
 
-  testWidgets('전날 응답과 달력·급여 시간만 표시한다', (t) async {
-    await show(t, [
-      assignment(date: ymd(today.add(const Duration(days: 1))))
-        ..['answer'] = null,
-    ]);
-    expect(find.text('달력'), findsOneWidget);
-    expect(find.text('일한 시간'), findsOneWidget);
-    expect(find.textContaining(keepWords('있어요?')), findsOneWidget); // 일주이 말풍선은 keepWords(12-07)
-    expect(find.text('갈게요'), findsOneWidget);
-    expect(find.text('못 가요'), findsOneWidget);
-    await t.tap(find.text('일한 시간'));
+  testWidgets('많이 일함: 빠진 퇴근은 할 일로, 고정·하루 나눠 보기, 밤샘은 다음 날', (t) async {
+    final y1 = ymd(today.subtract(const Duration(days: 1)));
+    final y2 = ymd(today.subtract(const Duration(days: 2)));
+    final soon = ymd(today.add(const Duration(days: 3)));
+    final rows = [
+      assignment(date: y2, record: {
+        'state': 'confirmed', 'in_at': '2026-12-01T01:00:00Z', 'out_at': '2026-12-01T06:00:00Z', 'work_min': 300,
+      })
+        ..['id'] = 1
+        ..['company_name'] = '카페 온도'
+        ..['term'] = 'fixed'
+        ..['schedule'] = {'weekdays': '1,3,5', 'start_time': '10:00', 'end_time': '15:00', 'starts_on': '2026-11-03'},
+      assignment(date: y1, record: {'state': 'needs_check', 'in_at': '2026-12-01T04:00:00Z', 'out_at': null})
+        ..['id'] = 2
+        ..['company_name'] = '롯데마트'
+        ..['term'] = 'day',
+      assignment(date: soon)
+        ..['id'] = 3
+        ..['company_name'] = '쿠팡 센터'
+        ..['term'] = 'day'
+        ..['slot'] = {'work_date': soon, 'start_time': '22:00', 'end_time': '06:00'},
+    ];
+    await show(t, rows, loadMonth: (_) async => {'assignments': rows});
+    expect(find.text('내가 할 일 1개'), findsOneWidget);
+    expect(find.text('퇴근 시간 적기'), findsOneWidget);
+    expect(find.text('고정 근무'), findsOneWidget);
+    expect(find.textContaining('매주 월·수·금 10:00–15:00'), findsOneWidget);
+    expect(find.textContaining('22:00–다음 날 06:00'), findsWidgets);
+    await t.tap(find.text('하루 근무'));
     await t.pumpAndSettle();
-    expect(find.textContaining('일한 시간'), findsWidgets);
-    expect(find.textContaining('원'), findsNothing);
-    expect(find.textContaining('주휴'), findsNothing);
+    expect(find.textContaining('매주 월·수·금'), findsNothing);
+    expect(t.takeException(), isNull);
   });
 
   testWidgets('달 이동은 선택한 달 전체를 다시 요청한다', (t) async {
@@ -173,7 +179,6 @@ void main() {
     );
     await t.tap(find.byTooltip('이전 달'));
     await t.pumpAndSettle();
-    expect(months, hasLength(1));
-    expect(months.single.month, DateTime(today.year, today.month - 1).month);
+    expect(months.last.month, DateTime(today.year, today.month - 1).month);
   });
 }

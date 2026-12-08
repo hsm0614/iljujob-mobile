@@ -36,7 +36,67 @@ String _hm(Object? value) {
   return '${kst.hour.toString().padLeft(2, '0')}:${kst.minute.toString().padLeft(2, '0')}';
 }
 
-/// 내 활동 위의 아리 배정. 서버가 준 14일 전~미래 목록만 쓴다.
+/// 시간 범위 — 밤샘은 '22:00–다음 날 06:00'(12-08 대표)
+String _span(Map slot) {
+  final s = '${slot['start_time'] ?? '—'}', e = '${slot['end_time'] ?? '—'}';
+  return e != '—' && e.compareTo(s) <= 0 ? '$s–다음 날 $e' : '$s–$e';
+}
+
+/// 가게 이름 + 현장 — 단기를 여러 곳 다니면 어느 가게인지 헷갈린다(12-08 대표)
+String _shop(Map a) => [a['company_name'] ?? '가게', a['site_name']]
+    .where((s) => s != null && '$s'.isNotEmpty)
+    .join(' ');
+
+/// 고정(매주 근무표·장기 공고) / 하루(단기) — 서버 term, 옛 서버면 근무표 유무로
+bool _isFixed(Map a) =>
+    a['term'] == 'fixed' ||
+    (a['term'] == null && (a['slot'] as Map?)?['schedule_id'] != null);
+String _date(Map a) => '${(a['slot'] as Map?)?['work_date'] ?? ''}';
+
+/// 내일 근무에 답했나 — 채용 근무는 근무 약속 상태로(배정 answer는 채용 때 이미 yes)
+bool _answered(Map a) =>
+    a['confirmation_id'] != null
+        ? !const {'accepted', 'scheduled'}.contains(a['work_status'])
+        : a['answer'] == 'yes';
+
+/// 한 근무의 상태: ok 확정 · waiting 확인 중 · missing 퇴근 빠짐 · check 확인 필요 · working 일하는 중
+/// · ask 내일 답해 주세요 · plan 예정 · none 기록 없음(회색 — 결근으로 단정하지 않는다)
+String _kindOf(Map a) {
+  final r = a['record'] as Map? ?? const {};
+  final st = r['state'];
+  if (st == 'confirmed') return 'ok';
+  if (st == 'needs_check') {
+    if (r['in_at'] != null && r['out_at'] == null) return 'missing';
+    if (r['in_at'] == null && r['out_at'] == null) return 'none';
+    return 'check';
+  }
+  if (st == 'disputed') return 'check';
+  if (st == 'waiting') return 'waiting';
+  if (st == 'working') return 'working';
+  final tomorrow = ariYmd(
+    DateTime.now().toUtc().add(const Duration(hours: 9, days: 1)),
+  );
+  if (_date(a) == tomorrow && !_answered(a)) return 'ask';
+  return 'plan';
+}
+
+/// 상태별 (기록 줄 이름, 바탕, 글자, 테두리) — 시안 design/2026-12-08-my-work-heavy
+const _green = (Color(0xFFE8F7F0), Color(0xFF0B7A55));
+const _orange = (Color(0xFFFDF1DF), Color(0xFFB45309));
+(String, Color, Color, Color?) _look(String kind) => switch (kind) {
+  'ok' => ('확정', _green.$1, _green.$2, null),
+  'working' => ('일하는 중', _green.$1, _green.$2, null),
+  'waiting' => ('확인 중', AppColors.primaryLight, AppColors.primaryDark, null),
+  'missing' => ('퇴근 기록 없음', _orange.$1, _orange.$2, const Color(0xFFFFD9B5)),
+  'check' => ('확인 필요', _orange.$1, _orange.$2, const Color(0xFFFFD9B5)),
+  'ask' => ('답해 주세요', Colors.white, _orange.$2, _orange.$2),
+  'plan' => ('예정', Colors.white, AppColors.textSecondary, AppColors.border),
+  _ => ('기록 없음', const Color(0xFFF2F3F6), const Color(0xFF6B7684), null),
+};
+const _kindOrder = ['missing', 'check', 'ask', 'waiting', 'working', 'plan', 'ok', 'none'];
+
+/// 알바생 내 근무 — 많이 일해도 한눈에(12-08 대표 승인 시안)
+/// 오늘 카드 → 내가 할 일 → 전체/고정/하루 → 고정 가게 카드 → 숫자 한 줄 → 상태색 달력 → 접는 기록
 class MyWorkSection extends StatefulWidget {
   final List<Map<String, dynamic>> assignments;
   final Map week;
@@ -59,32 +119,54 @@ class MyWorkSection extends StatefulWidget {
 }
 
 class _MyWorkSectionState extends State<MyWorkSection> {
-  bool _expanded = false;
   bool _busy = false;
-  bool _payTab = false;
   List<Map<String, dynamic>>? _monthAssignments;
   bool _monthLoading = false;
+  String _term = 'all'; // all · fixed · day
+  String? _shopSel; // 가게 하나만 보기
+  String _sel = ariTodayYmd(); // 달력에서 고른 날
+  final _opened = {'wait': true, 'next': true, 'done': false};
+  final _more = <String>{};
+  // 가게 색 — 이름 해시(6색)는 겹쳐서 가게 이름 순서대로 나눠 준다
+  Map<String, Color> _inks = const {};
+  Color _shopInk(Map a) => _inks[_shop(a)] ?? personColor(null, _shop(a)).$1;
   late DateTime _month = DateTime(
     DateTime.now().toUtc().add(const Duration(hours: 9)).year,
     DateTime.now().toUtc().add(const Duration(hours: 9)).month,
   );
 
-  List<Map<String, dynamic>> get _active =>
-      (_monthAssignments ?? widget.assignments)
-          .where(
-            (a) =>
-                a['status'] == 'active' &&
-                a['answer'] != 'no' &&
-                (a['replaces_id'] == null || a['answer'] == 'yes'),
-          )
-          .toList();
+  @override
+  void initState() {
+    super.initState();
+    // 기본 목록은 14일 전부터라 이번 달 합계가 모자란다 — 이번 달 전체를 따로 받는다
+    _loadMonth(_month, quiet: true);
+  }
 
-  Future<void> _moveMonth(int delta) async {
-    final month = DateTime(_month.year, _month.month + delta);
-    setState(() {
-      _month = month;
-      _monthLoading = true;
-    });
+  /// 이번 달 목록 + 최근·앞으로 목록을 id로 합친다(최근 목록이 더 새것)
+  List<Map<String, dynamic>> get _all {
+    final byId = <Object?, Map<String, dynamic>>{};
+    for (final a in [...?_monthAssignments, ...widget.assignments]) {
+      byId[a['id']] = a;
+    }
+    return byId.values
+        .where(
+          (a) =>
+              a['status'] == 'active' &&
+              a['answer'] != 'no' &&
+              (a['replaces_id'] == null || a['answer'] == 'yes'),
+        )
+        .toList();
+  }
+
+  bool _keep(Map a) =>
+      (_term == 'all' || _isFixed(a) == (_term == 'fixed')) &&
+      (_shopSel == null || _shop(a) == _shopSel);
+
+  String get _monthKey =>
+      '${_month.year}-${_month.month.toString().padLeft(2, '0')}';
+
+  Future<void> _loadMonth(DateTime month, {bool quiet = false}) async {
+    setState(() => _monthLoading = true);
     try {
       final data =
           await (widget.loadMonth?.call(month) ??
@@ -100,7 +182,7 @@ class _MyWorkSectionState extends State<MyWorkSection> {
         );
       }
     } catch (e) {
-      if (mounted)
+      if (mounted && !quiet)
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text('달 근무를 불러오지 못했어요. $e')));
@@ -108,6 +190,23 @@ class _MyWorkSectionState extends State<MyWorkSection> {
       if (mounted && _month == month) setState(() => _monthLoading = false);
     }
   }
+
+  Future<void> _moveMonth(int delta) async {
+    final month = DateTime(_month.year, _month.month + delta);
+    setState(() {
+      _month = month;
+      _monthAssignments = null;
+      _sel = ariYmd(month);
+    });
+    await _loadMonth(month);
+  }
+
+  /// 기록이 바뀌면 최근 목록과 보고 있는 달을 같이 새로
+  Future<void> _changed() async {
+    await widget.onChanged();
+    if (mounted) await _loadMonth(_month, quiet: true);
+  }
+
 
   Map<String, dynamic>? get _tomorrow {
     final date = ariYmd(
@@ -146,7 +245,7 @@ class _MyWorkSectionState extends State<MyWorkSection> {
       }
       if (yes && mounted)
         showIljuiSnack(context, IljuiMood.fight, '좋아요! 내일 만나요.\n사장님께 알렸어요.');
-      await widget.onChanged();
+      await _changed();
     } catch (e) {
       if (mounted)
         ScaffoldMessenger.of(
@@ -234,7 +333,7 @@ class _MyWorkSectionState extends State<MyWorkSection> {
         builder: (_) => AriAssignmentScreen(id: id, editMissingOut: missing),
       ),
     );
-    await widget.onChanged();
+    await _changed();
   }
 
   Future<void> _chat(Map a) async {
@@ -243,7 +342,7 @@ class _MyWorkSectionState extends State<MyWorkSection> {
         context,
       ).showSnackBar(const SnackBar(content: Text('채팅 목록에서 이 가게 채팅을 열어 주세요.')));
     }
-    await widget.onChanged();
+    await _changed();
   }
 
   Future<void> _act(Map a) async {
@@ -257,7 +356,7 @@ class _MyWorkSectionState extends State<MyWorkSection> {
       setState(() => _busy = true);
       try {
         await showAriClockOut(context, _minutes(a['id']));
-        await widget.onChanged();
+        await _changed();
       } finally {
         if (mounted) setState(() => _busy = false);
       }
@@ -272,7 +371,7 @@ class _MyWorkSectionState extends State<MyWorkSection> {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(const SnackBar(content: Text('출근으로 남겼어요.')));
-      await widget.onChanged();
+      await _changed();
     } catch (e) {
       if (mounted)
         ScaffoldMessenger.of(
@@ -317,7 +416,7 @@ class _MyWorkSectionState extends State<MyWorkSection> {
         say('사장님께 출근 확인을 요청했어요.');
         break;
       }
-      await widget.onChanged();
+      await _changed();
     } catch (e) {
       say(e is WorkConfirmationException ? e.message : '$e');
     } finally {
@@ -325,195 +424,652 @@ class _MyWorkSectionState extends State<MyWorkSection> {
     }
   }
 
-  int _slotMin(Map slot) {
-    int? hm(Object? v) {
-      final p = '$v'.split(':');
-      if (p.length < 2) return null;
-      final h = int.tryParse(p[0]), m = int.tryParse(p[1]);
-      return h == null || m == null ? null : h * 60 + m;
-    }
-
-    final s = hm(slot['start_time']), e = hm(slot['end_time']);
-    if (s == null || e == null) return 0;
-    return e > s ? e - s : e + 1440 - s;
-  }
-
   // '0.2시간'과 '10분'이 한 화면에 섞였다 — 시간·분 하나로(12-07 퍼널 09b)
   String _hours(int minutes) => minutes <= 0 ? '0시간' : ariMinutes(minutes);
-
-  List<Map<String, dynamic>> _doneRows() {
-    final key = '${_month.year}-${_month.month.toString().padLeft(2, '0')}';
-    return _active
-        .where(
-          (a) =>
-              ((a['slot'] as Map?)?['work_date']?.toString() ?? '').startsWith(
-                key,
-              ) &&
-              (a['record'] as Map?)?['out_at'] != null,
-        )
-        .toList();
-  }
-
-  Widget _record(Map a, {required bool first}) {
-    final slot = a['slot'] as Map? ?? const {};
-    final record = a['record'] as Map? ?? const {};
-    final state = record['state'];
-    final inAt = record['in_at'], outAt = record['out_at'];
-    final missing = inAt != null && outAt == null && state == 'needs_check';
-    final bad = missing || state == 'needs_check' || state == 'disputed';
-    final past = '${slot['work_date'] ?? ''}'.compareTo(ariTodayYmd()) < 0;
-    final (label, tone) =
-        missing
-            ? ('퇴근 비었어요', AppTone.orange)
-            : bad
-            ? ('확인 필요', AppTone.orange)
-            : state == 'confirmed'
-            ? ('확정', AppTone.green)
-            : inAt != null && outAt == null
-            ? ('일하는 중', AppTone.green)
-            : inAt == null && outAt == null
-            ? (past ? '기록 없음' : '예정', AppTone.gray)
-            : ('확인 중', AppTone.gray);
-    final meta =
-        inAt == null
-            ? '${slot['start_time'] ?? ''}–${slot['end_time'] ?? ''} 예정'
-            : outAt == null
-            ? '${_hm(inAt)} 출근 · 퇴근 전'
-            : '${_hm(inAt)} – ${_hm(outAt)} · ${_length(record['work_min'])}';
-    return AppRow(
-      divider: !first,
-      onTap: () => _open(a, missing: missing),
-      leading: SizedBox(
-        width: 58,
-        child: Text(
-          _when(slot['work_date']),
-          style: KitText.name.copyWith(fontSize: 13),
-        ),
-      ),
-      title: '${a['company_name'] ?? '가게'}',
-      subtitle: meta,
-      trailing: AppStatusChip(label, tone: tone),
-    );
-  }
-
-  Widget _head() {
-    final minutes = _doneRows().fold<int>(
-      0,
-      (n, a) => n + _minutes((a['record'] as Map?)?['work_min']),
-    );
-    return Row(
-      children: [
-        IconButton(
-          tooltip: '이전 달',
-          padding: const EdgeInsets.all(4),
-          constraints: const BoxConstraints(),
-          onPressed: () => _moveMonth(-1),
-          icon: const Icon(Icons.chevron_left),
-        ),
-        Flexible(
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text.rich(
-              TextSpan(
-                text:
-                    '${_month.year}.${_month.month.toString().padLeft(2, '0')}',
-                children: const [
-                  TextSpan(text: ' ▾', style: TextStyle(fontSize: 12)),
-                ],
-              ),
-              style: KitText.big.copyWith(fontSize: 20),
-            ),
-          ),
-        ),
-        IconButton(
-          tooltip: '다음 달',
-          padding: const EdgeInsets.all(4),
-          constraints: const BoxConstraints(),
-          onPressed: () => _moveMonth(1),
-          icon: const Icon(Icons.chevron_right),
-        ),
-        const Spacer(),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            const Text('이번 달 일한 시간', style: KitText.label),
-            Text(_hours(minutes), style: KitText.value.copyWith(fontSize: 16)),
-          ],
-        ),
-      ],
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
     if (widget.assignments.isEmpty && _monthAssignments == null) {
       return const SizedBox.shrink();
     }
+    final all = _all;
+    final names = all.map(_shop).toSet().toList()..sort();
+    _inks = {
+      for (var i = 0; i < names.length; i++)
+        names[i]: personPalette[i % personPalette.length].$1,
+    };
+    final today = ariTodayYmd();
     final next = _next;
-    final records = [...widget.assignments]..sort(
-      (a, b) => '${(b['slot'] as Map?)?['work_date'] ?? ''}'.compareTo(
-        '${(a['slot'] as Map?)?['work_date'] ?? ''}',
-      ),
-    );
+    final showNow =
+        next != null &&
+        (_date(next) == today || _kindOf(next) == 'working');
     final tomorrow = _tomorrow;
-    final shown = (_expanded ? records : records.take(4)).toList();
+    final mixed = all.any(_isFixed) && all.any((a) => !_isFixed(a));
+    final view = all.where(_keep).toList();
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _head(),
-          if (_monthLoading) const LinearProgressIndicator(),
-          const SizedBox(height: 8),
-          AppSegment<bool>(
-            items: const [(false, '달력'), (true, '일한 시간')],
-            value: _payTab,
-            onChanged: (v) => setState(() => _payTab = v),
-          ),
-          const SizedBox(height: 12),
-          if (!_payTab && next != null) _clockCard(next),
-          if (!_payTab && tomorrow != null) _tomorrowCard(tomorrow),
-          if (!_payTab) ...[
-            Row(
-              children: [
-                Expanded(
-                  child: _stat(
-                    '이번 주 일한 시간',
-                    _hours(_minutes(widget.week['work_min'])),
-                  ),
-                ),
-                const SizedBox(width: 7),
-                Expanded(
-                  child: _stat(
-                    '사장님 확인 중',
-                    '${_minutes(widget.week['waiting'])}건',
-                  ),
-                ),
-              ],
+          if (showNow) _clockCard(next),
+          _todo(all),
+          if (tomorrow != null && _answered(tomorrow)) _tomorrowCard(tomorrow),
+          if (mixed) ...[
+            AppSegment<String>(
+              items: const [('all', '전체'), ('fixed', '고정 근무'), ('day', '하루 근무')],
+              value: _term,
+              onChanged: (v) => setState(() {
+                _term = v;
+                _shopSel = null;
+              }),
             ),
-            _calendar(),
-            AppCard(
-              title: '근무 기록',
-              trailing: const Text('최근 14일', style: KitText.meta),
-              children: [
-                for (var i = 0; i < shown.length; i++)
-                  _record(shown[i], first: i == 0),
-                if (records.length > 4) ...[
-                  const SizedBox(height: 6),
-                  AppGrayButton(
-                    label: _expanded ? '접기' : '전체 기록 보기',
-                    onPressed: () => setState(() => _expanded = !_expanded),
-                  ),
-                ],
-              ],
-            ),
+            const SizedBox(height: 10),
           ],
-          if (_payTab) _timeSummary(),
-          const SizedBox(height: 14),
+          if (_term != 'day') ..._fixedCards(all),
+          _sum(view),
+          _calendar(view, all),
+          _groups(view),
+          const SizedBox(height: 4),
         ],
       ),
     );
   }
+
+  // ── 내가 할 일: 빠진 퇴근 · 확인할 기록 · 내일 답하기. 줄마다 가게 이름이 맨 앞 ──
+  Widget _todo(List<Map<String, dynamic>> all) {
+    final items = <Widget>[];
+    final fix = all.where((a) {
+      final k = _kindOf(a);
+      return k == 'missing' ||
+          k == 'check' ||
+          (k == 'waiting' && (a['record'] as Map?)?['next'] == 'worker');
+    }).toList()..sort((a, b) => _date(a).compareTo(_date(b)));
+    for (final a in fix) {
+      final slot = a['slot'] as Map? ?? const {};
+      final missing = _kindOf(a) == 'missing';
+      items.add(
+        _todoItem(
+          a,
+          missing ? '${_long(_date(a))} 퇴근이 비었어요' : '${_long(_date(a))} 기록을 확인해 주세요',
+          missing ? '${_span(slot)} · 적으면 사장님이 확인해요' : _span(slot),
+          [AppHeadPill(missing ? '퇴근 시간 적기' : '확인하기', onPressed: () => _open(a, missing: missing))],
+        ),
+      );
+    }
+    final t = _tomorrow;
+    if (t != null && !_answered(t)) {
+      items.add(
+        _todoItem(
+          t,
+          '내일 오실 수 있어요?',
+          '${_long(_date(t))} · ${_span(t['slot'] as Map? ?? const {})}',
+          [
+            AppHeadPill('못 가요', filled: false, onPressed: _busy ? null : () => _answerTomorrow(t, false)),
+            const SizedBox(width: 6),
+            AppHeadPill('갈게요', onPressed: _busy ? null : () => _answerTomorrow(t, true)),
+          ],
+        ),
+      );
+    }
+    if (items.isEmpty) return const SizedBox.shrink();
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF4E8),
+        border: Border.all(color: const Color(0xFFFFD9B5), width: 1.5),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Iljui(size: 30, mood: IljuiMood.normal, motion: IljuiMotion.pop),
+              const SizedBox(width: 8),
+              Text(
+                '내가 할 일 ${items.length}개',
+                style: KitText.name.copyWith(color: const Color(0xFFC2410C), fontWeight: FontWeight.w700),
+              ),
+            ],
+          ),
+          for (var i = 0; i < items.length; i++) ...[
+            if (i > 0) const Divider(height: 1, color: Color(0xFFFBE3CC)),
+            items[i],
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _todoItem(Map a, String text, String small, List<Widget> buttons) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    child: Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _shopName(a, style: KitText.label.copyWith(fontWeight: FontWeight.w700, color: AppColors.textSecondary)),
+              const SizedBox(height: 2),
+              Text(text, style: KitText.name),
+              Text(small, maxLines: 1, overflow: TextOverflow.ellipsis, style: KitText.meta),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        ...buttons,
+      ],
+    ),
+  );
+
+  /// 가게 색 점 + 이름(+ 고정/하루 표)
+  Widget _shopName(Map a, {TextStyle style = KitText.name, bool tag = false, bool shrink = false}) => Row(
+    mainAxisSize: shrink ? MainAxisSize.min : MainAxisSize.max,
+    children: [
+      Container(
+        width: 8,
+        height: 8,
+        margin: const EdgeInsets.only(right: 6),
+        decoration: BoxDecoration(color: _shopInk(a), shape: BoxShape.circle),
+      ),
+      Flexible(child: Text(_shop(a), maxLines: 1, overflow: TextOverflow.ellipsis, style: style)),
+      if (tag) ...[const SizedBox(width: 6), _tag(_isFixed(a))],
+    ],
+  );
+
+  Widget _tag(bool fixed) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+    decoration: BoxDecoration(
+      color: fixed ? const Color(0xFFF1ECFF) : const Color(0xFFF2F3F6),
+      borderRadius: BorderRadius.circular(5),
+    ),
+    child: Text(
+      fixed ? '고정' : '하루',
+      style: TextStyle(
+        fontSize: 10.5,
+        fontWeight: FontWeight.w700,
+        color: fixed ? const Color(0xFF5B3FD9) : AppColors.textSecondary,
+      ),
+    ),
+  );
+
+  String _long(String ymd) {
+    final d = DateTime.tryParse(ymd);
+    if (d == null) return '날짜 미정';
+    return '${d.month}월 ${d.day}일(${'월화수목금토일'[d.weekday - 1]})';
+  }
+
+  // ── 고정 근무: 가게마다 카드 한 장(규칙 · 이번 달 몇 번 · 확정 시간 · 다음 날짜) ──
+  List<Widget> _fixedCards(List<Map<String, dynamic>> all) {
+    final byShop = <String, List<Map<String, dynamic>>>{};
+    for (final a in all.where(_isFixed)) {
+      byShop.putIfAbsent(_shop(a), () => []).add(a);
+    }
+    final today = ariTodayYmd();
+    return [
+      for (final rows in byShop.values)
+        Builder(
+          builder: (_) {
+            rows.sort((a, b) => _date(a).compareTo(_date(b)));
+            final mo = rows.where((a) => _date(a).startsWith(_monthKey));
+            final okMin = mo.where((a) => _kindOf(a) == 'ok').fold<int>(0, (n, a) => n + _workMin(a));
+            final nx = rows.where((a) => _date(a).compareTo(today) >= 0 && (a['record'] as Map?)?['in_at'] == null).firstOrNull;
+            final rule = rows.reversed.map(_rule).whereType<String>().firstOrNull ?? '장기 근무';
+            return AppCard(
+              margin: const EdgeInsets.only(bottom: 10),
+              children: [
+                _shopName(rows.first, style: KitText.name.copyWith(fontSize: 15, fontWeight: FontWeight.w700), tag: true),
+                const SizedBox(height: 4),
+                Text(rule, style: AppTextStyles.body2),
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  decoration: BoxDecoration(color: AppColors.bgSoft, borderRadius: BorderRadius.circular(AppRadius.md)),
+                  child: Row(
+                    children: [
+                      _fs('${_month.month}월', '${mo.length}번'),
+                      _fs('확정', _hours(okMin)),
+                      _fs('다음', nx == null ? '—' : _when(_date(nx))),
+                    ],
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+    ];
+  }
+
+  Widget _fs(String label, String value) => Expanded(
+    child: Column(
+      children: [
+        Text(label, style: KitText.label),
+        const SizedBox(height: 2),
+        Text(value, maxLines: 1, style: KitText.value.copyWith(fontSize: 15)),
+      ],
+    ),
+  );
+
+  String? _rule(Map a) {
+    final s = a['schedule'] as Map?;
+    if (s == null) return null;
+    final days = '${s['weekdays']}'
+        .split(',')
+        .map(int.tryParse)
+        .whereType<int>()
+        .where((d) => d >= 1 && d <= 7)
+        .map((d) => '월화수목금토일'[d - 1])
+        .join('·');
+    if (days.isEmpty) return null;
+    final since = DateTime.tryParse('${s['starts_on']}');
+    return '매주 $days ${_span(s)}${since == null ? '' : ' · ${since.month}월 ${since.day}일부터'}';
+  }
+
+  int _workMin(Map a) {
+    final r = a['record'] as Map? ?? const {};
+    return r['out_at'] == null ? 0 : _minutes(r['work_min']);
+  }
+
+  // ── 숫자 한 줄: 이번 달 일한 시간 + 확정 · 확인 중 · 빠짐 ──
+  Widget _sum(List<Map<String, dynamic>> view) {
+    final inM = view.where((a) => _date(a).startsWith(_monthKey)).toList();
+    final minutes = inM.fold<int>(0, (n, a) => n + _workMin(a));
+    final okMin = inM.where((a) => _kindOf(a) == 'ok').fold<int>(0, (n, a) => n + _workMin(a));
+    final waiting = view.where((a) => _kindOf(a) == 'waiting').length;
+    final missing = view.where((a) => _kindOf(a) == 'missing').length;
+    // 돈은 사장님 확인·시급 확인된 근무만 서버가 pay_krw로 준다(스위치 꺼져 있으면 늘 비어 있음)
+    final paid = inM.map((a) => (a['record'] as Map?)?['pay_krw']).whereType<num>();
+    final what = _term == 'fixed' ? '고정 근무 ' : _term == 'day' ? '하루 근무 ' : '';
+    return AppCard(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Flexible(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('${_month.month}월 $what일한 시간', style: AppTextStyles.body2),
+                  Text(_hours(minutes), style: KitText.big.copyWith(fontSize: 20)),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Wrap(
+                alignment: WrapAlignment.end,
+                spacing: 5,
+                runSpacing: 4,
+                children: [
+                  if (okMin > 0) _pill('확정 ${_hours(okMin)}', _green.$1, _green.$2),
+                  if (waiting > 0) _pill('확인 중 $waiting', AppColors.primaryLight, AppColors.primaryDark),
+                  if (missing > 0) _pill('빠짐 $missing', _orange.$1, _orange.$2),
+                ],
+              ),
+            ),
+          ],
+        ),
+        if (paid.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              '기본급 참고 ${NumberFormat('#,###').format(paid.fold<num>(0, (n, v) => n + v).round())}원',
+              style: KitText.meta,
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _pill(String text, Color bg, Color fg) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+    decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)),
+    child: Text(text, maxLines: 1, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: fg)),
+  );
+
+  // ── 달력: 칸 색 = 상태, 칸 아래 점 = 그날 간 가게. 날을 누르면 바로 아래에 그날 근무 ──
+  Widget _calendar(List<Map<String, dynamic>> view, List<Map<String, dynamic>> all) {
+    final first = DateTime(_month.year, _month.month);
+    final days = DateTime(_month.year, _month.month + 1, 0).day;
+    final offset = first.weekday - 1; // 월요일 시작
+    final byDate = <int, List<Map<String, dynamic>>>{};
+    for (final a in view.where((a) => _date(a).startsWith(_monthKey))) {
+      final day = int.tryParse(_date(a).substring(8, 10));
+      if (day != null) byDate.putIfAbsent(day, () => []).add(a);
+    }
+    final shops = <String, Map>{};
+    for (final a in all.where((a) => _date(a).startsWith(_monthKey) && (_term == 'all' || _isFixed(a) == (_term == 'fixed')))) {
+      shops.putIfAbsent(_shop(a), () => a);
+    }
+    final selRows = view.where((a) => _date(a) == _sel).toList()
+      ..sort((a, b) => '${(a['slot'] as Map?)?['start_time']}'.compareTo('${(b['slot'] as Map?)?['start_time']}'));
+    return AppCard(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.fromLTRB(8, 6, 8, 12),
+      children: [
+        Row(
+          children: [
+            IconButton(tooltip: '이전 달', onPressed: () => _moveMonth(-1), icon: const Icon(Icons.chevron_left)),
+            Expanded(
+              child: Text(
+                '${_month.year}년 ${_month.month}월',
+                textAlign: TextAlign.center,
+                style: KitText.value.copyWith(fontSize: 17),
+              ),
+            ),
+            IconButton(tooltip: '다음 달', onPressed: () => _moveMonth(1), icon: const Icon(Icons.chevron_right)),
+          ],
+        ),
+        if (_monthLoading) const LinearProgressIndicator(minHeight: 2),
+        Row(
+          children: [
+            for (final d in '월화수목금토일'.split(''))
+              Expanded(child: Text(d, textAlign: TextAlign.center, style: KitText.label)),
+          ],
+        ),
+        const SizedBox(height: 4),
+        for (var start = 0; start < offset + days; start += 7)
+          Row(
+            children: [
+              for (var col = 0; col < 7; col++)
+                Expanded(
+                  child: _dayCell(start + col - offset + 1, days, byDate[start + col - offset + 1] ?? const []),
+                ),
+            ],
+          ),
+        if (shops.length > 1 || _shopSel != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final e in shops.entries)
+                  InkWell(
+                    borderRadius: BorderRadius.circular(999),
+                    onTap: () => setState(() => _shopSel = _shopSel == e.key ? null : e.key),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: _shopSel == e.key ? AppColors.textPrimary : AppColors.border),
+                      ),
+                      child: _shopName(
+                        e.value,
+                        shrink: true,
+                        style: KitText.label.copyWith(
+                          fontSize: 11.5,
+                          color: _shopSel == e.key ? AppColors.textPrimary : AppColors.textSecondary,
+                          fontWeight: _shopSel == e.key ? FontWeight.w700 : FontWeight.w400,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+          child: Wrap(
+            spacing: 10,
+            runSpacing: 4,
+            children: [
+              for (final k in ['ok', 'waiting', 'missing', 'plan'])
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _swatch(k),
+                    const SizedBox(width: 4),
+                    Text(k == 'missing' ? '빠짐' : _look(k).$1, style: KitText.label),
+                  ],
+                ),
+            ],
+          ),
+        ),
+        const Divider(height: 24, color: AppColors.border),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('${_long(_sel)}${_sel == ariTodayYmd() ? ' · 오늘' : ''}', style: KitText.name.copyWith(fontSize: 13)),
+              if (selRows.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.only(top: 6),
+                  child: Text('이날은 근무가 없어요.', style: KitText.meta),
+                ),
+              for (var i = 0; i < selRows.length; i++) _record(selRows[i], first: i == 0),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _swatch(String kind) {
+    final (_, bg, _, border) = _look(kind);
+    return Container(
+      width: 14,
+      height: 10,
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(3),
+        border: border == null ? null : Border.all(color: border),
+      ),
+    );
+  }
+
+  Widget _dayCell(int day, int maxDay, List<Map<String, dynamic>> rows) {
+    if (day < 1 || day > maxDay) return const SizedBox(height: 60);
+    final ymd = ariYmd(DateTime(_month.year, _month.month, day));
+    final isToday = ymd == ariTodayYmd();
+    Widget? chip;
+    if (rows.isNotEmpty) {
+      final kinds = rows.map(_kindOf).toSet();
+      final pri = _kindOrder.firstWhere(kinds.contains);
+      final mins = rows.fold<int>(0, (n, a) => n + _workMin(a));
+      final text =
+          rows.length > 1
+              ? '${rows.length}건'
+              : switch (pri) {
+                'ok' || 'waiting' || 'working' => mins <= 0 ? '근무' : mins < 60 ? '$mins분' : '${(mins / 60).round()}시간',
+                'missing' => '빠짐',
+                'check' => '확인',
+                'ask' => '답?',
+                'plan' => '예정',
+                _ => '없음',
+              };
+      final (_, bg, fg, border) = _look(pri);
+      chip = Container(
+        height: 16,
+        constraints: const BoxConstraints(minWidth: 30),
+        padding: const EdgeInsets.symmetric(horizontal: 3),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(5),
+          border: border == null ? null : Border.all(color: border),
+        ),
+        child: Text(text, maxLines: 1, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: fg, height: 1.1)),
+      );
+    }
+    final shops = <String, Map>{for (final a in rows) _shop(a): a};
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => setState(() => _sel = ymd),
+      child: Container(
+        height: 60,
+        margin: const EdgeInsets.all(1),
+        padding: const EdgeInsets.only(top: 4),
+        decoration: BoxDecoration(
+          color: ymd == _sel ? AppColors.primaryLight : null,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Column(
+          children: [
+            Container(
+              width: 22,
+              height: 22,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: isToday ? AppColors.primary : null, shape: BoxShape.circle),
+              child: Text(
+                '$day',
+                style: KitText.meta.copyWith(
+                  fontSize: 12,
+                  fontWeight: isToday ? FontWeight.w700 : FontWeight.w400,
+                  color: isToday ? Colors.white : AppColors.textBody,
+                ),
+              ),
+            ),
+            if (chip != null) ...[
+              const SizedBox(height: 2),
+              FittedBox(fit: BoxFit.scaleDown, child: chip),
+              const SizedBox(height: 3),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  for (final a in shops.values.take(3))
+                    Container(
+                      width: 6,
+                      height: 6,
+                      margin: const EdgeInsets.symmetric(horizontal: 1),
+                      decoration: BoxDecoration(color: _shopInk(a), shape: BoxShape.circle),
+                    ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ── 기록 접기: 사장님 확인 중(펼침) · 다가오는 근무(3건) · 끝난 근무(접힘) ──
+  Widget _groups(List<Map<String, dynamic>> view) {
+    final today = ariTodayYmd();
+    int asc(Map a, Map b) => '${_date(a)} ${(a['slot'] as Map?)?['start_time']}'.compareTo('${_date(b)} ${(b['slot'] as Map?)?['start_time']}');
+    final wait = view.where((a) => _kindOf(a) == 'waiting').toList()..sort(asc);
+    final next = view.where((a) => _date(a).compareTo(today) > 0 && _kindOf(a) != 'ask').toList()..sort(asc);
+    final done = view.where((a) => _date(a).compareTo(today) < 0 && _kindOf(a) == 'ok').toList()..sort((a, b) => asc(b, a));
+    final groups = [
+      _group('wait', '사장님 확인 중', wait, wait.length),
+      _group('next', '다가오는 근무', next, 3, moreLabel: '${next.length - 3}건 더 보기'),
+      _group('done', '끝난 근무', done, 5, moreLabel: '전체 기록 보기 (${done.length}건)'),
+    ].whereType<Widget>().toList();
+    if (groups.isEmpty) return const SizedBox.shrink();
+    return AppCard(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
+      children: [
+        for (var i = 0; i < groups.length; i++) ...[
+          if (i > 0) const Divider(height: 1, color: AppColors.border),
+          groups[i],
+        ],
+      ],
+    );
+  }
+
+  Widget? _group(String key, String title, List<Map<String, dynamic>> rows, int limit, {String moreLabel = ''}) {
+    if (rows.isEmpty) return null;
+    final open = _opened[key] ?? false;
+    final shown = _more.contains(key) ? rows : rows.take(limit).toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        InkWell(
+          onTap: () => setState(() => _opened[key] = !open),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 13),
+            child: Row(
+              children: [
+                Text(title, style: KitText.value.copyWith(fontSize: 15)),
+                const SizedBox(width: 6),
+                Text('${rows.length}건', style: KitText.meta.copyWith(fontWeight: FontWeight.w600, color: AppColors.textSecondary)),
+                const Spacer(),
+                AnimatedRotation(
+                  turns: open ? 0.5 : 0,
+                  duration: const Duration(milliseconds: 200),
+                  child: const Icon(Icons.expand_more, color: AppColors.textTertiary),
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (open) ...[
+          for (var i = 0; i < shown.length; i++) _record(shown[i], first: i == 0),
+          if (shown.length < rows.length)
+            TextButton(
+              onPressed: () => setState(() => _more.add(key)),
+              child: Text(moreLabel, style: KitText.meta.copyWith(fontWeight: FontWeight.w600, color: AppColors.textSecondary)),
+            ),
+          const SizedBox(height: 4),
+        ],
+      ],
+    );
+  }
+
+  /// 기록 한 줄: 날짜 | 가게 점·이름·[고정]/[하루] / 시간 | 상태
+  Widget _record(Map a, {required bool first}) {
+    final slot = a['slot'] as Map? ?? const {};
+    final record = a['record'] as Map? ?? const {};
+    final kind = _kindOf(a);
+    final (label, bg, fg, _) = _look(kind);
+    final inAt = record['in_at'], outAt = record['out_at'];
+    final meta = switch (kind) {
+      'missing' => '출근 ${_hm(inAt)} · 퇴근 기록 없음',
+      'working' => '${_hm(inAt)} 출근 · 퇴근 전',
+      _ when inAt != null && outAt != null => '${_hm(inAt)}–${_hm(outAt)} · ${_length(record['work_min'])}',
+      _ => _span(slot),
+    };
+    return InkWell(
+      onTap: () => _open(a, missing: kind == 'missing'),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        decoration: BoxDecoration(
+          border: first ? null : const Border(top: BorderSide(color: AppColors.border)),
+        ),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 62,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(_when(_date(a)), maxLines: 1, style: KitText.name.copyWith(fontSize: 13)),
+              ),
+            ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _shopName(a, tag: true),
+                  Text(meta, maxLines: 1, overflow: TextOverflow.ellipsis, style: KitText.meta),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: bg == Colors.white ? const Color(0xFFF2F3F6) : bg,
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Text(
+                label,
+                maxLines: 1,
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: bg == Colors.white ? AppColors.textSecondary : fg),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
 
   Widget _clockCard(Map<String, dynamic> next) {
     final slot = next['slot'] as Map? ?? const {};
@@ -559,14 +1115,7 @@ class _MyWorkSectionState extends State<MyWorkSection> {
                 tone: working ? AppTone.green : waiting ? AppTone.orange : AppTone.gray,
               ),
               const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  '${next['company_name'] ?? '가게'}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: KitText.meta,
-                ),
-              ),
+              Expanded(child: _shopName(next, style: KitText.meta, tag: true)),
             ],
           ),
           const SizedBox(height: 6),
@@ -574,7 +1123,7 @@ class _MyWorkSectionState extends State<MyWorkSection> {
             _Elapsed(inAt: record['in_at'])
           else
             Text(
-              '$date ${slot['start_time'] ?? '—'}–${slot['end_time'] ?? '—'}',
+              '$date ${_span(slot)}',
               style: KitText.big.copyWith(fontSize: 24),
             ),
           const SizedBox(height: 2),
@@ -634,67 +1183,26 @@ class _MyWorkSectionState extends State<MyWorkSection> {
     );
   }
 
-  Widget _tomorrowCard(Map<String, dynamic> tomorrow) {
-    final slot = tomorrow['slot'] as Map? ?? const {};
-    // 채용 근무는 근무 약속 상태로 답했는지 본다(배정 answer는 채용 때 이미 yes)
-    final answered = tomorrow['confirmation_id'] != null
-        ? !const {'accepted', 'scheduled'}.contains(tomorrow['work_status'])
-        : tomorrow['answer'] == 'yes';
-    if (answered) {
-      return AppCard(
+  /// 내일 근무에 답한 뒤 한 줄 — 답하기 버튼은 '내가 할 일'에 있다(12-08)
+  Widget _tomorrowCard(Map<String, dynamic> tomorrow) => AppCard(
+    children: [
+      Row(
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  '내일 ${_when(slot['work_date'])} 가기로 했어요',
-                  style: KitText.meta,
-                ),
-              ),
-              AppTextLink(
-                '못 가게 됐어요',
-                gray: true,
-                onPressed: _busy ? null : () => _answerTomorrow(tomorrow, false),
-              ),
-            ],
+          Expanded(
+            child: Text(
+              '내일 ${_when(_date(tomorrow))} ${_shop(tomorrow)} 가기로 했어요',
+              style: KitText.meta,
+            ),
+          ),
+          AppTextLink(
+            '못 가게 됐어요',
+            gray: true,
+            onPressed: _busy ? null : () => _answerTomorrow(tomorrow, false),
           ),
         ],
-      );
-    }
-    return AppCard(
-      children: [
-        AriSay(
-          mood: IljuiMood.normal,
-          size: 48,
-          text: '내일 ${_when(slot['work_date'])} · 오실 수 있어요?',
-        ),
-        const SizedBox(height: 10),
-        Text(
-          '${tomorrow['company_name'] ?? '가게'} · ${slot['start_time'] ?? '—'}–${slot['end_time'] ?? '—'}',
-          style: KitText.meta,
-        ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: AppGrayButton(
-                label: '못 가요',
-                onPressed:
-                    _busy ? null : () => _answerTomorrow(tomorrow, false),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: AppPrimaryButton(
-                label: '갈게요',
-                onPressed: _busy ? null : () => _answerTomorrow(tomorrow, true),
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
+      ),
+    ],
+  );
 
   /// 출근 카드 일주이 한마디: 출근 전 기본 · 일하는 중 화이팅 · 시작 지나 기록 없음 걱정(결근 아님, 혼내지 않는다)
   Widget? _ariSay(Map a) {
@@ -727,269 +1235,6 @@ class _MyWorkSectionState extends State<MyWorkSection> {
     if (r['in_at'] != null) return '일하는 중';
     return '출근 전';
   }
-
-  Widget _calendar() {
-    final first = DateTime(_month.year, _month.month);
-    final days = DateTime(_month.year, _month.month + 1, 0).day;
-    final offset = first.weekday - 1; // 월요일 시작
-    final rows =
-        _active
-            .where(
-              (a) => ((a['slot'] as Map?)?['work_date']?.toString() ?? '')
-                  .startsWith(
-                    '${_month.year}-${_month.month.toString().padLeft(2, '0')}',
-                  ),
-            )
-            .toList();
-    final byDate = <int, List<Map<String, dynamic>>>{};
-    for (final a in rows) {
-      final day = int.tryParse(
-        '${(a['slot'] as Map)['work_date']}'.substring(8, 10),
-      );
-      if (day != null) byDate.putIfAbsent(day, () => []).add(a);
-    }
-    final shops = rows.map((a) => '${a['company_name'] ?? '가게'}').toSet();
-    return AppCard(
-      padding: const EdgeInsets.fromLTRB(6, 10, 6, 12),
-      children: [
-        Row(
-          children: [
-            for (final d in '월화수목금토일'.split(''))
-              Expanded(
-                child: Text(
-                  d,
-                  textAlign: TextAlign.center,
-                  style: KitText.label,
-                ),
-              ),
-          ],
-        ),
-        for (var start = 0; start < offset + days; start += 7)
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (var col = 0; col < 7; col++)
-                Expanded(
-                  child: _dayCell(
-                    start + col - offset + 1,
-                    days,
-                    byDate[start + col - offset + 1] ?? const [],
-                  ),
-                ),
-            ],
-          ),
-        if (shops.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
-            child: Wrap(
-              spacing: 14,
-              runSpacing: 4,
-              children: [
-                for (final s in shops)
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      AppPersonDot(name: s),
-                      const SizedBox(width: 4),
-                      Text(s, style: KitText.meta),
-                    ],
-                  ),
-              ],
-            ),
-          ),
-      ],
-    );
-  }
-
-  Widget _dayCell(int day, int maxDay, List<Map<String, dynamic>> rows) {
-    if (day < 1 || day > maxDay) return const SizedBox(height: 66);
-    final isToday =
-        ariYmd(DateTime(_month.year, _month.month, day)) == ariTodayYmd();
-    return InkWell(
-      onTap: rows.isEmpty ? null : () => _open(rows.first),
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 66),
-        padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 1),
-        child: Column(
-          children: [
-            Container(
-              width: 22,
-              height: 22,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: isToday ? AppColors.primary : null,
-                shape: BoxShape.circle,
-              ),
-              child: Text(
-                '$day',
-                style: KitText.meta.copyWith(
-                  fontSize: 12,
-                  fontWeight: isToday ? FontWeight.w700 : FontWeight.w400,
-                  color: isToday ? Colors.white : AppColors.textBody,
-                ),
-              ),
-            ),
-            for (final a in rows.take(2))
-              Builder(
-                builder: (_) {
-                  final (ink, fill) = personColor(
-                    null,
-                    '${a['company_name'] ?? '가게'}',
-                  );
-                  final rec = a['record'] as Map? ?? const {};
-                  final min =
-                      rec['out_at'] != null
-                          ? _minutes(rec['work_min'])
-                          : _slotMin(a['slot'] as Map? ?? const {});
-                  return Container(
-                    width: double.infinity,
-                    margin: const EdgeInsets.only(top: 3),
-                    padding: const EdgeInsets.symmetric(vertical: 2),
-                    decoration: BoxDecoration(
-                      color: fill,
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    // 칸이 좁아 '3시간 35분'이 '3시간 …'으로 잘렸다(갤럭시 12-07) → 시간·분 두 줄
-                    child: Text(
-                      min > 0 ? _hours(min).replaceFirst(' ', '\n') : '근무',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w600,
-                        color: ink,
-                      ),
-                    ),
-                  );
-                },
-              ),
-            if (rows.length > 2)
-              Text('+${rows.length - 2}', style: KitText.label),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _timeSummary() {
-    final rows = _doneRows();
-    final minutes = rows.fold<int>(
-      0,
-      (n, a) => n + _minutes((a['record'] as Map?)?['work_min']),
-    );
-    final workDays =
-        rows.map((a) => (a['slot'] as Map?)?['work_date']).toSet().length;
-    final shops = rows.map((a) => a['company_name']).toSet().length;
-    final streak = _minutes(widget.streak['count']);
-    // 돈은 사장님 확인·시급 확인된 근무만 서버가 pay_krw로 준다(스위치 꺼져 있으면 늘 비어 있음, 12-07 앱 총괄)
-    final paid =
-        rows.map((a) => (a['record'] as Map?)?['pay_krw']).whereType<num>();
-    final pay = paid.fold<num>(0, (n, v) => n + v).round();
-    final waiting =
-        rows.where((a) => (a['record'] as Map?)?['owner_ok_at'] == null).length;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        // 이번 달 정리(12-07 일주이 순간들) — 알바생 화면엔 아직 금액을 안 보여서 시간·날·가게·연속만
-        if (rows.isNotEmpty)
-          AppCard(
-            padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
-            children: [
-              const Center(
-                child: Iljui(
-                  size: 72,
-                  mood: IljuiMood.happy,
-                  motion: IljuiMotion.pop,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                '${_month.month}월 정리',
-                textAlign: TextAlign.center,
-                style: AppTextStyles.body2.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              if (paid.isNotEmpty) ...[
-                const SizedBox(height: 4),
-                Text(
-                  '기본급 참고 ${NumberFormat('#,###').format(pay)}원',
-                  textAlign: TextAlign.center,
-                  style: AppTextStyles.h2,
-                ),
-              ],
-              if (waiting > 0)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(
-                    '$waiting건 사장님 확인 기다리는 중',
-                    textAlign: TextAlign.center,
-                    style: KitText.meta,
-                  ),
-                ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(child: _stat('일한 날', '$workDays일')),
-                  const SizedBox(width: 7),
-                  Expanded(child: _stat('가게', '$shops곳')),
-                  if (streak > 0) ...[
-                    const SizedBox(width: 7),
-                    Expanded(child: _stat('연속 약속', '$streak번')),
-                  ],
-                ],
-              ),
-            ],
-          ),
-        _timeList(rows, minutes),
-      ],
-    );
-  }
-
-  Widget _timeList(List<Map<String, dynamic>> rows, int minutes) {
-    final byShop = <String, List<Map<String, dynamic>>>{};
-    for (final a in rows) {
-      byShop.putIfAbsent('${a['company_name'] ?? '가게'}', () => []).add(a);
-    }
-    return AppCard(
-      children: [
-        Text('${_month.month}월 · 퇴근 기록이 있는 근무', style: KitText.meta),
-        const SizedBox(height: 4),
-        Text(_length(minutes), style: KitText.big),
-        const SizedBox(height: 6),
-        for (final e in byShop.entries)
-          AppRow(
-            divider: true,
-            onTap: () => _open(e.value.first),
-            leading: AppPersonAvatar(e.key, size: 32),
-            title: e.key,
-            trailing: Text(
-              '${_hours(e.value.fold<int>(0, (n, a) => n + _minutes((a['record'] as Map?)?['work_min'])))} · ${e.value.map((a) => (a['slot'] as Map?)?['work_date']).toSet().length}일',
-              style: KitText.value,
-            ),
-            chevron: true,
-          ),
-        if (rows.isEmpty) const Text('아직 퇴근 기록이 없어요.', style: KitText.meta),
-      ],
-    );
-  }
-
-  Widget _stat(String label, String value) => Container(
-    constraints: const BoxConstraints(minHeight: 78),
-    margin: const EdgeInsets.only(bottom: 10),
-    padding: const EdgeInsets.all(10),
-    decoration: BoxDecoration(
-      color: AppColors.bgCard,
-      borderRadius: BorderRadius.circular(AppRadius.md),
-    ),
-    child: Column(
-      children: [
-        Text(value, textAlign: TextAlign.center, style: AppTextStyles.h3),
-        Text(label, textAlign: TextAlign.center, style: AppTextStyles.body2),
-      ],
-    ),
-  );
 }
 
 /// 일하는 중 경과 — 1분마다 한 번 바뀐다(계속 움직이는 게 아니라 숫자만)
