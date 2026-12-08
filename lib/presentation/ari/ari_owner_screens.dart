@@ -13,6 +13,7 @@ import '../../widget/app_ui.dart';
 import '../../widget/picker_sheets.dart';
 import '../screens/client_screen/applicant_management_screen.dart' show ariOpenApplicantsJob;
 import 'ari_assignment_screen.dart';
+import 'work_tab_paywall.dart';
 import 'ari_attendance_ui.dart';
 
 // 아리 첫 묶음(#419) — 사장님 홈 첫 줄 · 오늘 근무 · QR · 직원/근무 넣기 · 대신 갈 사람, 알바생 홈 한 줄.
@@ -569,6 +570,10 @@ Future<void> showAriAddSlotSheet(BuildContext context, {int? staffId}) async {
                         hourlyWage: wage,
                       );
                       if (ctx.mounted) Navigator.pop(ctx, r);
+                    } on WorkTabPaid catch (e) {
+                      // 4명부터·여러 현장은 구독(12-08 근무 칸 가격) — 넣기 시트를 닫고 구독 시트
+                      if (ctx.mounted) Navigator.pop(ctx);
+                      if (context.mounted) await showWorkTabPaidSheet(context, e);
                     } catch (e) {
                       set(() => (busy = false, err = '$e'));
                     }

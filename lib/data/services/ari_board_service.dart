@@ -61,6 +61,7 @@ class AriBoardService {
       throw AriException('근무 정보를 불러오지 못했어요.');
     }
     if (response.statusCode >= 300) {
+      if (data['code'] == 'WORK_TAB_PAID') throw WorkTabPaid(data);
       throw AriException(data['message'] ?? '근무 정보를 저장하지 못했어요.', data['code']);
     }
     return data;
@@ -87,12 +88,18 @@ class AriBoardService {
     final response = await AuthenticatedHttpClient.get(
       Uri.parse('$baseUrl/api/ari${exportPath(from, to, by)}'),
     );
+    if (response.statusCode == 402) {
+      final m = jsonDecode(utf8.decode(response.bodyBytes));
+      if (m is Map && m['code'] == 'WORK_TAB_PAID') throw WorkTabPaid(m);
+    }
     if (response.statusCode >= 300) {
       throw AriException('기록을 받지 못했어요. 다시 해 주세요.');
     }
     return response.bodyBytes;
   }
 
+  /// 근무 칸 요금 상태 {allowed, reason, staff_count, limit, free_days_left, trial_ends_on, plan} — 홈 '무료 기간 D-N'
+  Future<BoardJson> plan() => request('GET', '/work-tab/plan');
   Future<BoardJson> pay(String from, String to, bool bySite) => request(
     'GET',
     '/board/pay?from=$from&to=$to&by=${bySite ? 'site' : 'person'}',

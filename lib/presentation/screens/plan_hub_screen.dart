@@ -331,7 +331,8 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
       if (many != null)
         _ProductRow(
           title: many.name,
-          sub: ['무료 게시 횟수 제한 없음 · 12시간 뒤 공개', if (subscribed && can('many') && ext != null) ext].join('\n'),
+          // 근무 칸: 무료 3명, 4명부터 구독(12-08 근무 칸 가격)
+          sub: ['무료 게시 횟수 제한 없음 · 12시간 뒤 공개', '근무 관리 직원 4명부터', if (subscribed && can('many') && ext != null) ext].join('\n'),
           price: '월 ${_checkout.priceLabel(many)}',
           selected: _pick == 'many',
           onTap: can('many') ? () => setState(() => _pick = 'many') : null,
@@ -341,6 +342,7 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
           title: fast.name,
           sub: [
             ['바로 공개 횟수 제한 없음', if (s.fastCompareLine != null) s.fastCompareLine!].join(' · '),
+            '근무 관리 직원 4명부터 · 여러 현장',
             if (subscribed && can('fast') && ext != null) ext,
           ].join('\n'),
           price: '월 ${_checkout.priceLabel(fast)}',

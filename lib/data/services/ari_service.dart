@@ -30,6 +30,7 @@ class AriService {
     }
     if (r.statusCode >= 300) {
       final code = m['code']?.toString();
+      if (code == 'WORK_TAB_PAID') throw WorkTabPaid(m);
       throw AriException(
         _friendly[code] ?? m['message']?.toString() ?? '잠시 후 다시 해 주세요.',
         code,
@@ -347,6 +348,18 @@ class AriException implements Exception {
   AriException(this.message, [this.code]);
   @override
   String toString() => message;
+}
+
+/// 근무 칸 유료 막힘(402 WORK_TAB_PAID, 12-08 근무 칸 가격) — 화면은 showWorkTabPaidSheet로 시트를 띄운다.
+/// {reason: staff|multi_site, staff_count, limit, free_days_left, message}
+class WorkTabPaid extends AriException {
+  final Map data;
+  WorkTabPaid(this.data)
+    : super(
+        data['message']?.toString() ?? '근무 관리 직원 4명부터는 구독에 들어 있어요.',
+        'WORK_TAB_PAID',
+      );
+  bool get multiSite => data['reason'] == 'multi_site';
 }
 
 // ── 시간·말 ──

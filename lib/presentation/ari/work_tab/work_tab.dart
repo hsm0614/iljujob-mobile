@@ -18,6 +18,7 @@ import '../../widgets/albailju_common.dart';
 import '../ari_assignment_screen.dart';
 import '../ari_owner_screens.dart';
 import '../ari_agent_screen.dart';
+import '../work_tab_paywall.dart';
 import 'work_colors.dart';
 part 'week.dart';
 part 'actions.dart';
@@ -165,6 +166,8 @@ class _WorkTabState extends State<WorkTab> {
     final requests = <String, Future<BoardJson>>{
       'sites': api.sites(),
       'week': api.week(dateAt(0)),
+      // 홈 '무료 기간 D-N' — 옛 서버·실패면 빈 맵(한 줄 안 보임)
+      if (tab == 0) 'plan': api.plan().catchError((Object _) => <String, dynamic>{}),
     };
     if (tab == 1) requests['today'] = api.today(ariYmd(day));
     if (tab == 0) {
@@ -202,7 +205,11 @@ class _WorkTabState extends State<WorkTab> {
           month ? ariYmd(DateTime.utc(day.year, day.month)) : dateAt(0);
       final to =
           month ? ariYmd(DateTime.utc(day.year, day.month + 1, 0)) : dateAt(6);
-      requests['pay'] = api.pay(from, to, payBySite);
+      // 급여 참고가 막혀도(402) 탭은 열고, 그 자리에 구독 안내를 둔다
+      requests['pay'] = api.pay(from, to, payBySite).catchError(
+        (Object e) => <String, dynamic>{'paid_block': (e as WorkTabPaid).data},
+        test: (e) => e is WorkTabPaid,
+      );
       requests['attendance'] =
           month
               ? api.request('GET', '/attendance?range=month&date=$from')
@@ -249,7 +256,8 @@ class _WorkTabState extends State<WorkTab> {
     try {
       await action();
     } catch (e) {
-      if (mounted) notice('$e');
+      // 근무 칸 유료 막힘(402)은 문구 대신 구독 시트(12-08 근무 칸 가격)
+      if (mounted && !await handleWorkTabPaid(context, e) && mounted) notice('$e');
     } finally {
       if (mounted) {
         busy = false;
@@ -679,8 +687,9 @@ class _WorkTabState extends State<WorkTab> {
               );
             }
             final sections = switch (tab) {
-              0 => monthSections(data, sites),
+              0 => [WorkTabFreeLine(data['plan'] as Map?), ...monthSections(data, sites)],
               1 => recordSections(data, sites),
+              2 when data['pay']?['paid_block'] is Map => [_payLocked(WorkTabPaid(data['pay']['paid_block'] as Map))],
               2 => paySections(data, sites, shifts),
               3 => peopleSections(data, sites),
               _ => <Widget>[],
@@ -1243,8 +1252,9 @@ class _WorkTabState extends State<WorkTab> {
         padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
         child: AppSegment<bool>(
           items: [
-            (false, '일하는 중${formerStaff ? '' : ' ${staff.length}'}'),
-            (true, '그만둔${formerStaff ? ' ${staff.length}' : ''}'),
+            // 근무 칸 가격은 '근무 중' 사람만 센다. 하루·단기는 마지막 근무가 끝나면 서버가 지난 근무자로(12-08 대표)
+            (false, '근무 중${formerStaff ? '' : ' ${staff.length}'}'),
+            (true, '지난 근무자${formerStaff ? ' ${staff.length}' : ''}'),
           ],
           value: formerStaff,
           onChanged: (v) {
@@ -1280,8 +1290,12 @@ class _WorkTabState extends State<WorkTab> {
               child: AppRow(
                 divider: i > 0,
                 onTap: () => run(() => _personSheet(p, slots)),
-                leading: AppPersonAvatar(name, id: p['staff_id'], size: 40),
+                leading: Opacity(
+                  opacity: formerStaff ? 0.45 : 1,
+                  child: AppPersonAvatar(name, id: p['staff_id'], size: 40),
+                ),
                 title: name,
+                titleColor: formerStaff ? AppColors.textSecondary : null,
                 titleTail:
                     formerStaff
                         ? null
@@ -1304,7 +1318,20 @@ class _WorkTabState extends State<WorkTab> {
                     '지원자에서 뽑음',
                 ].join(' · '),
                 trailing:
-                    formerStaff || app
+                    formerStaff
+                        // 다시 부르기 = 이 사람으로 근무 넣기(근무 넣으면 다시 '근무 중')
+                        ? AppHeadPill(
+                          '다시 부르기',
+                          filled: false,
+                          onPressed: () => run(
+                            () => editSlot({
+                              'date': ariYmd(day),
+                              'staff_id': p['staff_id'],
+                              'name': name,
+                            }, currentSites),
+                          ),
+                        )
+                        : app
                         ? null
                         : AppHeadPill(
                           '출근 링크',
@@ -1839,6 +1866,18 @@ class _WorkTabState extends State<WorkTab> {
         ),
     ];
   }
+
+  /// 급여 참고가 구독 범위일 때 — 서버 문구 + [구독 보기](12-08 근무 칸 가격)
+  Widget _payLocked(WorkTabPaid e) => AppCard(
+    margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+    children: [
+      Text('급여 참고는 구독에 들어 있어요', style: KitText.name),
+      const SizedBox(height: 6),
+      Text(e.message, style: KitText.meta),
+      const SizedBox(height: 14),
+      AppPrimaryButton(label: '구독 보기', onPressed: () => showWorkTabPaidSheet(context, e)),
+    ],
+  );
 
   List<Widget> paySections(
     BoardJson data,

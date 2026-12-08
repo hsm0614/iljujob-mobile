@@ -294,7 +294,8 @@ extension _WorkMonth on _WorkTabState {
     List<BoardJson> staff,
   ) async {
     final ymd = ariYmd(date);
-    final pay = await api.pay(ymd, ymd, false);
+    // 하루 보기는 안 막는다 — 급여 참고가 구독 범위(402)면 금액만 빼고 연다
+    final pay = await api.pay(ymd, ymd, false).catchError((Object _) => <String, dynamic>{}, test: (e) => e is WorkTabPaid);
     if (!mounted) return;
     final total = (pay['total'] as num?) ?? 0;
     final hours = slots.fold<double>(0, (a, s) => a + _slotHours(s));

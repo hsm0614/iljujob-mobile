@@ -15,6 +15,7 @@ class FixtureService extends AriBoardService {
   );
   final requests = <String>[];
   final bodies = <BoardJson?>[];
+  BoardJson? paidBlock; // 있으면 급여 참고가 402 WORK_TAB_PAID
 
   @override
   Future<BoardJson> request(
@@ -24,6 +25,9 @@ class FixtureService extends AriBoardService {
   ]) async {
     requests.add('$method $path');
     bodies.add(body);
+    if (path == '/work-tab/plan')
+      return {'allowed': true, 'staff_count': 4, 'limit': 3, 'free_days_left': 12, 'trial_ends_on': '2026-12-20', 'plan': null};
+    if (paidBlock != null && path.startsWith('/board/pay')) throw WorkTabPaid(paidBlock!);
     if (path == '/staff/1')
       return {
         'id': 1,
@@ -138,7 +142,7 @@ void main() {
   testWidgets('직원: 상태 전환과 사람 상세', (tester) async {
     final service = FixtureService();
     await pumpOwner(tester, service, initialTab: 3);
-    expect(find.text('일하는 중 3'), findsOneWidget);
+    expect(find.text('근무 중 3'), findsOneWidget);
     await tester.tap(find.text('민지').first);
     await tester.pumpAndSettle();
     expect(find.text('보건증 만료일'), findsOneWidget);
@@ -154,10 +158,34 @@ void main() {
     expect(service.bodies[service.requests.indexOf('PATCH /staff/1')], {
       'memo': '다음 달 연락',
     });
-    await tester.tap(find.text('그만둔'));
+    await tester.tap(find.text('지난 근무자'));
     await tester.pumpAndSettle();
     expect(service.requests, contains('GET /staff?status=left'));
     expect(find.text('지민'), findsOneWidget);
+    expect(find.text('다시 부르기'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('근무 칸 가격: 홈 무료 기간 D-N', (tester) async {
+    final service = FixtureService();
+    await pumpOwner(tester, service);
+    expect(find.textContaining('무료 기간 D-12'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('근무 칸 가격: 급여 참고가 막히면 탭은 열고 구독 안내', (tester) async {
+    final service = FixtureService();
+    service.paidBlock = {
+      'code': 'WORK_TAB_PAID',
+      'reason': 'staff',
+      'message': '지금 근무 중인 분이 4명이에요. 3명까지는 무료, 4명부터는 월 9,900원 구독에 들어 있어요.',
+    };
+    await pumpOwner(tester, service, initialTab: 4);
+    expect(find.text('급여 참고는 구독에 들어 있어요'), findsOneWidget);
+    expect(find.textContaining('4명부터는 월 9,900원'), findsOneWidget);
+    await tester.tap(find.text('구독 보기'));
+    await tester.pumpAndSettle();
+    expect(find.text('근무 관리 구독이 필요해요'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

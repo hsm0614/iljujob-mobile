@@ -84,6 +84,7 @@ class _RecordExportSheetState extends State<RecordExportSheet> {
         ),
       );
     } catch (e) {
+      if (mounted && await handleWorkTabPaid(context, e)) return;
       if (mounted) setState(() => error = '$e');
     } finally {
       if (mounted) setState(() => busy = false);
