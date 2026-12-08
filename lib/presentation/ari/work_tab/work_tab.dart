@@ -1330,14 +1330,19 @@ class _WorkTabState extends State<WorkTab> {
                           filled: false,
                           onPressed: () => run(() async {
                             // 그만둔 사람(left)은 서버가 안 돌려서 먼저 근무 중으로(12-08 웹). 지난 근무자(done)는 근무 넣으면 서버가 돌림
-                            if (s?['status'] == 'left') {
-                              await api.updateStaff(p['staff_id'] as int, {'status': 'active'});
+                            final id = p['staff_id'] as int, left = s?['status'] == 'left';
+                            if (left) await api.updateStaff(id, {'status': 'active'});
+                            var saved = false;
+                            try {
+                              saved = await editSlot({
+                                'date': ariYmd(day),
+                                'staff_id': id,
+                                'name': name,
+                              }, currentSites);
+                            } finally {
+                              // 근무 없이 '근무 중'으로 남으면 가격 셀 때 한 명 더 세진다 — 저장 안 했으면 되돌림
+                              if (left && !saved) await api.updateStaff(id, {'status': 'left'});
                             }
-                            await editSlot({
-                              'date': ariYmd(day),
-                              'staff_id': p['staff_id'],
-                              'name': name,
-                            }, currentSites);
                           }),
                         )
                         : app

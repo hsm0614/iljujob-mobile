@@ -176,6 +176,10 @@ void main() {
     await tester.tap(find.text('다시 부르기'));
     await tester.pumpAndSettle();
     expect(service.bodies[service.requests.indexOf('PATCH /staff/4')], {'status': 'active'});
+    // 저장 안 하고 닫으면 다시 그만둠으로
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(service.bodies[service.requests.lastIndexOf('PATCH /staff/4')], {'status': 'left'});
     expect(tester.takeException(), isNull);
   });
 

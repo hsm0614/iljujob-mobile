@@ -267,7 +267,8 @@ extension _WorkActions on _WorkTabState {
     }
   }
 
-  Future<void> editSlot(
+  /// 저장했으면 true(다시 부르기가 취소 시 그만둠으로 되돌릴 때 씀)
+  Future<bool> editSlot(
     BoardJson s,
     List<BoardJson> sites, {
     bool wageOnly = false,
@@ -609,14 +610,14 @@ extension _WorkActions on _WorkTabState {
                   ),
                 ) ??
                 false;
-    if (!save) return;
+    if (!save) return false;
     if (wageOnly) {
       final amount = wage;
       if (amount == null || amount < 1000 || amount > 1000000) {
         throw AriException('시급은 1,000~1,000,000원으로 적어 주세요.');
       }
       await api.update(s['slot_id'], {'hourly_wage': amount});
-      return;
+      return true;
     }
     if (start == end) throw AriException('시작과 끝 시간을 다르게 골라 주세요.');
     final times = {
@@ -644,6 +645,7 @@ extension _WorkActions on _WorkTabState {
         }, sites.length > 1 ? site : null);
       }
     }
+    return true;
   }
 
   Future<void> copyLastWeek(BoardJson week) async {
