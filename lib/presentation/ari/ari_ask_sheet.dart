@@ -407,6 +407,17 @@ class _AriChatScreenState extends State<AriChatScreen> {
         (_) => const AppSheetFrame(title: '외부 AI 사용', subtitle: '끄면 아리·답장 추천·번역 같은 AI 기능만 멈춰요', body: AiConsentRow()),
   );
 
+  Future<void> _memory() => showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    builder:
+        (_) => const AppSheetFrame(
+          title: '아리가 기억하는 것',
+          subtitle: '아리는 이 메모를 보고 답해요. 틀린 건 지우면 바로 잊어요',
+          body: _AriMemoryList(),
+        ),
+  );
+
   Widget _intro() {
     final items =
         widget.worker
@@ -497,6 +508,7 @@ class _AriChatScreenState extends State<AriChatScreen> {
     final first = m['source'] != null && m['source'] != 'ask'; // 아리가 먼저 보낸 것(아침·저녁 정리, 빠진 퇴근 등)
     final basis = '${m['basis'] ?? ''}';
     final detail = '${m['detail'] ?? ''}';
+    final steps = ((m['steps'] as List?) ?? const []).map((e) => '$e').toList(); // 아리가 이어 한 단계(12-09 에이전트)
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Column(
@@ -537,6 +549,25 @@ class _AriChatScreenState extends State<AriChatScreen> {
               ],
             ),
           ),
+          if (steps.length >= 2) _AriSteps(steps),
+          for (final m in steps.where((x) => x.startsWith('기억함 — ')))
+            Padding(
+              padding: const EdgeInsets.only(left: 38, top: 6),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: GestureDetector(
+                  onTap: _memory,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(color: const Color(0xFFE8F7EF), borderRadius: BorderRadius.circular(10)),
+                    child: Text(
+                      '기억했어요 · ${m.substring('기억함 — '.length)} ›',
+                      style: AppTextStyles.captionBold.copyWith(color: const Color(0xFF0E8A4F), fontSize: 12.5),
+                    ),
+                  ),
+                ),
+              ),
+            ),
           if (cards.isNotEmpty) const SizedBox(height: 8),
           for (final c in cards)
             Padding(
@@ -599,9 +630,16 @@ class _AriChatScreenState extends State<AriChatScreen> {
       PopupMenuButton<String>(
         tooltip: '더 보기',
         icon: const Icon(Icons.more_horiz_rounded, color: AppColors.textSecondary),
-        onSelected: (v) => v == 'clear' ? _clear() : _aiSetting(),
+        onSelected:
+            (v) =>
+                v == 'clear'
+                    ? _clear()
+                    : v == 'memory'
+                    ? _memory()
+                    : _aiSetting(),
         itemBuilder:
             (_) => [
+              const PopupMenuItem(value: 'memory', child: Text('아리가 기억하는 것')),
               const PopupMenuItem(value: 'ai', child: Text('외부 AI 사용 설정')),
               PopupMenuItem(
                 value: 'clear',
@@ -822,4 +860,143 @@ class _AriDetailState extends State<_AriDetail> {
         ),
     ],
   );
+}
+
+/// 아리가 이어 한 단계(12-09 에이전트) — 말풍선 아래 점선 상자, 접어 두고 누르면 펼침
+class _AriSteps extends StatefulWidget {
+  final List<String> steps;
+  const _AriSteps(this.steps);
+
+  @override
+  State<_AriSteps> createState() => _AriStepsState();
+}
+
+class _AriStepsState extends State<_AriSteps> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(left: 38, top: 6, right: 32),
+    child: GestureDetector(
+      onTap: () => setState(() => _open = !_open),
+      behavior: HitTestBehavior.opaque,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: AppColors.bgCard,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppColors.primaryMid),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '아리가 한 단계 ${widget.steps.length}개',
+                    style: AppTextStyles.captionBold.copyWith(color: AppColors.primaryDark, fontSize: 12),
+                  ),
+                ),
+                Icon(
+                  _open ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+                  size: 16,
+                  color: AppColors.primaryDark,
+                ),
+              ],
+            ),
+            if (_open)
+              for (final s in widget.steps)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text('✓ $s', style: AppTextStyles.body2.copyWith(color: AppColors.textBody, fontSize: 13)),
+                ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// '아리가 기억하는 것' 목록 — 말한 것 / 기록에서 알아낸 것, ✕로 잊기
+class _AriMemoryList extends StatefulWidget {
+  const _AriMemoryList();
+
+  @override
+  State<_AriMemoryList> createState() => _AriMemoryListState();
+}
+
+class _AriMemoryListState extends State<_AriMemoryList> {
+  List<Map<String, dynamic>>? _items;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    AriAskService.memory().then(
+      (v) => mounted ? setState(() => _items = v) : null,
+      onError: (e) => mounted ? setState(() => _error = '$e') : null,
+    );
+  }
+
+  Future<void> _forget(Map<String, dynamic> m) async {
+    setState(() => _items!.remove(m));
+    try {
+      await AriAskService.forget(m['id']);
+    } catch (_) {}
+  }
+
+  Widget _group(String title, List<Map<String, dynamic>> list) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Padding(
+        padding: const EdgeInsets.only(top: 12, bottom: 6),
+        child: Text(title, style: AppTextStyles.captionBold.copyWith(color: AppColors.textSecondary, fontSize: 12.5)),
+      ),
+      for (final m in list)
+        Container(
+          margin: const EdgeInsets.only(bottom: 6),
+          padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
+          decoration: BoxDecoration(color: AppColors.bgPage, borderRadius: BorderRadius.circular(12)),
+          child: Row(
+            children: [
+              Expanded(child: Text('${m['text']}', style: AppTextStyles.body2.copyWith(color: AppColors.textPrimary))),
+              if (m['source'] != null && m['kind'] == 'learned') Text('${m['source']}', style: AppTextStyles.caption),
+              IconButton(
+                tooltip: '잊기',
+                icon: const Icon(Icons.close_rounded, size: 18, color: AppColors.textTertiary),
+                onPressed: () => _forget(m),
+              ),
+            ],
+          ),
+        ),
+    ],
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    if (_error != null) return Text(_error!, style: AppTextStyles.body2.copyWith(color: AppColors.error));
+    if (_items == null) {
+      return const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()));
+    }
+    final said = _items!.where((m) => m['kind'] == 'said').toList();
+    final learned = _items!.where((m) => m['kind'] == 'learned').toList();
+    if (said.isEmpty && learned.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Text(
+          '아직 기억하는 게 없어요. "앞으로 대타는 다은님 먼저 물어봐 줘"처럼 말하면 기억해요.',
+          style: AppTextStyles.body2.copyWith(color: AppColors.textBody),
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (said.isNotEmpty) _group('말해 주신 것', said),
+        if (learned.isNotEmpty) _group('기록에서 아리가 알아낸 것', learned),
+      ],
+    );
+  }
 }

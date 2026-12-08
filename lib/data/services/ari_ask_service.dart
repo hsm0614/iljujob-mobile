@@ -54,6 +54,15 @@ class AriAskService {
 
   static Future<void> clearChat() => _send('DELETE', '/api/ari/chat');
 
+  /// 아리가 기억하는 것(12-09) — kind: said(말한 것)·learned(기록에서 알아낸 것)
+  static Future<List<Map<String, dynamic>>> memory() async =>
+      ((await _send('GET', '/api/ari/memory'))['memory'] as List? ?? const [])
+          .whereType<Map>()
+          .map((e) => e.cast<String, dynamic>())
+          .toList();
+
+  static Future<void> forget(Object id) => _send('DELETE', '/api/ari/memory/$id');
+
   /// 대화 속 확인 카드를 '보냄(sent)/안 함(skipped)'으로 굳힌다
   static Future<void> cardState(Object msgId, Object cardId, String state) =>
       _send('POST', '/api/ari/chat/$msgId/cards/$cardId', {'state': state});

@@ -57,6 +57,17 @@ void main() {
     expect(find.text('빈 근무 찾기'), findsNothing);
   });
 
+  testWidgets('아리가 기억하는 것: ⋯ 메뉴에 있고, 못 불러오면 안내', (t) async {
+    await t.pumpWidget(const MaterialApp(home: AriChatScreen()));
+    await t.pump(const Duration(milliseconds: 100));
+    await t.tap(find.byTooltip('더 보기'));
+    await t.pumpAndSettle();
+    expect(find.text('아리가 기억하는 것'), findsOneWidget);
+    await t.tap(find.text('아리가 기억하는 것'));
+    await t.pumpAndSettle();
+    expect(find.text('아리가 기억하는 것'), findsOneWidget); // 시트 제목
+  });
+
   testWidgets('대화 속 카드: 보냄은 칩, 안 함은 접힌 한 줄로 다시 열어도 그대로', (t) async {
     Widget card(String state) => AriConfirmCard(
       card: {'id': 1, 'type': 'confirm', 'title': '근무 넣기', 'lines': [['언제', '12/9']], 'button': '넣기', 'state': state,
