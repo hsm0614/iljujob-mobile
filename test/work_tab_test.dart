@@ -172,6 +172,10 @@ void main() {
     expect(service.requests, contains('GET /staff?status=left'));
     expect(find.text('지민'), findsOneWidget);
     expect(find.text('다시 부르기'), findsOneWidget);
+    // 그만둔(left) 사람은 근무 넣기 전에 근무 중으로 되돌린다
+    await tester.tap(find.text('다시 부르기'));
+    await tester.pumpAndSettle();
+    expect(service.bodies[service.requests.indexOf('PATCH /staff/4')], {'status': 'active'});
     expect(tester.takeException(), isNull);
   });
 

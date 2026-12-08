@@ -1328,13 +1328,17 @@ class _WorkTabState extends State<WorkTab> {
                         ? AppHeadPill(
                           '다시 부르기',
                           filled: false,
-                          onPressed: () => run(
-                            () => editSlot({
+                          onPressed: () => run(() async {
+                            // 그만둔 사람(left)은 서버가 안 돌려서 먼저 근무 중으로(12-08 웹). 지난 근무자(done)는 근무 넣으면 서버가 돌림
+                            if (s?['status'] == 'left') {
+                              await api.updateStaff(p['staff_id'] as int, {'status': 'active'});
+                            }
+                            await editSlot({
                               'date': ariYmd(day),
                               'staff_id': p['staff_id'],
                               'name': name,
-                            }, currentSites),
-                          ),
+                            }, currentSites);
+                          }),
                         )
                         : app
                         ? null
