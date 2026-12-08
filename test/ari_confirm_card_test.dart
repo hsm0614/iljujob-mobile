@@ -32,7 +32,7 @@ void main() {
     await t.tap(find.text('안 해요'));
     await t.pump();
     expect(find.text('물어보기'), findsNothing);
-    expect(find.textContaining('안 하기로 했어요'), findsOneWidget);
+    expect(find.textContaining('안 함 · '), findsOneWidget);
   });
 
   testWidgets('공고 초안 카드: 서버 실행 없이 공고 화면을 채워서 연다', (t) async {

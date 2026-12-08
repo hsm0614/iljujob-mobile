@@ -23,6 +23,7 @@ import 'package:iljujob/presentation/ari/worker_work_tab.dart';
 import 'package:iljujob/presentation/ari/ari_owner_screens.dart'; // 할 일 띠(게스트는 불러오기 실패로 안 보임)
 import 'package:iljujob/widget/push_permission.dart';
 import 'package:iljujob/widget/worker_consent_sheet.dart';
+import 'package:iljujob/presentation/ari/ari_ask_sheet.dart' show AriFab;
 import 'package:iljujob/main.dart'; // sendFcmTokenUnified
 
 class HomeScreen extends StatefulWidget {
@@ -352,6 +353,18 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      // 떠 있는 아리(12-08 대표 "봇처럼 오른쪽 하단") — 그 가게 직원 알바생만. 채팅 탭은 입력칸과 겹쳐서 뺀다
+      floatingActionButton:
+          _selectedIndex == 3
+              ? null
+              : AriFab(
+                worker: true,
+                onOpen: (route, _) {
+                  if (route != 'my_work' && route != 'my_applications' && route != 'interview_prep') return false;
+                  _onItemTapped(route == 'my_work' ? 0 : 1);
+                  return true;
+                },
+              ),
       body: Stack(
         fit: StackFit.expand,
         children: [

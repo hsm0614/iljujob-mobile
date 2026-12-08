@@ -18,14 +18,18 @@ class AriConfirmCard extends StatefulWidget {
 
   /// 보내기가 끝났을 때(목록 새로 고침 등)
   final VoidCallback? onDone;
-  const AriConfirmCard({super.key, required this.card, required this.onOpen, this.onDone});
+
+  /// 대화방에서 카드가 굳을 때: 'sent'(보냄) | 'skipped'(안 함). 처음 그릴 때는 card['state']를 따른다
+  final ValueChanged<String>? onState;
+  const AriConfirmCard({super.key, required this.card, required this.onOpen, this.onDone, this.onState});
 
   @override
   State<AriConfirmCard> createState() => _AriConfirmCardState();
 }
 
 class _AriConfirmCardState extends State<AriConfirmCard> {
-  bool _busy = false, _done = false, _dismissed = false;
+  late bool _done = widget.card['state'] == 'sent', _dismissed = widget.card['state'] == 'skipped';
+  bool _busy = false;
   String? _error;
 
   Map<String, dynamic> get c => widget.card;
@@ -43,6 +47,7 @@ class _AriConfirmCardState extends State<AriConfirmCard> {
       if (!mounted) return;
       setState(() => (_busy = false, _done = true));
       widget.onDone?.call();
+      widget.onState?.call('sent');
     } catch (e) {
       if (mounted) setState(() => (_busy = false, _error = '$e'));
     }
@@ -54,7 +59,7 @@ class _AriConfirmCardState extends State<AriConfirmCard> {
       return Padding(
         padding: const EdgeInsets.only(bottom: 10),
         child: Text(
-          '안 하기로 했어요 · ${c['title'] ?? ''}',
+          '안 함 · ${c['title'] ?? ''}',
           style: AppTextStyles.caption.copyWith(color: AppColors.textTertiary),
         ),
       );
@@ -91,7 +96,7 @@ class _AriConfirmCardState extends State<AriConfirmCard> {
                 style: AppTextStyles.caption.copyWith(color: AppColors.primary, fontWeight: FontWeight.w700),
               ),
               Expanded(child: Text('${c['title'] ?? ''}', style: KitText.cardTitle)),
-              if (_done) const AppStatusChip('했어요'),
+              if (_done) const AppStatusChip('보냄'),
             ],
           ),
           const SizedBox(height: 10),
@@ -136,7 +141,16 @@ class _AriConfirmCardState extends State<AriConfirmCard> {
                   ),
                   const SizedBox(width: 16),
                 ],
-                AppTextLink('안 해요', gray: true, onPressed: _busy ? null : () => setState(() => _dismissed = true)),
+                AppTextLink(
+                  '안 해요',
+                  gray: true,
+                  onPressed: _busy
+                      ? null
+                      : () {
+                        setState(() => _dismissed = true);
+                        widget.onState?.call('skipped');
+                      },
+                ),
               ],
             ),
           ],

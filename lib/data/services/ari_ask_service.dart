@@ -45,6 +45,19 @@ class AriAskService {
   static Future<Map<String, dynamic>> ask(String text, List<Map<String, String>> history) =>
       _send('POST', '/api/ari/ask', {'text': text, 'history': history});
 
+  /// 아리 대화방(12-08) — 오래된 것부터. before(id)를 주면 그보다 앞의 것
+  static Future<List<Map<String, dynamic>>> chat({int? before}) async =>
+      ((await _send('GET', '/api/ari/chat${before == null ? '' : '?before=$before'}'))['messages'] as List? ?? const [])
+          .whereType<Map>()
+          .map((e) => e.cast<String, dynamic>())
+          .toList();
+
+  static Future<void> clearChat() => _send('DELETE', '/api/ari/chat');
+
+  /// 대화 속 확인 카드를 '보냄(sent)/안 함(skipped)'으로 굳힌다
+  static Future<void> cardState(Object msgId, Object cardId, String state) =>
+      _send('POST', '/api/ari/chat/$msgId/cards/$cardId', {'state': state});
+
   static Future<List<Map<String, dynamic>>> actions() async =>
       ((await _send('GET', '/api/ari/actions'))['actions'] as List? ?? const [])
           .whereType<Map>()

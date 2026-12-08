@@ -27,6 +27,7 @@ import '../../ari/ari_attendance_ui.dart';
 import '../../../data/services/ari_service.dart';
 import 'package:iljujob/widget/app_ui.dart';
 import 'package:iljujob/widget/app_kit.dart';
+import 'package:iljujob/presentation/ari/ari_ask_sheet.dart' show AriFab;
 import 'package:iljujob/main.dart' show openPendingAiTrial;
 
 class ClientMainScreen extends StatefulWidget {
@@ -632,9 +633,29 @@ class _ClientMainScreenState extends State<ClientMainScreen>
     );
   }
 
+  // 떠 있는 아리(12-08 대표 "봇처럼 오른쪽 하단") — 카드의 화면 열기는 탭을 바꿔서
+  bool _ariOpen(String route, Map<String, dynamic> args) {
+    const sub = {'work_week': 0, 'work_today': 2, 'work_records': 2, 'work_staff': 3, 'work_pay': 4};
+    if (sub.containsKey(route)) {
+      AriService.attendanceTab.value = true;
+      setState(() {
+        _workSubtab = sub[route]!;
+        _selectedIndex = 1;
+      });
+      return true;
+    }
+    if (route == 'applicants') {
+      setState(() => _selectedIndex = 0);
+      return true;
+    }
+    return false;
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      // 채팅 탭은 입력칸과 겹쳐서 뺀다
+      floatingActionButton: _selectedIndex == 3 ? null : AriFab(onOpen: _ariOpen),
       body:
           _selectedIndex == 1 && _att
               // 근무 칸은 자기 머리줄(달 ▾·가게·🔔·☰)을 그린다. 공고는 (+) 메뉴 '빈자리 공고'(12-07 v7)
