@@ -45,8 +45,19 @@ class _AriLine extends StatelessWidget {
     this.margin = const EdgeInsets.fromLTRB(16, 8, 16, 4),
   });
 
+  /// 띠에서 [x]로 닫은 할 일 — 같은 할 일은 앱을 다시 켤 때까지 숨기고, 새 할 일이 생기면 다시 뜬다(12-08 대표)
+  static final closed = ValueNotifier<Set<String>>({});
+  String get _key => '$label|$title|$body';
+
   @override
-  Widget build(BuildContext context) => Padding(
+  Widget build(BuildContext context) => !strip
+      ? _line()
+      : ValueListenableBuilder<Set<String>>(
+          valueListenable: closed,
+          builder: (_, set, __) => set.contains(_key) ? const SizedBox.shrink() : _line(),
+        );
+
+  Widget _line() => Padding(
     padding: margin,
     child: Material(
       color: !strip ? AppColors.bgSoft : urgent ? AppColors.warningLight : AppColors.primaryLight,
@@ -104,8 +115,10 @@ class _AriLine extends StatelessWidget {
           ],
         ),
       ),
-      if (button == null)
+      if (button == null && !strip)
         const Icon(Icons.chevron_right_rounded, size: 22, color: AppColors.textTertiary)
+      else if (button == null)
+        const SizedBox.shrink()
       else
         Padding(
           padding: const EdgeInsets.only(left: 8, right: 6),
@@ -114,6 +127,13 @@ class _AriLine extends StatelessWidget {
             decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(AppRadius.full)),
             child: Text(button!, style: AppTextStyles.captionBold.copyWith(color: Colors.white)),
           ),
+        ),
+      if (strip)
+        IconButton(
+          tooltip: '닫기',
+          visualDensity: VisualDensity.compact,
+          onPressed: () => closed.value = {...closed.value, _key},
+          icon: const Icon(Icons.close_rounded, size: 20, color: AppColors.textTertiary),
         ),
     ],
   );

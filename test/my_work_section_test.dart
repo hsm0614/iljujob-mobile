@@ -24,6 +24,7 @@ void main() {
     WidgetTester t,
     List<Map<String, dynamic>> assignments, {
     Future<Map<String, dynamic>> Function(DateTime)? loadMonth,
+    bool calendarOnly = false,
   }) async {
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = const Size(320, 800);
@@ -46,6 +47,7 @@ void main() {
                 week: const {'work_min': 70, 'waiting': 2},
                 onChanged: () async {},
                 loadMonth: loadMonth ?? (_) async => {'assignments': assignments},
+                calendarOnly: calendarOnly,
               ),
             ],
           ),
@@ -110,7 +112,7 @@ void main() {
         'break_min': null,
       }),
     ]);
-    expect(find.textContaining('퇴근 18:05'), findsOneWidget);
+    expect(find.text('18:05'), findsOneWidget); // 세 칸 줄 '퇴근' 아래 실제 시각
     expect(find.textContaining('퇴근 예정'), findsNothing);
   });
 
@@ -167,11 +169,19 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('달 이동은 선택한 달 전체를 다시 요청한다', (t) async {
+  testWidgets('내 근무엔 한 주 달력 + 크게 보기, 출퇴근 카드는 세 칸 줄', (t) async {
+    await show(t, [assignment()]);
+    expect(find.text('크게 보기'), findsOneWidget);
+    expect(find.byTooltip('이전 달'), findsNothing);
+    expect(find.text('사장님 확인'), findsOneWidget);
+  });
+
+  testWidgets('달 이동은 선택한 달 전체를 다시 요청한다(근무 달력 화면)', (t) async {
     final months = <DateTime>[];
     await show(
       t,
       [assignment()],
+      calendarOnly: true,
       loadMonth: (month) async {
         months.add(month);
         return {'assignments': <Map<String, dynamic>>[]};

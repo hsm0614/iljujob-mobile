@@ -143,6 +143,14 @@ class AriService {
   /// 공고 근무(confirmation_id)의 채팅방 — 서버가 chat_room_id를 주면 그것, 아니면 알바생 본인으로 공고 방을 찾는다
   static Future<int?> workChatRoom(Map a, {int? workerId}) async {
     final direct = int.tryParse('${a['chat_room_id'] ?? ''}');
+    // 근무표로만 만난 사이도 채팅으로 — 서버가 근무 약속 방 → 예전 방 → 새 근무 채팅방 순으로 준다(12-08 대표)
+    if (direct == null && a['id'] != null) {
+      try {
+        final r = await _call('POST', '/assignments/${a['id']}/chat');
+        final id = int.tryParse('${r['chatRoomId'] ?? ''}');
+        if (id != null) return id;
+      } catch (_) {} // 옛 서버·앱 없는 알바생 → 아래 옛 길
+    }
     final jobId = (a['slot'] as Map?)?['job_id'];
     if (direct != null || jobId == null || workerId == null) return direct;
     final r = await AuthenticatedHttpClient.get(
