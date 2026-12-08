@@ -682,20 +682,14 @@ class _AriChatScreenState extends State<AriChatScreen> {
                       itemCount: n,
                       itemBuilder: (_, i) {
                         if (_busy && i == 0) {
+                          // 기다리는 동안은 돌아가는 표시만(12-09 대표)
                           return const Padding(
                             padding: EdgeInsets.only(bottom: 12),
                             child: _AriRow(
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  SizedBox(
-                                    width: 14,
-                                    height: 14,
-                                    child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary),
-                                  ),
-                                  SizedBox(width: 8),
-                                  Text('아리가 기록을 보는 중…', style: AppTextStyles.body2),
-                                ],
+                              child: SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(strokeWidth: 2.2, color: AppColors.primary),
                               ),
                             ),
                           );
