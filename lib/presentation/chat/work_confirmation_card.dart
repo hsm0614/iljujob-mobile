@@ -18,6 +18,7 @@ import '../../utils/condition_guard.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:iljujob/widget/app_ui.dart';
 import 'package:iljujob/widget/app_kit.dart';
+import 'package:iljujob/data/services/ai_consent.dart';
 
 // ── 채팅 내 출근 확정 카드 ──────────────────────────────────
 class WorkConfirmationCard extends StatelessWidget {
@@ -923,6 +924,7 @@ class _ProposeWorkConfirmationSheetState
 
   // 사업자등록증 → 상호·사업자번호·대표자·주소. 등록한 서류가 있으면 그걸, 없거나 못 읽으면 사진을 받는다
   Future<void> _scanCertificate() async {
+    if (!await ensureAiConsent(context) || !mounted) return; // 서류 읽기도 외부 AI(12-08)
     setState(() {
       _scanning = true;
       _error = null;

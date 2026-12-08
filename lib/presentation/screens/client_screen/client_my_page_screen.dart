@@ -19,6 +19,7 @@ import '../../../widget/app_toss.dart';
 import '../../../data/services/billing_service.dart';
 import '../worker_screen/labor_consult_screen.dart';
 import '../../agent/ai_manager_screen.dart';
+import 'package:iljujob/data/services/ai_consent.dart';
 
 class ClientMyPageScreen extends StatefulWidget {
   const ClientMyPageScreen({super.key});
@@ -563,6 +564,7 @@ class _ClientMyPageScreenState extends State<ClientMyPageScreen> {
                 ]),
                 TossCard(children: [
                   TossRow(icon: AppColorIcon.notice, label: '알림 설정', onTap: () => Navigator.pushNamed(context, '/notifications')),
+                  const AiConsentRow(), // 외부 AI 사용 켜기·끄기(12-08 Apple 5.1.2(i))
                   TossRow(icon: AppColorIcon.support, label: '고객센터', onTap: () => Navigator.pushNamed(context, '/support')),
                   TossRow(icon: AppColorIcon.announce, label: '공지사항', onTap: () => Navigator.pushNamed(context, '/notices')),
                   TossRow(icon: AppColorIcon.event, label: '이벤트', onTap: () => Navigator.pushNamed(context, '/events')),

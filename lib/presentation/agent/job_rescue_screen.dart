@@ -5,6 +5,7 @@ import '../../data/services/agent_service.dart';
 import '../../data/services/screen_analytics_service.dart';
 import '../../widget/app_kit.dart';
 import '../../widget/app_ui.dart';
+import 'package:iljujob/data/services/ai_consent.dart';
 
 /// 일주 매니저 2호: 지원 0명 공고 — 원인과 고친 안, [이대로 고치기] 한 번 (2026-11-12)
 class JobRescueScreen extends StatefulWidget {
@@ -39,6 +40,7 @@ class _JobRescueScreenState extends State<JobRescueScreen> {
   }
 
   Future<void> _load() async {
+    if (!await ensureAiConsent(context)) { if (mounted) Navigator.of(context).maybePop(); return; } // 외부 AI 동의(12-08)
     setState(() => _error = null);
     try {
       final d = await AgentService.jobRescue(widget.jobId);

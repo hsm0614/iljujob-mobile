@@ -38,6 +38,7 @@ import 'package:iljujob/data/services/notificaion_service.dart';
 import 'package:iljujob/main.dart'; // sendFcmTokenUnified
 import 'package:iljujob/widget/push_permission.dart';
 import 'home_nudges.dart';
+import 'package:iljujob/data/services/ai_consent.dart';
 
 class HomeMainScreen extends StatefulWidget {
   final VoidCallback? onAiRecommend;
@@ -2130,6 +2131,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                                                 searching) {
                                               return;
                                             }
+                                            if (!await ensureAiConsent(context)) return; // 외부 AI 동의(12-08)
                                             setS(() {
                                               searching = true;
                                               errorMsg = null;
@@ -2174,6 +2176,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                                                       .isEmpty) {
                                                     return;
                                                   }
+                                                  if (!await ensureAiConsent(context)) return; // 외부 AI 동의(12-08)
                                                   setS(() {
                                                     searching = true;
                                                     errorMsg = null;

@@ -41,6 +41,7 @@ import 'package:iljujob/config/job_categories.dart';
 import '../../../config/messages.dart';
 import 'package:uuid/uuid.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:iljujob/data/services/ai_consent.dart';
 
 // 2026년 적용 최저시급
 const int minWagePerHour = 10320;
@@ -2159,6 +2160,7 @@ class _PostJobFormState extends State<PostJobForm>
 
   /// 사진으로 채우기 — 사진에서 읽은 칸만 덮어쓴다(근무지·좌표는 그대로: 주소 검색으로 정해야 지도에 뜬다)
   Future<void> _fillFromPhoto() async {
+    if (!await ensureAiConsent(context) || !mounted) return; // 외부 AI 동의(12-08 Apple 5.1.2(i))
     final source = await showModalBottomSheet<ImageSource>(
       context: context,
       builder: (ctx) => SafeArea(
@@ -3533,7 +3535,7 @@ class _PostJobFormState extends State<PostJobForm>
     if (go && mounted) Navigator.pushNamed(context, '/subscribe', arguments: 'post_ai_quota');
   }
 
-  void _showAIDialog() {
+  Future<void> _showAIDialog() async {
     if (_title.trim().isEmpty ||
         _location.isEmpty ||
         (_pay <= 0 && !isNegotiablePayType(_payType))) {
@@ -3542,6 +3544,7 @@ class _PostJobFormState extends State<PostJobForm>
       ).showSnackBar(const SnackBar(content: Text('제목, 지역, 급여를 먼저 입력해주세요')));
       return;
     }
+    if (!await ensureAiConsent(context) || !mounted) return; // 외부 AI 동의(12-08 Apple 5.1.2(i))
     setState(() => _isAIGenerating = true);
     showModalBottomSheet(
       context: context,
@@ -4791,7 +4794,7 @@ class _AiReplyCardState extends State<_AiReplyCard> {
                   Switch.adaptive(
                     value: on,
                     activeTrackColor: AppColors.primary,
-                    onChanged: ready ? (v) { setState(() => _on = v); _emit(); } : null,
+                    onChanged: ready ? (v) async { if (v && (!await ensureAiConsent(context) || !mounted)) return; setState(() => _on = v); _emit(); } : null, // 켤 때 외부 AI 동의(12-08)
                   ),
                 ],
               ),

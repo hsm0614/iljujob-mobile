@@ -20,6 +20,7 @@ import '../../../widget/app_kit.dart';
 import '../../../widget/app_ui.dart';
 import '../../../widget/app_color_icons.dart';
 import '../../../widget/app_toss.dart';
+import 'package:iljujob/data/services/ai_consent.dart';
 
 class WorkerMyPageScreen extends StatefulWidget {
   /// 정산 박스를 누르면 캘린더 탭으로 (월별 정산이 거기 있다)
@@ -564,6 +565,7 @@ class _WorkerMyPageScreenState extends State<WorkerMyPageScreen> {
                 TossCard(title: '내 알바', children: [
                   TossRow(icon: AppColorIcon.bookmark, label: '관심 공고', onTap: () => Navigator.pushNamed(context, '/bookmarked-jobs')),
                   TossRow(icon: AppColorIcon.notice, label: '알림 설정', onTap: () => Navigator.pushNamed(context, '/notifications')),
+                  const AiConsentRow(), // 외부 AI 사용 켜기·끄기(12-08 Apple 5.1.2(i))
                 ]),
                 TossCard(title: '도움', children: [
                   TossRow(

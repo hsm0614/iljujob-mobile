@@ -17,6 +17,7 @@ import 'package:iljujob/presentation/screens/worker_screen/add_experience_screen
 import '../../../config/app_theme.dart';
 import '../../../widget/app_kit.dart';
 import '../../../widget/app_ui.dart';
+import 'package:iljujob/data/services/ai_consent.dart';
 
 // =====================
 // 알바일주 색상 팔레트 (worker_calendar_screen과 통일)
@@ -968,6 +969,7 @@ class _EditWorkerProfileScreenState extends State<EditWorkerProfileScreen> {
     );
     ctrl.dispose();
     if (text == null || text.length < 20 || !mounted) return;
+    if (!await ensureAiConsent(context) || !mounted) return; // 외부 AI 동의(12-08 Apple 5.1.2(i))
     _toast('AI가 요약하는 중이에요…');
     try {
       final r = await AuthenticatedHttpClient.postJson(

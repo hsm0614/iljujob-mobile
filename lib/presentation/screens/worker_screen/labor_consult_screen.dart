@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'package:iljujob/config/constants.dart';
 import 'package:iljujob/data/services/authenticated_http_client.dart';
 import '../../../config/messages.dart';
+import 'package:iljujob/data/services/ai_consent.dart';
 
 const _blue = AppColors.primary;
 const _bg = AppColors.bgPage;
@@ -71,6 +72,7 @@ class _LaborConsultScreenState extends State<LaborConsultScreen> {
   Future<void> _send(String text) async {
     text = text.trim();
     if (text.isEmpty || _loading) return;
+    if (!await ensureAiConsent(context) || !mounted) return; // 외부 AI 동의(12-08)
     _ctrl.clear();
 
     setState(() {

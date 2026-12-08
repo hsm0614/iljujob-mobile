@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../config/app_theme.dart';
+import '../../data/services/ai_consent.dart';
 import '../../data/services/ari_ask_service.dart';
 import '../../widget/app_ui.dart';
 import '../../widget/ari_confirm_card.dart';
@@ -83,6 +84,7 @@ Future<void> showAriAskSheet(
   String? first,
   bool Function(String route, Map<String, dynamic> args)? onOpen,
 }) async {
+  if (!await ensureAiConsent(context) || !context.mounted) return; // 외부 AI 동의(12-08 Apple 5.1.2(i))
   final picked = await showModalBottomSheet<(String, Map<String, dynamic>)>(
     context: context,
     isScrollControlled: true,

@@ -4,6 +4,7 @@ import '../../config/app_theme.dart';
 import '../../widget/app_ui.dart';
 import '../../config/constants.dart';
 import '../../data/services/authenticated_http_client.dart';
+import 'package:iljujob/data/services/ai_consent.dart';
 
 /// 알바생: 근무 잡힌 매장에 물어보기 — 사장님 매장 안내서에 적힌 것만 AI가 답한다
 Future<void> showStoreQaSheet(BuildContext context, int confirmId) => showModalBottomSheet(
@@ -33,6 +34,7 @@ class _StoreQaState extends State<_StoreQa> {
   Future<void> _ask([String? preset]) async {
     final q = (preset ?? _q.text).trim();
     if (q.length < 2) return;
+    if (!await ensureAiConsent(context) || !mounted) return; // 외부 AI 동의(12-08 Apple 5.1.2(i))
     _q.text = q;
     setState(() => _asking = true);
     try {

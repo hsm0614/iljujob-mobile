@@ -6,6 +6,7 @@ import '../../config/constants.dart';
 import '../../data/services/authenticated_http_client.dart';
 import '../../widget/app_motion.dart';
 import '../../widget/app_ui.dart';
+import 'package:iljujob/data/services/ai_consent.dart';
 
 const _langs = {'ko', 'en', 'zh', 'vi', 'th', 'ru', 'uz', 'mn', 'ne', 'km', 'id', 'ja', 'tl', 'my'};
 
@@ -26,7 +27,9 @@ Future<String> _translate(String text) async {
   return b['text'].toString();
 }
 
-Future<void> showChatTranslation(BuildContext context, String text) => showModalBottomSheet(
+Future<void> showChatTranslation(BuildContext context, String text) async {
+  if (!await ensureAiConsent(context) || !context.mounted) return; // 외부 AI 동의(12-08)
+  return showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       builder: (ctx) => AppSheetFrame(
@@ -54,3 +57,4 @@ Future<void> showChatTranslation(BuildContext context, String text) => showModal
         ),
       ),
     );
+}

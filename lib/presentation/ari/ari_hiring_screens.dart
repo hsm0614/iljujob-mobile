@@ -12,6 +12,7 @@ import '../chat/chat_room_screen.dart';
 import '../chat/work_confirmation_card.dart';
 import '../screens/client_screen/applicant_management_screen.dart' show JobApplicantGroup;
 import '../screens/worker_screen/job_detail_screen.dart';
+import 'package:iljujob/data/services/ai_consent.dart';
 
 // 아리 묶음 2b(#419) 비서다운 채용 — AI 응대 처음 안내 · 지원자 카드 · 나머지 지원자 마감 안내 · 알바생 다른 공고 3개.
 // 계약: backend docs/superpowers/plans/2026-12-05-ari-bundle2b-api.md. 사장님 쪽은 시범 가게만(아니면 서버 ARI_OFF → 안 보임).
@@ -62,6 +63,7 @@ class _AriAiIntroSheetState extends State<AriAiIntroSheet> {
   String? _error;
 
   Future<void> _toggle(bool v) async {
+    if (v && (!await ensureAiConsent(context) || !mounted)) return; // 외부 AI 동의(12-08)
     setState(() {
       _busy = true;
       _error = null;

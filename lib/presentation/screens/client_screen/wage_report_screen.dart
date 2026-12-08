@@ -6,6 +6,7 @@ import 'package:iljujob/widget/app_kit.dart';
 import 'package:intl/intl.dart';
 import '../../../data/services/ai_labor_service.dart';
 import '../../../config/app_theme.dart';
+import 'package:iljujob/data/services/ai_consent.dart';
 
 class WageReportScreen extends StatefulWidget {
   final String category;
@@ -42,6 +43,7 @@ class _WageReportScreenState extends State<WageReportScreen> {
   }
 
   Future<void> _load() async {
+    if (!await ensureAiConsent(context)) { if (mounted) Navigator.of(context).maybePop(); return; } // 외부 AI 동의(12-08)
     setState(() {
       _loading = true;
       _error = null;

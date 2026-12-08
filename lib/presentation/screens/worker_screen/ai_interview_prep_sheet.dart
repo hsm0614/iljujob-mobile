@@ -9,6 +9,7 @@ import 'package:iljujob/data/services/authenticated_http_client.dart';
 import '../../../config/app_theme.dart';
 import '../../../widget/app_kit.dart';
 import '../../../widget/app_ui.dart';
+import 'package:iljujob/data/services/ai_consent.dart';
 
 /// 공고 상세에서 호출: showModalBottomSheet
 class AiInterviewPrepSheet extends StatefulWidget {
@@ -44,6 +45,7 @@ class _AiInterviewPrepSheetState extends State<AiInterviewPrepSheet> {
   }
 
   Future<void> _generate({int retryCount = 0}) async {
+    if (!await ensureAiConsent(context)) { if (mounted) Navigator.of(context).maybePop(); return; } // 외부 AI 동의(12-08)
     setState(() {
       _loading = true;
       _result = null;

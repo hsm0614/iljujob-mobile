@@ -12,6 +12,7 @@ import 'package:iljujob/widget/app_motion.dart';
 import 'dart:convert';
 import 'package:iljujob/widget/app_ui.dart';
 import 'package:iljujob/widget/ari_confirm_card.dart';
+import 'package:iljujob/data/services/ai_consent.dart';
 import 'package:iljujob/widget/app_kit.dart';
 import 'package:iljujob/config/constants.dart';
 import 'package:image_picker/image_picker.dart';
@@ -131,12 +132,19 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     return null;
   }
 
-  void _maybeFetchSuggestions(ChatRoomController ctrl) {
+  // 외부 AI 동의 전에는 답장 추천을 부르지 않고 '답장 추천 받기' 칩 하나만(12-08 Apple 5.1.2(i))
+  bool _askAiConsent = false;
+
+  Future<void> _maybeFetchSuggestions(ChatRoomController ctrl) async {
     final last = _lastTalk(ctrl);
     if (!ctrl.isClient || last == null || last['sender'] != 'worker' || last['id'] == null) return;
     if (_suggestedFor == last['id']) return;
     _suggestedFor = last['id'];
     _suggestions = const [];
+    if (await AiConsent.status() != true) {
+      if (mounted) setState(() => _askAiConsent = true);
+      return;
+    }
     AuthenticatedHttpClient.get(
           Uri.parse('$baseUrl/api/chat/reply-suggestions/${ctrl.chatRoomId}'),
         )
@@ -163,6 +171,16 @@ class _ChatRoomViewState extends State<ChatRoomView> {
       );
       // 바로 보내지 않고 입력창에 넣는다 — 고쳐서 보낼 수 있게. [채용 제안하기]는 공고 줄 한 곳에만(12-06 대표)
       // 아리 표시로 통일(12-08 아리 비서·에이전트 E) — 기능은 그대로
+      if (_askAiConsent) {
+        return _chipRow([
+          ('답장 추천 받기', () async {
+            if (!await ensureAiConsent(context) || !mounted) return;
+            setState(() => _askAiConsent = false);
+            _suggestedFor = null;
+            _maybeFetchSuggestions(ctrl);
+          }),
+        ], lead: const AriMark('아리 추천'));
+      }
       return _chipRow([for (final s in _suggestions) (s, () => _fillInput(s))], lead: const AriMark('아리 추천'));
     }
     // 알바생: 아리가 묻고 아직 답 안 했으면 빠른 답(12-06 대표). 무엇이든 보내면 사라진다
