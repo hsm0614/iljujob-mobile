@@ -224,6 +224,9 @@ class _AriFirstLineState extends State<AriFirstLine> {
             'jobInfo': {'id': action['jobId'], ...info},
           },
         );
+      // 공고 살리기를 아리 한 줄로(12-08 아리 E) — 지원 0명 공고를 고쳐 보는 화면
+      case 'job_rescue' when action['jobId'] != null:
+        await Navigator.of(context, rootNavigator: true).pushNamed('/job-rescue', arguments: (action['jobId'] as num).toInt());
       case 'assignment' || 'confirm_end' when id != null:
         await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => AriAssignmentScreen(id: id)));
       default:

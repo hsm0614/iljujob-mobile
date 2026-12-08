@@ -101,7 +101,8 @@ class AriService {
   }
 
   /// 홈 맨 위 아리 한 줄과 오늘 근무 집계. 옛 서버는 line만 보낸다.
-  static Future<Map<String, dynamic>> homeLine() => _call('GET', '/home-line');
+  /// with=job_rescue: 공고 살리기 줄도 받는다(12-08 아리 E — 옛 앱은 그 줄을 열 줄 몰라 서버가 안 준다)
+  static Future<Map<String, dynamic>> homeLine() => _call('GET', '/home-line?with=job_rescue');
   static Future<List<Map<String, dynamic>>> staff() async =>
       _list((await _call('GET', '/staff'))['staff']);
   static Future<Map<String, dynamic>> addStaff(String name, String phone) =>
