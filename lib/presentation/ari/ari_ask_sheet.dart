@@ -4,10 +4,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../config/app_theme.dart';
 import '../../data/services/ai_consent.dart';
 import '../../data/services/ari_ask_service.dart';
+import '../../data/services/authenticated_http_client.dart';
+import '../../data/services/job_service.dart';
 import '../../widget/app_ui.dart';
 import '../../widget/ari_confirm_card.dart';
 import '../screens/client_screen/client_main_screen.dart';
 import '../screens/worker_screen/home_screen.dart';
+import '../screens/worker_screen/job_detail_screen.dart';
 import '../screens/worker_screen/labor_consult_screen.dart';
 
 /// 아리에게 부탁하기(12-08 아리 비서·에이전트 C·F) — 오른쪽 아래 '아리에게 물어보기 · AI' 버튼 → 아리 대화방(답·확인 카드).
@@ -29,7 +32,7 @@ Future<void> showAriAskSheet(
   );
   if (picked == null || !context.mounted) return;
   if (onOpen?.call(picked.$1, picked.$2) == true) return;
-  ariOpenRoute(context, picked.$1, picked.$2);
+  ariOpenRoute(context, picked.$1, picked.$2, worker: worker);
 }
 
 /// 오른쪽 아래 떠 있는 아리(12-08 대표 "봇처럼 오른쪽 하단", 시안 ②) — 이름표 버튼 '아리에게 물어보기 · AI'.
@@ -196,8 +199,27 @@ class _AiBadge extends StatelessWidget {
 }
 
 /// 아리 카드의 화면 이름 → 앱 화면. 서버 lib/ariTools.js OWNER_SCREENS·WORKER_SCREENS와 같은 이름
-void ariOpenRoute(BuildContext context, String route, Map<String, dynamic> args) {
+void ariOpenRoute(BuildContext context, String route, Map<String, dynamic> args, {bool worker = false}) {
   final nav = Navigator.of(context);
+  if (route == 'my_page') {
+    nav.pushAndRemoveUntil(
+      MaterialPageRoute(
+        builder: (_) => worker ? const HomeScreen(initialTabIndex: 4) : const ClientMainScreen(initialTabIndex: 4),
+      ),
+      (_) => false,
+    );
+    return;
+  }
+  if (route == 'job') {
+    // 아리가 찾아 준 공고(12-08 find_jobs) — 상세를 불러와서 연다
+    final id = int.tryParse('${args['id']}');
+    if (id == null) return;
+    () async {
+      final job = await JobService.fetchJobByIdWithToken(id, await AuthenticatedHttpClient.accessToken());
+      if (job != null) nav.push(MaterialPageRoute(builder: (_) => JobDetailScreen(job: job)));
+    }();
+    return;
+  }
   // 근무 칸 하위 탭: 0 근무표 · 2 출퇴근 · 3 직원 · 4 급여 (WorkTab.initialTab)
   const workSub = {'work_week': 0, 'work_today': 2, 'work_records': 2, 'work_staff': 3, 'work_pay': 4};
   if (workSub.containsKey(route)) {
