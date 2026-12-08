@@ -571,9 +571,18 @@ Future<void> _openRepostNudge(NavigatorState? navigator, Map<String, dynamic> da
   }
 }
 
+/// 새 앱 알바생 출근 확인 푸시(12-08)는 채팅방 없이 route 'my_work'로 온다 → 알바생 '내 근무' 탭(0)
+@visibleForTesting
+int? workerTabForPush(Map<String, dynamic> data) => data['route'] == 'my_work' ? 0 : null;
+
 /// 결원 복구 푸시 → 화면. 사장님: 취소·미응답 알림 → 대체 후보, 알바생: 제안·마감 → 받은 제안
 bool _openVacancy(NavigatorState? nav, Map<String, dynamic> data) {
   final type = data['type'];
+  final workerTab = workerTabForPush(data);
+  if (workerTab != null) {
+    nav?.pushAndRemoveUntil(MaterialPageRoute(builder: (_) => HomeScreen(initialTabIndex: workerTab)), (_) => false);
+    return true;
+  }
   if (type == 'vacancy_offer' || type == 'vacancy_closed') {
     nav?.pushNamed('/vacancy-offers');
     return true;
