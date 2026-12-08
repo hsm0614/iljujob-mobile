@@ -9,6 +9,7 @@ import '../../data/services/job_service.dart';
 import '../../widget/app_ui.dart';
 import '../../widget/ari_confirm_card.dart';
 import '../screens/client_screen/client_main_screen.dart';
+import '../screens/plan_hub_screen.dart';
 import '../screens/worker_screen/home_screen.dart';
 import '../screens/worker_screen/job_detail_screen.dart';
 import '../screens/worker_screen/labor_consult_screen.dart';
@@ -210,6 +211,11 @@ void ariOpenRoute(BuildContext context, String route, Map<String, dynamic> args,
     );
     return;
   }
+  if (route == 'subscription') {
+    // 아리를 다 썼을 때 구독 안내(12-09 토큰식)
+    nav.push(MaterialPageRoute(builder: (_) => PlanHubScreen(source: 'ari', initialPick: '${args['pick'] ?? 'many'}')));
+    return;
+  }
   if (route == 'job') {
     // 아리가 찾아 준 공고(12-08 find_jobs) — 상세를 불러와서 연다
     final id = int.tryParse('${args['id']}');
@@ -269,6 +275,7 @@ class _AriChatScreenState extends State<AriChatScreen> {
   final _scroll = ScrollController();
   final _msgs = <Map<String, dynamic>>[]; // 오래된 것부터
   bool _loading = true, _busy = false, _older = true, _loadingOlder = false;
+  Map<String, dynamic>? _usageNote; // 거의 다 썼을 때 한 줄(12-09 토큰식 — 숫자 없이, 문구는 서버가)
 
   List<(String, String)> get _chips =>
       widget.worker
@@ -348,6 +355,7 @@ class _AriChatScreenState extends State<AriChatScreen> {
           ((r['messages'] as List?) ?? const []).whereType<Map>().map((e) => e.cast<String, dynamic>()).toList();
       if (!mounted) return;
       setState(() {
+        _usageNote = (r['usage_note'] as Map?)?.cast<String, dynamic>();
         _msgs.remove(mine);
         _msgs.addAll(
           saved.isNotEmpty
@@ -572,20 +580,39 @@ class _AriChatScreenState extends State<AriChatScreen> {
           for (final c in cards)
             Padding(
               padding: const EdgeInsets.only(left: 38),
-              child: AriConfirmCard(
-                key: ValueKey('${m['id']}_${c['id']}'),
-                card: c,
-                onOpen: _open,
-                onState:
-                    m['id'] == null
-                        ? null
-                        : (s) {
-                          c['state'] = s; // 위로 올렸다 내려와도 그대로
-                          AriAskService.cardState(m['id'], c['id'], s).catchError((_) {});
-                        },
-              ),
+              child:
+                  c['plans'] is List
+                      ? _AriPlans(c, onOpen: _open)
+                      : AriConfirmCard(
+                        key: ValueKey('${m['id']}_${c['id']}'),
+                        card: c,
+                        onOpen: _open,
+                        onState:
+                            m['id'] == null
+                                ? null
+                                : (s) {
+                                  c['state'] = s; // 위로 올렸다 내려와도 그대로
+                                  AriAskService.cardState(m['id'], c['id'], s).catchError((_) {});
+                                },
+                      ),
             ),
         ],
+      ),
+    );
+  }
+
+  Widget _usageLine(Map<String, dynamic> n) {
+    final route = n['route'] as String?;
+    return InkWell(
+      onTap: route == null ? null : () => _open(route, (n['args'] as Map?)?.cast<String, dynamic>() ?? const {}),
+      child: Container(
+        width: double.infinity,
+        color: AppColors.primaryLight,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        child: Text(
+          '${n['text']}${route == null ? '' : ' ›'}',
+          style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary, fontSize: 12.5),
+        ),
       ),
     );
   }
@@ -717,6 +744,7 @@ class _AriChatScreenState extends State<AriChatScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (_usageNote != null) _usageLine(_usageNote!),
                   if (!empty)
                     SizedBox(
                       height: 46,
@@ -991,6 +1019,84 @@ class _AriMemoryListState extends State<_AriMemoryList> {
         if (said.isNotEmpty) _group('말해 주신 것', said),
         if (learned.isNotEmpty) _group('기록에서 아리가 알아낸 것', learned),
       ],
+    );
+  }
+}
+
+/// 아리를 다 썼을 때 구독 비교(12-09 토큰식) — 서버 카드 plans: [[이름, 크게, 작게], ...], highlight
+class _AriPlans extends StatelessWidget {
+  final Map<String, dynamic> card;
+  final void Function(String route, Map<String, dynamic> args) onOpen;
+  const _AriPlans(this.card, {required this.onOpen});
+
+  @override
+  Widget build(BuildContext context) {
+    final plans = (card['plans'] as List).whereType<List>().toList();
+    final hi = card['highlight'] is int ? card['highlight'] as int : -1;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.bgCard,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.border, width: 1.5),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('${card['title'] ?? ''}', style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 10),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (var i = 0; i < plans.length; i++) ...[
+                if (i > 0) const SizedBox(width: 6),
+                Expanded(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: i == hi ? AppColors.primaryLight : null,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: i == hi ? AppColors.primary : AppColors.border, width: 1.5),
+                    ),
+                    child: Column(
+                      children: [
+                        Text('${plans[i][0]}', textAlign: TextAlign.center, style: AppTextStyles.caption),
+                        const SizedBox(height: 2),
+                        Text('${plans[i][1]}', style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w800)),
+                        if (plans[i].length > 2)
+                          Text(
+                            '${plans[i][2]}',
+                            textAlign: TextAlign.center,
+                            style: AppTextStyles.caption.copyWith(fontSize: 11),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 10),
+          AppPressScale(
+            child: GestureDetector(
+              onTap: () => onOpen('${card['route']}', (card['args'] as Map?)?.cast<String, dynamic>() ?? const {}),
+              child: Container(
+                height: 44,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(12)),
+                child: Text(
+                  '${card['button'] ?? '구독 보기'}',
+                  style: AppTextStyles.body1.copyWith(color: Colors.white, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ),
+          ),
+          if (card['foot'] != null) ...[
+            const SizedBox(height: 8),
+            Text('${card['foot']}', textAlign: TextAlign.center, style: AppTextStyles.caption),
+          ],
+        ],
+      ),
     );
   }
 }
