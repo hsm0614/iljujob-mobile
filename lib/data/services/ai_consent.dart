@@ -48,10 +48,11 @@ class AiConsent {
   }
 }
 
+// 개인정보처리방침 제9조 5호·제31조 4(12-15 시행, backend docs 2026-12-08-privacy-ai-gemini-draft.md)와 같은 말로
 const _aiConsentMessage =
-    '아리는 Google의 AI(Gemini)로 답과 글을 만들어요. '
-    '부탁한 글·올린 사진과, 답에 필요한 가게·근무 정보(직원 이름 등)를 Google에 보내요.\n'
-    '마이 > 외부 AI 사용에서 언제든 끌 수 있어요.';
+    '아리 답·공고 초안·답장 추천·번역·노무 질문 답은 Google의 AI(Gemini)가 만들어요. '
+    '이때 부탁한 글·올린 사진과, 답에 필요한 가게·근무 정보(직원 이름 등)를 Google로 보내요(국외 이전).\n'
+    '안 써도 다른 기능은 그대로 쓸 수 있고, 마이 > 외부 AI 사용(아리)에서 언제든 끌 수 있어요.';
 
 /// AI를 부르기 전에 한 줄: `if (!await ensureAiConsent(context)) return;`
 /// 동의했으면 바로 true. 아니면(처음이거나 전에 안 쓴다고 했으면) 안내 시트를 띄운다.
