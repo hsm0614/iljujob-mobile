@@ -1215,13 +1215,13 @@ class _MyWorkSectionState extends State<MyWorkSection> {
               Text(label, style: KitText.meta.copyWith(fontWeight: FontWeight.w700, color: late ? ink : null)),
               if (!waiting)
                 Text.rich(
-                  _bigTime(mins, suffix, ink),
+                  ariBigTime(mins, suffix, ink),
                   maxLines: 1,
                 ),
               const SizedBox(height: 2),
               Text(sub, style: KitText.meta.copyWith(fontSize: 14)),
               const SizedBox(height: 18),
-              _track(
+              ariTrack(
                 ('출근', inAt != null ? _hm(record['in_at']) : '${slot['start_time'] ?? ''}', inAt != null ? 'done' : late ? 'late' : 'now'),
                 ('퇴근', outAt != null ? _hm(record['out_at']) : '${slot['end_time'] ?? ''}', outAt != null ? 'done' : working ? 'now' : ''),
                 ('사장님 확인', outAt == null ? '' : record['state'] == 'confirmed' ? '' : '기다리는 중', record['state'] == 'confirmed' ? 'done' : outAt != null ? 'now' : ''),
@@ -1282,93 +1282,6 @@ class _MyWorkSectionState extends State<MyWorkSection> {
     );
   }
 
-  /// 큰 숫자: '3시간 12분' — 숫자는 크게, 단위는 작게
-  TextSpan _bigTime(int mins, String suffix, Color ink) {
-    final m = mins.clamp(0, 24 * 60);
-    final big = TextStyle(fontSize: 40, fontWeight: FontWeight.w800, height: 1.15, letterSpacing: -1, color: ink);
-    final unit = big.copyWith(fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: 0);
-    return TextSpan(
-      children: [
-        if (m >= 60) ...[TextSpan(text: '${m ~/ 60}', style: big), TextSpan(text: '시간 ', style: unit)],
-        if (m < 60 || m % 60 > 0) ...[TextSpan(text: '${m % 60}', style: big), TextSpan(text: '분', style: unit)],
-        if (suffix.isNotEmpty) TextSpan(text: suffix, style: unit),
-      ],
-    );
-  }
-
-  /// 출근 → 퇴근 → 사장님 확인. 출근~퇴근 선은 일한 만큼 초록으로 차오른다(DESIGN.md '출근 카드 단계 차오름')
-  Widget _track((String, String, String) a, (String, String, String) b, (String, String, String) c, double fill1, double fill2) {
-    Widget step((String, String, String) s, CrossAxisAlignment align) {
-      final (name, time, st) = s;
-      final done = st == 'done', late = st == 'late', now = st == 'now';
-      return SizedBox(
-        width: 72,
-        child: Column(
-          crossAxisAlignment: align,
-          children: [
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 400),
-              width: 22,
-              height: 22,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: done ? const Color(0xFF10B981) : late ? AppColors.warningLight : Colors.white,
-                border: Border.all(
-                  width: 2.5,
-                  color: done ? const Color(0xFF10B981) : late ? _orange.$2 : now ? AppColors.textPrimary : const Color(0xFFD1D6DB),
-                ),
-              ),
-              child: done ? const Icon(Icons.check_rounded, size: 14, color: Colors.white) : null,
-            ),
-            const SizedBox(height: 5),
-            Text(
-              name,
-              style: KitText.label.copyWith(
-                fontWeight: done || now || late ? FontWeight.w700 : FontWeight.w600,
-                color: late ? _orange.$2 : done || now ? AppColors.textPrimary : AppColors.textSecondary,
-              ),
-            ),
-            if (time.isNotEmpty) Text(time, style: KitText.label.copyWith(color: done ? AppColors.textSecondary : AppColors.textTertiary)),
-          ],
-        ),
-      );
-    }
-
-    Widget line(double f) => Expanded(
-      child: Padding(
-        padding: const EdgeInsets.only(top: 9),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(2),
-          child: SizedBox(
-            height: 4,
-            child: Stack(
-              children: [
-                const Positioned.fill(child: ColoredBox(color: Color(0xFFE5E8EB))),
-                TweenAnimationBuilder<double>(
-                  tween: Tween(end: f),
-                  duration: const Duration(milliseconds: 900),
-                  curve: Curves.easeOut,
-                  builder: (_, v, __) => FractionallySizedBox(widthFactor: v, child: const ColoredBox(color: Color(0xFF10B981))),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        step(a, CrossAxisAlignment.start),
-        line(fill1),
-        step(b, CrossAxisAlignment.center),
-        line(fill2),
-        step(c, CrossAxisAlignment.end),
-      ],
-    );
-  }
-
   Future<void> _directions(String address) async {
     final url = Uri.https('www.google.com', '/maps/dir/', {'api': '1', 'destination': address});
     if (!await launchUrl(url, mode: LaunchMode.externalApplication) && mounted) {
@@ -1407,5 +1320,92 @@ class _EveryMinute extends StatelessWidget {
   Widget build(BuildContext context) => StreamBuilder<void>(
     stream: Stream<void>.periodic(const Duration(minutes: 1)),
     builder: (_, __) => builder(DateTime.now().toUtc()),
+  );
+}
+
+/// 큰 숫자(내 근무 출퇴근 카드·내 출퇴근 화면 같이 씀): '3시간 12분' — 숫자는 크게, 단위는 작게
+TextSpan ariBigTime(int mins, String suffix, Color ink) {
+  final m = mins.clamp(0, 24 * 60);
+  final big = TextStyle(fontSize: 40, fontWeight: FontWeight.w800, height: 1.15, letterSpacing: -1, color: ink);
+  final unit = big.copyWith(fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: 0);
+  return TextSpan(
+    children: [
+      if (m >= 60) ...[TextSpan(text: '${m ~/ 60}', style: big), TextSpan(text: '시간 ', style: unit)],
+      if (m < 60 || m % 60 > 0) ...[TextSpan(text: '${m % 60}', style: big), TextSpan(text: '분', style: unit)],
+      if (suffix.isNotEmpty) TextSpan(text: suffix, style: unit),
+    ],
+  );
+}
+
+/// 출근 → 퇴근 → 사장님 확인. 출근~퇴근 선은 일한 만큼 초록으로 차오른다(DESIGN.md '출근 카드 단계 차오름')
+Widget ariTrack((String, String, String) a, (String, String, String) b, (String, String, String) c, double fill1, double fill2) {
+  Widget step((String, String, String) s, CrossAxisAlignment align) {
+    final (name, time, st) = s;
+    final done = st == 'done', late = st == 'late', now = st == 'now';
+    return SizedBox(
+      width: 72,
+      child: Column(
+        crossAxisAlignment: align,
+        children: [
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 400),
+            width: 22,
+            height: 22,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: done ? const Color(0xFF10B981) : late ? AppColors.warningLight : Colors.white,
+              border: Border.all(
+                width: 2.5,
+                color: done ? const Color(0xFF10B981) : late ? _orange.$2 : now ? AppColors.textPrimary : const Color(0xFFD1D6DB),
+              ),
+            ),
+            child: done ? const Icon(Icons.check_rounded, size: 14, color: Colors.white) : null,
+          ),
+          const SizedBox(height: 5),
+          Text(
+            name,
+            style: KitText.label.copyWith(
+              fontWeight: done || now || late ? FontWeight.w700 : FontWeight.w600,
+              color: late ? _orange.$2 : done || now ? AppColors.textPrimary : AppColors.textSecondary,
+            ),
+          ),
+          if (time.isNotEmpty) Text(time, style: KitText.label.copyWith(color: done ? AppColors.textSecondary : AppColors.textTertiary)),
+        ],
+      ),
+    );
+  }
+
+  Widget line(double f) => Expanded(
+    child: Padding(
+      padding: const EdgeInsets.only(top: 9),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(2),
+        child: SizedBox(
+          height: 4,
+          child: Stack(
+            children: [
+              const Positioned.fill(child: ColoredBox(color: Color(0xFFE5E8EB))),
+              TweenAnimationBuilder<double>(
+                tween: Tween(end: f),
+                duration: const Duration(milliseconds: 900),
+                curve: Curves.easeOut,
+                builder: (_, v, __) => FractionallySizedBox(widthFactor: v, child: const ColoredBox(color: Color(0xFF10B981))),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+
+  return Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      step(a, CrossAxisAlignment.start),
+      line(fill1),
+      step(b, CrossAxisAlignment.center),
+      line(fill2),
+      step(c, CrossAxisAlignment.end),
+    ],
   );
 }
