@@ -108,8 +108,11 @@ class WorkTab extends StatefulWidget {
   final AriBoardService service;
   final DateTime? date;
   final int initialTab;
+  /// 바깥(아래 할 일 띠·홈·아리)에서 근무 칸으로 보낼 때마다 바뀌는 값 — 이미 근무 칸이 떠 있어도 initialTab 칸으로 옮긴다(12-09 [확인] 눌러도 안 옮겨지던 것)
+  final int jump;
   const WorkTab({
     this.initialTab = 0,
+    this.jump = 0,
     super.key,
     this.service = const AriBoardService(),
     this.date,
@@ -146,6 +149,14 @@ class _WorkTabState extends State<WorkTab> {
         ),
       );
   String dateAt(int i) => ariYmd(monday.add(Duration(days: i)));
+  @override
+  void didUpdateWidget(covariant WorkTab old) {
+    super.didUpdateWidget(old);
+    if (widget.jump != old.jump) {
+      setState(() => tab = const [0, 0, 1, 3, 2][widget.initialTab.clamp(0, 4)]);
+    }
+  }
+
   @override
   void initState() {
     super.initState();

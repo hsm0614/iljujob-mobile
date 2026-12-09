@@ -486,6 +486,7 @@ class _ClientMainScreenState extends State<ClientMainScreen>
   }
 
   int _workSubtab = 0;
+  int _workJump = 0; // 같은 칸으로 다시 보내도 근무 칸이 옮기게(WorkTab.jump)
   bool get _att => AriService.attendanceTab.value;
 
   Future<void> _refreshApplicantBadge() async {
@@ -531,6 +532,7 @@ class _ClientMainScreenState extends State<ClientMainScreen>
           AriService.attendanceTab.value = true;
           setState(() {
             _workSubtab = tab;
+            _workJump++;
             _selectedIndex = 1;
           });
         },
@@ -640,6 +642,7 @@ class _ClientMainScreenState extends State<ClientMainScreen>
       AriService.attendanceTab.value = true;
       setState(() {
         _workSubtab = sub[route]!;
+        _workJump++;
         _selectedIndex = 1;
       });
       return true;
@@ -662,7 +665,7 @@ class _ClientMainScreenState extends State<ClientMainScreen>
         child:
             _selectedIndex == 1 && _att
                 // 근무 칸은 자기 머리줄(달 ▾·가게·🔔·☰)을 그린다. 공고는 (+) 메뉴 '빈자리 공고'(12-07 v7)
-                ? WorkTab(initialTab: _workSubtab)
+                ? WorkTab(initialTab: _workSubtab, jump: _workJump)
                 : _cachedScreens[_selectedIndex],
       ),
       bottomNavigationBar: Column(
@@ -678,6 +681,7 @@ class _ClientMainScreenState extends State<ClientMainScreen>
                 AriService.attendanceTab.value = true;
                 setState(() {
                   _workSubtab = tab;
+                  _workJump++;
                   _selectedIndex = 1;
                 });
               },
