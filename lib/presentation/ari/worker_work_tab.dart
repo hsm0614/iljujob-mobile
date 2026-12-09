@@ -1,3 +1,4 @@
+import 'package:iljujob/data/services/screen_analytics_service.dart';
 import 'package:flutter/material.dart';
 
 import '../../config/app_theme.dart';
@@ -29,6 +30,7 @@ class _WorkerWorkTabState extends State<WorkerWorkTab> {
   @override
   void initState() {
     super.initState();
+    ScreenAnalyticsService.instance.logScreenView('worker_my_work');
     _load();
   }
 

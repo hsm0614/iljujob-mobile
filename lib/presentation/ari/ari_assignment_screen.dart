@@ -1,3 +1,4 @@
+import 'package:iljujob/data/services/screen_analytics_service.dart';
 import 'dart:async';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -74,6 +75,7 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
   @override
   void initState() {
     super.initState();
+    ScreenAnalyticsService.instance.logScreenView('ari_assignment');
     _load().then((_) {
       if (!mounted) return;
       if (widget.editMissingOut && _owner && _a?['missing_out'] == true && _a?['open_correction'] == null) {

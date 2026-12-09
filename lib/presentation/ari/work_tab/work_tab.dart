@@ -1,3 +1,4 @@
+import 'package:iljujob/data/services/screen_analytics_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -154,6 +155,7 @@ class _WorkTabState extends State<WorkTab> {
     super.didUpdateWidget(old);
     if (widget.jump != old.jump) {
       setState(() => tab = const [0, 0, 1, 3, 2][widget.initialTab.clamp(0, 4)]);
+      _logTab();
     }
   }
 
@@ -161,6 +163,7 @@ class _WorkTabState extends State<WorkTab> {
   void initState() {
     super.initState();
     tab = const [0, 0, 1, 3, 2][widget.initialTab.clamp(0, 4)];
+    _logTab();
     pending = load();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final prefs = await SharedPreferences.getInstance();
@@ -301,8 +304,14 @@ class _WorkTabState extends State<WorkTab> {
   void goTab(int i) {
     if (tab != i && i == 0) weekOffset = 0;
     tab = i;
+    _logTab();
     refresh();
   }
+
+  // 새 근무 칸 쓰임 기록(12-09 대표 "새 상품 쓰는 거 기록") — app_screen_events, 같은 칸 5분 안 중복은 서비스가 거른다
+  void _logTab() => ScreenAnalyticsService.instance.logScreenView(
+    const ['work_schedule', 'work_attendance', 'work_pay', 'work_staff'][tab.clamp(0, 3)],
+  );
 
   Future<void> addShift() => run(() async {
     final staff = boardRows(monthData?['staff']?['staff']);

@@ -1,3 +1,4 @@
+import 'package:iljujob/data/services/screen_analytics_service.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -291,6 +292,7 @@ class _AriChatScreenState extends State<AriChatScreen> {
   @override
   void initState() {
     super.initState();
+    ScreenAnalyticsService.instance.logScreenView('ari_chat');
     _scroll.addListener(() {
       if (_scroll.position.pixels > _scroll.position.maxScrollExtent - 200) _loadOlder();
     });
