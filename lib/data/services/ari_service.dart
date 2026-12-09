@@ -506,10 +506,11 @@ List<AriStep> ariWorkerSteps(Map a, List punches, {DateTime? nowUtc}) {
   if (a['answer'] == 'no') return const [AriStep.declined];
   if (a['open_correction']?['by_side'] == 'owner')
     return const [AriStep.review];
-  final mine = punches.whereType<Map>().where((p) => p['side'] == 'worker');
-  final myIn = mine.any((p) => p['kind'] == 'in');
-  final myOut = mine.any((p) => p['kind'] == 'out');
   final r = (a['record'] as Map?) ?? const {};
+  final mine = punches.whereType<Map>().where((p) => p['side'] == 'worker');
+  // 사장님이 대신 적은 출근·퇴근도 찍힌 것으로 본다 — 아니면 출근한 뒤에도 [출근했어요]가 남았다(12-09)
+  final myIn = r['in_at'] != null || mine.any((p) => p['kind'] == 'in');
+  final myOut = r['out_at'] != null || mine.any((p) => p['kind'] == 'out');
   final slot = (a['slot'] as Map?) ?? const {};
   final steps = <AriStep>[];
   final start = DateTime.parse(

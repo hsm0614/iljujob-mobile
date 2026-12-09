@@ -57,6 +57,13 @@ void main() {
       ];
       expect(ariWorkerSteps(a, punches, nowUtc: _start), [AriStep.review]);
     });
+    test('출근이 기록에 있으면(사장님이 대신 적음) 일하는 중엔 [퇴근했어요]만', () {
+      final a = _a(record: {'in_at': '2026-12-05T00:02:00.000Z', 'state': 'working'});
+      final punches = [
+        {'kind': 'in', 'side': 'owner', 'method': 'owner'},
+      ];
+      expect(ariWorkerSteps(a, punches, nowUtc: _start.add(const Duration(hours: 1))), [AriStep.punchOut]);
+    });
     test("갈게요 뒤 시작 전엔 [못 가게 됐어요], 대타 수락·시작 뒤엔 없음", () {
       final before = _start.subtract(const Duration(hours: 5));
       expect(ariWorkerSteps(_a(), [], nowUtc: before), [AriStep.cancel]);
