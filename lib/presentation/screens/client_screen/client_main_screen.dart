@@ -27,7 +27,6 @@ import '../../../data/services/ari_service.dart';
 import 'package:iljujob/widget/app_ui.dart';
 import 'package:iljujob/widget/app_kit.dart';
 import 'package:iljujob/data/services/ari_ask_service.dart';
-import 'package:iljujob/presentation/ari/ari_todo_bubble.dart';
 import 'package:iljujob/main.dart' show openPendingAiTrial;
 
 class ClientMainScreen extends StatefulWidget {
@@ -656,17 +655,11 @@ class _ClientMainScreenState extends State<ClientMainScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
+      body:
           _selectedIndex == 1 && _att
               // 근무 칸은 자기 머리줄(달 ▾·가게·🔔·☰)을 그린다. 공고는 (+) 메뉴 '빈자리 공고'(12-07 v7)
               ? WorkTab(initialTab: _workSubtab, jump: _workJump)
               : _cachedScreens[_selectedIndex],
-          // 챙길 일이 생기면 채팅 탭 위에 잠깐 뜨는 아리(12-11)
-          if (_selectedIndex != 3) Positioned(left: 16, right: 16, bottom: 10, child: AriTodoBubble(onOpen: _ariOpen)),
-        ],
-      ),
       bottomNavigationBar: _buildBottomNav(),
     );
   }

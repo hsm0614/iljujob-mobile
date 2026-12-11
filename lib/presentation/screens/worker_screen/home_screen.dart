@@ -24,7 +24,6 @@ import 'package:iljujob/presentation/ari/ari_owner_screens.dart'; // 할 일 띠
 import 'package:iljujob/widget/push_permission.dart';
 import 'package:iljujob/widget/worker_consent_sheet.dart';
 import 'package:iljujob/data/services/ari_ask_service.dart';
-import 'package:iljujob/presentation/ari/ari_todo_bubble.dart';
 import 'package:iljujob/main.dart'; // sendFcmTokenUnified
 
 class HomeScreen extends StatefulWidget {
@@ -374,9 +373,6 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
           if (_selectedIndex != 2) _screenForIndex(_selectedIndex),
-          // 챙길 일이 생기면 채팅 탭 위에 잠깐 뜨는 아리(12-11)
-          if (_selectedIndex != 3)
-            Positioned(left: 16, right: 16, bottom: 10, child: AriTodoBubble(worker: true, onOpen: _ariOpen)),
         ],
       ),
       bottomNavigationBar: Column(

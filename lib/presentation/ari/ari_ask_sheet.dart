@@ -16,8 +16,8 @@ import '../screens/worker_screen/home_screen.dart';
 import '../screens/worker_screen/job_detail_screen.dart';
 import '../screens/worker_screen/labor_consult_screen.dart';
 
-/// 아리에게 부탁하기 — 채팅 화면의 '아리' 탭(옛 '긴급' 자리)이나 채팅 탭 위 말풍선([AriTodoBubble])으로 들어온다(12-11 대표).
-/// 홈의 떠 있는 버튼·아리 상자는 없앴다. 켜짐은 서버가 정한다([AriAskService.enabled]).
+/// 아리에게 부탁하기 — 채팅 화면의 '아리' 탭(옛 '긴급' 자리)으로 들어온다(12-11 대표).
+/// 홈과 각 탭의 떠 있는 버튼·말풍선·아리 상자는 없앴다. 챙길 일은 채팅 탭 빨간 숫자로만. 켜짐은 서버가 정한다([AriAskService.enabled]).
 
 /// 아리 대화방을 연다(12-08 대표 "대화방으로 키우긴 해야지") — 입력칸·떠 있는 아리 버튼·아리 한 줄이 모두 같은 방으로.
 /// 카드로 화면 열기를 고르면 방을 닫고 그 화면으로 간다([onOpen]이 먼저 처리할 수 있다).

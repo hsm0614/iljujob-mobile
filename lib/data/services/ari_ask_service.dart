@@ -49,7 +49,7 @@ class AriAskService {
   static Future<Map<String, dynamic>> ask(String text, {bool fresh = false}) =>
       _send('POST', '/api/ari/ask', {'text': text, 'history': const [], if (fresh) 'fresh': true});
 
-  /// 아리가 먼저 챙길 일(12-11) — {kind, text(하는 말), ask(누르면 보낼 말)}. 채팅 탭 말풍선·빨간 숫자·아리 첫마디가 같이 쓴다
+  /// 아리가 먼저 챙길 일(12-11) — {kind, text(하는 말), ask(누르면 보낼 말)}. 채팅 탭 빨간 숫자·아리 첫마디가 같이 쓴다
   static List<Map<String, dynamic>> todos = const [];
 
   /// 아직 안 본 챙길 일 수. 아리 대화를 열면 0이 되고([seeTodos]), 다른 일이 생기면 다시 뜬다
