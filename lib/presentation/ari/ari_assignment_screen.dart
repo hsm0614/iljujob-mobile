@@ -13,6 +13,7 @@ import '../../widget/app_ui.dart';
 import '../../widget/picker_sheets.dart';
 import '../widgets/albailju_common.dart';
 import 'ari_attendance_ui.dart';
+import 'ari_guide.dart';
 import 'my_work_section.dart' show ariBigTime, ariTrack;
 import 'ari_owner_screens.dart' show AriReplaceScreen, shareAriLink;
 
@@ -27,7 +28,9 @@ class AriAssignmentScreen extends StatefulWidget {
   /// 채팅 [확인]에서 열었다 — 사장님 [기록이 맞아요]로 근무가 끝나면 채팅으로 바로 돌아간다(평가 줄이 거기 있다)
   final bool fromChat;
   final bool editMissingOut;
-  const AriAssignmentScreen({super.key, required this.id, this.qr, this.qrKind, this.fromChat = false, this.editMissingOut = false});
+  /// 아리가 화면에서 대신 적는 중(12-11) — 열리면 고치기 시트를 열어 채운다
+  final AriGuide? guide;
+  const AriAssignmentScreen({super.key, required this.id, this.qr, this.qrKind, this.fromChat = false, this.editMissingOut = false, this.guide});
 
   @override
   State<AriAssignmentScreen> createState() => _AriAssignmentScreenState();
@@ -81,8 +84,24 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
       if (widget.editMissingOut && _owner && _a?['missing_out'] == true && _a?['open_correction'] == null) {
         _correct(missingOut: true);
       }
+      final g = widget.guide;
+      if (g != null && g.going) {
+        if (_a == null || !_owner) {
+          g.quit('근무를 못 불러왔어요. 다시 말해 주세요');
+        } else if (_a?['open_correction'] != null) {
+          g.quit('이 기록은 이미 확인을 기다리고 있어요');
+        } else {
+          _correct(missingOut: _a?['missing_out'] == true && g.args['in'] == null, guide: g);
+        }
+      }
       if (widget.qr != null && _a != null) _punch(widget.qrKind ?? 'in', method: 'qr', qr: widget.qr);
     });
+  }
+
+  @override
+  void dispose() {
+    widget.guide?.end();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -238,15 +257,19 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
     if (link != null) await shareAriLink(context, link, '${_a?['company_name']} · ${ariWhen(_slot)} 근무 확인 링크예요.');
   }
 
-  Future<void> _correct({bool missingOut = false}) async {
-    final body = await _correctSheet(missingOut);
-    if (body == null || !mounted) return;
+  Future<void> _correct({bool missingOut = false, AriGuide? guide}) async {
+    final body = await _correctSheet(missingOut, guide);
+    if (body == null || !mounted) return guide?.end();
     String? link;
-    await _run(() async {
-      final r = await AriService.correct(widget.id, body);
+    final ok = await _run(() async {
+      final r = await AriService.correct(widget.id, {
+        ...body,
+        if (guide != null) ...{'source': 'ari', 'ari_summary': '${guide.name}님 출퇴근을 적었어요'}, // '아리가 한 일'에 남는다
+      });
       link = r['link_url'] as String?;
       return '고쳤어요. 상대가 [맞아요] 하면 반영돼요.';
     });
+    ok ? guide?.saved() : guide?.end();
     if (link != null && mounted) {
       final send = await showAriChoiceSheet(
         context,
@@ -259,19 +282,47 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
     }
   }
 
-  Future<Map<String, dynamic>?> _correctSheet(bool missingOut) {
+  Future<Map<String, dynamic>?> _correctSheet(bool missingOut, [AriGuide? guide]) {
     final origIn = _rec['in_at'] == null ? null : ariHm(_rec['in_at']);
     final origOut = _rec['out_at'] == null ? null : ariHm(_rec['out_at']);
     final origBreak = _rec['break_min'] == null ? '' : '${_rec['break_min']}';
     String? inHm = origIn, outHm = origOut;
     final breakCtl = TextEditingController(text: origBreak);
     final reasonCtl = TextEditingController();
+    var filling = false;
+    // 아리가 채운다 — 저장은 하지 않고 [확인 요청]·[고치기] 앞에서 멈춘다
+    Future<void> fill(BuildContext ctx, StateSetter set) async {
+      final g = guide!;
+      await g.wait(700);
+      for (final (key, at) in [('in', g.args['in']), ('out', g.args['out'])]) {
+        if (at == null) continue;
+        if (!await g.tap('fix_$key') || !ctx.mounted) return;
+        set(() => key == 'in' ? inHm = '$at' : outHm = '$at');
+        await g.wait(500);
+      }
+      if (!missingOut) {
+        if (!await g.tap('fix_reason')) return;
+        final empty = [if (origIn == null && g.args['in'] != null) '출근', if (origOut == null && g.args['out'] != null) '퇴근'];
+        final why = empty.isEmpty ? '찍힌 시간이 달라서 고쳤어요' : '${empty.join('·')} 기록이 비어 있어서 적었어요';
+        for (var i = 1; i <= why.length; i++) {
+          if (!g.going || !ctx.mounted) return;
+          set(() => reasonCtl.text = why.substring(0, i));
+          await g.wait(45);
+        }
+      }
+      if (ctx.mounted) g.ready();
+    }
+
     return showModalBottomSheet<Map<String, dynamic>>(
       context: context,
       isScrollControlled: true,
       builder:
           (ctx) => StatefulBuilder(
             builder: (ctx, set) {
+              if (guide != null && !filling) {
+                filling = true;
+                WidgetsBinding.instance.addPostFrameCallback((_) => fill(ctx, set));
+              }
               Widget timeRow(String label, String? v, ValueChanged<String> on) => TossRow(
                 label: label,
                 trailing: tossValue(v ?? '비어 있어요', color: v == null ? AppColors.textTertiary : AppColors.textPrimary),
@@ -287,8 +338,8 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
                 body: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (!missingOut) timeRow('출근', inHm, (v) => inHm = v),
-                    timeRow(missingOut ? '퇴근 시간' : '퇴근', outHm, (v) => outHm = v),
+                    if (!missingOut) AriSpot('fix_in', child: timeRow('출근', inHm, (v) => inHm = v)),
+                    AriSpot('fix_out', child: timeRow(missingOut ? '퇴근 시간' : '퇴근', outHm, (v) => outHm = v)),
                     if (!missingOut) Padding(
                       padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
                       child: TextField(
@@ -300,16 +351,16 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
                     ),
                     if (!missingOut) Padding(
                       padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-                      child: TextField(
+                      child: AriSpot('fix_reason', child: TextField(
                         controller: reasonCtl,
                         maxLength: 300,
                         onChanged: (_) => set(() {}),
                         decoration: const InputDecoration(labelText: '고치는 이유(꼭 적어 주세요)', hintText: '예) 퇴근 버튼을 늦게 눌렀어요'),
-                      ),
+                      )),
                     ),
                   ],
                 ),
-                bottom: AppSheetFrame.actions(
+                bottom: AriSpot('fix_ok', child: AppSheetFrame.actions(
                   confirmLabel: missingOut ? '확인 요청' : '고치기',
                   onConfirm:
                       (missingOut ? outHm == null : reasonCtl.text.trim().isEmpty)
@@ -322,7 +373,7 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
                             'reason': missingOut ? '퇴근 시간 누락' : reasonCtl.text.trim(),
                             'version': _rec['version'],
                           }),
-                ),
+                )),
               );
             },
           ),

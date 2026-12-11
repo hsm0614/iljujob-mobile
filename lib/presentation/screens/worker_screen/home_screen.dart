@@ -20,6 +20,7 @@ import 'package:iljujob/config/app_theme.dart';
 import 'package:iljujob/widget/app_kit.dart';
 import 'package:iljujob/widget/app_ui.dart';
 import 'package:iljujob/presentation/ari/worker_work_tab.dart';
+import 'package:iljujob/presentation/ari/ari_todo_bubble.dart';
 import 'package:iljujob/presentation/ari/ari_owner_screens.dart'; // 할 일 띠(게스트는 불러오기 실패로 안 보임)
 import 'package:iljujob/widget/push_permission.dart';
 import 'package:iljujob/widget/worker_consent_sheet.dart';
@@ -373,6 +374,9 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
           if (_selectedIndex != 2) _screenForIndex(_selectedIndex),
+          // 아리가 챙길 일 — 홈에서만, 하루 한 번(12-11 대표)
+          if (_selectedIndex == 2)
+            Positioned(left: 16, right: 16, bottom: 10, child: AriTodoBubble(worker: true, onOpen: _ariOpen)),
         ],
       ),
       bottomNavigationBar: Column(

@@ -15,9 +15,10 @@ import '../screens/plan_hub_screen.dart';
 import '../screens/worker_screen/home_screen.dart';
 import '../screens/worker_screen/job_detail_screen.dart';
 import '../screens/worker_screen/labor_consult_screen.dart';
+import 'ari_guide.dart';
 
 /// 아리에게 부탁하기 — 채팅 화면의 '아리' 탭(옛 '긴급' 자리)으로 들어온다(12-11 대표).
-/// 홈과 각 탭의 떠 있는 버튼·말풍선·아리 상자는 없앴다. 챙길 일은 채팅 탭 빨간 숫자로만. 켜짐은 서버가 정한다([AriAskService.enabled]).
+/// 떠 있는 버튼·아리 상자는 없앴다. 챙길 일은 채팅 탭 빨간 숫자 + 홈에서 하루 한 번 말풍선([AriTodoBubble]). 켜짐은 서버가 정한다([AriAskService.enabled]).
 
 /// 아리 대화방을 연다(12-08 대표 "대화방으로 키우긴 해야지") — 입력칸·떠 있는 아리 버튼·아리 한 줄이 모두 같은 방으로.
 /// 카드로 화면 열기를 고르면 방을 닫고 그 화면으로 간다([onOpen]이 먼저 처리할 수 있다).
@@ -28,13 +29,38 @@ Future<void> showAriAskSheet(
   bool Function(String route, Map<String, dynamic> args)? onOpen,
 }) async {
   if (!await ensureAiConsent(context) || !context.mounted) return; // 외부 AI 동의(12-08 Apple 5.1.2(i))
-  final picked = await Navigator.of(context).push<(String, Map<String, dynamic>)>(
-    MaterialPageRoute(builder: (_) => AriChatScreen(worker: worker, first: first)),
+  final nav = Navigator.of(context);
+  final picked = await nav.push<(String, Map<String, dynamic>)>(
+    _AriTalkRoute(builder: (_) => AriChatScreen(worker: worker, first: first)),
   );
   AriAskService.loadTodos(force: true); // 방금 처리한 일이 숫자에서 빠지게
   if (picked == null || !context.mounted) return;
+  if (picked.$1 == 'guide') {
+    return AriGuide.record(
+      nav,
+      picked.$2,
+      openRecords: () {
+        if (onOpen?.call('work_records', const {}) != true && nav.mounted) ariOpenRoute(nav.context, 'work_records', const {});
+      },
+    );
+  }
   if (onOpen?.call(picked.$1, picked.$2) == true) return;
   ariOpenRoute(context, picked.$1, picked.$2, worker: worker);
+}
+
+/// 대화 화면 — 아리가 화면에서 같이 하러 갈 때는 옆이 아니라 아래로 내려간다
+class _AriTalkRoute<T> extends MaterialPageRoute<T> {
+  _AriTalkRoute({required super.builder});
+  bool down = false;
+
+  @override
+  Widget buildTransitions(BuildContext context, Animation<double> a, Animation<double> b, Widget child) =>
+      down
+          ? SlideTransition(
+            position: Tween(begin: const Offset(0, 1), end: Offset.zero).animate(CurvedAnimation(parent: a, curve: Curves.easeIn)),
+            child: child,
+          )
+          : super.buildTransitions(context, a, b, child);
 }
 
 class _AiBadge extends StatelessWidget {
@@ -152,6 +178,7 @@ class _AriChatScreenState extends State<AriChatScreen> {
   int? _picked; // ☰에서 고른 지난 대화(끝에서부터 몇 번째). null = 지금 대화
   int _turn = 0; // [멈추기]를 누르면 올라가고, 늦게 온 답은 버린다
   Map<String, dynamic>? _typing; // 지금 한 글자씩 나오는 답
+  Map<String, dynamic>? _guide; // 답이 다 나오면 화면으로 내려가 같이 할 일(출퇴근 적기)
   Map<String, dynamic>? _usageNote; // 거의 다 썼을 때 한 줄(12-09 토큰식 — 숫자 없이, 문구는 서버가)
   final _asked = <String>{};
   late List<Map<String, dynamic>> _todos = const [];
@@ -264,7 +291,13 @@ class _AriChatScreenState extends State<AriChatScreen> {
         if (me != null) _msgs[_msgs.indexOf(mine)] = me;
         _msgs.add(answer);
         if (!MediaQuery.of(context).disableAnimations) _typing = answer;
+        _guide = [
+          for (final c in (answer['cards'] as List?) ?? const [])
+            if (c is Map && c['guide'] is Map && c['state'] == null)
+              {...(c['guide'] as Map).cast<String, dynamic>(), 'msg': answer['id'], 'card': c['id']},
+        ].firstOrNull;
       });
+      if (_typing == null) _goGuide();
     } catch (e) {
       if (mounted && turn == _turn) setState(() => _msgs.add({'role': 'ari', 'text': '$e', 'local': true}));
     } finally {
@@ -272,7 +305,19 @@ class _AriChatScreenState extends State<AriChatScreen> {
     }
   }
 
+  /// 답을 읽을 틈을 주고 채팅이 내려간다. 그사이 멈추거나 다른 말을 하면 안 간다
+  Future<void> _goGuide() async {
+    final g = _guide, turn = _turn;
+    if (g == null) return;
+    await Future<void>.delayed(const Duration(milliseconds: 1500));
+    if (!mounted || turn != _turn || !identical(g, _guide) || _ctrl.text.isNotEmpty) return;
+    final r = ModalRoute.of(context);
+    if (r == null || !r.isCurrent || r.willHandlePopInternally) return; // 다른 시트·☰를 보는 중
+    _open('guide', g);
+  }
+
   void _stop() => setState(() {
+    _guide = null;
     if (_busy) _turn++;
     _busy = false;
     _typing = null;
@@ -285,7 +330,11 @@ class _AriChatScreenState extends State<AriChatScreen> {
     jump ? _scroll.jumpTo(end) : _scroll.animateTo(end, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
   });
 
-  void _open(String route, Map<String, dynamic> args) => Navigator.pop(context, (route, args));
+  void _open(String route, Map<String, dynamic> args) {
+    final r = ModalRoute.of(context);
+    if (route == 'guide' && r is _AriTalkRoute) r.down = true;
+    Navigator.pop(context, (route, args));
+  }
 
   Future<void> _clear() async {
     final ok = await showAppSheet(
@@ -384,7 +433,11 @@ class _AriChatScreenState extends State<AriChatScreen> {
       children: [
         if (!mine && at != null) _time(at),
         if (steps.isNotEmpty) _AriSteps(steps),
-        _AriText('${m['text']}', style: style, typing: typing, onDone: () => typing ? setState(() => _typing = null) : null),
+        _AriText('${m['text']}', style: style, typing: typing, onDone: () {
+          if (!typing) return;
+          setState(() => _typing = null);
+          _goGuide();
+        }),
         if (!typing) ...[
           if (detail.isNotEmpty) _AriDetail(detail),
           if (basis.isNotEmpty)
@@ -406,7 +459,7 @@ class _AriChatScreenState extends State<AriChatScreen> {
                       : AriConfirmCard(
                         key: ValueKey('${m['id']}_${c['id']}'),
                         card: c,
-                        onOpen: _open,
+                        onOpen: (r, a) => _open(r, r == 'guide' ? {...a, 'msg': m['id'], 'card': c['id']} : a),
                         onState:
                             m['id'] == null
                                 ? null

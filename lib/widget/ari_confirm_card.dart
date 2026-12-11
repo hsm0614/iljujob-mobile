@@ -71,7 +71,9 @@ class _AriConfirmCardState extends State<AriConfirmCard> {
         child: _Pill('${c['button'] ?? '열기'}', gray: true, onTap: () => widget.onOpen('${c['route']}', _args(c['args']))),
       );
     }
-    final edit = c['edit'] as Map?;
+    // 화면에서 같이 할 수 있는 일(guide)이면 [고치기] 대신 아리가 그 화면에 채워 준다
+    final guide = c['guide'] as Map?;
+    final edit = guide == null ? c['edit'] as Map? : {'route': 'guide', 'args': guide};
     final quote = '${c['quote'] ?? ''}';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -132,7 +134,7 @@ class _AriConfirmCardState extends State<AriConfirmCard> {
               if (edit != null)
                 TextButton(
                   onPressed: () => widget.onOpen('${edit['route']}', _args(edit['args'])),
-                  child: Text('고치기', style: AppTextStyles.body1.copyWith(color: AppColors.textSecondary)),
+                  child: Text(guide == null ? '고치기' : '화면에서 같이 적기', style: AppTextStyles.body1.copyWith(color: AppColors.textSecondary)),
                 ),
               TextButton(
                 onPressed:

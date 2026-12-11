@@ -23,6 +23,8 @@ import '../../../data/services/ai_api.dart';
 import 'applicant_management_screen.dart';
 import '../../ari/work_tab/work_tab.dart';
 import '../../ari/ari_attendance_ui.dart';
+import '../../ari/ari_guide.dart';
+import '../../ari/ari_todo_bubble.dart';
 import '../../../data/services/ari_service.dart';
 import 'package:iljujob/widget/app_ui.dart';
 import 'package:iljujob/widget/app_kit.dart';
@@ -563,11 +565,11 @@ class _ClientMainScreenState extends State<ClientMainScreen>
                 label: '지원자',
               ),
               _att
-                  ? AriAttendanceNavItem(
+                  ? AriSpot('nav_work', child: AriAttendanceNavItem(
                     active: _selectedIndex == 1,
                     count: _todayTodos,
                     onTap: () => _onItemTapped(1),
-                  )
+                  ))
                   : _navItem(
                     index: 1,
                     icon: Icons.location_on_outlined,
@@ -655,11 +657,17 @@ class _ClientMainScreenState extends State<ClientMainScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body:
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
           _selectedIndex == 1 && _att
               // 근무 칸은 자기 머리줄(달 ▾·가게·🔔·☰)을 그린다. 공고는 (+) 메뉴 '빈자리 공고'(12-07 v7)
               ? WorkTab(initialTab: _workSubtab, jump: _workJump)
               : _cachedScreens[_selectedIndex],
+          // 아리가 챙길 일 — 홈에서만, 하루 한 번(12-11 대표)
+          if (_selectedIndex == 2) Positioned(left: 16, right: 16, bottom: 10, child: AriTodoBubble(onOpen: _ariOpen)),
+        ],
+      ),
       bottomNavigationBar: _buildBottomNav(),
     );
   }

@@ -17,6 +17,7 @@ import '../../../widget/app_kit.dart';
 import '../../../widget/picker_sheets.dart';
 import '../../widgets/albailju_common.dart';
 import '../ari_assignment_screen.dart';
+import '../ari_guide.dart';
 import '../ari_owner_screens.dart';
 import '../ari_agent_screen.dart';
 import '../work_tab_paywall.dart';
@@ -940,7 +941,7 @@ class _WorkTabState extends State<WorkTab> {
       onAction = () => run(() => detail(r['assignment_id'], missing: true));
     }
     // 12-07 대표 "출퇴근 안 버튼·UI 별로" — 사람마다 큰 카드+꽉 찬 회색 버튼 → 직원 목록과 같은 줄
-    return AppRow(
+    return AriSpot('rec_${r['assignment_id']}', child: AppRow(
       divider: !first,
       leading: dimIfPast(r, AppPersonAvatar('${r['name']}', id: r['staff_id'], size: 40)),
       title: '${r['name']}',
@@ -973,7 +974,7 @@ class _WorkTabState extends State<WorkTab> {
                       missing: r['status'] == 'missing_out',
                     ),
           ),
-    );
+    ));
   }
 
   List<Widget> recordSections(BoardJson data, List<BoardJson> sites) {
