@@ -36,11 +36,11 @@ Future<void> showAriAskSheet(
   AriAskService.loadTodos(force: true); // 방금 처리한 일이 숫자에서 빠지게
   if (picked == null || !context.mounted) return;
   if (picked.$1 == 'guide') {
-    return AriGuide.record(
+    return AriGuide.start(
       nav,
       picked.$2,
-      openRecords: () {
-        if (onOpen?.call('work_records', const {}) != true && nav.mounted) ariOpenRoute(nav.context, 'work_records', const {});
+      open: (route) {
+        if (onOpen?.call(route, const {}) != true && nav.mounted) ariOpenRoute(nav.context, route, const {});
       },
     );
   }
@@ -305,11 +305,11 @@ class _AriChatScreenState extends State<AriChatScreen> {
     }
   }
 
-  /// 답을 읽을 틈을 주고 채팅이 내려간다. 그사이 멈추거나 다른 말을 하면 안 간다
+  /// 답을 읽을 틈(긴 답은 4초까지)을 주고 채팅이 내려간다. 그사이 화면을 만지거나 다른 말을 하면 안 간다 — 그땐 카드 버튼으로
   Future<void> _goGuide() async {
     final g = _guide, turn = _turn;
     if (g == null) return;
-    await Future<void>.delayed(const Duration(milliseconds: 1500));
+    await Future<void>.delayed(Duration(milliseconds: ('${_msgs.last['text']}'.length * 25).clamp(1500, 4000)));
     if (!mounted || turn != _turn || !identical(g, _guide) || _ctrl.text.isNotEmpty) return;
     final r = ModalRoute.of(context);
     if (r == null || !r.isCurrent || r.willHandlePopInternally) return; // 다른 시트·☰를 보는 중
@@ -698,7 +698,9 @@ class _AriChatScreenState extends State<AriChatScreen> {
           ),
         ],
       ),
-      body: SafeArea(
+      body: Listener(
+        onPointerDown: (_) => _guide = null, // 답을 읽는 중 — 채팅을 내리지 않는다
+        child: SafeArea(
         top: false,
         child: Column(
           children: [
@@ -731,7 +733,7 @@ class _AriChatScreenState extends State<AriChatScreen> {
             _composer(),
           ],
         ),
-      ),
+      )),
     );
   }
 }

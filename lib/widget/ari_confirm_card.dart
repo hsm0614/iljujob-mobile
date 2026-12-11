@@ -65,14 +65,14 @@ class _AriConfirmCardState extends State<AriConfirmCard> {
       );
     }
     final lines = ((c['lines'] as List?) ?? const []).whereType<List>().where((l) => l.length >= 2).toList();
+    // 화면에서 같이 할 수 있는 일(guide)이면 아리가 그 화면에서 이어 한다([고치기] 자리)
+    final guide = c['guide'] as Map?;
     if (c['type'] == 'open') {
       return Align(
         alignment: Alignment.centerLeft,
-        child: _Pill('${c['button'] ?? '열기'}', gray: true, onTap: () => widget.onOpen('${c['route']}', _args(c['args']))),
+        child: _Pill('${c['button'] ?? '열기'}', gray: true, onTap: () => widget.onOpen(guide == null ? '${c['route']}' : 'guide', _args(guide ?? c['args']))),
       );
     }
-    // 화면에서 같이 할 수 있는 일(guide)이면 [고치기] 대신 아리가 그 화면에 채워 준다
-    final guide = c['guide'] as Map?;
     final edit = guide == null ? c['edit'] as Map? : {'route': 'guide', 'args': guide};
     final quote = '${c['quote'] ?? ''}';
     return Column(

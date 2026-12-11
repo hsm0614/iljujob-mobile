@@ -6,15 +6,18 @@ import 'package:flutter/material.dart';
 import '../../config/app_theme.dart';
 import '../../data/services/ari_ask_service.dart';
 import '../../widget/app_ui.dart';
+import '../screens/client_screen/applicant_management_screen.dart' show ariOpenApplicantsJob;
 import 'ari_assignment_screen.dart';
 
 /// 아리가 화면에서 같이 해 주기(12-11 대표 "채팅 내려가서 도움 주는, 지금 제어하는 것처럼") — 시안 design/2026-12-11-ari-together.
-/// 첫 번째는 출퇴근 대신 적기: 채팅이 내려가고 → 근무 › 출퇴근 → 그 근무 → 시각·이유를 채운다.
+/// ① 출퇴근 대신 적기: 채팅이 내려가고 → 근무 › 출퇴근 → 그 근무 → 시각·이유를 채운다.
 /// 저장([확인 요청]·[고치기])은 사장님이 누른다. 움직이는 동안 화면을 만지면 바로 멈추고, 채운 값은 그대로 둔다.
+/// ② 지원자 같이 보기: 지원자 칸 → 그 공고 → 지원한 순서대로 한 분씩 짚으며 확인된 사실만 말한다(순위·추천 없음).
 class AriGuide extends ChangeNotifier {
   AriGuide._(this._overlay, this.args);
 
-  /// 서버 write_record 카드의 guide: {id(배정), name, in?, out?} + 대화 카드 {msg, card}
+  /// 서버 카드의 guide + 대화 카드 {msg, card}.
+  /// record(write_record): {id(배정), name, in?, out?} · applicants(review_applicants): {job_id}
   final Map<String, dynamic> args;
   final OverlayState _overlay;
   late final OverlayEntry _entry;
@@ -25,6 +28,8 @@ class AriGuide extends ChangeNotifier {
   bool top = false;
   Offset? pointer;
   bool pressed = false;
+  bool hidden = false; // 다른 화면·시트에 다녀오는 동안
+  List<(String, VoidCallback)> actions = const []; // 같이 보는 동안의 버튼(마지막이 파란 글씨)
 
   static AriGuide? _current;
   static final _spots = <String, BuildContext>{};
@@ -34,24 +39,65 @@ class AriGuide extends ChangeNotifier {
   bool get going => _live && auto;
   String get name => '${args['name'] ?? '직원'}';
 
-  static Future<void> record(NavigatorState nav, Map<String, dynamic> args, {required VoidCallback openRecords}) async {
-    final id = int.tryParse('${args['id']}'), overlay = nav.overlay;
+  /// 지금 아리가 화면에 나와 있다 — 저절로 뜨는 안내(AI 응대 소개·별점)는 이때 띄우지 않는다
+  static bool get active => _current != null;
+
+  /// [open]은 탭을 바꾸는 일(work_records · applicants)
+  static Future<void> start(NavigatorState nav, Map<String, dynamic> args, {required ValueChanged<String> open}) async {
+    final applicants = args['kind'] == 'applicants';
+    final id = int.tryParse('${args[applicants ? 'job_id' : 'id']}'), overlay = nav.overlay;
     if (id == null || overlay == null) return;
     _current?.end();
     final g = _current = AriGuide._(overlay, args);
     g._entry = OverlayEntry(builder: (_) => _GuideLayer(g));
     overlay.insert(g._entry);
     GestureBinding.instance.pointerRouter.addGlobalRoute(g._touched);
-    g.say('출퇴근 칸을 열고 있어요');
+    g.say(applicants ? '지원자 칸을 열고 있어요' : '출퇴근 칸을 열고 있어요');
     await g.wait(600); // 채팅이 내려가는 동안
-    await g.tap('nav_work');
+    await g.tap(applicants ? 'nav_applicants' : 'nav_work');
     if (!g.going) return;
-    openRecords();
+    open(applicants ? 'applicants' : 'work_records');
+    if (applicants) {
+      ariOpenApplicantsJob.value = id; // 지원자 칸이 그 공고의 지원자 화면을 연다 → [forJob]
+      await g.wait(8000);
+      if (g.going) g.quit('지원자를 못 불러왔어요. 다시 말해 주세요');
+      return;
+    }
     await g.wait(900);
     await g.tap('rec_$id'); // 오늘·어제 근무면 그 줄을 짚는다(더 옛것은 목록에 없어 바로 연다)
     if (!g.going || !nav.mounted) return;
     g.say('${g.name}님 출퇴근을 적고 있어요', top: true);
     nav.push(MaterialPageRoute<void>(builder: (_) => AriAssignmentScreen(id: id, guide: g)));
+  }
+
+  /// 그 공고 지원자를 같이 보러 가는 중이면 그 안내를 넘겨받는다
+  static AriGuide? forJob(int jobId) {
+    final g = _current;
+    return g != null && g.going && g.args['kind'] == 'applicants' && '${g.args['job_id']}' == '$jobId' ? g : null;
+  }
+
+  /// 같이 보기: 자리 하나를 짚고 말한다. 움직이는 건 사장님이 [다음 분]을 누를 때뿐이라 만져도 멈추지 않는다
+  void show(String t, {required String spot, required List<(String, VoidCallback)> actions}) {
+    if (!_live) return;
+    auto = false;
+    pointer = null;
+    this.actions = actions;
+    _lit.value = spot;
+    say(t);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final c = _spots[spot];
+      if (c != null && c.mounted)
+        Scrollable.ensureVisible(c, alignment: 0.1, duration: const Duration(milliseconds: 300));
+    });
+  }
+
+  /// 다른 화면에 다녀오는 동안 잠깐 숨는다
+  Future<void> away(Future<void> Function() go) async {
+    hidden = true;
+    if (_live) notifyListeners();
+    await go();
+    hidden = false;
+    if (_live) notifyListeners();
   }
 
   void say(String t, {bool? top}) {
@@ -112,6 +158,7 @@ class AriGuide extends ChangeNotifier {
     auto = false;
     pointer = null;
     _lit.value = null;
+    actions = const [];
     say(why);
     _hide?.cancel();
     _hide = Timer(const Duration(seconds: 4), end);
@@ -170,17 +217,18 @@ class _AriSpotState extends State<AriSpot> {
   Widget build(BuildContext context) => ValueListenableBuilder<String?>(
     valueListenable: AriGuide._lit,
     child: widget.child,
-    builder: (_, lit, child) => DecoratedBox(
-      position: DecorationPosition.foreground,
-      decoration:
-          lit == widget.id
-              ? BoxDecoration(
-                borderRadius: BorderRadius.circular(AppRadius.md),
-                border: Border.all(color: AppColors.primary, width: 3),
-              )
-              : const BoxDecoration(),
-      child: child,
-    ),
+    builder:
+        (_, lit, child) => DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration:
+              lit == widget.id
+                  ? BoxDecoration(
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                    border: Border.all(color: AppColors.primary, width: 3),
+                  )
+                  : const BoxDecoration(),
+          child: child,
+        ),
   );
 }
 
@@ -195,6 +243,7 @@ class _GuideLayer extends StatelessWidget {
     animation: g,
     builder: (context, _) {
       final pad = MediaQuery.paddingOf(context), still = MediaQuery.of(context).disableAnimations;
+      if (g.hidden) return const SizedBox.shrink();
       final p = g.pointer;
       return Stack(
         children: [
@@ -225,7 +274,7 @@ class _GuideLayer extends StatelessWidget {
             left: 12,
             right: 12,
             top: g.top ? pad.top + 8 : null,
-            bottom: g.top ? null : pad.bottom + 70,
+            bottom: g.top ? null : pad.bottom + (g.actions.isEmpty ? 70 : 16),
             child: Semantics(
               liveRegion: true,
               child: Material(
@@ -238,18 +287,53 @@ class _GuideLayer extends StatelessWidget {
                     border: Border.all(color: AppColors.border),
                     boxShadow: AppShadows.cardElevated,
                   ),
-                  child: Row(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const Iljui(size: 32, mood: IljuiMood.happy),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(g.text, style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w600, height: 1.4)),
+                      Row(
+                        children: [
+                          const Iljui(size: 32, mood: IljuiMood.happy),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              g.text,
+                              style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w600, height: 1.4),
+                            ),
+                          ),
+                          // 움직이는 동안은 어디를 눌러도 멈춘다 — 이 버튼은 그걸 알려 주는 자리
+                          TextButton(
+                            onPressed: g.auto ? () => g.quit('멈췄어요. 직접 하셔도 돼요') : g.end,
+                            child: Text(g.auto ? '멈추기' : '닫기'),
+                          ),
+                        ],
                       ),
-                      // 움직이는 동안은 어디를 눌러도 멈춘다 — 이 버튼은 그걸 알려 주는 자리
-                      TextButton(
-                        onPressed: g.auto ? () => g.quit('멈췄어요. 직접 하셔도 돼요') : g.end,
-                        child: Text(g.auto ? '멈추기' : '닫기'),
-                      ),
+                      if (g.actions.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8, bottom: 4, right: 6),
+                          child: Row(
+                            children: [
+                              for (final (i, (label, go)) in g.actions.indexed) ...[
+                                if (i > 0) const SizedBox(width: 8),
+                                Expanded(
+                                  child: SizedBox(
+                                    height: 44,
+                                    child:
+                                        i == g.actions.length - 1
+                                            ? FilledButton(
+                                              onPressed: go,
+                                              child: Text(label, maxLines: 1, softWrap: false),
+                                            )
+                                            : OutlinedButton(
+                                              onPressed: go,
+                                              child: Text(label, maxLines: 1, softWrap: false),
+                                            ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
                     ],
                   ),
                 ),

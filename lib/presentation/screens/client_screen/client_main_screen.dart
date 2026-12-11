@@ -558,12 +558,12 @@ class _ClientMainScreenState extends State<ClientMainScreen>
           height: 60,
           child: Row(
             children: [
-              _navItem(
+              AriSpot('nav_applicants', child: _navItem(
                 index: 0,
                 icon: Icons.people_alt_outlined,
                 activeIcon: Icons.people_alt_rounded,
                 label: '지원자',
-              ),
+              )),
               _att
                   ? AriSpot('nav_work', child: AriAttendanceNavItem(
                     active: _selectedIndex == 1,

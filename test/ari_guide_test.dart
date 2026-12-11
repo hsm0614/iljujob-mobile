@@ -6,6 +6,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:iljujob/presentation/ari/ari_ask_sheet.dart';
 import 'package:iljujob/presentation/ari/ari_guide.dart';
+import 'package:iljujob/presentation/ari/ari_hiring_screens.dart';
+import 'package:iljujob/presentation/screens/client_screen/applicant_management_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 아리가 화면에서 같이 해 주기(12-11) — 채우기만 하고 저장은 사장님이, 만지면 멈춘다
@@ -47,7 +49,7 @@ void main() {
     posts.clear();
     opened = 0;
     await t.pumpWidget(app());
-    AriGuide.record(nav, args, openRecords: () => opened++);
+    AriGuide.start(nav, args, open: (_) => opened++);
   }
 
   Future<void> run(WidgetTester t, int ms) async {
@@ -147,6 +149,41 @@ void main() {
       if (r.url.path.endsWith('/ai-consent')) return ok({'consent': true}); // 동의는 이미 했다
       if (r.url.path.contains('/chat')) return ok({'messages': []});
       return http.Response.fromStream(await server().send(http.Request(r.method, r.url)..body = r.body));
+    }));
+  });
+
+  testWidgets('지원자 같이 보기: 지원한 순서대로 사실만 말하고, 끝나면 사라진다', (t) async {
+    http.Response ok(Object o) => http.Response.bytes(utf8.encode(jsonEncode(o)), 200, headers: {'content-type': 'application/json; charset=utf-8'});
+    Map card(int id, String name, String status, {String? reason, Map? facts}) =>
+        {'worker_id': id, 'name': name, 'status': status, 'chat_room_id': id, 'applied_at': '2026-12-10T01:00:00Z', 'reason': reason, 'facts': facts ?? {}};
+    await http.runWithClient(() async {
+      await t.pumpWidget(app());
+      AriGuide.start(nav, const {'kind': 'applicants', 'job_id': 5}, open: (_) => opened++);
+      await run(t, 2500);
+      expect(ariOpenApplicantsJob.value, 5); // 지원자 칸이 이 값을 보고 연다
+      nav.push(MaterialPageRoute<void>(
+        builder: (_) => AriApplicantsScreen(group: JobApplicantGroup(jobId: 5, jobTitle: '홀서빙', jobStatus: 'active', applicants: const [])),
+      ));
+      await run(t, 1500);
+      expect(find.textContaining('박서연님 (1/2)\n지난 출근 3번 모두 왔어요'), findsOneWidget); // 채용된 김확정은 빠진다
+      await t.tap(find.text('다음 분'));
+      await run(t, 600);
+      expect(find.textContaining('이하늘님 (2/2)\n아직 확인된 게 없어요'), findsOneWidget);
+      await t.tap(find.text('다 봤어요'));
+      await run(t, 400);
+      expect(find.textContaining('이하늘님 (2/2)'), findsNothing);
+      await run(t, 9000);
+      ariOpenApplicantsJob.value = null;
+      expect(t.takeException(), isNull);
+    }, () => MockClient((r) async {
+      if (r.url.path.endsWith('/applicants')) {
+        return ok({'cards': [
+          card(1, '김확정', 'hired'),
+          card(2, '박서연', 'waiting', reason: '지난 출근 3번 모두 왔어요 · 가게에서 1.2km'),
+          card(3, '이하늘', 'held'),
+        ]});
+      }
+      return ok({'ready': false, 'recipients': []});
     }));
   });
 }

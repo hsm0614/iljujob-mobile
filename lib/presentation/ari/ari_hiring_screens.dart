@@ -13,6 +13,8 @@ import '../chat/work_confirmation_card.dart';
 import '../screens/client_screen/applicant_management_screen.dart' show JobApplicantGroup;
 import '../screens/worker_screen/job_detail_screen.dart';
 import 'package:iljujob/data/services/ai_consent.dart';
+import 'ari_ask_sheet.dart' show showAriAskSheet;
+import 'ari_guide.dart';
 
 // 아리 묶음 2b(#419) 비서다운 채용 — AI 응대 처음 안내 · 지원자 카드 · 나머지 지원자 마감 안내 · 알바생 다른 공고 3개.
 // 계약: backend docs/superpowers/plans/2026-12-05-ari-bundle2b-api.md. 사장님 쪽은 시범 가게만(아니면 서버 ARI_OFF → 안 보임).
@@ -26,6 +28,7 @@ const _introSeenKey = 'ari_ai_intro_seen_v1';
 
 /// 시범 가게 사장님이 지원자 화면을 처음 열 때 한 번. 본 적 있음은 기기에 저장. 시범이 아니면(ARI_OFF) 아무것도 안 한다
 Future<void> maybeShowAriAiIntro(BuildContext context, int jobId) async {
+  if (AriGuide.active) return; // 아리가 안내하는 중에 시트로 덮지 않는다 — 다음에 열 때
   final prefs = await SharedPreferences.getInstance();
   if (prefs.getBool(_introSeenKey) == true) return;
   Map<String, dynamic> info;
@@ -149,8 +152,39 @@ class _AriApplicantsScreenState extends State<AriApplicantsScreen> {
   List<Map<String, dynamic>>? _cards;
   Map<String, dynamic>? _closing;
   String? _error;
+  late final AriGuide? _guide = AriGuide.forJob(_jobId); // 아리와 같이 보는 중(12-11)
 
   int get _jobId => widget.group.jobId;
+
+  @override
+  void dispose() {
+    _guide?.end();
+    super.dispose();
+  }
+
+  /// 아리 띠가 새 화면·시트를 덮지 않게 다녀온다
+  Future<void> _away(Future<void> Function() go) => _guide?.away(go) ?? go();
+
+  /// 지원한 순서대로 한 분씩. 확인된 사실만 말하고 누가 낫다고 하지 않는다
+  void _tour(AriGuide g, List<Map<String, dynamic>> people, int i) {
+    if (i >= people.length) return g.end();
+    final c = people[i], name = '${c['name'] ?? '지원자'}';
+    g.show(
+      '$name님 (${i + 1}/${people.length})\n${ariTourFact(c)}',
+      spot: 'app_${c['worker_id']}',
+      actions: [
+        if (c['chat_room_id'] != null)
+          (
+            '채팅 써 줘',
+            () => _away(() async {
+              await showAriAskSheet(context, first: "$name님에게 '${widget.group.jobTitle}' 일할 수 있는지 물어보는 채팅 써 줘");
+              if (mounted) _load();
+            }),
+          ),
+        (i == people.length - 1 ? '다 봤어요' : '다음 분', () => _tour(g, people, i + 1)),
+      ],
+    );
+  }
 
   @override
   void initState() {
@@ -168,8 +202,14 @@ class _AriApplicantsScreenState extends State<AriApplicantsScreen> {
         _closing = r[1] as Map<String, dynamic>;
         _error = null;
       });
+      final g = _guide;
+      if (g == null || !g.going) return; // 안내가 없거나 벌써 시작했다
+      final people = [for (final c in _cards!) if (c['status'] == 'waiting' || c['status'] == 'held') c];
+      people.isEmpty ? g.quit('지금 답을 기다리는 지원자는 없어요') : _tour(g, people, 0);
     } catch (e) {
-      if (mounted) setState(() => _error = _err(e));
+      if (!mounted) return;
+      if (_guide?.going == true) _guide!.quit('지원자를 못 불러왔어요. 다시 말해 주세요');
+      setState(() => _error = _err(e));
     }
   }
 
@@ -177,7 +217,7 @@ class _AriApplicantsScreenState extends State<AriApplicantsScreen> {
 
   Future<void> _hire(Map c) async {
     final g = widget.group;
-    await showModalBottomSheet<void>(
+    await _away(() => showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -194,14 +234,14 @@ class _AriApplicantsScreenState extends State<AriApplicantsScreen> {
         weekdays: g.weekdays,
         onPropose: (_) => _snack('보냈어요. 알바생이 [할게요]를 누르면 알려 드려요'),
       ),
-    );
-    _load();
+    ));
+    if (mounted) _load();
   }
 
   void _chat(Map c) {
     final room = (c['chat_room_id'] as num?)?.toInt();
     if (room == null) return;
-    Navigator.push(
+    _away(() => Navigator.push(
       context,
       MaterialPageRoute<void>(
         builder: (_) => ChatRoomScreen(
@@ -217,12 +257,14 @@ class _AriApplicantsScreenState extends State<AriApplicantsScreen> {
           },
         ),
       ),
-    ).then((_) => _load());
+    ).then((_) {
+      if (mounted) _load();
+    }));
   }
 
   Future<void> _openClosing() async {
-    await showAriClosingSheet(context, _jobId, _closing);
-    _load();
+    await _away(() => showAriClosingSheet(context, _jobId, _closing));
+    if (mounted) _load();
   }
 
   @override
@@ -240,7 +282,9 @@ class _AriApplicantsScreenState extends State<AriApplicantsScreen> {
           : RefreshIndicator(
               onRefresh: _load,
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                // 같이 볼 때: 아리 띠에 안 가리게 아래를 비우고, 짚을 카드가 다 만들어져 있게
+                padding: EdgeInsets.fromLTRB(16, 12, 16, _guide == null ? 24 : 220),
+                cacheExtent: _guide == null ? null : 10000,
                 children: [
                   if (closing?['ready'] == true && recipients > 0)
                     Container(
@@ -273,16 +317,29 @@ class _AriApplicantsScreenState extends State<AriApplicantsScreen> {
                       child: Text('아직 지원자가 없어요', textAlign: TextAlign.center, style: AppTextStyles.body2),
                     ),
                   for (final c in cards)
-                    AriApplicantCard(
-                      card: c,
-                      onHire: () => _hire(c),
-                      onChat: c['chat_room_id'] == null ? null : () => _chat(c),
-                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: AriSpot(
+                      'app_${c['worker_id']}',
+                      child: AriApplicantCard(
+                        card: c,
+                        onHire: () => _hire(c),
+                        onChat: c['chat_room_id'] == null ? null : () => _chat(c),
+                      ),
+                    )),
                 ],
               ),
             ),
     );
   }
+}
+
+/// 같이 볼 때 한 줄: 좋은 쪽 사실(서버 reason) → 확인된 사실 두 개 → 없으면 물어보자
+String ariTourFact(Map c) {
+  final reason = '${c['reason'] ?? ''}'.trim();
+  if (reason.isNotEmpty) return reason;
+  final f = ariFacts((c['facts'] as Map?) ?? const {}).where((f) => f.value != null).take(2);
+  return f.isEmpty ? '아직 확인된 게 없어요. 채팅으로 물어볼까요?' : f.map((x) => '${x.label} ${x.value}').join(' · ');
 }
 
 /// 지원자 한 명: 이름·상태 · 확인된 사실 칸만(빈 칸·확인 시각은 안 보임, 12-06 대표) · 추천 이유 있을 때만 · [채팅] · [채용 제안하기]
@@ -303,7 +360,6 @@ class AriApplicantCard extends StatelessWidget {
     ];
     final reason = '${card['reason'] ?? ''}'.trim();
     return Container(
-      margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
       decoration: BoxDecoration(
         color: AppColors.bgCard,

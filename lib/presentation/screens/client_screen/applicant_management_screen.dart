@@ -16,6 +16,7 @@ import '../../chat/chat_room_screen.dart'; // 경로 맞게 수정
 import '../../chat/work_confirmation_card.dart';
 import '../../../data/services/ari_service.dart';
 import '../../ari/ari_hiring_screens.dart';
+import '../../ari/ari_guide.dart';
 import '../../widgets/albailju_common.dart';
 import '../../../config/app_theme.dart';
 import '../../../config/messages.dart';
@@ -399,7 +400,9 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
       _reportCount();
       _openAriFromHome(loaded: true);
       if (groups.any((g) => g.applicants.any((a) => !a.isCanceled))) {
-        Future.delayed(const Duration(seconds: 2), maybeRequestStoreReview);
+        Future.delayed(const Duration(seconds: 2), () {
+          if (!AriGuide.active) maybeRequestStoreReview(); // 아리가 안내하는 중엔 별점 창을 안 띄운다
+        });
       }
       _ariIntro();
       // #259 노출: 화면 한 번에 1회 — 근무 약속 보내기 줄이 붙은 지원자 수
