@@ -38,7 +38,6 @@ import '../../../data/services/client_tracking_service.dart';
 import 'package:iljujob/main.dart'; // sendFcmTokenUnified
 import 'package:iljujob/data/services/screen_analytics_service.dart';
 import 'package:iljujob/presentation/screens/post_job/promotion_request_screen.dart';
-import 'package:iljujob/presentation/ari/ari_owner_screens.dart';
 
 DateTime _nowLocal() => DateTime.now();
 
@@ -88,9 +87,8 @@ class ClientHomeScreen extends StatefulWidget {
   final AiApi api;
   // 미확인 지원자 배너 탭 시 지원자관리 탭으로 전환 (main_screen이 넘김)
   final VoidCallback? onOpenApplicants;
-  final ValueChanged<int>? onOpenWork;
 
-  const ClientHomeScreen({super.key, required this.api, this.onOpenApplicants, this.onOpenWork});
+  const ClientHomeScreen({super.key, required this.api, this.onOpenApplicants});
 
   @override
   State<ClientHomeScreen> createState() => _ClientHomeScreenState();
@@ -138,7 +136,6 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
   String companyName = '';
   int? freeRemaining; // 이번 달 무료 등록 남은 횟수 (모르면 null)
   bool _loadedOnce = false; // 첫 조회 전엔 '공고 없음' 화면을 띄우지 않는다
-  int _ariTick = 0; // 당겨서 새로고침하면 아리 첫 줄도 다시 받는다
 
   // ======= Utils =======
   String getExpiryText(Job job) {
@@ -1943,20 +1940,12 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
       style: const TextStyle(letterSpacing: -0.3),
       child: RefreshIndicator(
       onRefresh: () async {
-        setState(() => _ariTick++);
         await _loadFreeQuota();
         await _loadMyJobs(page: 1);
       },
       child: ListView(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
         children: [
-          // 아리 첫 줄(#419) — 공고가 없어도. 시범 가게가 아니면 안 보인다
-          AriFirstLine(
-            key: ValueKey(_ariTick),
-            margin: const EdgeInsets.only(bottom: 16),
-            onOpenWork: widget.onOpenWork,
-            onOpenApplicants: widget.onOpenApplicants,
-          ),
           Text(
             '${companyName.isEmpty ? '' : '$companyName '}사장님,\n오늘 사람이 필요하세요?',
             style: AppTextStyles.h1.copyWith(fontWeight: FontWeight.w700, height: 1.4),
@@ -2007,8 +1996,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
         style: const TextStyle(letterSpacing: -0.3), // 시안 자간 — 따로 자간을 정한 제목 스타일은 그대로
         child: RefreshIndicator(
         onRefresh: () async {
-          setState(() => _ariTick++);
-          await _fetchClientProfile();
+            await _fetchClientProfile();
           await _loadSummaryData();
           await _loadBannerAds();
           await _loadMyJobs(page: currentPage);
@@ -2016,14 +2004,6 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
         child: CustomScrollView(
           slivers: [
             SliverToBoxAdapter(child: _buildFixFirst()),
-            SliverToBoxAdapter(
-              child: AriFirstLine(
-                key: ValueKey(_ariTick),
-                hideWhenEmpty: myJobs.any((j) => _isLive(j) && _publishTooLate(j)),
-                onOpenWork: widget.onOpenWork,
-                onOpenApplicants: widget.onOpenApplicants,
-              ),
-            ), // 아리 한 줄(#419·12-06 home-line)
             SliverToBoxAdapter(child: _buildWhatsNew()),
             SliverToBoxAdapter(child: Align(
               alignment: Alignment.centerRight,

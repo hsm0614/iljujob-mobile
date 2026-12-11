@@ -22,12 +22,12 @@ import 'worker_map_screen.dart';
 import '../../../data/services/ai_api.dart';
 import 'applicant_management_screen.dart';
 import '../../ari/work_tab/work_tab.dart';
-import '../../ari/ari_owner_screens.dart'; // 할 일 띠
 import '../../ari/ari_attendance_ui.dart';
 import '../../../data/services/ari_service.dart';
 import 'package:iljujob/widget/app_ui.dart';
 import 'package:iljujob/widget/app_kit.dart';
-import 'package:iljujob/presentation/ari/ari_ask_sheet.dart' show AriFab, ariFabScroll;
+import 'package:iljujob/data/services/ari_ask_service.dart';
+import 'package:iljujob/presentation/ari/ari_todo_bubble.dart';
 import 'package:iljujob/main.dart' show openPendingAiTrial;
 
 class ClientMainScreen extends StatefulWidget {
@@ -426,6 +426,7 @@ class _ClientMainScreenState extends State<ClientMainScreen>
   }
 
   Future<void> _fetchUnreadCount() async {
+    AriAskService.loadTodos();
     if (userPhone.isEmpty) return;
 
     final prefs = await SharedPreferences.getInstance();
@@ -528,17 +529,9 @@ class _ClientMainScreenState extends State<ClientMainScreen>
       const WorkerMapScreen(),
       ClientHomeScreen(
         api: _api,
-        onOpenWork: (tab) {
-          AriService.attendanceTab.value = true;
-          setState(() {
-            _workSubtab = tab;
-            _workJump++;
-            _selectedIndex = 1;
-          });
-        },
         onOpenApplicants: () => setState(() => _selectedIndex = 0),
       ),
-      ChatListScreen(onMessagesRead: _fetchUnreadCount),
+      ChatListScreen(onMessagesRead: _fetchUnreadCount, onAriOpen: _ariOpen),
       const ClientMyPageScreen(),
     ];
   }
@@ -624,18 +617,24 @@ class _ClientMainScreenState extends State<ClientMainScreen>
 
   Widget _navItemChat() {
     final isActive = _selectedIndex == 3;
-    return AppBottomNavItem(
-      isActive: isActive,
-      icon: Icons.chat_bubble_outline_rounded,
-      activeIcon: Icons.chat_bubble_rounded,
-      label: '채팅',
-      onTap: () => _onItemTapped(3),
-      badgeLabel:
-          unreadCount > 0 ? (unreadCount > 99 ? '99+' : '$unreadCount') : null,
+    // 안 읽은 채팅 + 아리가 챙길 일(12-11).
+    return ValueListenableBuilder<int>(
+      valueListenable: AriAskService.todoCount,
+      builder: (_, todo, __) {
+        final n = unreadCount + AriAskService.navCount(todo);
+        return AppBottomNavItem(
+          isActive: isActive,
+          icon: Icons.chat_bubble_outline_rounded,
+          activeIcon: Icons.chat_bubble_rounded,
+          label: '채팅',
+          onTap: () => _onItemTapped(3),
+          badgeLabel: n > 0 ? (n > 99 ? '99+' : '$n') : null,
+        );
+      },
     );
   }
 
-  // 떠 있는 아리(12-08 대표 "봇처럼 오른쪽 하단") — 카드의 화면 열기는 탭을 바꿔서
+  // 아리 카드의 화면 열기는 탭을 바꿔서
   bool _ariOpen(String route, Map<String, dynamic> args) {
     const sub = {'work_week': 0, 'work_today': 2, 'work_records': 2, 'work_staff': 3, 'work_pay': 4};
     if (sub.containsKey(route)) {
@@ -657,38 +656,18 @@ class _ClientMainScreenState extends State<ClientMainScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      // 채팅 탭은 입력칸과 겹쳐서 뺀다
-      floatingActionButton: _selectedIndex == 3 ? null : AriFab(onOpen: _ariOpen),
-      // 목록을 내리면 아리 버튼이 동그라미로 작아진다(12-08 시안 ②)
-      body: NotificationListener<ScrollNotification>(
-        onNotification: ariFabScroll,
-        child:
-            _selectedIndex == 1 && _att
-                // 근무 칸은 자기 머리줄(달 ▾·가게·🔔·☰)을 그린다. 공고는 (+) 메뉴 '빈자리 공고'(12-07 v7)
-                ? WorkTab(initialTab: _workSubtab, jump: _workJump)
-                : _cachedScreens[_selectedIndex],
-      ),
-      bottomNavigationBar: Column(
-        mainAxisSize: MainAxisSize.min,
+      body: Stack(
+        fit: StackFit.expand,
         children: [
-          // 할 일 띠 — 홈은 맨 위 아리 한 줄이 있어 뺀다. 할 일이 있을 때만 뜬다(12-08 승인 시안)
-          if (_selectedIndex != 2)
-            AriFirstLine(
-              key: ValueKey('strip_$_selectedIndex'),
-              strip: true,
-              onOpenApplicants: () => setState(() => _selectedIndex = 0),
-              onOpenWork: (tab) {
-                AriService.attendanceTab.value = true;
-                setState(() {
-                  _workSubtab = tab;
-                  _workJump++;
-                  _selectedIndex = 1;
-                });
-              },
-            ),
-          _buildBottomNav(),
+          _selectedIndex == 1 && _att
+              // 근무 칸은 자기 머리줄(달 ▾·가게·🔔·☰)을 그린다. 공고는 (+) 메뉴 '빈자리 공고'(12-07 v7)
+              ? WorkTab(initialTab: _workSubtab, jump: _workJump)
+              : _cachedScreens[_selectedIndex],
+          // 챙길 일이 생기면 채팅 탭 위에 잠깐 뜨는 아리(12-11)
+          if (_selectedIndex != 3) Positioned(left: 16, right: 16, bottom: 10, child: AriTodoBubble(onOpen: _ariOpen)),
         ],
       ),
+      bottomNavigationBar: _buildBottomNav(),
     );
   }
 }

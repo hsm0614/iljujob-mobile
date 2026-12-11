@@ -1,6 +1,11 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:iljujob/data/services/ai_consent.dart';
+import 'package:iljujob/data/services/ari_ask_service.dart';
 import 'package:iljujob/presentation/ari/ari_ask_sheet.dart';
 import 'package:iljujob/widget/ari_confirm_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -33,39 +38,89 @@ void main() {
     expect(AiConsent.agreedNow, false);
   });
 
-  testWidgets('아리 대화방: 빈 방이면 인사·사장님 추천 질문 5개·90일 안내', (t) async {
+  testWidgets('아리 대화: 빈 방이면 인사·추천 말, AI 표시와 안내는 ☰ 안에(12-11)', (t) async {
     await t.pumpWidget(const MaterialApp(home: AriChatScreen()));
     await t.pump();
     await t.pump(const Duration(milliseconds: 100));
-    for (final q in ['오늘 누가 와?', '빈 근무 찾기', '근무 넣기', '공고 올리기', '이번 달 인건비']) {
-      expect(find.text(q), findsOneWidget, reason: q);
-    }
+    expect(find.textContaining('무엇을 도와드릴까요?'), findsOneWidget);
+    expect(find.text('AI'), findsOneWidget); // 챗봇인 걸 알 수 있게(12-08 대표)
+    expect(find.text('오늘 누가 와?'), findsOneWidget);
+    await t.tap(find.byTooltip('지난 대화'));
+    await t.pumpAndSettle();
     expect(find.textContaining('90일'), findsOneWidget);
-    // 챗봇인 걸 알 수 있게(12-08 대표): 머리에 'AI 비서' 표시, 할 수 있는 것·못 하는 것 소개
-    expect(find.text('AI 비서'), findsOneWidget);
-    expect(find.text('아리는 알바일주의 AI 비서예요'), findsOneWidget);
     expect(find.textContaining('직접 눌러야'), findsOneWidget);
+    await t.tap(find.text('아리가 기억하는 것'));
+    await t.pumpAndSettle();
+    expect(find.text('아리가 기억하는 것'), findsWidgets); // 시트 제목
   });
 
-  testWidgets('아리 대화방: 알바생은 알바생 추천 질문', (t) async {
+  testWidgets('아리 대화: 알바생은 알바생 추천 말', (t) async {
     await t.pumpWidget(const MaterialApp(home: AriChatScreen(worker: true)));
     await t.pump();
     await t.pump(const Duration(milliseconds: 100));
-    for (final q in ['다음 근무 언제?', '이번 달 몇 시간?', '내 지원 현황']) {
-      expect(find.text(q), findsOneWidget, reason: q);
-    }
-    expect(find.text('빈 근무 찾기'), findsNothing);
+    expect(find.text('다음 근무 언제야?'), findsOneWidget);
+    expect(find.text('알바 공고 올려 줘'), findsNothing);
   });
 
-  testWidgets('아리가 기억하는 것: ⋯ 메뉴에 있고, 못 불러오면 안내', (t) async {
-    await t.pumpWidget(const MaterialApp(home: AriChatScreen()));
-    await t.pump(const Duration(milliseconds: 100));
-    await t.tap(find.byTooltip('더 보기'));
-    await t.pumpAndSettle();
-    expect(find.text('아리가 기억하는 것'), findsOneWidget);
-    await t.tap(find.text('아리가 기억하는 것'));
-    await t.pumpAndSettle();
-    expect(find.text('아리가 기억하는 것'), findsOneWidget); // 시트 제목
+  testWidgets('아리 대화: 챙길 일을 먼저 말하고, 물으면 답·카드가 나온다. 첫 말은 새 대화로 보낸다', (t) async {
+    t.view.physicalSize = const Size(320 * 3, 640 * 3);
+    t.view.devicePixelRatio = 3;
+    addTearDown(t.view.reset);
+    AriAskService.todos = [
+      {'kind': 'applicants', 'text': '지원자 2명이 사장님 답을 기다려요.', 'ask': '지원자 중에 누가 좋아 보여?'},
+      {'kind': 'chat', 'text': '안 읽은 채팅이 1개 있어요.', 'ask': '안 읽은 채팅 보여 줘'},
+    ];
+    addTearDown(() => AriAskService.todos = const []);
+    Map? sent;
+    http.Response ok(Object body) => http.Response.bytes(utf8.encode(jsonEncode(body)), 200, headers: {'content-type': 'application/json; charset=utf-8'});
+    await http.runWithClient(() async {
+      await t.pumpWidget(MaterialApp(
+        home: Builder(
+          builder: (c) => MediaQuery(
+            data: MediaQuery.of(c).copyWith(textScaler: const TextScaler.linear(1.3), disableAnimations: true),
+            child: const AriChatScreen(),
+          ),
+        ),
+      ));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 100));
+      expect(find.textContaining('챙기면 좋을 일이 2가지', findRichText: true), findsOneWidget);
+      await t.tap(find.text('지원자 중에 누가 좋아 보여?'));
+      for (var i = 0; i < 12; i++) {
+        await t.pump(const Duration(milliseconds: 50));
+      }
+      expect(sent?['fresh'], true);
+      expect(find.textContaining('박서연 님이 좋아 보여요', findRichText: true), findsOneWidget);
+      expect(find.text('2가지를 확인했어요'), findsOneWidget);
+      expect(find.text('안녕하세요. 내일 오실 수 있나요?'), findsOneWidget); // 초안 글(quote)
+      expect(find.text('보내기'), findsOneWidget);
+      expect(find.byTooltip('복사'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    }, () => MockClient((r) async {
+      if (r.url.path.endsWith('/ask') && r.method == 'POST') {
+        sent = jsonDecode(r.body) as Map;
+        return ok({'messages': [
+          {'id': 1, 'role': 'me', 'text': sent!['text'], 'source': 'new', 'created_at': DateTime.now().toUtc().toIso8601String()},
+          {'id': 2, 'role': 'ari', 'text': '**박서연** 님이 좋아 보여요.', 'source': 'ask', 'steps': ['지원자 살펴봄', '보낼 글 씀'],
+            'created_at': DateTime.now().toUtc().toIso8601String(),
+            'cards': [{'id': 1, 'type': 'confirm', 'title': '채팅 보내기', 'lines': [['받는 사람', '박서연님']], 'button': '보내기',
+              'quote': '안녕하세요. 내일 오실 수 있나요?', 'request': {'method': 'POST', 'path': '/api/ari/rooms/1/message', 'body': {}}}]},
+        ]});
+      }
+      return ok({'messages': []});
+    }));
+  });
+
+  test('대화 나누기: 새 대화 표시와 6시간 쉼에서 끊는다', () {
+    Map<String, dynamic> m(String at, [String source = 'ask']) => {'created_at': at, 'source': source};
+    final talks = ariTalks([
+      m('2026-12-11T01:00:00Z'), m('2026-12-11T01:01:00Z'), // 한 대화
+      m('2026-12-11T02:00:00Z', 'new'), // [+ 새 대화]
+      m('2026-12-11T09:00:00Z', 'morning'), // 7시간 뒤 아리가 먼저
+      {'source': 'ask'}, // 방금 보낸 말(시각 아직 없음)
+    ]);
+    expect(talks.map((t) => t.length), [2, 1, 2]);
+    expect(ariTalks(const []), isEmpty);
   });
 
   testWidgets('대화 속 카드: 보냄은 칩, 안 함은 접힌 한 줄로 다시 열어도 그대로', (t) async {

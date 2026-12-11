@@ -1,3 +1,5 @@
+import 'package:iljujob/data/services/ari_ask_service.dart';
+import 'package:iljujob/presentation/ari/ari_ask_sheet.dart' show showAriAskSheet;
 import 'package:flutter/material.dart';
 import 'package:iljujob/widget/app_motion.dart';
 import 'package:iljujob/utils/chat_stage.dart';
@@ -32,7 +34,10 @@ String chatPreviewText(String lastMessage, String senderType, {bool isMine = fal
 class ChatListScreen extends StatefulWidget {
   final VoidCallback? onMessagesRead;
 
-  const ChatListScreen({super.key, this.onMessagesRead});
+  /// 아리 대화에서 화면 열기를 골랐을 때 — 메인 화면이 탭을 바꿔 처리한다(못 하면 false)
+  final bool Function(String route, Map<String, dynamic> args)? onAriOpen;
+
+  const ChatListScreen({super.key, this.onMessagesRead, this.onAriOpen});
 
   @override
   State<ChatListScreen> createState() => _ChatListScreenState();
@@ -51,9 +56,14 @@ class _ChatListScreenState extends State<ChatListScreen>
   Timer? _listRefreshTimer;
   String _query = '';
   final Set<int> _leavingRoomIds = {};
+  bool _ariOn = false;
+
+  void _openAri() => showAriAskSheet(context, worker: userType == 'worker', onOpen: widget.onAriOpen);
+
   @override
   void initState() {
     super.initState();
+    AriAskService.enabled().then((v) => mounted && v ? setState(() => _ariOn = true) : null);
     WidgetsBinding.instance.addObserver(this);
     _loadMyIdAndType().then((_) {
       ScreenAnalyticsService.instance.logScreenView(
@@ -934,13 +944,6 @@ class _ChatListScreenState extends State<ChatListScreen>
           return (unread) > 0;
         }).toList();
 
-    final urgentOnly =
-        filtered
-            .where(
-              (c) => c['is_urgent_call'] == 1 || c['is_urgent_call'] == true,
-            )
-            .toList();
-
     // 탭별 안읽음 총합
     final totalUnread = filtered.fold<int>(0, (sum, c) {
       final n =
@@ -949,16 +952,9 @@ class _ChatListScreenState extends State<ChatListScreen>
               : (c['unread_count_client'] ?? 0);
       return sum + (n as int);
     });
-    final urgentUnread = urgentOnly.fold<int>(0, (sum, c) {
-      final n =
-          userType == 'worker'
-              ? (c['unread_count_worker'] ?? 0)
-              : (c['unread_count_client'] ?? 0);
-      return sum + (n as int);
-    });
 
     return DefaultTabController(
-      length: 3,
+      length: 2,
       child: Scaffold(
         backgroundColor: AppColors.bgCard,
         body: RefreshIndicator(
@@ -1023,9 +1019,10 @@ class _ChatListScreenState extends State<ChatListScreen>
                         tabs: [
                           _BadgeTab(label: '전체', count: totalUnread),
                           _BadgeTab(label: '안읽음', count: unreadOnly.length),
-                          _BadgeTab(label: '긴급', count: urgentUnread),
                         ],
                       ),
+                      // 안 쓰던 '긴급' 자리 = 아리(12-11 대표). 누르면 목록 대신 아리 대화가 화면 가득 열린다
+                      ari: _ariOn ? _openAri : null,
                     ),
                   ),
                 ],
@@ -1068,11 +1065,6 @@ class _ChatListScreenState extends State<ChatListScreen>
                               q.isEmpty
                                   ? const _EmptyState.unread()
                                   : _EmptyState.unreadSearch(query: _query),
-                        ),
-                        _PrettyListView(
-                          items: urgentOnly,
-                          itemBuilder: (c) => _buildChatItem(c),
-                          emptyState: const _EmptyState.urgent(),
                         ),
                       ],
                     ),
@@ -1176,7 +1168,8 @@ class _BadgeTab extends StatelessWidget {
 /* ---------- Tab Header Delegate ---------- */
 class _TabHeaderDelegate extends SliverPersistentHeaderDelegate {
   final TabBar tabBar;
-  _TabHeaderDelegate(this.tabBar);
+  final VoidCallback? ari;
+  _TabHeaderDelegate(this.tabBar, {this.ari});
 
   @override
   Widget build(
@@ -1187,7 +1180,34 @@ class _TabHeaderDelegate extends SliverPersistentHeaderDelegate {
     return Container(
       color: AppColors.bgCard,
       padding: const EdgeInsets.symmetric(horizontal: 8),
-      child: tabBar,
+      child:
+          ari == null
+              ? tabBar
+              : Row(
+                children: [
+                  Expanded(flex: 2, child: tabBar),
+                  Expanded(
+                    child: InkWell(
+                      onTap: ari,
+                      child: Container(
+                        height: 48,
+                        alignment: Alignment.center,
+                        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.border))),
+                        child: DefaultTextStyle.merge(
+                          style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.textTertiary),
+                          child: Semantics(
+                            button: true,
+                            child: ValueListenableBuilder<int>(
+                              valueListenable: AriAskService.todoCount,
+                              builder: (_, n, __) => _BadgeTab(label: '아리', count: n),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
     );
   }
 
@@ -1198,7 +1218,7 @@ class _TabHeaderDelegate extends SliverPersistentHeaderDelegate {
   double get minExtent => 48;
 
   @override
-  bool shouldRebuild(covariant _TabHeaderDelegate oldDelegate) => false;
+  bool shouldRebuild(covariant _TabHeaderDelegate oldDelegate) => true; // 숫자·아리 자리가 바뀐다(false라 숫자가 안 바뀌었다)
 }
 
 /* ---------- Pretty ListView Wrapper ---------- */
@@ -1302,11 +1322,6 @@ class _EmptyState extends StatelessWidget {
     : icon = Icons.mark_chat_read_outlined,
       title = '안읽은 채팅이 없어요',
       message = '확인하지 않은 새 메시지가 생기면 여기에 모입니다.';
-
-  const _EmptyState.urgent()
-    : icon = Icons.flash_on_rounded,
-      title = '긴급호출 채팅이 없어요',
-      message = '사장님이 긴급 호출을 보내면 여기에 모입니다.';
 
   const _EmptyState.unreadSearch({required String query})
     : icon = Icons.search_off_rounded,

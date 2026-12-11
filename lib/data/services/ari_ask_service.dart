@@ -1,5 +1,8 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
 import '../../config/constants.dart';
 import 'ari_service.dart' show AriException;
 import 'authenticated_http_client.dart';
@@ -42,8 +45,45 @@ class AriAskService {
   }
 
   /// {answer, cards: [...], tools, unknown?, limited?, remaining}
-  static Future<Map<String, dynamic>> ask(String text, List<Map<String, String>> history) =>
-      _send('POST', '/api/ari/ask', {'text': text, 'history': history});
+  /// [fresh] = [+ 새 대화] 첫 말(12-11) — 서버가 앞 대화를 잊고 답한다
+  static Future<Map<String, dynamic>> ask(String text, {bool fresh = false}) =>
+      _send('POST', '/api/ari/ask', {'text': text, 'history': const [], if (fresh) 'fresh': true});
+
+  /// 아리가 먼저 챙길 일(12-11) — {kind, text(하는 말), ask(누르면 보낼 말)}. 채팅 탭 말풍선·빨간 숫자·아리 첫마디가 같이 쓴다
+  static List<Map<String, dynamic>> todos = const [];
+
+  /// 아직 안 본 챙길 일 수. 아리 대화를 열면 0이 되고([seeTodos]), 다른 일이 생기면 다시 뜬다
+  static final todoCount = ValueNotifier<int>(0);
+  static String get todoKey => todos.map((t) => t['text']).join('|');
+  static const _seenKey = 'ari_todos_seen';
+  static DateTime? _todosAt;
+
+  /// 채팅 안 읽은 수(30초)마다 불러도 서버에는 3분에 한 번만 묻는다
+  static Future<void> loadTodos({bool force = false}) async {
+    final now = DateTime.now();
+    if (!force && _todosAt != null && now.difference(_todosAt!) < const Duration(minutes: 3)) return;
+    _todosAt = now;
+    try {
+      if (!await enabled()) return;
+      todos =
+          ((await _send('GET', '/api/ari/todos'))['todos'] as List? ?? const [])
+              .whereType<Map>()
+              .map((e) => e.cast<String, dynamic>())
+              .toList();
+      final p = await SharedPreferences.getInstance();
+      todoCount.value = p.getString(_seenKey) == todoKey ? 0 : todos.length;
+    } catch (_) {
+      // 조용히 — 숫자만 안 뜬다
+    }
+  }
+
+  /// 채팅 탭 숫자에 더할 것 — '안 읽은 채팅'은 채팅 숫자에 이미 들어 있다
+  static int navCount(int count) => count == 0 ? 0 : todos.where((t) => t['kind'] != 'chat').length;
+
+  static Future<void> seeTodos() async {
+    todoCount.value = 0;
+    (await SharedPreferences.getInstance()).setString(_seenKey, todoKey);
+  }
 
   /// 아리 대화방(12-08) — 오래된 것부터. before(id)를 주면 그보다 앞의 것
   static Future<List<Map<String, dynamic>>> chat({int? before}) async =>

@@ -7,11 +7,9 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../config/app_theme.dart';
 import '../../data/services/ari_service.dart';
-import '../../data/services/ari_board_service.dart';
 import '../../widget/app_toss.dart';
 import '../../widget/app_ui.dart';
 import '../../widget/picker_sheets.dart';
-import '../screens/client_screen/applicant_management_screen.dart' show ariOpenApplicantsJob;
 import 'ari_assignment_screen.dart';
 import 'work_tab_paywall.dart';
 import 'ari_attendance_ui.dart';
@@ -19,14 +17,12 @@ import 'ari_attendance_ui.dart';
 // 아리 첫 묶음(#419) — 사장님 홈 첫 줄 · 오늘 근무 · QR · 직원/근무 넣기 · 대신 갈 사람, 알바생 홈 한 줄.
 // 시범 가게가 아니면 서버가 꺼짐(enabled:false·403)을 주고, 그때는 아무것도 그리지 않는다.
 
-/// 홈 맨 위 한 줄(사장님·알바생 공용 모양): 일주이 + 작은 머리 + 제목 + 설명
+/// 알바생 홈 한 줄(사장님 홈 줄은 12-11에 채팅 탭 아리로): 일주이 + 작은 머리 + 제목 + 설명
 class _AriLine extends StatelessWidget {
   final String label;
   final String title;
   final String? body;
-  final List<List<String>> summary;
   final VoidCallback onTap;
-  final VoidCallback? onAll; // 할 일이 떠 있을 때도 근무 화면으로 갈 길
   final String? button; // 오른쪽 작은 버튼 글자([보기]·[확인]). 없으면 꺾쇠
   final EdgeInsets margin;
 
@@ -39,9 +35,7 @@ class _AriLine extends StatelessWidget {
     required this.label,
     required this.title,
     this.body,
-    this.summary = const [],
     required this.onTap,
-    this.onAll,
     this.button,
     this.margin = const EdgeInsets.fromLTRB(16, 8, 16, 4),
   });
@@ -74,9 +68,6 @@ class _AriLine extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final row in summary)
-                Wrap(spacing: 12, children: [for (final item in row) Text(item, style: AppTextStyles.body2)]),
-              if (summary.isNotEmpty) const SizedBox(height: 6),
               _actionRow(),
             ],
           ),
@@ -105,14 +96,6 @@ class _AriLine extends StatelessWidget {
             ),
             if (body != null)
               Text(body!, maxLines: 2, overflow: TextOverflow.ellipsis, style: AppTextStyles.body2),
-            if (onAll != null)
-              InkWell(
-                onTap: onAll,
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 8, bottom: 2),
-                  child: Text('근무 목록', style: AppTextStyles.captionBold.copyWith(color: AppColors.primary)),
-                ),
-              ),
           ],
         ),
       ),
@@ -138,149 +121,6 @@ class _AriLine extends StatelessWidget {
         ),
     ],
   );
-}
-
-/// 사장님 홈 맨 위 '아리 한 줄' — 지금 가장 급한 일 하나와 버튼 하나(서버 GET /api/ari/home-line, 12-06 아리 정리 §4-1).
-/// 시범 가게가 아니면 line:null → 안 보인다.
-class AriFirstLine extends StatefulWidget {
-  final EdgeInsets margin;
-
-  /// 위에 더 급한 카드(공개 일정 고치기)가 있으면 '챙길 일 없어요'는 숨긴다 — 바로 위 경고와 말이 엇갈렸다(재채점 12-06)
-  final bool hideWhenEmpty;
-
-  /// [보기]가 지원자일 때 — 지원자 탭으로 넘긴다(홈은 탭 안에 있어서 새 화면 대신 탭 바꾸기)
-  final VoidCallback? onOpenApplicants;
-  final ValueChanged<int>? onOpenWork;
-
-  /// 탭 아래 할 일 띠로 쓸 때 — 할 일이 있을 때만 뜬다
-  final bool strip;
-  const AriFirstLine({
-    this.strip = false,
-    this.onOpenWork,
-    super.key,
-    this.margin = const EdgeInsets.fromLTRB(16, 8, 16, 4),
-    this.hideWhenEmpty = false,
-    this.onOpenApplicants,
-  });
-  @override
-  State<AriFirstLine> createState() => _AriFirstLineState();
-}
-
-class _AriFirstLineState extends State<AriFirstLine> {
-  // 세 번 불러 늦게 떠 화면이 밀렸다(12-07 퍼널) — 지난 답을 먼저 보이고, 처음엔 부드럽게 펼친다
-  // ponytail: 앱 실행 동안만 기억(계정 바꾸면 다음 불러오기 전 잠깐 옛 줄), 문제 되면 로그아웃 때 비우기
-  static Map<String, dynamic>? _last;
-  Map<String, dynamic>? _response = _last;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    try {
-      final l = await AriService.homeLine();
-      if (l['line'] != null) {
-        const board = AriBoardService();
-        final date = ariTodayYmd();
-        final results = await Future.wait([
-          board.today(date).catchError((_) => <String, dynamic>{}),
-          board.weekRecords(previousMonday(DateTime.parse(date))).catchError((_) => <String, dynamic>{}),
-        ]);
-        if (mounted) {
-          setState(
-            () =>
-                _response = _last = {
-                  'line': l['line'],
-                  'counts': results[0]['counts'],
-                  'reviews': results[1].isEmpty ? null : boardReviewCount(results[1]),
-                },
-          );
-        }
-      } else if (mounted) {
-        setState(() => _response = _last = null);
-      }
-    } catch (_) {
-      if (mounted) setState(() => _response = null); // 꺼짐·통신 오류 = 안 보임
-    }
-  }
-
-  Future<void> _open(Map action) async {
-    final id = (action['assignmentId'] as num?)?.toInt();
-    final roomId = (action['roomId'] as num?)?.toInt();
-    switch (action['type']) {
-      case 'applicants' when widget.onOpenApplicants != null:
-        ariOpenApplicantsJob.value = (action['jobId'] as num?)?.toInt();
-        widget.onOpenApplicants!();
-        return;
-      case 'room' when roomId != null:
-        final info = await AriService.chatJobInfo(roomId);
-        if (!mounted) return;
-        await Navigator.of(context, rootNavigator: true).pushNamed(
-          '/chat-room',
-          arguments: <String, dynamic>{
-            'chatRoomId': roomId,
-            'jobInfo': {'id': action['jobId'], ...info},
-          },
-        );
-      // 공고 살리기를 아리 한 줄로(12-08 아리 E) — 지원 0명 공고를 고쳐 보는 화면
-      case 'job_rescue' when action['jobId'] != null:
-        await Navigator.of(context, rootNavigator: true).pushNamed('/job-rescue', arguments: (action['jobId'] as num).toInt());
-      case 'assignment' || 'confirm_end' when id != null:
-        await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => AriAssignmentScreen(id: id)));
-      default:
-        widget.onOpenWork?.call(2);
-    }
-    _load();
-  }
-
-  @override
-  Widget build(BuildContext context) => AnimatedSize(
-    duration: const Duration(milliseconds: 220),
-    curve: Curves.easeOut,
-    alignment: Alignment.topCenter,
-    child: _line(context),
-  );
-
-  Widget _line(BuildContext context) {
-    final l = _response?['line'] as Map?;
-    if (l == null) return const SizedBox.shrink();
-    final action = (l['action'] as Map?) ?? const {};
-    final none = action['type'] == null || action['type'] == 'none';
-    final counts = _response?['counts'] as Map?;
-    final summary = <List<String>>[];
-    if (counts != null && boardStatusLabels.keys.any((k) => (counts[k] ?? 0) > 0)) {
-      summary.add([for (final e in boardStatusLabels.entries) '${e.value} ${counts[e.key] ?? 0}']);
-    }
-    final reviews = _response?['reviews'] as int?;
-    final review = (reviews ?? 0) > 0;
-    final ended = action['type'] == 'confirm_end';
-    if (!review && (none || ended) && (widget.strip || (widget.hideWhenEmpty && summary.isEmpty))) return const SizedBox.shrink();
-    return _AriLine(
-      strip: widget.strip,
-      label: '아리',
-      title:
-          review
-              ? '확인할 것 $reviews건'
-              : ended
-              ? (reviews == null ? '출퇴근 기록 보기' : '확인할 일 없어요')
-              : '${l['text']}',
-      summary: widget.strip ? const [] : summary,
-      button:
-          review
-              ? '확인'
-              : ended
-              ? null
-              : l['button'] as String?,
-      onTap:
-          review || ended || none
-              ? () => widget.onOpenWork?.call(review || (ended && reviews == null) ? 2 : 0)
-              : () => _open(action),
-      onAll: widget.strip ? null : () => widget.onOpenWork?.call(0),
-      margin: widget.strip ? const EdgeInsets.fromLTRB(12, 8, 12, 8) : widget.margin,
-    );
-  }
 }
 
 /// 알바생 홈 한 줄 — 가장 가까운 아리 근무. 없으면 안 보임

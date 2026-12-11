@@ -66,98 +66,118 @@ class _AriConfirmCardState extends State<AriConfirmCard> {
     }
     final lines = ((c['lines'] as List?) ?? const []).whereType<List>().where((l) => l.length >= 2).toList();
     if (c['type'] == 'open') {
-      return Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: AppGrayButton(
-          label: '${c['button'] ?? '열기'}',
-          icon: Icons.arrow_forward_rounded,
-          onPressed: () => widget.onOpen('${c['route']}', _args(c['args'])),
-        ),
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: _Pill('${c['button'] ?? '열기'}', gray: true, onTap: () => widget.onOpen('${c['route']}', _args(c['args']))),
       );
     }
     final edit = c['edit'] as Map?;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.bgCard,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(color: _done ? AppColors.primary : AppColors.border, width: 1.5),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
+    final quote = '${c['quote'] ?? ''}';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // 아리가 써 온 초안 — 상자 대신 왼쪽 줄 하나(12-11 대화 시안)
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(15, 2, 0, 2),
+          decoration: const BoxDecoration(border: Border(left: BorderSide(color: AppColors.border, width: 3))),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Iljui(size: 22, mood: IljuiMood.happy),
-              const SizedBox(width: 6),
-              Text(
-                '아리가 · ',
-                style: AppTextStyles.caption.copyWith(color: AppColors.primary, fontWeight: FontWeight.w700),
-              ),
-              Expanded(child: Text('${c['title'] ?? ''}', style: KitText.cardTitle)),
-              if (_done) const AppStatusChip('보냄'),
+              Text('${c['title'] ?? ''}', style: KitText.cardTitle),
+              const SizedBox(height: 4),
+              for (final l in lines)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(
+                        width: 76,
+                        child: Text('${l[0]}', style: AppTextStyles.body1.copyWith(color: AppColors.textSecondary)),
+                      ),
+                      Expanded(
+                        child: Text(
+                          '${l[1]}',
+                          style: AppTextStyles.body1.copyWith(
+                            color: l[0] == '주의' ? AppColors.error : AppColors.textPrimary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              if (quote.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(quote, style: AppTextStyles.body1.copyWith(color: AppColors.textBody, height: 1.65)),
+                ),
             ],
           ),
-          const SizedBox(height: 10),
-          for (final l in lines)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(
-                    width: 64,
-                    child: Text('${l[0]}', style: AppTextStyles.body2.copyWith(color: AppColors.textSecondary)),
-                  ),
-                  Expanded(
-                    child: Text(
-                      '${l[1]}',
-                      style: AppTextStyles.body2.copyWith(
-                        color: l[0] == '주의' ? AppColors.error : AppColors.textPrimary,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          if (_error != null) ...[
-            const SizedBox(height: 4),
-            Text(_error!, style: AppTextStyles.body2.copyWith(color: AppColors.error)),
-          ],
-          if (!_done) ...[
-            const SizedBox(height: 8),
-            AppPrimaryButton(height: 44, loading: _busy, label: '${c['button'] ?? '보내기'}', onPressed: _primary),
-            const SizedBox(height: 6),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (edit != null) ...[
-                  AppTextLink(
-                    '고치기',
-                    gray: true,
-                    onPressed: () => widget.onOpen('${edit['route']}', _args(edit['args'])),
-                  ),
-                  const SizedBox(width: 16),
-                ],
-                AppTextLink(
-                  '안 해요',
-                  gray: true,
-                  onPressed: _busy
-                      ? null
-                      : () {
-                        setState(() => _dismissed = true);
-                        widget.onState?.call('skipped');
-                      },
+        ),
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(_error!, style: AppTextStyles.body1.copyWith(color: AppColors.error)),
+          ),
+        const SizedBox(height: 10),
+        if (_done)
+          const AppStatusChip('보냄')
+        else
+          Wrap(
+            spacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              _Pill('${c['button'] ?? '보내기'}', busy: _busy, onTap: _busy ? null : _primary),
+              if (edit != null)
+                TextButton(
+                  onPressed: () => widget.onOpen('${edit['route']}', _args(edit['args'])),
+                  child: Text('고치기', style: AppTextStyles.body1.copyWith(color: AppColors.textSecondary)),
                 ),
-              ],
-            ),
-          ],
-        ],
-      ),
+              TextButton(
+                onPressed:
+                    _busy
+                        ? null
+                        : () {
+                          setState(() => _dismissed = true);
+                          widget.onState?.call('skipped');
+                        },
+                child: Text('안 해요', style: AppTextStyles.body1.copyWith(color: AppColors.textSecondary)),
+              ),
+            ],
+          ),
+        const SizedBox(height: 6),
+      ],
     );
   }
+}
+
+/// 알약 버튼 — 아리 대화 속 보내기(파랑)·열기(회색)
+class _Pill extends StatelessWidget {
+  final String label;
+  final bool gray, busy;
+  final VoidCallback? onTap;
+  const _Pill(this.label, {this.gray = false, this.busy = false, this.onTap});
+
+  @override
+  Widget build(BuildContext context) => AppPressScale(
+    child: FilledButton(
+      onPressed: onTap,
+      style: FilledButton.styleFrom(
+        minimumSize: const Size(0, 46),
+        padding: const EdgeInsets.symmetric(horizontal: 22),
+        shape: const StadiumBorder(),
+        elevation: 0,
+        backgroundColor: gray ? AppColors.bgMuted : AppColors.primary,
+        foregroundColor: gray ? AppColors.textPrimary : Colors.white,
+        textStyle: AppTextStyles.btnLg,
+      ),
+      child:
+          busy
+              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white))
+              : Text(label),
+    ),
+  );
 }
 
 /// 아리 표시(12-08 아리 비서·에이전트 E) — 앱 곳곳의 AI 버튼을 '아리' 얼굴 하나로(일주이 얼굴 + '아리가'·'아리 추천')

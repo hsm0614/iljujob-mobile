@@ -23,7 +23,8 @@ import 'package:iljujob/presentation/ari/worker_work_tab.dart';
 import 'package:iljujob/presentation/ari/ari_owner_screens.dart'; // 할 일 띠(게스트는 불러오기 실패로 안 보임)
 import 'package:iljujob/widget/push_permission.dart';
 import 'package:iljujob/widget/worker_consent_sheet.dart';
-import 'package:iljujob/presentation/ari/ari_ask_sheet.dart' show AriFab, ariFabScroll;
+import 'package:iljujob/data/services/ari_ask_service.dart';
+import 'package:iljujob/presentation/ari/ari_todo_bubble.dart';
 import 'package:iljujob/main.dart'; // sendFcmTokenUnified
 
 class HomeScreen extends StatefulWidget {
@@ -303,6 +304,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _fetchUnreadCount() async {
+    AriAskService.loadTodos();
     final prefs = await SharedPreferences.getInstance();
     userPhone = prefs.getString('userPhone') ?? '';
     userType = prefs.getString('userType') ?? 'worker';
@@ -337,6 +339,13 @@ class _HomeScreenState extends State<HomeScreen> {
     if (index == 2) _maybeShowPromoIfHomeTab();
   }
 
+  // 아리 카드의 화면 열기는 탭을 바꿔서
+  bool _ariOpen(String route, Map<String, dynamic> _) {
+    if (route != 'my_work' && route != 'my_applications' && route != 'interview_prep') return false;
+    _onItemTapped(route == 'my_work' ? 0 : 1);
+    return true;
+  }
+
   Widget _screenForIndex(int index) {
     return switch (index) {
       0 => WorkerWorkTab(
@@ -344,7 +353,7 @@ class _HomeScreenState extends State<HomeScreen> {
         onGoApply: () => _onItemTapped(1),
       ),
       1 => MyAppliedJobsScreen(onGoHome: () => _onItemTapped(2)),
-      3 => ChatListScreen(onMessagesRead: _fetchUnreadCount),
+      3 => ChatListScreen(onMessagesRead: _fetchUnreadCount, onAriOpen: _ariOpen),
       4 => WorkerMyPageScreen(onGoCalendar: () => _onItemTapped(0)),
       _ => const SizedBox.shrink(),
     };
@@ -353,35 +362,22 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      // 떠 있는 아리(12-08 대표 "봇처럼 오른쪽 하단") — 그 가게 직원 알바생만. 채팅 탭은 입력칸과 겹쳐서 뺀다
-      floatingActionButton:
-          _selectedIndex == 3
-              ? null
-              : AriFab(
-                worker: true,
-                onOpen: (route, _) {
-                  if (route != 'my_work' && route != 'my_applications' && route != 'interview_prep') return false;
-                  _onItemTapped(route == 'my_work' ? 0 : 1);
-                  return true;
-                },
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (_homeOpened)
+            Offstage(
+              offstage: _selectedIndex != 2,
+              child: TickerMode(
+                enabled: _selectedIndex == 2,
+                child: _homeMainScreen,
               ),
-      // 목록을 내리면 아리 버튼이 동그라미로 작아진다(12-08 시안 ②)
-      body: NotificationListener<ScrollNotification>(
-        onNotification: ariFabScroll,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (_homeOpened)
-              Offstage(
-                offstage: _selectedIndex != 2,
-                child: TickerMode(
-                  enabled: _selectedIndex == 2,
-                  child: _homeMainScreen,
-                ),
-              ),
-            if (_selectedIndex != 2) _screenForIndex(_selectedIndex),
-          ],
-        ),
+            ),
+          if (_selectedIndex != 2) _screenForIndex(_selectedIndex),
+          // 챙길 일이 생기면 채팅 탭 위에 잠깐 뜨는 아리(12-11)
+          if (_selectedIndex != 3)
+            Positioned(left: 16, right: 16, bottom: 10, child: AriTodoBubble(worker: true, onOpen: _ariOpen)),
+        ],
       ),
       bottomNavigationBar: Column(
         mainAxisSize: MainAxisSize.min,
@@ -462,14 +458,20 @@ class _HomeScreenState extends State<HomeScreen> {
   // 채팅 탭 (뱃지 포함)
   Widget _navItemChat() {
     final isActive = _selectedIndex == 3;
-    return AppBottomNavItem(
-      isActive: isActive,
-      icon: Icons.chat_bubble_outline_rounded,
-      activeIcon: Icons.chat_bubble_rounded,
-      label: '채팅',
-      onTap: () => _onItemTapped(3),
-      badgeLabel:
-          unreadCount > 0 ? (unreadCount > 99 ? '99+' : '$unreadCount') : null,
+    // 안 읽은 채팅 + 아리가 챙길 일(12-11).
+    return ValueListenableBuilder<int>(
+      valueListenable: AriAskService.todoCount,
+      builder: (_, todo, __) {
+        final n = unreadCount + AriAskService.navCount(todo);
+        return AppBottomNavItem(
+          isActive: isActive,
+          icon: Icons.chat_bubble_outline_rounded,
+          activeIcon: Icons.chat_bubble_rounded,
+          label: '채팅',
+          onTap: () => _onItemTapped(3),
+          badgeLabel: n > 0 ? (n > 99 ? '99+' : '$n') : null,
+        );
+      },
     );
   }
 
