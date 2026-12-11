@@ -1,3 +1,4 @@
+import 'package:iljujob/data/services/ad_request_service.dart';
 import 'package:iljujob/presentation/screens/post_job/promotion_request_screen.dart';
 import 'dart:convert';
 import 'dart:async' show unawaited;
@@ -656,7 +657,7 @@ Future<void> _handleNotificationData(Map<String, String> data) async {
     navigatorKey.currentState?.pushNamed('/nearby-workers', arguments: <String, dynamic>{...data});
   } else if (type == 'ad_request_review') {
     // 채용 홍보 검수 결과 — 내 신청이 맨 위에 보이는 화면으로
-    navigatorKey.currentState?.pushNamed('/promotion');
+    if (navigatorKey.currentState case final nav?) openAds(nav, mine: true);
   } else if (_openVacancy(navigatorKey.currentState, data)) {
     // 결원 복구 화면으로 열었다
   } else if (data['chatRoomId'] != null || data['roomId'] != null) {
@@ -861,7 +862,7 @@ Future<void> _handleInitialMessage(
     } else if (type == 'urgent_not_sent') {
       navigator.pushNamed('/nearby-workers', arguments: <String, dynamic>{...initialMessage.data});
     } else if (userType == 'client' && type == 'ad_request_review') {
-      navigator.pushNamed('/promotion');
+      openAds(navigator, mine: true);
     } else if (_openVacancy(navigator, initialMessage.data)) {
       // 결원 복구 화면으로 열었다
     } else if (initialMessage.data['chatRoomId'] != null ||

@@ -12,6 +12,8 @@ class PortonePaymentScreen extends StatefulWidget {
   final int? amount;
   final String? couponCode;
   final String? productName; // 상품명 오버라이드
+  final String? merchantUid; // 서버가 만든 주문번호(광고). 없으면 여기서 만든다
+  final String? userCode;
 
   const PortonePaymentScreen({
     super.key,
@@ -21,6 +23,8 @@ class PortonePaymentScreen extends StatefulWidget {
     this.amount,
     this.couponCode,
     this.productName,
+    this.merchantUid,
+    this.userCode,
   });
 
   @override
@@ -39,7 +43,7 @@ class _PortonePaymentScreenState extends State<PortonePaymentScreen> {
   void initState() {
     super.initState();
 
-    merchantUid = 'order_${DateTime.now().millisecondsSinceEpoch}';
+    merchantUid = widget.merchantUid ?? 'order_${DateTime.now().millisecondsSinceEpoch}';
 
     // ✅ 핵심: amount가 있으면 그걸로 결제 (쿠폰 할인 반영)
     price = widget.amount ?? getPriceForCount(widget.count);
@@ -82,7 +86,7 @@ class _PortonePaymentScreenState extends State<PortonePaymentScreen> {
     return Scaffold(
       body: SafeArea(
         child: IamportPayment(
-          userCode: 'imp35203770',
+          userCode: widget.userCode ?? 'imp35203770',
           data: PaymentData(
             pg: 'nice',
             payMethod: 'card',

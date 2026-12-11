@@ -37,7 +37,7 @@ import 'package:iljujob/presentation/screens/client_screen/job_actions_sheet.dar
 import '../../../data/services/client_tracking_service.dart';
 import 'package:iljujob/main.dart'; // sendFcmTokenUnified
 import 'package:iljujob/data/services/screen_analytics_service.dart';
-import 'package:iljujob/presentation/screens/post_job/promotion_request_screen.dart';
+import 'package:iljujob/data/services/ad_request_service.dart';
 
 DateTime _nowLocal() => DateTime.now();
 
@@ -209,6 +209,9 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     _saveClientFcmToken();
     _loadFreeQuota();
     _fetchClientProfile();
+    loadAdEntry().then((_) {
+      if (mounted) setState(() {});
+    });
 
     _loadBannerHidden();
     _loadBannerAds();
@@ -1785,14 +1788,16 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
             sub: freeRemaining == null ? '알바생이 보고 지원해요' : '알바생이 보고 지원해요 · 이번 달 무료 $freeRemaining회',
             onTap: () => Navigator.pop(ctx, 'post'),
           ),
-          const SizedBox(height: 10),
-          _choiceCard(
-            primary: false,
-            icon: Icons.campaign_outlined,
-            title: '광고 하기',
-            sub: '알바생 홈에 30일 동안 크게 보여요 · 5만 원부터',
-            onTap: () => Navigator.pop(ctx, 'ad'),
-          ),
+          if (adEntryOn.value) ...[
+            const SizedBox(height: 10),
+            _choiceCard(
+              primary: false,
+              icon: Icons.campaign_outlined,
+              title: '광고 하기',
+              sub: '알바생 홈에 30일 동안 크게 보여요${_adPrice()}',
+              onTap: () => Navigator.pop(ctx, 'ad'),
+            ),
+          ],
           const SizedBox(height: 8),
           AppTextLink('쓰기 어려우세요? 카카오톡으로 대신 올려 드려요 · 첫 1건 무료',
               gray: true, onPressed: () => Navigator.pop(ctx, 'kakao')),
@@ -1860,8 +1865,10 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
   bool _isLive(Job j) =>
       j.status != 'closed' && (j.expiresAt == null || _toUtc(j.expiresAt).isAfter(DateTime.now().toUtc()));
 
-  void _openPromotion() =>
-      Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const PromotionRequestScreen()));
+  // 아이폰에는 값을 쓰지 않는다(앱 밖 웹에서 등록 — 애플 3.1.1)
+  String _adPrice() => Platform.isIOS ? '' : ' · 5만 원';
+
+  void _openPromotion() => openAds(Navigator.of(context));
 
   String _jobWhen(Job job) => [
     if (formatWorkDays(job.startDate, job.endDate, job.weekdays) case final d?) d,
@@ -1960,14 +1967,16 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
             sub: freeRemaining == null ? '하루·단기 알바를 구해요' : '하루·단기 알바를 구해요 · 이번 달 무료 $freeRemaining회',
             onTap: _goToPostJobFlow,
           ),
-          const SizedBox(height: 10),
-          _choiceCard(
-            primary: false,
-            icon: Icons.campaign_outlined,
-            title: '광고 하기',
-            sub: '내 공고를 알바생 홈에 30일 동안 크게 보여요 · 5만 원부터',
-            onTap: _openPromotion,
-          ),
+          if (adEntryOn.value) ...[
+            const SizedBox(height: 10),
+            _choiceCard(
+              primary: false,
+              icon: Icons.campaign_outlined,
+              title: '광고 하기',
+              sub: '내 공고를 알바생 홈에 30일 동안 크게 보여요${_adPrice()}',
+              onTap: _openPromotion,
+            ),
+          ],
           const SizedBox(height: 16),
           const AdBannerWidget(placement: 'app_home_owner', margin: EdgeInsets.zero),
         ],
@@ -2005,7 +2014,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
           slivers: [
             SliverToBoxAdapter(child: _buildFixFirst()),
             SliverToBoxAdapter(child: _buildWhatsNew()),
-            SliverToBoxAdapter(child: Align(
+            if (adEntryOn.value) SliverToBoxAdapter(child: Align(
               alignment: Alignment.centerRight,
               child: Padding(
                 padding: const EdgeInsets.only(right: 12),

@@ -1,925 +1,665 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
-import 'dart:convert';
-
 import '../../../config/app_theme.dart';
 import '../../../config/constants.dart';
-import '../../../data/services/authenticated_http_client.dart';
-import '../../../data/services/ad_banner_service.dart';
-import '../../../widget/app_ui.dart';
-import '../../../widget/app_kit.dart';
-import '../../widgets/albailju_common.dart';
 import '../../../data/services/ad_request_service.dart';
-import '../../../data/services/ad_store_purchase_service.dart';
+import '../../../data/services/authenticated_http_client.dart';
+import '../../../utils/ad_banner_image.dart';
+import '../../../widget/app_kit.dart';
+import '../../../widget/app_ui.dart';
+import '../../widgets/albailju_common.dart';
+import '../potrone_screen.dart';
 
+// 시작일·공고 기간 계산은 웹 src/lib/adForm.mjs와 같다. 날짜는 모두 한국 날짜 'YYYY-MM-DD'
+const _days = 30;
+String _ymd(DateTime kst) => '${kst.year}-${'${kst.month}'.padLeft(2, '0')}-${'${kst.day}'.padLeft(2, '0')}';
+String _monthDay(String ymd) => '${int.parse(ymd.substring(5, 7))}월 ${int.parse(ymd.substring(8, 10))}일';
+DateTime _kst([DateTime? t]) => (t ?? DateTime.now()).toUtc().add(const Duration(hours: 9));
+
+/// 바로 · 내일 · 다음 주 월요일(내일이 월요일이면 뺀다). 전에 고른 다른 날짜는 뒤에 붙인다
+List<(String, String)> adStartOptions(String saved, [DateTime? now]) {
+  final today = _kst(now);
+  String plus(int d) => _ymd(today.add(Duration(days: d)));
+  final tomorrow = plus(1), monday = plus(8 - today.weekday);
+  return [
+    ('', '바로'),
+    (tomorrow, '내일'),
+    if (monday != tomorrow) (monday, '다음 주 월요일'),
+    if (saved.compareTo(tomorrow) > 0 && saved != monday) (saved, _monthDay(saved)),
+  ];
+}
+
+/// 광고가 걸리는 마지막 날 — 이보다 먼저 근무가 끝나는 공고는 연결할 수 없다(서버 lib/adSelfServe.js와 같은 기준)
+String adLastDay(String start, [DateTime? now]) {
+  final today = _kst(now);
+  final from = start.compareTo(_ymd(today)) > 0 ? DateTime.parse('${start}T00:00:00Z') : today;
+  return _ymd(from.add(const Duration(days: _days - 1)));
+}
+
+bool adJobFits(AdEligibleJob job, String start, [DateTime? now]) => (job.endDate ?? '').isEmpty || job.endDate!.compareTo(adLastDay(start, now)) >= 0;
+
+/// 주소칸에 'instagram.com/…'처럼 적어도 되게. 못 쓰는 주소면 null
+String? adUrl(String value) {
+  final t = value.trim();
+  if (t.isEmpty) return null;
+  final url = RegExp('^https?://', caseSensitive: false).hasMatch(t) ? t.replaceFirst(RegExp('^http:', caseSensitive: false), 'https:') : 'https://$t';
+  final uri = Uri.tryParse(url);
+  return uri != null && uri.host.contains('.') && !uri.host.contains(' ') ? url : null;
+}
+
+/// 광고 하기 — 내 광고 목록 + 세 단계 등록(이미지 → 연결 → 확인·결제). 12-11 대표 승인, 안드로이드만(아이폰은 [openAds]가 웹으로).
+/// 저장을 먼저 하고 결제창을 연다: 창을 닫아도 적은 것이 남고, 목록에서 이어서 결제할 수 있다.
 class PromotionRequestScreen extends StatefulWidget {
-  const PromotionRequestScreen({super.key, AdRequestApi? api}) : api = api;
+  const PromotionRequestScreen({super.key, this.api, this.pay});
   final AdRequestApi? api;
+
+  /// 결제창(시험에서 바꿔 끼운다). 결제됐으면 imp_uid, 닫았거나 실패면 null
+  final Future<String?> Function(AdOrder order, String buyer)? pay;
 
   @override
   State<PromotionRequestScreen> createState() => _PromotionRequestScreenState();
 }
 
 class _PromotionRequestScreenState extends State<PromotionRequestScreen> {
-  static const _statusLabels = <String, String>{
-    'submitted': '검수 대기',
-    'changes_requested': '수정 요청',
-    'content_approved': '검수 통과',
-    'rejected': '반려',
-    'paid_pending_schedule': '결제 확인 · 일정 대기',
-    'scheduled': '게시 예정',
-    'live': '게시 중',
-    'ended': '게시 종료',
+  static const _won = '50,000원'; // 화면 표시용. 실제 청구액은 서버가 정한다
+  static const _statuses = {
+    'payment_pending': '결제 전',
+    'paid_in_review': '내용 확인 중',
+    'changes_requested': '고칠 점이 있어요',
+    'scheduled': '시작을 기다려요',
+    'live': '광고 중',
+    'ended': '끝난 광고',
+    'refund_pending': '환불 준비 중',
+    'refunded': '환불 완료',
+    'rejected': '걸 수 없는 내용',
+    'submitted': '내용 확인 중',
+    'content_approved': '확인 완료',
+    'paid_pending_schedule': '시작을 기다려요',
   };
+  static const _dests = [
+    ('internal_job', '내 공고에서 지원받기', '지원과 채팅을 알바일주에서 받아요'),
+    ('external_url', '내 홈페이지로 보내기', '홈페이지 · 인스타 · 네이버 플레이스'),
+    ('intro_page', '소개 페이지 만들기', '홈페이지가 없을 때 · 설명과 전화 버튼'),
+  ];
+
   late final AdRequestApi _api = widget.api ?? AdRequestService();
-  final _formKey = GlobalKey<FormState>();
-  final _company = TextEditingController();
-  final _title = TextEditingController();
-  final _subtitle = TextEditingController();
-  final _description = TextEditingController();
-  final _url = TextEditingController();
-  String _kind = 'partner_recruit';
-  // 작은 가게 사장님이 대부분이라 게시 중인 내 공고가 있으면 그쪽으로 받는 게 기본 (_refreshJobs)
-  String _destination = 'external_url';
-  bool _destinationTouched = false;
-  // 스토어 가격(안드로이드). 없으면 기본 표시 가격
-  // 12-02 대표 '10만 원 선': 카드 10만·배너 5만 (iOS·가격 못 불러올 때)
-  static const _defaultPrices = {'partner_recruit': '100,000원', 'home_banner': '50,000원'};
-  final Map<String, String> _prices = {};
-  // 홈 배너 예시 — 지금 알바생 홈 맨 위에 실제로 걸려 있는 배너. 이미지를 고르기 전까지 미리보기에 보여 준다
-  String? _sampleBannerUrl;
-  // 문의 양식 미리 채우기용 (프로필)
-  String _managerName = '';
-  String _managerPhone = '';
-  File? _image;
+  final _title = TextEditingController(), _sub = TextEditingController();
+  final _url = TextEditingController(), _desc = TextEditingController(), _tel = TextEditingController();
+  final _scroll = ScrollController();
+
+  bool _loading = true;
+  String? _loadError;
+  List<AdRequestSummary> _mine = const [];
   List<AdEligibleJob> _jobs = const [];
-  bool _jobsLoading = true;
-  bool _jobsFailed = false;
-  List<AdRequestSummary> _requests = const [];
-  AdStorePurchaseService? _purchase;
+  String _company = '', _phone = '';
+
+  int _step = 0; // 0 내 광고 · 1 이미지 · 2 연결 · 3 확인·결제 · 4 끝
+  int? _savedId;
+  bool _paid = false; // 결제 뒤 고치는 중이면 다시 결제하지 않는다
+  String _mode = 'img';
+  Color _color = adColors.first.$2;
+  Uint8List? _image; // 새로 만든 1600×400
+  String? _oldImage;
+  String? _oldTitle, _oldSub; // 고칠 때 이미지를 그대로 두면 제목도 그대로
+  String _dest = 'internal_job';
   int? _jobId;
-  int? _editingId;
-  String? _existingImageUrl;
+  String _start = '';
   bool _busy = false;
-  bool _submitted = false;
+  (String, String)? _unsure; // 결제는 했는데 확인을 못 한 것(imp_uid, 주문번호) — 다시 눌러도 또 결제하지 않고 확인만
   String? _error;
+  Timer? _draw;
+  int _drawing = 0;
 
   @override
   void initState() {
     super.initState();
-    _reloadRequests();
-    if (Platform.isAndroid) {
-      _purchase = AdStorePurchaseService(onSettled: _reloadRequests);
-      _loadPrices();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _draw?.cancel();
+    for (final c in [_title, _sub, _url, _desc, _tel]) {
+      c.dispose();
     }
-    _refreshJobs();
-    if (widget.api == null) {
-      _prefillCompany();
-      _loadSampleBanner();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    setState(() => _loadError = null);
+    try {
+      final (mine, jobs, _) = await (_api.fetchMine(), _api.fetchEligibleJobs(), _loadCompany()).wait;
+      if (!mounted) return;
+      setState(() {
+        _mine = mine;
+        _jobs = jobs;
+        _loading = false;
+      });
+      if (mine.isEmpty) _new();
+    } catch (_) {
+      if (mounted) setState(() => (_loading = false, _loadError = '화면을 불러오지 못했어요'));
     }
   }
 
-  // 화면 가격을 실제 결제 가격(스토어)과 맞춘다 — 고정 문구면 스토어 가격을 바꿀 때 어긋난다
-  Future<void> _loadPrices() async {
-    for (final kind in const ['partner_recruit', 'home_banner']) {
-      try {
-        final p = await _purchase!.loadPrice(kind);
-        if (mounted) setState(() => _prices[kind] = p);
-      } catch (_) {}
-    }
-  }
-
-  String _price(String kind) => _prices[kind] ?? _defaultPrices[kind] ?? '100,000원';
-
-  // 노출 기록은 남기지 않는다(logEvent 안 부름) — 광고주 노출 수를 부풀리지 않게
-  Future<void> _loadSampleBanner() async {
-    final banners = await AdBannerService.instance.fetchBanners('app_home_worker');
-    final url = banners.map((b) => b.imageUrl).where((u) => u.isNotEmpty).firstOrNull;
-    if (url == null || !mounted) return;
-    setState(() => _sampleBannerUrl = url.startsWith('http') ? url : '$baseUrl$url');
-  }
-
-  // 가게 이름은 프로필에 이미 있다 — 다시 치게 하지 않는다
-  Future<void> _prefillCompany() async {
+  // 가게 이름·전화는 프로필에 이미 있다 — 다시 치게 하지 않는다
+  Future<void> _loadCompany() async {
+    if (widget.api != null) return;
     try {
       final res = await AuthenticatedHttpClient.get(Uri.parse('$baseUrl/api/client/profile'));
       if (res.statusCode != 200) return;
       final raw = jsonDecode(res.body);
       final d = raw['data'] ?? raw;
-      final name = '${d['company_name'] ?? ''}'.trim();
-      if (mounted && _company.text.isEmpty && name.isNotEmpty) _company.text = name;
-      _managerName = '${d['manager_name'] ?? d['name'] ?? ''}'.trim();
-      _managerPhone = '${d['manager_phone'] ?? d['phone'] ?? ''}'.trim();
+      _company = '${d['company_name'] ?? ''}'.trim();
+      if (_company.isEmpty) _company = '${d['manager_name'] ?? d['name'] ?? ''}'.trim();
+      _phone = '${d['manager_phone'] ?? d['phone'] ?? ''}'.trim();
     } catch (_) {}
   }
 
-  /// 광고·결제 문의 — 고객센터 대신 광고 문의 함으로 바로 (웹과 같은 곳, 어드민 한 곳에서 본다)
-  Future<void> _openInquiry({AdRequestSummary? payFor}) async {
-    final manager = TextEditingController(text: _managerName);
-    final company = TextEditingController(text: _company.text.trim());
-    final contact = TextEditingController(text: _managerPhone);
-    final message = TextEditingController(
-      text: payFor == null ? '' : "'${payFor.title}' (신청 ${payFor.id}번) 결제 방법을 알고 싶어요.",
-    );
-    final formKey = GlobalKey<FormState>();
-    String? need(String? v) => (v == null || v.trim().isEmpty) ? '입력해 주세요' : null;
-    var sending = false;
-    final sent = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, set) => Padding(
-          padding: EdgeInsets.fromLTRB(
-            20,
-            0,
-            20,
-            12 + MediaQuery.of(ctx).viewInsets.bottom + MediaQuery.paddingOf(ctx).bottom,
-          ),
-          child: Form(
-            key: formKey,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  AppSheetHeader(payFor == null ? '광고 문의' : '결제 문의', padding: EdgeInsets.zero),
-                  Text('남겨 주신 연락처로 운영팀이 연락드려요', style: AppTextStyles.body2),
-                  const SizedBox(height: 16),
-                  TextFormField(controller: manager, validator: need, decoration: const InputDecoration(hintText: '담당자 이름')),
-                  const SizedBox(height: 8),
-                  TextFormField(controller: company, validator: need, decoration: const InputDecoration(hintText: '가게·회사 이름')),
-                  const SizedBox(height: 8),
-                  TextFormField(
-                    controller: contact,
-                    validator: need,
-                    keyboardType: TextInputType.phone,
-                    decoration: const InputDecoration(hintText: '연락처 (전화 또는 이메일)'),
-                  ),
-                  const SizedBox(height: 8),
-                  TextFormField(
-                    controller: message,
-                    validator: need,
-                    maxLines: 4,
-                    maxLength: 500,
-                    decoration: const InputDecoration(hintText: '궁금한 점을 적어 주세요', counterText: ''),
-                  ),
-                  const SizedBox(height: 16),
-                  AppPrimaryButton(
-                    label: '문의 보내기',
-                    loading: sending,
-                    onPressed: sending
-                        ? null
-                        : () async {
-                            if (!formKey.currentState!.validate()) return;
-                            set(() => sending = true);
-                            try {
-                              await sendAdInquiry(
-                                manager: manager.text.trim(),
-                                company: company.text.trim(),
-                                contact: contact.text.trim(),
-                                // 어드민에서 웹 문의와 구분되게 앞에 출처
-                                message: '[앱 · ${payFor == null ? '채용 홍보' : '결제 문의'}] ${message.text.trim()}',
-                              );
-                              if (ctx.mounted) Navigator.pop(ctx, true);
-                            } catch (e) {
-                              set(() => sending = false);
-                              if (ctx.mounted) {
-                                ScaffoldMessenger.of(ctx).showSnackBar(
-                                  SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
-                                );
-                              }
-                            }
-                          },
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    // 컨트롤러는 닫히는 애니메이션 중에도 쓰여서 여기서 dispose하지 않는다 (리스너 없음 — GC가 거둔다)
-    if (sent == true && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('문의를 보냈어요. 남겨 주신 연락처로 연락드릴게요')),
-      );
+  void _new() {
+    final job = _jobs.where((j) => adJobFits(j, '')).firstOrNull;
+    for (final c in [_title, _sub, _url, _desc]) {
+      c.clear();
     }
-  }
-
-  void _pickJob(AdEligibleJob job) => setState(() {
-    _jobId = job.id;
-    if (_title.text.trim().isEmpty) _title.text = job.title;
-  });
-
-  Future<void> _reloadRequests() async {
-    try {
-      final requests = await _api.fetchMine();
-      if (mounted) setState(() => _requests = requests);
-    } catch (_) {}
-  }
-
-  Future<void> _refreshJobs() async {
+    _tel.text = _phone;
     setState(() {
-      _jobsLoading = true;
-      _jobsFailed = false;
+      _savedId = null;
+      _unsure = null;
+      _paid = false;
+      _mode = 'img';
+      _image = null;
+      _oldImage = _oldTitle = _oldSub = null;
+      _jobId = job?.id;
+      _dest = job == null ? 'external_url' : 'internal_job';
+      _start = '';
+      _step = 1;
+      _error = null;
     });
-    try {
-      final jobs = await _api.fetchEligibleJobs();
-      if (mounted)
-        setState(() {
-          _jobs = jobs;
-          _jobsLoading = false;
-          if (_editingId == null && !_destinationTouched && jobs.isNotEmpty) {
-            _destination = 'internal_job';
-            _jobId ??= jobs.first.id;
-            if (_title.text.trim().isEmpty) _title.text = jobs.first.title;
-          }
-        });
-    } catch (_) {
-      if (mounted)
-        setState(() {
-          _jobsFailed = true;
-          _jobsLoading = false;
-        });
+  }
+
+  /// 결제 전 광고를 이어서 결제하거나([step] 3), 고칠 점이 온 광고를 고친다
+  void _continue(AdRequestSummary r, int step) {
+    _title.clear();
+    _sub.clear();
+    _url.text = r.destinationUrl ?? '';
+    _desc.text = r.description ?? '';
+    _tel.text = r.contactPhone ?? _phone;
+    setState(() {
+      _savedId = r.id;
+      _unsure = null;
+      _paid = r.paid;
+      _mode = 'img';
+      _image = null;
+      _oldImage = r.imageUrl;
+      _oldTitle = r.title;
+      _oldSub = r.subtitle;
+      _dest = r.destinationType ?? 'external_url';
+      _jobId = r.jobId;
+      _start = r.startDate ?? '';
+      _step = step;
+      _error = null;
+    });
+  }
+
+  void _go(int step) {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _step = step;
+      _error = null;
+    });
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+  }
+
+  void _back() {
+    if (_busy) return;
+    if (_step >= 2 && _step <= 3) return _go(_step - 1);
+    if (_step == 1 && _mine.isNotEmpty) return _go(0);
+    Navigator.pop(context);
+  }
+
+  bool get _hasImage => _image != null || (_mode == 'img' && _oldImage != null);
+
+  String? _problem(int step) {
+    if (step == 1) {
+      if (_mode == 'txt') return _title.text.trim().isEmpty ? '광고 제목을 적어 주세요.' : null;
+      return _hasImage ? null : '광고 이미지를 골라 주세요.';
+    }
+    switch (_dest) {
+      case 'external_url':
+        return adUrl(_url.text) == null ? '홈페이지 주소를 확인해 주세요.' : null;
+      case 'intro_page':
+        if (_desc.text.trim().isEmpty) return '소개 글을 적어 주세요.';
+        final n = _tel.text.replaceAll(RegExp('[^0-9]'), '').length;
+        return n < 8 || n > 12 ? '전화번호를 확인해 주세요.' : null;
+      default:
+        return _jobs.any((j) => j.id == _jobId && adJobFits(j, _start)) ? null : '지원받을 공고를 골라 주세요.';
     }
   }
 
-  @override
-  void dispose() {
-    _purchase?.dispose();
-    for (final ctrl in [_company, _title, _subtitle, _description, _url]) {
-      ctrl.dispose();
-    }
-    super.dispose();
+  void _next() {
+    final p = _problem(_step) ?? (_mode == 'txt' && _image == null ? '이미지를 만드는 중이에요. 잠시 뒤 다시 눌러 주세요.' : null);
+    p == null ? _go(_step + 1) : setState(() => _error = p);
   }
 
   Future<void> _pickImage() async {
-    final image = await ImagePicker().pickImage(
-      source: ImageSource.gallery,
-      maxWidth: 1600,
-      imageQuality: 85,
-    );
-    if (image == null) return;
-    final file = File(image.path);
-    if (await file.length() > 5 * 1024 * 1024) {
-      setState(() => _error = '이미지는 5MB 이하로 선택해 주세요.');
-      return;
-    }
-    setState(() {
-      _image = file;
-      _error = null;
-    });
-  }
-
-  AdRequestDraft _draft() => AdRequestDraft(
-    requestId: _editingId,
-    kind: _kind,
-    companyName: _company.text.trim(),
-    title: _title.text.trim(),
-    subtitle: _subtitle.text.trim(),
-    description: _description.text.trim(),
-    destinationType: _destination,
-    destinationUrl: _destination == 'external_url' ? _url.text.trim() : null,
-    jobId: _destination == 'internal_job' ? _jobId : null,
-    imageFile: _image,
-  );
-
-  Future<void> _preview() async {
-    if (!_formKey.currentState!.validate()) return;
-    if (_kind == 'home_banner' && _image == null && _existingImageUrl == null) {
-      setState(() => _error = '배너 이미지를 선택해 주세요.');
-      return;
-    }
-    if (_destination == 'internal_job' && _jobId == null) {
-      setState(() => _error = '연결할 공고를 선택해 주세요.');
-      return;
-    }
-    setState(() => _error = null);
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder:
-          (sheetContext) => SafeArea(
-            top: false,
-            child: SingleChildScrollView(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text('신청 내용 확인', style: AppTextStyles.h2),
-                    const SizedBox(height: 16),
-                    Text(
-                      '${_kind == 'home_banner' ? '홈 배너' : '채용 광고 카드'} · 30일 · ${_price(_kind)}',
-                      style: AppTextStyles.body1,
-                    ),
-                    const SizedBox(height: 12),
-                    Text(_title.text.trim(), style: AppTextStyles.h3),
-                    Text(_company.text.trim(), style: AppTextStyles.body2),
-                    const SizedBox(height: 12),
-                    if (_kind == 'home_banner' &&
-                        (_image != null || _existingImageUrl != null))
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(AppRadius.md),
-                        child: AspectRatio(
-                          aspectRatio: 4,
-                          child:
-                              _image != null
-                                  ? Image.file(_image!, fit: BoxFit.cover)
-                                  : Image.network(
-                                    '${_existingImageUrl!.startsWith('http') ? '' : baseUrl}$_existingImageUrl',
-                                    fit: BoxFit.cover,
-                                  ),
-                        ),
-                      ),
-                    if (_kind == 'partner_recruit')
-                      Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: AppColors.bgMuted,
-                          borderRadius: BorderRadius.circular(AppRadius.md),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('파트너 채용 · 광고', style: AppTextStyles.caption),
-                            const SizedBox(height: 8),
-                            Text(_title.text.trim(), style: AppTextStyles.h3),
-                            Text(
-                              _subtitle.text.trim(),
-                              style: AppTextStyles.body2,
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              _description.text.trim(),
-                              maxLines: 4,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTextStyles.body2,
-                            ),
-                          ],
-                        ),
-                      ),
-                    const SizedBox(height: 12),
-                    Text(
-                      _destination == 'external_url'
-                          ? '지원: ${_url.text.trim()}'
-                          : '지원: 내 공고 «${_jobs.where((j) => j.id == _jobId).map((j) => j.title).firstOrNull ?? ''}»',
-                      style: AppTextStyles.body2,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      '지원자 수와 채용 성사는 보장하지 않습니다.',
-                      style: AppTextStyles.body2,
-                    ),
-                    const SizedBox(height: 20),
-                    AppPrimaryButton(
-                      label: '검수 신청',
-                      onPressed:
-                          _busy
-                              ? null
-                              : () async {
-                                Navigator.pop(sheetContext);
-                                setState(() => _busy = true);
-                                try {
-                                  await _api.submit(_draft());
-                                  if (mounted)
-                                    setState(() => _submitted = true);
-                                } catch (e) {
-                                  if (mounted)
-                                    setState(
-                                      () =>
-                                          _error = e.toString().replaceFirst(
-                                            'Exception: ',
-                                            '',
-                                          ),
-                                    );
-                                } finally {
-                                  if (mounted) setState(() => _busy = false);
-                                }
-                              },
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-    );
-  }
-
-  Future<void> _buyAd(AdRequestSummary request) async {
-    _purchase ??= AdStorePurchaseService(onSettled: _reloadRequests);
-    setState(() => _busy = true);
+    final x = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 2400);
+    if (x == null) return;
     try {
-      final price = await _purchase!.loadPrice(request.kind);
-      if (!mounted) return;
-      final accepted = await showAppSheet(
-        context,
-        title: request.kind == 'home_banner' ? '홈 배너 결제' : '채용 광고 카드 결제',
-        message: '${request.title} · 30일 · $price',
-        child: const Text(
-          '결제 확인 후 운영자가 시작일을 협의하고 게시합니다.',
-          style: AppTextStyles.body2,
-        ),
-        cancelLabel: '취소',
-        confirmLabel: '스토어에서 결제',
-      );
-      if (accepted != true) return;
-      await _purchase!.buy(request.id, request.kind);
-      await _reloadRequests();
-    } catch (e) {
-      if (mounted)
-        setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
-    } finally {
-      if (mounted) setState(() => _busy = false);
+      final png = await adPhotoBanner(await x.readAsBytes());
+      if (mounted) setState(() => (_image = png, _error = null));
+    } catch (_) {
+      if (mounted) setState(() => _error = '이 이미지는 열 수 없어요. PNG나 JPG 이미지를 골라 주세요.');
     }
   }
 
-  void _edit(AdRequestSummary request) {
-    setState(() {
-      _editingId = request.id;
-      _kind = request.kind;
-      _company.text = request.companyName ?? '';
-      _title.text = request.title;
-      _subtitle.text = request.subtitle ?? '';
-      _description.text = request.description ?? '';
-      _destination = request.destinationType ?? 'external_url';
-      _url.text = request.destinationUrl ?? '';
-      _jobId =
-          _jobs.any((job) => job.id == request.jobId) ? request.jobId : null;
-      _existingImageUrl = request.imageUrl;
-      _error = null;
+  // 글자로 만들기는 적는 대로 이미지를 다시 그린다
+  void _redraw() {
+    _draw?.cancel();
+    setState(() => _error = null);
+    final turn = ++_drawing;
+    if (_title.text.trim().isEmpty) return setState(() => _image = null);
+    _draw = Timer(const Duration(milliseconds: 200), () async {
+      final png = await adTextBanner(_title.text, _sub.text, _color);
+      if (mounted && turn == _drawing && _mode == 'txt') setState(() => _image = png);
     });
   }
 
-  Widget _field(
-    String label,
-    TextEditingController ctrl, {
-    Key? key,
-    bool required = true,
-    int lines = 1,
-    String? hint,
-    String? Function(String?)? validator,
-  }) => Padding(
-    padding: const EdgeInsets.only(bottom: 16),
+  Future<int> _save() async {
+    File? file;
+    if (_image != null) {
+      file = File('${Directory.systemTemp.path}/ad_${DateTime.now().millisecondsSinceEpoch}.png');
+      await file.writeAsBytes(_image!);
+    }
+    final company = _company.isEmpty ? '사장님 가게' : _company;
+    final text = _mode == 'txt' && _title.text.trim().isNotEmpty;
+    final keep = _image == null; // 이미지를 안 바꿨다
+    return _api.submit(
+      AdRequestDraft(
+        requestId: _savedId,
+        companyName: company,
+        title: text ? _title.text.trim() : (keep ? _oldTitle : null) ?? company,
+        subtitle: text ? _sub.text.trim() : (keep ? _oldSub : null) ?? '',
+        destinationType: _dest,
+        destinationUrl: _dest == 'external_url' ? adUrl(_url.text) : null,
+        jobId: _dest == 'internal_job' ? _jobId : null,
+        description: _dest == 'intro_page' ? _desc.text.trim() : '',
+        contactPhone: _dest == 'intro_page' ? _tel.text : null,
+        startDate: _start,
+        imageFile: file,
+      ),
+    );
+  }
+
+  Future<String?> _payWindow(AdOrder o, String buyer) async {
+    final r = await Navigator.push(
+      context,
+      MaterialPageRoute<Object?>(
+        builder:
+            (_) => PortonePaymentScreen(
+              count: 1,
+              companyName: buyer,
+              companyPhone: o.tel,
+              amount: o.amount,
+              productName: o.name,
+              merchantUid: o.merchantUid,
+              userCode: o.userCode,
+            ),
+      ),
+    );
+    return r is Map && r['success'] == true ? '${r['imp_uid']}' : null;
+  }
+
+  /// 결제됐는지 서버에 다시 묻는다 — 창을 닫았어도 웹훅으로 이미 처리됐을 수 있다
+  Future<bool> _paidOnServer() async {
+    try {
+      _mine = await _api.fetchMine();
+      return _mine.any((r) => r.id == _savedId && r.paid);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _submit() async {
+    final p = _problem(1) ?? _problem(2);
+    if (p != null) return setState(() => _error = p);
+    setState(() => (_busy = true, _error = null));
+    String? fail;
+    try {
+      _savedId = await _save();
+      if (!_paid) fail = await _pay(_savedId!);
+      if (fail == null) {
+        await _paidOnServer(); // 목록을 새로
+        if (mounted) _go(4);
+      }
+    } catch (e) {
+      fail = '$e'.replaceFirst('Exception: ', '');
+    }
+    if (mounted) setState(() => (_busy = false, _error = fail));
+  }
+
+  /// 끝까지 됐으면 null, 아니면 화면에 보일 말
+  Future<String?> _pay(int id) async {
+    if (_unsure == null) {
+      final buyer = _company.isEmpty ? '사장님' : _company;
+      final AdOrder order;
+      try {
+        order = await _api.order(id, name: buyer);
+      } on AdAlreadyPaid {
+        return null;
+      }
+      if (!mounted) return null;
+      final impUid = await (widget.pay ?? _payWindow)(order, buyer);
+      if (impUid == null) return await _paidOnServer() ? null : '결제를 취소했어요. 적은 내용은 저장돼 있어요.';
+      _unsure = (impUid, order.merchantUid);
+    }
+    final (impUid, merchantUid) = _unsure!;
+    for (var i = 0; i < 3; i++) {
+      try {
+        final said = await _api.complete(id, impUid: impUid, merchantUid: merchantUid);
+        _unsure = null;
+        return said;
+      } catch (_) {
+        if (i < 2) await Future<void>.delayed(const Duration(seconds: 1));
+      }
+    }
+    if (!await _paidOnServer()) return '결제를 확인하지 못했어요. 다시 눌러 확인해 주세요. 돈이 또 나가지는 않아요. 계속 안 되면 고객센터로 알려 주세요.';
+    _unsure = null;
+    return null;
+  }
+
+  // ── 그림 ──
+
+  Widget _banner({double radius = AppRadius.md}) {
+    final old = _oldImage;
+    Widget img;
+    if (_image != null) {
+      img = Image.memory(_image!, fit: BoxFit.cover, gaplessPlayback: true);
+    } else if (_mode == 'img' && old != null) {
+      img = Image.network(old.startsWith('http') ? old : '$baseUrl$old', fit: BoxFit.cover, errorBuilder: (_, _, _) => const ColoredBox(color: AppColors.bgMuted));
+    } else {
+      img = ColoredBox(color: AppColors.primaryLight, child: Center(child: Text('여기에 내 이미지가 보여요', style: AppTextStyles.body2)));
+    }
+    return ClipRRect(borderRadius: BorderRadius.circular(radius), child: AspectRatio(aspectRatio: 4, child: img));
+  }
+
+  Widget _head(String title, String sub) => Padding(
+    padding: const EdgeInsets.only(bottom: 20),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text.rich(
-          TextSpan(children: [
-            TextSpan(text: label),
-            if (!required) TextSpan(text: ' (선택)', style: AppTextStyles.body1.copyWith(color: AppColors.textSecondary, fontWeight: FontWeight.w400)),
-          ]),
-          style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w600),
-        ),
-        const SizedBox(height: 8),
-        TextFormField(
-          key: key,
-          controller: ctrl,
-          maxLines: lines,
-          decoration: InputDecoration(hintText: hint),
-          validator:
-              validator ??
-              (value) => required && (value == null || value.trim().isEmpty) ? '$label을 입력해 주세요.' : null,
-        ),
+        Text(title, style: AppTextStyles.h1.copyWith(fontWeight: FontWeight.w700, height: 1.4)),
+        const SizedBox(height: 6),
+        Text(sub, style: AppTextStyles.body1.copyWith(color: AppColors.textSecondary)),
       ],
     ),
   );
 
-  Widget _choice({required bool selected, required VoidCallback? onTap, required String title, required String sub, String? trailing}) =>
-      Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: AppSelectCard(
-          selected: selected,
-          onTap: onTap ?? () {},
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            child: Row(
-              children: [
-                Icon(
-                  selected ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
-                  size: 22,
-                  color: selected ? AppColors.primary : AppColors.textDisabled,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(title, style: AppTextStyles.body1.copyWith(fontSize: AppFontSize.buttonLg, fontWeight: FontWeight.w700)),
-                      const SizedBox(height: 2),
-                      Text(sub, style: AppTextStyles.body2),
-                    ],
-                  ),
-                ),
-                if (trailing != null) ...[
-                  const SizedBox(width: 8),
-                  Text(trailing, style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w600)),
-                ],
-              ],
-            ),
-          ),
-        ),
-      );
+  Widget _label(String t) => Padding(
+    padding: const EdgeInsets.only(top: 24, bottom: 10),
+    child: Text(t, style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700)),
+  );
 
-  /// 알바생 홈에 실제로 보일 모습 — 입력하는 대로 바뀐다 (광고 카드는 home_main_screen 카드와 같은 모양)
-  Widget _homePreview() {
-    Widget skeletonRow() => Container(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-      decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.border))),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(width: 140, height: 12, decoration: BoxDecoration(color: AppColors.bgMuted, borderRadius: BorderRadius.circular(4))),
-          const SizedBox(height: 8),
-          Container(width: 90, height: 10, decoration: BoxDecoration(color: AppColors.bgMuted, borderRadius: BorderRadius.circular(4))),
-        ],
+  Widget _field(String label, TextEditingController ctrl, {Key? key, String? hint, int? max, int lines = 1, TextInputType? type, ValueChanged<String>? onChanged}) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _label(label),
+      TextField(
+        key: key,
+        controller: ctrl,
+        maxLength: max,
+        maxLines: lines,
+        keyboardType: type,
+        onChanged: onChanged ?? (_) => _error == null ? null : setState(() => _error = null),
+        decoration: InputDecoration(hintText: hint, counterText: ''),
       ),
-    );
-    return ListenableBuilder(
-      listenable: Listenable.merge([_title, _subtitle]),
-      builder: (context, _) {
-        final title = _title.text.trim().isEmpty ? '주말 카페 홀서빙 급구' : _title.text.trim();
-        final sub = _subtitle.text.trim().isEmpty ? '일급 12만원 · 당일 지급' : _subtitle.text.trim();
-        return Padding(
-          padding: const EdgeInsets.only(top: 6, bottom: 6),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+    ],
+  );
+
+  Widget _option({required bool on, required VoidCallback? onTap, required String title, String? sub}) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Opacity(
+      opacity: onTap == null ? 0.5 : 1,
+      child: AppSelectCard(
+        selected: on,
+        onTap: onTap ?? () {},
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: Row(
             children: [
-              Text('알바생 홈에 이렇게 보여요', style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w600)),
-              const SizedBox(height: 8),
-              Container(
-                clipBehavior: Clip.antiAlias,
-                decoration: BoxDecoration(
-                  color: AppColors.bgCard,
-                  border: Border.all(color: AppColors.border),
-                  borderRadius: BorderRadius.circular(AppRadius.lg),
+              Icon(on ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded, size: 22, color: on ? AppColors.primary : AppColors.textDisabled),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700)),
+                    if (sub != null && sub.isNotEmpty) ...[const SizedBox(height: 2), Text(sub, style: AppTextStyles.body2)],
+                  ],
                 ),
-                child: _kind == 'home_banner'
-                    ? Column(
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.all(12),
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(AppRadius.md),
-                              child: AspectRatio(
-                                aspectRatio: 4,
-                                child: _image != null
-                                    ? Image.file(_image!, fit: BoxFit.cover)
-                                    : _existingImageUrl != null
-                                    ? Image.network('${_existingImageUrl!.startsWith('http') ? '' : baseUrl}$_existingImageUrl', fit: BoxFit.cover)
-                                    : _sampleBannerUrl != null
-                                    ? Stack(
-                                        fit: StackFit.expand,
-                                        children: [
-                                          Image.network(_sampleBannerUrl!, fit: BoxFit.cover,
-                                              errorBuilder: (_, _, _) => Container(color: AppColors.primaryLight)),
-                                          Positioned(
-                                            left: 6,
-                                            top: 6,
-                                            child: Container(
-                                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                              decoration: BoxDecoration(
-                                                color: Colors.black.withValues(alpha: 0.6),
-                                                borderRadius: BorderRadius.circular(AppRadius.xs),
-                                              ),
-                                              child: Text('지금 걸려 있는 배너 예시',
-                                                  style: AppTextStyles.caption.copyWith(color: Colors.white)),
-                                            ),
-                                          ),
-                                        ],
-                                      )
-                                    : Container(
-                                        color: AppColors.primaryLight,
-                                        alignment: Alignment.center,
-                                        child: Text(
-                                          '여기에 배너 이미지 (1600×400)',
-                                          style: AppTextStyles.body2.copyWith(
-                                            color: AppColors.textSecondary,
-                                          ),
-                                        ),
-                                      ),
-                              ),
-                            ),
-                          ),
-                          skeletonRow(),
-                          skeletonRow(),
-                        ],
-                      )
-                    : Column(
-                        children: [
-                          skeletonRow(),
-                          // 알바생 홈 공고 사이 광고 카드와 같은 모양
-                          Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-                            decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.border))),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text('파트너 채용 · 광고', style: AppTextStyles.jobMeta),
-                                const SizedBox(height: 5),
-                                Text(title,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700, height: 1.3)),
-                                const SizedBox(height: 3),
-                                Text(sub,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: AppTextStyles.jobMeta.copyWith(color: AppColors.textSecondary)),
-                              ],
-                            ),
-                          ),
-                          skeletonRow(),
-                        ],
-                      ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                _kind == 'home_banner'
-                    ? '알바생 홈 맨 위에 걸려요. 글자는 크고 짧게, 가게 이름과 급여를 넣으면 눈에 잘 띄어요.'
-                        '${_image == null && _existingImageUrl == null && _sampleBannerUrl != null ? ' 이미지를 고르면 예시 대신 내 배너가 보여요.' : ''}'
-                    : '알바생 홈 공고 사이에 나와요. 누르면 ${_destination == 'internal_job' ? '내 공고로' : '지원 페이지로'} 가요. 제목엔 하는 일과 급여를 함께 넣으세요.',
-                style: AppTextStyles.body2,
               ),
             ],
           ),
-        );
-      },
-    );
-  }
-
-  Widget _sectionTitle(String t) => Padding(
-    padding: const EdgeInsets.only(top: 12, bottom: 12),
-    child: Text(t, style: AppTextStyles.h3),
+        ),
+      ),
+    ),
   );
 
-  /// 내 신청 한 건 — 상태와 지금 할 일
-  Widget _requestCard(AdRequestSummary request) {
-    final status = _statusLabels[request.status] ?? request.status;
-    Widget? action;
-    if (request.status == 'changes_requested') {
-      action = AppHeadPill('고치기', onPressed: () => _edit(request));
-    } else if (request.status == 'content_approved') {
-      // 아이폰은 앱 결제 없이 문의로 결제를 안내한다 (대표 11-01)
-      action = Platform.isAndroid
-          ? AppHeadPill('결제하기', onPressed: _busy ? null : () => _buyAd(request))
-          : AppHeadPill('결제 문의하기', onPressed: () => _openInquiry(payFor: request));
-    }
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.fromLTRB(16, 12, 4, 12),
-      decoration: BoxDecoration(color: AppColors.bgMuted, borderRadius: BorderRadius.circular(AppRadius.md)),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(request.title, maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w600)),
-                const SizedBox(height: 2),
-                Text(
-                  status,
-                  style: AppTextStyles.body2.copyWith(
-                    color: AppColors.textSecondary,
-                    fontWeight: FontWeight.w600,
+  List<Widget> _listPage() => [
+    _head('내 광고', '알바생 홈에 30일 동안 걸려요'),
+    for (final r in _mine)
+      Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
+        decoration: BoxDecoration(color: AppColors.bgMuted, borderRadius: BorderRadius.circular(AppRadius.lg)),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(r.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 2),
+                  Text(
+                    [
+                      _statuses[r.status] ?? '확인 중',
+                      if (r.startAt != null && r.endAt != null) '${_monthDay(_ymd(_kst(r.startAt)))} ~ ${_monthDay(_ymd(_kst(r.endAt)))}',
+                    ].join(' · '),
+                    style: AppTextStyles.body2,
                   ),
-                ),
-                if (request.reviewNote?.isNotEmpty == true)
-                  Text(request.reviewNote!, style: AppTextStyles.body2),
-              ],
+                  if (r.reviewNote?.isNotEmpty == true) ...[
+                    const SizedBox(height: 4),
+                    Text(r.reviewNote!, style: AppTextStyles.body2.copyWith(color: AppColors.textPrimary)),
+                  ],
+                ],
+              ),
             ),
-          ),
-          if (action != null) action,
+            if (r.canPay) AppHeadPill('결제하기', onPressed: () => _continue(r, 3)),
+            if (r.canFix) AppHeadPill('고치기', onPressed: () => _continue(r, 1)),
+          ],
+        ),
+      ),
+  ];
+
+  List<Widget> _imagePage() => [
+    _head('광고 이미지를 올려 주세요', '알바생 홈에 30일 동안 걸려요'),
+    AppSegment<String>(
+      items: const [('img', '이미지 올리기'), ('txt', '글자로 만들기')],
+      value: _mode,
+      onChanged: (m) {
+        if (m == _mode) return;
+        setState(() => (_mode = m, _image = null, _error = null));
+        if (m == 'txt') _redraw();
+      },
+    ),
+    const SizedBox(height: 14),
+    if (_mode == 'img')
+      AppGrayButton(label: _hasImage ? '다른 이미지 고르기' : '이미지 고르기', height: 52, onPressed: _pickImage)
+    else ...[
+      _field('광고 제목', _title, key: const Key('ad_title'), hint: '예) 주말 홀서빙 모집', max: 16, onChanged: (_) => _redraw()),
+      _field('한 줄 설명', _sub, hint: '예) 일급 12만 원 · 당일 지급', max: 24, onChanged: (_) => _redraw()),
+      const SizedBox(height: 14),
+      Row(
+        children: [
+          for (final (name, color) in adColors)
+            Semantics(
+              button: true,
+              selected: _color == color,
+              label: '$name 바탕',
+              child: GestureDetector(
+                onTap: () {
+                  _color = color;
+                  _redraw();
+                },
+                child: Container(
+                  width: 44,
+                  height: 44,
+                  margin: const EdgeInsets.only(right: 10),
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: _color == color ? AppColors.primary : Colors.transparent, width: 2)),
+                  child: DecoratedBox(decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+                ),
+              ),
+            ),
         ],
       ),
-    );
+    ],
+    _label('알바생 홈에 이렇게 보여요'),
+    Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(border: Border.all(color: AppColors.border), borderRadius: BorderRadius.circular(AppRadius.lg)),
+      child: _banner(),
+    ),
+    if (_mode == 'img') ...[
+      const SizedBox(height: 8),
+      Text('가로로 긴 이미지가 좋아요. 글자는 크고 짧게 넣어 주세요.', style: AppTextStyles.body2),
+    ],
+  ];
+
+  List<Widget> _linkPage() => [
+    _head('누르면 어디로 갈까요?', '광고를 누른 알바생이 보게 될 화면이에요'),
+    for (final (key, label, hint) in _dests)
+      _option(on: _dest == key, title: label, sub: hint, onTap: () => setState(() => (_dest = key, _error = null))),
+    if (_dest == 'internal_job') ...[
+      _label('어느 공고로 받을까요?'),
+      if (_jobs.isEmpty)
+        Text('지금 모집 중인 공고가 없어요. 공고를 먼저 올리거나 다른 곳을 골라 주세요.', style: AppTextStyles.body2)
+      else ...[
+        for (final j in _jobs)
+          _option(
+            on: _jobId == j.id && adJobFits(j, _start),
+            title: j.title,
+            sub: adJobFits(j, _start) ? j.location : '근무가 ${_monthDay(j.endDate!)}에 끝나서 고를 수 없어요 · 광고는 ${_monthDay(adLastDay(_start))}까지',
+            onTap: adJobFits(j, _start) ? () => setState(() => (_jobId = j.id, _error = null)) : null,
+          ),
+        Text('광고가 걸린 30일 동안 공고도 함께 열려 있어요.', style: AppTextStyles.body2),
+      ],
+    ],
+    if (_dest == 'external_url') _field('주소', _url, key: const Key('ad_url'), hint: 'https://', max: 500, type: TextInputType.url),
+    if (_dest == 'intro_page') ...[
+      _field('소개 글', _desc, key: const Key('ad_desc'), hint: '어떤 가게이고 어떤 사람을 찾는지 적어 주세요', max: 2000, lines: 5),
+      _field('전화번호', _tel, hint: '광고를 누른 알바생에게 보여요', max: 14, type: TextInputType.phone),
+    ],
+  ];
+
+  List<Widget> _confirmPage() {
+    final dest = switch (_dest) {
+      'internal_job' => _jobs.where((j) => j.id == _jobId).firstOrNull?.title ?? '내 공고',
+      'external_url' => adUrl(_url.text) ?? '',
+      _ => '소개 페이지',
+    };
+    return [
+      _head('이대로 걸까요?', '내용을 확인한 뒤 자동으로 걸려요'),
+      _banner(),
+      _label('언제 시작할까요?'),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final (value, label) in adStartOptions(_start))
+            AppFilterPill(label, selected: _start == value, onTap: () => setState(() => (_start = value, _error = null))),
+        ],
+      ),
+      const SizedBox(height: 16),
+      for (final (k, v) in [('보이는 곳', '알바생 홈'), ('기간', '30일'), ('누르면', dest), ('금액', _paid ? '결제 완료' : _won)])
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(width: 92, child: Text(k, style: AppTextStyles.body1.copyWith(color: AppColors.textSecondary))),
+              Expanded(child: Text(v, textAlign: TextAlign.right, style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700))),
+            ],
+          ),
+        ),
+      const SizedBox(height: 8),
+      Text('걸 수 없는 내용이면 고칠 점을 먼저 알려 드리고, 그래도 어려우면 전액 돌려드려요. 지원자 수는 약속하지 않아요.', style: AppTextStyles.body2),
+    ];
   }
 
-  Widget _steps() {
-    final steps = [
-      '내용을 신청해요',
-      '운영팀이 검수해요',
-      Platform.isAndroid ? '앱에서 결제해요' : '문의로 결제를 안내해 드려요',
-      '시작일을 정하고 30일 동안 보여요',
-    ];
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: AppColors.bgMuted, borderRadius: BorderRadius.circular(AppRadius.lg)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('진행 순서', style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700)),
-          for (final (i, t) in steps.indexed)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text('${i + 1}. $t', style: AppTextStyles.body1),
-            ),
-          const SizedBox(height: 8),
-          Text('지원자 수나 채용은 보장하지 않아요. 노출·클릭 수는 볼 수 있어요.', style: AppTextStyles.body2),
-        ],
-      ),
-    );
-  }
+  List<Widget> _donePage() => [
+    const SizedBox(height: 24),
+    _head('광고를 등록했어요', '내용을 확인하고 ${_start.isEmpty ? '바로' : '${_monthDay(_start)}부터'} 30일 동안 걸어 드려요. 시작하면 알림을 보내 드릴게요.'),
+    _banner(),
+  ];
 
   @override
   Widget build(BuildContext context) {
-    if (_submitted)
+    const bar = AlbailjuAppBar(title: '광고 하기');
+    if (_loading) return const Scaffold(backgroundColor: AppColors.bgCard, appBar: bar, body: AppSkeletonList());
+    if (_loadError != null) {
       return Scaffold(
-        appBar: const AlbailjuAppBar(title: '광고 하기'),
-        body: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
+        backgroundColor: AppColors.bgCard,
+        appBar: bar,
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(_loadError!, style: AppTextStyles.body1),
+              AppTextLink('다시 시도', onPressed: () {
+                setState(() => _loading = true);
+                _load();
+              }),
+            ],
+          ),
+        ),
+      );
+    }
+    final page = switch (_step) { 0 => _listPage(), 1 => _imagePage(), 2 => _linkPage(), 3 => _confirmPage(), _ => _donePage() };
+    return PopScope(
+      canPop: !_busy && (_step == 0 || _step == 4 || (_step == 1 && _mine.isEmpty)),
+      onPopInvokedWithResult: (done, _) => done ? null : _back(),
+      child: Scaffold(
+        backgroundColor: AppColors.bgCard,
+        appBar: AlbailjuAppBar(title: _step >= 1 && _step <= 3 ? '광고 하기 $_step/3' : '광고 하기'),
+        body: SingleChildScrollView(
+          controller: _scroll,
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+          child: AbsorbPointer(
+            absorbing: _busy,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const SizedBox(height: 32),
-                Text('신청이 접수되었습니다', style: AppTextStyles.h2),
-                const SizedBox(height: 12),
-                Text(
-                  '검수가 끝나면 알림으로 알려 드려요. 고칠 점이 있으면 이 화면의 내 신청에서 다시 낼 수 있어요.',
-                  style: AppTextStyles.body1,
-                ),
-                const SizedBox(height: 24),
-                AppPrimaryButton(
-                  label: '내 신청 확인',
-                  onPressed: () async {
-                    await _reloadRequests();
-                    if (mounted) setState(() => _submitted = false);
-                  },
-                ),
-                AppTextLink('광고 문의하기', onPressed: () => _openInquiry()),
+                ...page,
+                if (_error != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 16),
+                    child: Semantics(liveRegion: true, child: Text(_error!, style: AppTextStyles.body2.copyWith(color: AppColors.error))),
+                  ),
               ],
             ),
           ),
         ),
-      );
-    final hasJobs = _jobs.isNotEmpty;
-    return Scaffold(
-      backgroundColor: AppColors.bgCard,
-      appBar: const AlbailjuAppBar(title: '광고 하기'),
-      body: SafeArea(
-        child: Form(
-          key: _formKey,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-            children: [
-              if (_requests.isNotEmpty) ...[
-                Text('내 신청', style: AppTextStyles.h3),
-                const SizedBox(height: 10),
-                for (final request in _requests) _requestCard(request),
-                Container(height: 8, margin: const EdgeInsets.symmetric(vertical: 20), color: AppColors.bgMuted),
-              ],
-              Text('알바생 홈에 30일 동안\n크게 보여 드려요', style: AppTextStyles.h1.copyWith(fontWeight: FontWeight.w700, height: 1.4)),
-              const SizedBox(height: 8),
-              Text('운영팀 검수를 거쳐 게시돼요', style: AppTextStyles.body1.copyWith(color: AppColors.textSecondary)),
-              const SizedBox(height: 12),
-              _sectionTitle('어디에 보일까요?'),
-              _choice(
-                selected: _kind == 'partner_recruit',
-                onTap: _editingId == null ? () => setState(() => _kind = 'partner_recruit') : null,
-                title: '채용 광고 카드',
-                sub: '알바생 홈 공고 사이에 크게 · 글만 쓰면 돼요',
-                trailing: _price('partner_recruit'),
-              ),
-              _choice(
-                selected: _kind == 'home_banner',
-                onTap: _editingId == null ? () => setState(() => _kind = 'home_banner') : null,
-                title: '홈 배너',
-                sub: '알바생 홈 맨 위 · 가로 이미지(1600×400)가 필요해요',
-                trailing: _price('home_banner'),
-              ),
-              _homePreview(),
-              _sectionTitle('지원은 어디로 받을까요?'),
-              _choice(
-                selected: _destination == 'internal_job',
-                onTap: () => setState(() {
-                  _destinationTouched = true;
-                  _destination = 'internal_job';
-                }),
-                title: '내 공고로 받기',
-                sub: hasJobs ? '앱에 올린 공고로 지원하고 채팅으로 이야기해요' : '게시 중인 공고가 있어야 해요',
-              ),
-              _choice(
-                selected: _destination == 'external_url',
-                onTap: () => setState(() {
-                  _destinationTouched = true;
-                  _destination = 'external_url';
-                }),
-                title: '회사 지원 페이지로 받기',
-                sub: '이미 쓰는 지원 페이지 주소로 보내요',
-              ),
-              if (_destination == 'internal_job') ...[
-                if (_jobsLoading)
-                  Text('게시 중인 공고 확인 중…', style: AppTextStyles.body2)
-                else if (_jobsFailed)
-                  AppTextLink('공고를 불러오지 못했어요. 다시 시도', onPressed: _refreshJobs)
-                else if (!hasJobs)
-                  Row(
-                    children: [
-                      Expanded(child: Text('게시 중인 공고가 없어요. 먼저 공고를 올려 주세요.', style: AppTextStyles.body2)),
-                      AppTextLink(
-                        '공고 올리기',
-                        onPressed: () => Navigator.pushReplacementNamed(context, '/post_job'),
-                      ),
-                    ],
-                  )
-                else ...[
-                  const SizedBox(height: 4),
-                  Text('어느 공고로 받을까요?', style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 4),
-                  for (final job in _jobs)
-                    InkWell(
-                      onTap: () => _pickJob(job),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 10),
-                        child: Row(
-                          children: [
-                            Icon(
-                              _jobId == job.id ? Icons.check_circle_rounded : Icons.circle_outlined,
-                              size: 22,
-                              color: _jobId == job.id ? AppColors.primary : AppColors.textDisabled,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(child: Text(job.title, style: AppTextStyles.body1)),
-                          ],
-                        ),
-                      ),
-                    ),
-                ],
-              ],
-              _sectionTitle('무엇을 보여 줄까요?'),
-              _field('가게·회사 이름', _company, key: const Key('ad_company_name')),
-              _field('제목', _title, key: const Key('ad_title'), hint: '예) 주말 카페 홀서빙 급구'),
-              _field('한 줄 설명', _subtitle, required: false, hint: '예) 일급 12만원 · 당일 지급'),
-              if (_kind == 'partner_recruit')
-                _field('상세 내용', _description, key: const Key('ad_description'), lines: 4, hint: '하는 일, 근무 시간, 지원 조건을 적어 주세요'),
-              if (_kind == 'home_banner')
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text('배너 이미지', style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w600)),
-                      const SizedBox(height: 8),
-                      Material(
-                        color: AppColors.bgMuted,
-                        borderRadius: BorderRadius.circular(AppRadius.md),
-                        clipBehavior: Clip.antiAlias,
-                        child: InkWell(
-                          onTap: _pickImage,
-                          child: AspectRatio(
-                            aspectRatio: 4,
-                            child: _image != null
-                                ? Image.file(_image!, fit: BoxFit.cover)
-                                : _existingImageUrl != null
-                                ? Image.network('${_existingImageUrl!.startsWith('http') ? '' : baseUrl}$_existingImageUrl', fit: BoxFit.cover)
-                                : Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      const Icon(Icons.add_photo_alternate_outlined, color: AppColors.textSecondary),
-                                      const SizedBox(height: 4),
-                                      Text('이미지 고르기 · 1600×400', style: AppTextStyles.body2),
-                                    ],
-                                  ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              if (_destination == 'external_url')
-                _field(
-                  '지원 페이지 주소',
-                  _url,
-                  key: const Key('ad_destination_url'),
-                  hint: 'https://',
-                  validator: (value) {
-                    final uri = Uri.tryParse(value?.trim() ?? '');
-                    return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty
-                        ? null
-                        : 'https://로 시작하는 지원 페이지 주소를 입력해 주세요.';
-                  },
-                ),
-              if (_error != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: Text(_error!, style: AppTextStyles.body2.copyWith(color: AppColors.error)),
-                ),
-              const SizedBox(height: 8),
-              _steps(),
-              Center(
-                child: AppTextLink('광고 문의하기', onPressed: () => _openInquiry(), gray: true),
-              ),
-              const SizedBox(height: 8),
-              AppPrimaryButton(label: '신청 내용 확인', height: 54, onPressed: _busy ? null : _preview),
-            ],
+        bottomNavigationBar: AppBottomBar(
+          child: AppPrimaryButton(
+            label: switch (_step) { 0 => '광고 등록하기', 1 || 2 => '다음', 3 => _paid ? '고쳐서 다시 내기' : _unsure != null ? '결제 다시 확인하기' : '$_won 결제하고 등록하기', _ => '내 광고 보기' },
+            loading: _busy,
+            onPressed: switch (_step) { 0 => _new, 1 || 2 => _next, 3 => _submit, _ => () => _go(0) },
           ),
         ),
       ),
