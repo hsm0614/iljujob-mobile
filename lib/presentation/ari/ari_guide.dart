@@ -6,7 +6,8 @@ import 'package:flutter/material.dart';
 import '../../config/app_theme.dart';
 import '../../data/services/ari_ask_service.dart';
 import '../../widget/app_ui.dart';
-import '../screens/client_screen/applicant_management_screen.dart' show ariOpenApplicantsJob;
+import '../screens/client_screen/applicant_management_screen.dart'
+    show ariOpenApplicantsJob;
 import 'ari_assignment_screen.dart';
 
 /// 아리가 화면에서 같이 해 주기(12-11 대표 "채팅 내려가서 도움 주는, 지금 제어하는 것처럼") — 시안 design/2026-12-11-ari-together.
@@ -43,9 +44,14 @@ class AriGuide extends ChangeNotifier {
   static bool get active => _current != null;
 
   /// [open]은 탭을 바꾸는 일(work_records · applicants)
-  static Future<void> start(NavigatorState nav, Map<String, dynamic> args, {required ValueChanged<String> open}) async {
+  static Future<void> start(
+    NavigatorState nav,
+    Map<String, dynamic> args, {
+    required ValueChanged<String> open,
+  }) async {
     final applicants = args['kind'] == 'applicants';
-    final id = int.tryParse('${args[applicants ? 'job_id' : 'id']}'), overlay = nav.overlay;
+    final id = int.tryParse('${args[applicants ? 'job_id' : 'id']}'),
+        overlay = nav.overlay;
     if (id == null || overlay == null) return;
     _current?.end();
     final g = _current = AriGuide._(overlay, args);
@@ -67,17 +73,30 @@ class AriGuide extends ChangeNotifier {
     await g.tap('rec_$id'); // 오늘·어제 근무면 그 줄을 짚는다(더 옛것은 목록에 없어 바로 연다)
     if (!g.going || !nav.mounted) return;
     g.say('${g.name}님 출퇴근을 적고 있어요', top: true);
-    nav.push(MaterialPageRoute<void>(builder: (_) => AriAssignmentScreen(id: id, guide: g)));
+    nav.push(
+      MaterialPageRoute<void>(
+        builder: (_) => AriAssignmentScreen(id: id, guide: g),
+      ),
+    );
   }
 
   /// 그 공고 지원자를 같이 보러 가는 중이면 그 안내를 넘겨받는다
   static AriGuide? forJob(int jobId) {
     final g = _current;
-    return g != null && g.going && g.args['kind'] == 'applicants' && '${g.args['job_id']}' == '$jobId' ? g : null;
+    return g != null &&
+            g.going &&
+            g.args['kind'] == 'applicants' &&
+            '${g.args['job_id']}' == '$jobId'
+        ? g
+        : null;
   }
 
   /// 같이 보기: 자리 하나를 짚고 말한다. 움직이는 건 사장님이 [다음 분]을 누를 때뿐이라 만져도 멈추지 않는다
-  void show(String t, {required String spot, required List<(String, VoidCallback)> actions}) {
+  void show(
+    String t, {
+    required String spot,
+    required List<(String, VoidCallback)> actions,
+  }) {
     if (!_live) return;
     auto = false;
     pointer = null;
@@ -87,7 +106,11 @@ class AriGuide extends ChangeNotifier {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final c = _spots[spot];
       if (c != null && c.mounted)
-        Scrollable.ensureVisible(c, alignment: 0.1, duration: const Duration(milliseconds: 300));
+        Scrollable.ensureVisible(
+          c,
+          alignment: 0.1,
+          duration: const Duration(milliseconds: 300),
+        );
     });
   }
 
@@ -117,7 +140,11 @@ class AriGuide extends ChangeNotifier {
     final c = _spots[spot];
     if (!going) return false;
     if (c == null || !c.mounted) return true;
-    await Scrollable.ensureVisible(c, alignment: 0.5, duration: const Duration(milliseconds: 250));
+    await Scrollable.ensureVisible(
+      c,
+      alignment: 0.5,
+      duration: const Duration(milliseconds: 250),
+    );
     if (!going || !c.mounted) return going;
     final box = c.findRenderObject();
     if (box is! RenderBox || !box.hasSize) return true;
@@ -147,7 +174,11 @@ class AriGuide extends ChangeNotifier {
   /// 사장님이 눌러 저장됐다 — 대화 속 카드도 '보냄'으로
   void saved() {
     if (args['msg'] != null && args['card'] != null) {
-      AriAskService.cardState(args['msg'], args['card'], 'sent').catchError((_) {});
+      AriAskService.cardState(
+        args['msg'],
+        args['card'],
+        'sent',
+      ).catchError((_) {});
     }
     end();
   }
@@ -203,13 +234,15 @@ class _AriSpotState extends State<AriSpot> {
   void didUpdateWidget(covariant AriSpot old) {
     super.didUpdateWidget(old);
     if (old.id == widget.id) return;
-    if (identical(AriGuide._spots[old.id], context)) AriGuide._spots.remove(old.id);
+    if (identical(AriGuide._spots[old.id], context))
+      AriGuide._spots.remove(old.id);
     AriGuide._spots[widget.id] = context;
   }
 
   @override
   void dispose() {
-    if (identical(AriGuide._spots[widget.id], context)) AriGuide._spots.remove(widget.id);
+    if (identical(AriGuide._spots[widget.id], context))
+      AriGuide._spots.remove(widget.id);
     super.dispose();
   }
 
@@ -218,15 +251,109 @@ class _AriSpotState extends State<AriSpot> {
     valueListenable: AriGuide._lit,
     child: widget.child,
     builder:
-        (_, lit, child) => DecoratedBox(
-          position: DecorationPosition.foreground,
-          decoration:
-              lit == widget.id
-                  ? BoxDecoration(
-                    borderRadius: BorderRadius.circular(AppRadius.md),
-                    border: Border.all(color: AppColors.primary, width: 3),
-                  )
-                  : const BoxDecoration(),
+        (_, lit, child) => lit == widget.id ? _Glow(child: child!) : child!,
+  );
+}
+
+/// 짚은 자리: 파란 테두리 + 바깥으로 숨 쉬는 빛(시안 design/2026-12-11-ari-together의 pu, 1.4초). 자리 크기는 그대로
+class _Glow extends StatefulWidget {
+  final Widget child;
+  const _Glow({required this.child});
+  @override
+  State<_Glow> createState() => _GlowState();
+}
+
+class _GlowState extends State<_Glow> with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 700),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    MediaQuery.of(context).disableAnimations
+        ? _c.value = 0.5
+        : _c.repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _c,
+    child: widget.child,
+    builder: (_, child) {
+      final t = Curves.easeInOut.transform(_c.value);
+      return DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          border: Border.all(color: AppColors.primary, width: 3),
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.primary.withValues(alpha: 0.14),
+              spreadRadius: 3 + 7 * t,
+              blurRadius: 0,
+            ),
+          ],
+        ),
+        child: child,
+      );
+    },
+  );
+}
+
+/// 아리가 움직이는 동안 살짝 통통 튄다(시안 bo)
+class _Bob extends StatefulWidget {
+  final bool on;
+  final Widget child;
+  const _Bob({required this.on, required this.child});
+  @override
+  State<_Bob> createState() => _BobState();
+}
+
+class _BobState extends State<_Bob> with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 450),
+  );
+
+  void _sync() {
+    final go = widget.on && !MediaQuery.of(context).disableAnimations;
+    if (go && !_c.isAnimating) _c.repeat(reverse: true);
+    if (!go && _c.isAnimating) _c.animateTo(0);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(covariant _Bob old) {
+    super.didUpdateWidget(old);
+    _sync();
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _c,
+    child: widget.child,
+    builder:
+        (_, child) => Transform.translate(
+          offset: Offset(0, -4 * Curves.easeInOut.transform(_c.value)),
           child: child,
         ),
   );
@@ -242,7 +369,8 @@ class _GuideLayer extends StatelessWidget {
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: g,
     builder: (context, _) {
-      final pad = MediaQuery.paddingOf(context), still = MediaQuery.of(context).disableAnimations;
+      final pad = MediaQuery.paddingOf(context),
+          still = MediaQuery.of(context).disableAnimations;
       if (g.hidden) return const SizedBox.shrink();
       final p = g.pointer;
       return Stack(
@@ -250,8 +378,8 @@ class _GuideLayer extends StatelessWidget {
           if (p != null)
             AnimatedPositioned(
               key: const ValueKey('pointer'),
-              duration: Duration(milliseconds: still ? 0 : 650),
-              curve: Curves.easeInOut,
+              duration: Duration(milliseconds: still ? 0 : 750),
+              curve: const Cubic(.4, 0, .2, 1),
               left: p.dx - _dot / 2,
               top: p.dy - _dot / 2,
               child: IgnorePointer(
@@ -275,66 +403,105 @@ class _GuideLayer extends StatelessWidget {
             right: 12,
             top: g.top ? pad.top + 8 : null,
             bottom: g.top ? null : pad.bottom + (g.actions.isEmpty ? 70 : 16),
-            child: Semantics(
-              liveRegion: true,
-              child: Material(
-                type: MaterialType.transparency,
-                child: Container(
-                  padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
-                  decoration: BoxDecoration(
-                    color: AppColors.bgCard,
-                    borderRadius: BorderRadius.circular(AppRadius.xl),
-                    border: Border.all(color: AppColors.border),
-                    boxShadow: AppShadows.cardElevated,
+            child: TweenAnimationBuilder<double>(
+              key: ValueKey(g.text),
+              tween: Tween(begin: still ? 1 : 0, end: 1),
+              duration: const Duration(milliseconds: 350),
+              curve: Curves.easeOutCubic,
+              builder:
+                  (_, t, child) => Opacity(
+                    opacity: t,
+                    child: Transform.translate(
+                      offset: Offset(0, 30 * (1 - t)),
+                      child: child,
+                    ),
                   ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          const Iljui(size: 32, mood: IljuiMood.happy),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              g.text,
-                              style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w600, height: 1.4),
+              child: Semantics(
+                liveRegion: true,
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: Container(
+                    padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+                    decoration: BoxDecoration(
+                      color: AppColors.bgCard,
+                      borderRadius: BorderRadius.circular(AppRadius.xl),
+                      border: Border.all(color: AppColors.border),
+                      boxShadow: AppShadows.cardElevated,
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            _Bob(
+                              on: g.auto,
+                              child: const Iljui(
+                                size: 32,
+                                mood: IljuiMood.happy,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                g.text,
+                                style: AppTextStyles.body1.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                  height: 1.4,
+                                ),
+                              ),
+                            ),
+                            // 움직이는 동안은 어디를 눌러도 멈춘다 — 이 버튼은 그걸 알려 주는 자리
+                            TextButton(
+                              onPressed:
+                                  g.auto
+                                      ? () => g.quit('멈췄어요. 직접 하셔도 돼요')
+                                      : g.end,
+                              child: Text(g.auto ? '멈추기' : '닫기'),
+                            ),
+                          ],
+                        ),
+                        if (g.actions.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(
+                              top: 8,
+                              bottom: 4,
+                              right: 6,
+                            ),
+                            child: Row(
+                              children: [
+                                for (final (i, (label, go))
+                                    in g.actions.indexed) ...[
+                                  if (i > 0) const SizedBox(width: 8),
+                                  Expanded(
+                                    child: SizedBox(
+                                      height: 44,
+                                      child:
+                                          i == g.actions.length - 1
+                                              ? FilledButton(
+                                                onPressed: go,
+                                                child: Text(
+                                                  label,
+                                                  maxLines: 1,
+                                                  softWrap: false,
+                                                ),
+                                              )
+                                              : OutlinedButton(
+                                                onPressed: go,
+                                                child: Text(
+                                                  label,
+                                                  maxLines: 1,
+                                                  softWrap: false,
+                                                ),
+                                              ),
+                                    ),
+                                  ),
+                                ],
+                              ],
                             ),
                           ),
-                          // 움직이는 동안은 어디를 눌러도 멈춘다 — 이 버튼은 그걸 알려 주는 자리
-                          TextButton(
-                            onPressed: g.auto ? () => g.quit('멈췄어요. 직접 하셔도 돼요') : g.end,
-                            child: Text(g.auto ? '멈추기' : '닫기'),
-                          ),
-                        ],
-                      ),
-                      if (g.actions.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 8, bottom: 4, right: 6),
-                          child: Row(
-                            children: [
-                              for (final (i, (label, go)) in g.actions.indexed) ...[
-                                if (i > 0) const SizedBox(width: 8),
-                                Expanded(
-                                  child: SizedBox(
-                                    height: 44,
-                                    child:
-                                        i == g.actions.length - 1
-                                            ? FilledButton(
-                                              onPressed: go,
-                                              child: Text(label, maxLines: 1, softWrap: false),
-                                            )
-                                            : OutlinedButton(
-                                              onPressed: go,
-                                              child: Text(label, maxLines: 1, softWrap: false),
-                                            ),
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
