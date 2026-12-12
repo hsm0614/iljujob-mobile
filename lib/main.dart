@@ -86,6 +86,7 @@ import 'package:iljujob/presentation/screens/force_update_screen.dart';
 import 'package:iljujob/presentation/vacancy/vacancy_recovery_screen.dart';
 import 'package:iljujob/presentation/vacancy/vacancy_offers_screen.dart';
 import 'package:iljujob/presentation/ari/ari_assignment_screen.dart';
+import 'package:iljujob/presentation/ari/ari_ask_sheet.dart' show showAriAskSheet;
 import 'package:iljujob/presentation/ari/ari_hiring_screens.dart';
 import 'package:iljujob/presentation/agent/job_rescue_screen.dart';
 import 'package:iljujob/presentation/agent/regulars_screen.dart';
@@ -604,6 +605,16 @@ bool _openVacancy(NavigatorState? nav, Map<String, dynamic> data) {
           data['route'] == 'ari_assignment') &&
       ariId != null) {
     nav?.push(MaterialPageRoute(builder: (_) => AriAssignmentScreen(id: ariId)));
+    return true;
+  }
+  // 일이 생긴 순간 알림(12-12 대표): 채팅 탭 위에 아리를 열고 그 질문에 바로 답하게 한다. 옛 앱은 아래 type대로 화면만 연다
+  final ask = '${data['ask'] ?? ''}';
+  if (ask.isNotEmpty && data['role'] == 'client' && nav != null) {
+    nav.pushNamedAndRemoveUntil('/client_main', (_) => false, arguments: {'initialTabIndex': 3});
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = navigatorKey.currentContext;
+      if (ctx != null && ctx.mounted) showAriAskSheet(ctx, first: ask);
+    });
     return true;
   }
   if (type == 'ari_owner_digest' || data['route'] == 'ari_home') {
