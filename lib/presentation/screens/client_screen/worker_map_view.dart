@@ -941,12 +941,10 @@ class _WorkerMapViewState extends State<WorkerMapView> {
     };
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
       builder:
-          (_) => SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-              child: Column(
+          (_) => AppSheetFrame(
+              body: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1020,14 +1018,19 @@ class _WorkerMapViewState extends State<WorkerMapView> {
                       ),
                     ),
                   ],
-                  const SizedBox(height: 16),
+                ],
+              ),
+              bottom: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   Row(
                     children: [
                       Expanded(
                         child: SizedBox(
-                          height: 52,
+                          height: 48,
                           child: AppGrayButton(
-                            height: 52,
+                            height: 48,
                             onPressed: () {
                               Navigator.pop(context);
                               Navigator.push(
@@ -1046,6 +1049,7 @@ class _WorkerMapViewState extends State<WorkerMapView> {
                       Expanded(
                         flex: 2,
                         child: AppPrimaryButton(
+                          height: 48,
                           label:
                               worker.alreadySent
                                   ? '발송 완료'
@@ -1072,7 +1076,6 @@ class _WorkerMapViewState extends State<WorkerMapView> {
                   ],
                 ],
               ),
-            ),
           ),
     );
   }
