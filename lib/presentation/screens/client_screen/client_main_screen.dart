@@ -558,18 +558,19 @@ class _ClientMainScreenState extends State<ClientMainScreen>
           height: 60,
           child: Row(
             children: [
-              AriSpot('nav_applicants', child: _navItem(
+              // 탭 칸은 Expanded라 아리 테두리(AriSpot) 바깥에서 폭을 나눈다(12-12 '지원자·근무' 칸 쏠림)
+              Expanded(child: AriSpot('nav_applicants', child: Row(children: [_navItem(
                 index: 0,
                 icon: Icons.people_alt_outlined,
                 activeIcon: Icons.people_alt_rounded,
                 label: '지원자',
-              )),
+              )]))),
               _att
-                  ? AriSpot('nav_work', child: AriAttendanceNavItem(
+                  ? Expanded(child: AriSpot('nav_work', child: Row(children: [AriAttendanceNavItem(
                     active: _selectedIndex == 1,
                     count: _todayTodos,
                     onTap: () => _onItemTapped(1),
-                  ))
+                  )])))
                   : _navItem(
                     index: 1,
                     icon: Icons.location_on_outlined,
