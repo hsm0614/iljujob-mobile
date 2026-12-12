@@ -1261,6 +1261,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      const AppSheetHandle(),
                       const AppSheetHeader('필터'),
                       Flexible(
                         child: SingleChildScrollView(
@@ -2058,6 +2059,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                   builder:
                       (_, scrollCtrl) => Column(
                           children: [
+                            const AppSheetHandle(),
                             const AppSheetHeader('AI 자연어 검색'),
                             Padding(
                               padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
@@ -2638,6 +2640,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                 shrinkWrap: true,
                 padding: const EdgeInsets.fromLTRB(0, 0, 0, 12),
                 children: [
+                  const AppSheetHandle(),
                   const AppSheetHeader('어디 공고를 볼까요?'),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -2806,6 +2809,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                const AppSheetHandle(),
                 const AppSheetHeader('정렬'),
                 for (final t in const ['추천순', '최신순', '거리순', '급여 높은 순'])
                   AppSheetTile(

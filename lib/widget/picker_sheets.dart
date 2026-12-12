@@ -48,6 +48,7 @@ Future<DateTime?> pickDateSheet(
               (ctx, set) => Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  const AppSheetHandle(),
                   AppSheetHeader(title),
                   const SizedBox(height: 4),
                   TableCalendar(
@@ -137,6 +138,7 @@ Future<List<DateTime>?> pickDatesSheet(
               (ctx, set) => Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  const AppSheetHandle(),
                   AppSheetHeader(title),
                   Text(
                     '${picked.length}/$max일 · 날짜를 누르면 넣고 빼요',
@@ -305,6 +307,7 @@ Future<TimeOfDay?> pickTimeSheet(
             return Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                const AppSheetHandle(),
                 AppSheetHeader(title),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
@@ -374,6 +377,7 @@ Future<(TimeOfDay, TimeOfDay)?> pickTimeRangeSheet(
             return Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                const AppSheetHandle(),
                 const AppSheetHeader('근무 시간'),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
@@ -504,6 +508,7 @@ Future<DateTime?> pickYmdPadSheet(
             return Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                const AppSheetHandle(),
                 AppSheetHeader(title),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),

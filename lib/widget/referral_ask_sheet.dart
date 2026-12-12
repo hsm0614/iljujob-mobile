@@ -5,7 +5,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:iljujob/config/constants.dart';
 import 'package:iljujob/data/services/authenticated_http_client.dart';
 import 'package:iljujob/data/services/screen_analytics_service.dart';
-import 'package:iljujob/widget/app_kit.dart';
 
 /// 가입 직후 "알바일주를 어디서 알게 되셨어요?" 한 번 누르기(12-01 대표).
 /// iPhone 설치는 애플이 사람 단위 출처를 주지 않아 자기신고로 메운다.

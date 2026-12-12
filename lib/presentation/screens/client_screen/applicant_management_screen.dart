@@ -937,6 +937,7 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                const AppSheetHandle(),
                 AppSheetHeader(title, subtitle: subtitle),
                 ...rows(ctx),
               ],

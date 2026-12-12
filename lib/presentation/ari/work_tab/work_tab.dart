@@ -356,6 +356,7 @@ class _WorkTabState extends State<WorkTab> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                const AppSheetHandle(),
                 const AppSheetHeader('달 고르기'),
                 for (final o in [-2, -1, 0, 1, 2])
                   Padding(
@@ -400,6 +401,7 @@ class _WorkTabState extends State<WorkTab> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                const AppSheetHandle(),
                 const AppSheetHeader('근무 칸'),
                 for (final (key, icon, title, sub) in [
                   if (currentSites.length > 1)
@@ -1424,6 +1426,7 @@ class _WorkTabState extends State<WorkTab> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                const AppSheetHandle(),
                 const AppSheetHeader('출근 방법'),
                 const AppRow(
                   leading: Icon(
