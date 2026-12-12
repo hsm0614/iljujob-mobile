@@ -549,6 +549,8 @@ const ariFactKeys = ['available', 'experience', 'distance_km', 'attendance'];
 const _factLabel = {
   'available': '가능 날짜',
   'experience': '경험',
+  'period': '일할 기간',
+  'health_cert': '보건증',
   'owner_question': '사장님 질문',
   'distance_km': '거리',
   'attendance': '지난 출근',
@@ -589,6 +591,10 @@ String ariAsOf(Object? raw) {
 
 List<AriFact> ariFacts(Map facts) {
   final keys = [...ariFactKeys];
+  // 일할 기간·보건증은 값이 있을 때만(대부분 비어 있어 '자료 부족'이 늘면 소음)
+  for (final k in ['health_cert', 'period']) {
+    if (facts[k] != null) keys.insert(2, k);
+  }
   if (facts['owner_question'] != null) keys.insert(2, 'owner_question');
   if (facts['cancels'] != null) keys.insert(0, 'cancels'); // 반복 취소는 목록 카드(두 칸만 보임)에서도 보이게 맨 앞
   final out = <AriFact>[];

@@ -5,6 +5,8 @@ const profileItems = <(String, String)>[
   ('available_days', '가능한 요일'),
   ('desired_work', '희망하는 일'),
   ('strengths', '나의 강점'),
+  ('has_experience', '경력'),
+  ('health_cert', '보건증'),
   ('gender', '성별'),
   ('introduction', '자기소개'),
   ('profile_image_url', '프로필 사진'),
@@ -19,8 +21,10 @@ bool _filled(Object? v) {
 }
 
 /// (완성 %, 아직 안 채운 첫 항목 이름 — 다 채웠으면 null)
-({int percent, String? next}) profileCompleteness(Map<String, dynamic> profile) {
-  final missing = [for (final (key, label) in profileItems) if (!_filled(profile[key])) label];
+({int percent, String? next}) profileCompleteness(Map<String, dynamic> profile, {bool hasExperienceEntries = false}) {
+  // 경력: 경력 기록이 있거나 '해 봤어요'(1). 보건증: 있/없음 어느 쪽이든 답했으면 채운 것(0도 답)
+  final p = {...profile, 'has_experience': hasExperienceEntries || '${profile['has_experience']}' == '1' ? 1 : null};
+  final missing = [for (final (key, label) in profileItems) if (!_filled(p[key])) label];
   final done = profileItems.length - missing.length;
   return (percent: (done * 100 / profileItems.length).round(), next: missing.isEmpty ? null : missing.first);
 }

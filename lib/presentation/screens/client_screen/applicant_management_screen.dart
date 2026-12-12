@@ -274,6 +274,46 @@ class JobApplicantGroup {
 
 // ─── 상수 ────────────────────────────────────────────────────────
 const int _jobsPerPage = 5;
+
+/// 지원자 카드 이름 아래 사실 알약. 순서: 가능 요일 · 경력 · 일할 기간 · 보건증 · 우리 앱 근무. 없으면 아무것도 안 그린다(자리도 없음).
+List<({String label, bool green})> applicantFactPills(Map<String, dynamic>? facts, {int max = 4}) {
+  if (facts == null) return const [];
+  String v(String k) {
+    final f = facts[k];
+    return f is Map ? '${f['value'] ?? ''}'.trim() : '';
+  }
+
+  final att = facts['attendance'];
+  final attended = att is Map ? (att['attended'] as num?)?.toInt() ?? 0 : 0;
+  final out = <({String label, bool green})>[
+    for (final k in ['available', 'experience', 'period'])
+      if (v(k).isNotEmpty) (label: v(k), green: false),
+    if (v('health_cert').isNotEmpty) (label: v('health_cert'), green: true),
+    if (attended > 0) (label: '우리 앱 $attended번 근무', green: false),
+  ];
+  return out.take(max).toList();
+}
+
+class ApplicantFactsLine extends StatelessWidget {
+  final Map<String, dynamic>? facts;
+  const ApplicantFactsLine(this.facts, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final pills = applicantFactPills(facts);
+    if (pills.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: [
+          for (final p in pills) JobSignalBadge(label: p.label, signal: p.green ? JobSignal.trust : JobSignal.plain),
+        ],
+      ),
+    );
+  }
+}
 const int _applicantsPreview = 3;
 
 // ─── 화면 ────────────────────────────────────────────────────────
@@ -1413,6 +1453,7 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
                   ),
                   const SizedBox(height: 2),
                   Text(meta, style: AppTextStyles.body2),
+                  ApplicantFactsLine(applicant.facts),
                   if (!selecting) ...[
                     ApplicantActions(
                       onPropose: canPropose ? () {
