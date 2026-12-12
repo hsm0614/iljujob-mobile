@@ -18,6 +18,7 @@ import '../../../config/app_theme.dart';
 import '../../../widget/app_kit.dart';
 import '../../../widget/app_ui.dart';
 import 'package:iljujob/data/services/ai_consent.dart';
+import 'package:iljujob/presentation/screens/worker_screen/quick_resume_sheet.dart';
 
 // =====================
 // 알바일주 색상 팔레트 (worker_calendar_screen과 통일)
@@ -171,6 +172,9 @@ class _EditWorkerProfileScreenState extends State<EditWorkerProfileScreen> {
   List<String> _selectedWorks = [];
   List<String> _selectedStrengths = [];
   List<String> _selectedDays = [];
+  String? _period; // day | week | month
+  int? _healthCert; // 1 있음 · 0 없음 · null 안 답함
+  String? _healthUntil; // YYYY-MM-DD
   List<String> _selectedTimes = [];
 
   // ── 삭제 진행 중 ID 셋
@@ -284,6 +288,9 @@ class _EditWorkerProfileScreenState extends State<EditWorkerProfileScreen> {
         _selectedWorks = _parseList(data['desired_work']);
         _selectedStrengths = _parseList(data['strengths']);
         _selectedDays = _parseList(data['available_days']);
+        _period = resumePeriods.containsKey('${data['desired_period']}') ? '${data['desired_period']}' : null;
+        _healthCert = data['health_cert'] == null ? null : ('${data['health_cert']}' == '1' ? 1 : 0);
+        _healthUntil = data['health_cert_until'] == null ? null : '${data['health_cert_until']}'.split('T').first;
         _selectedTimes = _parseList(data['available_times']);
         _introductionCtrl.text = (data['introduction'] ?? '').toString();
         _experienceCtrl.text = (data['experience'] ?? '').toString();
@@ -392,6 +399,9 @@ class _EditWorkerProfileScreenState extends State<EditWorkerProfileScreen> {
       'introduction': _introductionCtrl.text.trim(),
       'experience': _experienceCtrl.text.trim(),
       'resume_consent': _resumeConsent ? 1 : 0,
+      'desired_period': _period,
+      'health_cert': _healthCert,
+      'health_cert_until': _healthCert == 1 ? _healthUntil : null,
     };
 
     final res = await AuthenticatedHttpClient.postJson(
@@ -1010,6 +1020,19 @@ class _EditWorkerProfileScreenState extends State<EditWorkerProfileScreen> {
   // 2026-10 리디자인: 떠 있는 그림자 카드 → 화면 폭 흰 블록, 블록 사이는 회색 바탕 8px (마이와 같은 문법)
   BoxDecoration _cardDeco() => const BoxDecoration(color: kCard);
 
+  Future<void> _pickHealthUntil() async {
+    final now = DateTime.now();
+    final d = await pickDateSheet(
+      context,
+      title: '보건증은 언제까지예요?',
+      firstDate: DateTime(now.year - 1, 1, 1),
+      lastDate: DateTime(now.year + 3, 12, 31),
+      initial: _healthUntil == null ? null : DateTime.tryParse(_healthUntil!),
+    );
+    if (d == null || !mounted) return;
+    setState(() => _healthUntil = '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}');
+  }
+
   Widget _sectionTitle(String title, {String? sub}) {
     return Padding(
       padding: const EdgeInsets.only(top: 16, bottom: 10),
@@ -1473,6 +1496,36 @@ class _EditWorkerProfileScreenState extends State<EditWorkerProfileScreen> {
                       ),
                     ],
                   ),
+                ),
+
+                // 일할 기간
+                _sectionTitle('일할 기간', sub: '한 번 더 누르면 풀려요'),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final e in resumePeriods.entries)
+                      _pillChip(e.value, _period == e.key, () => setState(() => _period = _period == e.key ? null : e.key)),
+                  ],
+                ),
+
+                // 보건증
+                _sectionTitle('보건증'),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    _pillChip('있어요', _healthCert == 1, () => setState(() => _healthCert = _healthCert == 1 ? null : 1)),
+                    _pillChip('없어요', _healthCert == 0, () => setState(() => _healthCert = _healthCert == 0 ? null : 0)),
+                    if (_healthCert == 1)
+                      AppTextLink(
+                        _healthUntil == null
+                            ? '언제까지인지 적기 (선택)'
+                            : '${_healthUntil!.substring(0, 4)}년 ${int.parse(_healthUntil!.substring(5, 7))}월까지',
+                        onPressed: _pickHealthUntil,
+                      ),
+                  ],
                 ),
 
                 // 근무 가능시간
