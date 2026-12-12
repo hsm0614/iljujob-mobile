@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:iljujob/widget/app_motion.dart';
 import 'package:iljujob/utils/chat_stage.dart';
 import 'package:iljujob/widget/app_ui.dart';
+import 'package:iljujob/utils/apply_cancel.dart';
 import 'package:iljujob/widget/app_kit.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
@@ -416,15 +417,7 @@ class _ChatListScreenState extends State<ChatListScreen>
       );
 
       if (response.statusCode == 200) {
-        String message = '지원을 취소했어요.';
-        try {
-          final data = jsonDecode(response.body);
-          if (data is Map && data['message'] is String) {
-            message = data['message'];
-          }
-        } catch (_) {}
-
-        _showSnackbar(message);
+        if (mounted) await showApplyCancelResult(context, response.body);
         await _fetchChatRooms();
       } else {
         String message = Msg.applyCancelFailed;
@@ -1403,16 +1396,16 @@ class CancelApplicationDialog extends StatelessWidget {
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Row(
-                children: const [
-                  Icon(
+                children: [
+                  const Icon(
                     Icons.info_outline_rounded,
                     size: 16,
                     color: AppColors.textTertiary,
                   ),
-                  SizedBox(width: 6),
+                  const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      '취소 이후에는 채팅만 남고,\n해당 공고와의 매칭은 해제됩니다.',
+                      '취소 이후에는 채팅만 남고,\n해당 공고와의 매칭은 해제됩니다.\n$applyCancelRule',
                       style: TextStyle(
                         fontSize: AppFontSize.meta,
                         height: 1.4,

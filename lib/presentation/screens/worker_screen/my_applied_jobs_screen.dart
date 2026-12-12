@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:iljujob/config/app_theme.dart';
 import 'package:iljujob/widget/app_kit.dart';
 import 'package:iljujob/widget/app_ui.dart';
+import 'package:iljujob/utils/apply_cancel.dart';
 import 'package:iljujob/widget/app_toss.dart';
 import 'package:iljujob/utils/apply_stage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -482,7 +483,7 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
     final confirmed = await showAppSheet(
       context,
       title: '이 공고 지원을 취소할까요?',
-      message: '취소한 지원은 되돌릴 수 없어요. 다시 하려면 새로 지원해야 해요.',
+      message: '취소한 지원은 되돌릴 수 없어요. 다시 하려면 새로 지원해야 해요.\n$applyCancelRule',
       confirmLabel: '지원 취소',
       cancelLabel: '닫기',
       destructive: true,
@@ -512,9 +513,7 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
 
       if (res.statusCode == 200) {
         if (!mounted) return;
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('지원을 취소했어요.')));
+        await showApplyCancelResult(context, res.body);
         await _loadAppliedJobs();
         _applyFilters();
       } else {

@@ -161,4 +161,10 @@ void main() {
       expect(find.text('알바생이 날짜마다 답해요. 날짜를 누르면 자세히 볼 수 있어요.'), findsOneWidget);
     });
   });
+
+  test('7일 안 반복 취소는 사실 칸 맨 앞에 — 목록 카드에서도 보이게', () {
+    final f = ariFacts({'cancels': {'value': 3}, 'attendance': {'attended': 2, 'total': 2}});
+    expect((f.first.label, f.first.value), ('지원 취소', '최근 7일 3번 취소했어요'));
+    expect(ariFacts({}).any((x) => x.label == '지원 취소'), isFalse);
+  });
 }

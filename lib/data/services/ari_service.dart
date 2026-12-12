@@ -552,6 +552,7 @@ const _factLabel = {
   'owner_question': '사장님 질문',
   'distance_km': '거리',
   'attendance': '지난 출근',
+  'cancels': '지원 취소',
 };
 
 /// (이름, 값, 확인 시점, 가림). 값이 null 이면 자료 부족. masked = 서버가 나이·성별·외모 표현을 '(가림)'으로 바꾼 칸
@@ -562,6 +563,7 @@ String _factValue(String key, Map f) {
     final v = (f['value'] as num?)?.toDouble();
     return v == null ? '' : '${v < 10 ? v.toStringAsFixed(1) : v.round()}km';
   }
+  if (key == 'cancels') return '최근 7일 ${f['value']}번 취소했어요';
   if (key == 'attendance') {
     final total = (f['total'] as num?)?.toInt() ?? 0;
     return total == 0
@@ -588,6 +590,7 @@ String ariAsOf(Object? raw) {
 List<AriFact> ariFacts(Map facts) {
   final keys = [...ariFactKeys];
   if (facts['owner_question'] != null) keys.insert(2, 'owner_question');
+  if (facts['cancels'] != null) keys.insert(0, 'cancels'); // 반복 취소는 목록 카드(두 칸만 보임)에서도 보이게 맨 앞
   final out = <AriFact>[];
   for (final k in keys) {
     final f = facts[k];

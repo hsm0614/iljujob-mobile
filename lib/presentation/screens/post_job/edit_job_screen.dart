@@ -1,5 +1,5 @@
 import 'dart:io';
-import 'package:iljujob/utils/condition_guard.dart' show minWageOn, wonText;
+import 'package:iljujob/utils/condition_guard.dart' show minWageOn;
 import 'package:iljujob/widget/app_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:iljujob/widget/app_kit.dart';
