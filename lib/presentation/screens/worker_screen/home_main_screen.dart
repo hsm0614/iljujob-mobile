@@ -2054,7 +2054,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                   child: DraggableScrollableSheet(
                   expand: false,
                   initialChildSize: 0.85,
-                  maxChildSize: 0.95,
+                  maxChildSize: 0.85,
                   minChildSize: 0.5,
                   builder:
                       (_, scrollCtrl) => Column(

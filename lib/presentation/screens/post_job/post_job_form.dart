@@ -1276,7 +1276,7 @@ class _PostJobFormState extends State<PostJobForm>
       enableDrag: false,
       builder:
           (ctx) => SizedBox(
-            height: MediaQuery.of(ctx).size.height * 0.9,
+            height: MediaQuery.of(ctx).size.height * 0.85,
             child: Column(
               children: [
                 const AppSheetHandle(),
