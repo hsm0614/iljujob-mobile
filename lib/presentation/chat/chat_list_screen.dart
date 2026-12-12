@@ -5,7 +5,6 @@ import 'package:iljujob/widget/app_motion.dart';
 import 'package:iljujob/utils/chat_stage.dart';
 import 'package:iljujob/widget/app_ui.dart';
 import 'package:iljujob/utils/apply_cancel.dart';
-import 'package:iljujob/widget/app_kit.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
 import 'package:intl/intl.dart';

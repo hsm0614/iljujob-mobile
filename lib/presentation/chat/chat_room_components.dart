@@ -12,7 +12,6 @@ import 'package:iljujob/presentation/chat/chat_image_screen.dart';
 import '../../config/app_theme.dart';
 import '../../widget/app_motion.dart';
 import '../../widget/app_ui.dart' show Iljui, keepWords;
-import '../../widget/app_kit.dart' show AppGrayButton;
 
 // ─────────────────────────────────────────────
 // 채팅 이미지 버블
