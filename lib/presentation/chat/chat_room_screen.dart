@@ -33,6 +33,7 @@ import 'package:iljujob/utiles/keyboard_mode.dart';
 import 'chat_room_controller.dart';
 import 'checkin_request_sheet.dart';
 import 'chat_room_components.dart';
+import '../../utils/apply_cancel.dart';
 import 'chat_room_job_panel.dart';
 import 'schedule_end_sheet.dart';
 import 'message_list.dart';
@@ -766,53 +767,17 @@ class _ChatRoomViewState extends State<ChatRoomView> {
       return;
     }
     if (status == 'cancelled') {
-      final ok = await showDialog<bool>(
-        context: context,
-        builder:
-            (_) => AlertDialog(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-              // 걱정 일주이(12-07) — 혼내지 않고 같이 걱정한다
-              title: const Row(
-                children: [
-                  Iljui(size: 40, mood: IljuiMood.worried, motion: IljuiMotion.shake),
-                  SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      '이 근무에 못 가시나요?',
-                      style: TextStyle(
-                        fontSize: AppFontSize.buttonLg, fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              content: const Text(
-                '사장님에게 바로 알려요.\n수락 후 취소하면 활동 점수가 3점 깎여요.',
-                style: TextStyle(
-              fontSize: AppFontSize.button, color: AppColors.textSecondary,
-            ),
-              ),
-              actions: [
-                AppTextLink(
-                  '닫기',
-                  gray: true,
-                  onPressed: () => Navigator.pop(context, false),
-                ),
-                TextButton(
-                  onPressed: () => Navigator.pop(context, true),
-                  child: const Text(
-                    '못 가요',
-                    style: TextStyle(
-                  color: AppColors.error, fontWeight: FontWeight.w700,
-                ),
-                  ),
-                ),
-              ],
-            ),
+      // 걱정 일주이(12-07) — 혼내지 않고 같이 걱정한다
+      final ok = await showAppSheet(
+        context,
+        title: '이 근무에 못 가시나요?',
+        message: '사장님에게 바로 알려요.\n수락 후 취소하면 활동 점수가 3점 깎여요.',
+        confirmLabel: '못 가요',
+        cancelLabel: '닫기',
+        destructive: true,
+        child: const Center(child: Iljui(size: 40, mood: IljuiMood.worried, motion: IljuiMotion.shake)),
       );
-      if (ok != true) return;
+      if (!ok) return;
     }
     await ctrl.respondToWorkConfirmation(confirm, status);
     // 전날 [갈게요] — 화이팅 일주이로 받아 준다(12-07 알바생 순간들). 실패면 상태가 안 바뀌어 그냥 지나간다
@@ -1052,13 +1017,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
       _showCancelBlockedByCalendarDialog(ctrl);
       return;
     }
-    final confirmed =
-        await showDialog<bool>(
-          context: context,
-          barrierDismissible: false,
-          builder: (_) => const CancelApplicationDialog(),
-        ) ??
-        false;
+    final confirmed = await showApplyCancelConfirm(context);
     if (!confirmed) return;
     await ctrl.cancelApplication();
   }

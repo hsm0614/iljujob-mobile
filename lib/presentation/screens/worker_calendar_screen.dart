@@ -1706,7 +1706,7 @@ class _SessionEditSheetState extends State<SessionEditSheet> {
       expand: false,
       initialChildSize: 0.78,
       minChildSize: 0.45,
-      maxChildSize: 0.95,
+      maxChildSize: 0.85,
       builder: (context, scrollController) {
         return Container(
           // ✅ 키보드가 올라오면 sheet 내용이 밀리도록 내부에서 패딩 처리

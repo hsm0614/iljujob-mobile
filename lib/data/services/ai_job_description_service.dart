@@ -294,7 +294,7 @@ class _AIJobDescriptionWidgetState extends State<AIJobDescriptionWidget> {
   Widget build(BuildContext context) {
     final content = generatedContent;
     final issues = qualityReport?.issues ?? const <String>[];
-    // 시트 바탕·모서리·손잡이는 테마(#719) — 여기선 내용만
+    // 시트 바탕·모서리는 테마(#719), 손잡이는 여기서
     return Material(
       color: AppColors.bgCard,
       child: SafeArea(
@@ -305,20 +305,12 @@ class _AIJobDescriptionWidgetState extends State<AIJobDescriptionWidget> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  const Expanded(child: Text('공고문 대신 써 드려요', style: AppTextStyles.h2)),
-                  if (widget.onClose != null)
-                    IconButton(
-                      tooltip: '닫기',
-                      onPressed: widget.onClose,
-                      icon: const Icon(Icons.close_rounded, color: AppColors.textSecondary),
-                    ),
-                ],
-              ),
-              Text(
-                content == null ? '앞에서 입력한 내용으로 써요. 받아 보고 고칠 수 있어요.' : '마음에 들면 넣고, 아니면 다시 써 볼 수 있어요.',
-                style: AppTextStyles.body2,
+              const Center(child: AppSheetHandle()),
+              AppSheetHeader(
+                '공고문 대신 써 드려요',
+                subtitle: content == null ? '앞에서 입력한 내용으로 써요. 받아 보고 고칠 수 있어요.' : '마음에 들면 넣고, 아니면 다시 써 볼 수 있어요.',
+                stacked: true,
+                padding: const EdgeInsets.fromLTRB(0, 6, 0, 4),
               ),
               const SizedBox(height: 20),
               if (content != null) ...[

@@ -75,7 +75,7 @@ class _JobInsightSheetState extends State<JobInsightSheet> {
       expand: false,
       initialChildSize: 0.65,
       minChildSize: 0.4,
-      maxChildSize: 0.92,
+      maxChildSize: 0.85,
       builder:
           (_, ctrl) => Column(
             children: [

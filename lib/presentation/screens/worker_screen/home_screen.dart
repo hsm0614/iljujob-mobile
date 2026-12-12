@@ -487,9 +487,9 @@ class _HomeScreenState extends State<HomeScreen> {
       builder:
           (ctx) => DraggableScrollableSheet(
             expand: false,
-            initialChildSize: 0.88,
+            initialChildSize: 0.85,
             minChildSize: 0.55,
-            maxChildSize: 0.96,
+            maxChildSize: 0.85,
             builder:
                 (context, scrollController) => _RecommendSheet(
                   api: _aiApi,
