@@ -135,14 +135,18 @@ void main() {
     expect(await dismissed, isNull);
   });
 
-  testWidgets('단일 시간 선택은 확인한 시각을 10분 단위로 돌려준다', (t) async {
+  testWidgets('단일 시간 선택은 손잡이가 있고 숫자판으로 누른 시각을 돌려준다', (t) async {
     final ctx = await _host(t);
     final selected = pickTimeSheet(ctx, initial: const TimeOfDay(hour: 10, minute: 58));
     await t.pumpAndSettle();
     expect(find.byType(AppSheetHandle), findsOneWidget);
-    await t.tap(find.text('선택 완료'));
+    for (final d in ['1', '5', '3', '0']) {
+      await t.tap(find.text(d));
+    }
     await t.pumpAndSettle();
-    expect(await selected, const TimeOfDay(hour: 11, minute: 0));
+    await t.tap(find.textContaining('로 정하기'));
+    await t.pumpAndSettle();
+    expect(await selected, const TimeOfDay(hour: 15, minute: 30));
   });
 
   testWidgets('근무 시간 시트: 확인 = (시작, 종료)', (t) async {
