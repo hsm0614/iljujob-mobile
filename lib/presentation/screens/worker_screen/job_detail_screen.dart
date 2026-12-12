@@ -1,5 +1,6 @@
 import 'package:iljujob/utils/profile_completeness.dart';
 import 'dart:convert';
+import 'package:iljujob/presentation/screens/worker_screen/quick_resume_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:iljujob/widget/job_description_text.dart';
 import 'package:iljujob/widget/app_motion.dart';
@@ -747,6 +748,9 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
       return; // 정지면 토스트 띄우고 중단
     }
 
+    // 0-1) 사장님이 먼저 보는 4가지 — 비어 있으면 한 번 묻는다. 시트를 닫으면 지원 취소
+    if (!await ensureQuickResume(context) || !mounted) return;
+
     // 1) 기본 검증
     final prefs = await SharedPreferences.getInstance();
     final workerId = prefs.getInt('userId');
@@ -915,6 +919,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
     final s = _suspension ??
         const SuspensionState(suspendedType: null, suspendedUntil: null, suspendedReason: null);
     if (!guardSuspended(context, s)) return;
+    if (!await ensureQuickResume(context) || !mounted) return;
     final params = {'job_id': widget.job.id, 'category': widget.job.category, 'channel': 'phone'};
     ScreenAnalyticsService.instance.logEvent('worker_apply_tap', params: params);
     final prefs = await SharedPreferences.getInstance();
