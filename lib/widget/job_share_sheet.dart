@@ -28,7 +28,7 @@ String _when(Job job) => [
 String _pay(Job job) => formatJobPay(job.pay, job.payType, includeType: true);
 
 String _message(Job job, String channel) => [
-  '[알바 구해요] ${job.title}',
+  '[사람 구해요] ${job.title}',
   [_pay(job), _when(job)].where((s) => s.isNotEmpty).join(' · '),
   if (job.regionLabel.isNotEmpty) job.regionLabel,
   '지원하기: ${jobShareLink(job, channel)}',
@@ -379,7 +379,7 @@ class _ShareCardScreenState extends State<_ShareCardScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('알바 구해요', style: AppTextStyles.h1.copyWith(fontSize: AppFontSize.display)),
+                          Text('사람 구해요', style: AppTextStyles.h1.copyWith(fontSize: AppFontSize.display)),
                           const SizedBox(height: 10),
                           Text(job.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: AppTextStyles.body1.copyWith(color: AppColors.textBody)),
                           const SizedBox(height: 14),

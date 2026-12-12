@@ -1963,7 +1963,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
             primary: true,
             icon: Icons.description_outlined,
             title: '공고 올리기',
-            sub: freeRemaining == null ? '하루·단기 알바를 구해요' : '하루·단기 알바를 구해요 · 이번 달 무료 $freeRemaining회',
+            sub: freeRemaining == null ? '필요한 사람을 구해요' : '필요한 사람을 구해요 · 이번 달 무료 $freeRemaining회',
             onTap: _goToPostJobFlow,
           ),
           if (adEntryOn.value) ...[

@@ -2258,10 +2258,10 @@ class _HomeMainScreenState extends State<HomeMainScreen>
   }
 
   String _distanceHint(double km) {
-    if (km <= 2.0) return '집 앞 알바 거리 (도보 10분 내외)';
+    if (km <= 2.0) return '집 앞 거리 (도보 10분 내외)';
     if (km <= 5.0) return '동네 생활권 거리 (도보 30분 / 차로 10분)';
     if (km <= 10.0) return '퇴근 후도 무난한 거리 (차로 15~20분)';
-    if (km <= 20.0) return '주말 알바 당일치기 거리 (차로 30분대)';
+    if (km <= 20.0) return '주말에도 다녀올 만한 거리 (차로 30분대)';
     return '원거리 이동이 필요한 범위 (차로 1시간 내외)';
   }
 

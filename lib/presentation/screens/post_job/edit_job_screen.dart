@@ -987,7 +987,7 @@ class _EditJobScreenState extends State<EditJobScreen> {
                           controller: _title,
                           decoration: _inputDeco(
                             '제목',
-                            hint: '예: 물류 피킹 단기 알바 모집',
+                            hint: '예: 물류 피킹 담당자 모집',
                             suffix:
                                 _title.text.isEmpty
                                     ? null

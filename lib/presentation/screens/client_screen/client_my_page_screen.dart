@@ -364,7 +364,7 @@ class _ClientMyPageScreenState extends State<ClientMyPageScreen> {
                     ? null
                     : () async {
                         await Clipboard.setData(ClipboardData(
-                            text: '알바일주에서 단기 알바 구하고 있어요. 가입할 때 추천인에 제 번호 $myPhone 를 넣고 공고를 올리면 우리 둘 다 바로 공개 이용권 1장을 받아요. https://albailju.co.kr/app?src=owner_referral'));
+                            text: '알바일주에서 함께 일할 사람을 구하고 있어요. 가입할 때 추천인에 제 번호 $myPhone 를 넣고 공고를 올리면 우리 둘 다 바로 공개 이용권 1장을 받아요. https://albailju.co.kr/app?src=owner_referral'));
                         setSheet(() => notice = '복사했어요. 카톡·문자에 붙여 넣어 보내 주세요.');
                       },
               ),

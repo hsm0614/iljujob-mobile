@@ -39,7 +39,7 @@ class OnboardingScreen extends StatelessWidget {
                   style: AppTextStyles.h2.copyWith(fontSize: AppFontSize.h1, height: 1.35),
                 ),
                 const SizedBox(height: 8),
-                Text('일급·주급 단기 알바', style: AppTextStyles.body1.copyWith(color: AppColors.textBody)),
+                Text('하루부터 장기까지, 내게 맞는 일자리', style: AppTextStyles.body1.copyWith(color: AppColors.textBody)),
                 SizedBox(height: size.height * 0.06),
                 Text(
                   '어떻게 쓰실 건가요?',
@@ -47,7 +47,7 @@ class OnboardingScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 12),
                 _RoleRow(
-                  title: '알바를 찾아요',
+                  title: '일자리를 찾아요',
                   subtitle: '내 근처 일급·주급 공고 보고 지원',
                   onTap: () => Navigator.pushNamed(context, '/signup-choice'),
                 ),

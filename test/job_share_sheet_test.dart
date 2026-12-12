@@ -44,7 +44,7 @@ void main() {
       await tester.ensureVisible(find.text(card));
       await tester.tap(find.text(card));
       await tester.pumpAndSettle();
-      expect(find.text('알바 구해요'), findsOneWidget);
+      expect(find.text('사람 구해요'), findsOneWidget);
       expect(find.text('일급 130,000원'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });

@@ -755,7 +755,7 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
       message:
           forBookmark
               ? '마음에 드는 공고를 하트로 저장해두면\n나중에 빠르게 다시 볼 수 있어요.'
-              : '지금 바로 동네 알바를 찾아볼까요?',
+              : '지금 바로 동네 일자리를 찾아볼까요?',
       actionLabel: '공고 보러 가기',
       // 예전엔 popUntil(isFirst)였는데 탭 안이라 아무 일도 안 일어났다
       onAction:

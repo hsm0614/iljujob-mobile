@@ -1264,7 +1264,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
         const SizedBox(height: 16),
         const Divider(height: 1),
         const SizedBox(height: 12),
-        const Text('알바 후기', style: AppTextStyles.h3),
+        const Text('근무 후기', style: AppTextStyles.h3),
         const SizedBox(height: 10),
 
         // 🔹 태그 시각화
@@ -2058,7 +2058,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
 
             if (((clientProfile?['worked_with_count'] as num?) ?? 0) > 0) ...[
               const SizedBox(height: 12),
-              Text('알바일주에서 알바 ${clientProfile!['worked_with_count']}명과 함께 일했어요',
+              Text('알바일주에서 ${clientProfile!['worked_with_count']}명과 함께 일했어요',
                   style: AppTextStyles.body2.copyWith(fontSize: AppFontSize.button, color: AppColors.textPrimary)),
             ],
             // 이 회사의 다른 공고. 예전 '등록한 공고 0 · 채용 확정 0' 타일은 서버가 숫자를 안 줘 늘 0이었다

@@ -186,7 +186,7 @@ class _AriChatScreenState extends State<AriChatScreen> {
   static const _wait = Duration(hours: 6);
 
   List<String> get _starters =>
-      widget.worker ? const ['다음 근무 언제야?', '이번 달 몇 시간 일했어?', '내 지원 어떻게 됐어?'] : const ['오늘 누가 와?', '알바 공고 올려 줘', '이번 달 급여 보여 줘'];
+      widget.worker ? const ['다음 근무 언제야?', '이번 달 몇 시간 일했어?', '내 지원 어떻게 됐어?'] : const ['오늘 누가 와?', '구인 공고 올려 줘', '이번 달 급여 보여 줘'];
 
   /// 입력칸 위 추천 말 — 아리가 챙길 일 먼저, 빈 대화면 자주 하는 말도
   List<String> get _chips {
@@ -912,7 +912,7 @@ class _AriMenu extends StatelessWidget {
     '출퇴근·급여': ['출퇴근 기록 빠진 거 있어?', '이번 달 급여 보여 줘', '임금명세서 보내 줘', '계약서 안 쓴 사람 있어?'],
   };
   static const _worker = {
-    '일 찾기': ['이번 주말 근처 알바 찾아 줘', '내 지원 어떻게 됐어?'],
+    '일 찾기': ['이번 주말 근처 일자리 찾아 줘', '내 지원 어떻게 됐어?'],
     '내 근무': ['다음 근무 언제야?', '출근 찍어 줘', '이번 달 몇 시간 일했어?'],
     '채팅': ['안 읽은 채팅 보여 줘', '사장님한테 10분 늦는다고 말해 줘'],
   };
