@@ -18,13 +18,17 @@ const _text = AppColors.textPrimary;
 
 // 머리는 공용 AppSheetHeader, 손잡이·모서리는 테마(#719)
 Widget _confirmButton(BuildContext ctx, {required VoidCallback? onPressed}) =>
-    SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-        child: AppPrimaryButton(label: '선택 완료', onPressed: onPressed),
-      ),
-    );
+    _bottomButton(AppPrimaryButton(height: 48, label: '선택 완료', onPressed: onPressed));
+
+/// B 시트 아래 버튼 줄: 위 6·좌우 20·아래 34(안전영역 포함), 버튼 48.
+Widget _bottomButton(Widget button) => SafeArea(
+  top: false,
+  minimum: const EdgeInsets.only(bottom: 34),
+  child: Padding(padding: const EdgeInsets.fromLTRB(20, 6, 20, 0), child: button),
+);
+
+/// 시트 높이 최대 85%
+BoxConstraints _sheetMax(BuildContext c) => BoxConstraints(maxHeight: MediaQuery.of(c).size.height * 0.85);
 
 /// 날짜 선택 바텀시트. 취소하면 null.
 Future<DateTime?> pickDateSheet(
@@ -42,6 +46,7 @@ Future<DateTime?> pickDateSheet(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
+    constraints: _sheetMax(context),
     builder:
         (ctx) => StatefulBuilder(
           builder:
@@ -132,6 +137,7 @@ Future<List<DateTime>?> pickDatesSheet(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
+    constraints: _sheetMax(context),
     builder:
         (ctx) => StatefulBuilder(
           builder:
@@ -217,7 +223,7 @@ class AppNumberPad extends StatelessWidget {
             child: Center(
               child: label == '←'
                   ? const Icon(Icons.backspace_outlined, size: 22, color: AppColors.textSecondary)
-                  : Text(label, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600, color: _text)),
+                  : Text(label, style: const TextStyle(fontSize: AppFontSize.h2, fontWeight: FontWeight.w600, color: _text)),
             ),
           ),
         ),
@@ -262,7 +268,7 @@ class _TimeBox extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(label, style: const TextStyle(fontSize: 12, color: AppColors.textTertiary)),
+            Text(label, style: const TextStyle(fontSize: AppFontSize.meta, color: AppColors.textTertiary)),
             const SizedBox(height: 2),
             FittedBox(
               fit: BoxFit.scaleDown,
@@ -271,7 +277,7 @@ class _TimeBox extends StatelessWidget {
                 bad ? '$typing — 다시' : value == null ? '--:--' : koTime(value!),
                 maxLines: 1,
                 style: TextStyle(
-                  fontSize: 24,
+                  fontSize: AppFontSize.h1,
                   fontWeight: FontWeight.w700,
                   color: bad ? AppColors.textTertiary : _text,
                   fontFeatures: const [FontFeature.tabularFigures()],
@@ -300,6 +306,7 @@ Future<TimeOfDay?> pickTimeSheet(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
+    constraints: _sheetMax(context),
     builder:
         (ctx) => StatefulBuilder(
           builder: (ctx, set) {
@@ -322,9 +329,11 @@ Future<TimeOfDay?> pickTimeSheet(
                 ),
                 SafeArea(
                   top: false,
+                  minimum: const EdgeInsets.only(bottom: 34),
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                    padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
                     child: AppPrimaryButton(
+                      height: 48,
                       label: value == null ? '0~23시, 0~59분으로 눌러 주세요' : '${koTime(value)}로 정하기',
                       onPressed: value == null ? null : () => Navigator.pop(ctx, value),
                     ),
@@ -359,6 +368,7 @@ Future<(TimeOfDay, TimeOfDay)?> pickTimeRangeSheet(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
+    constraints: _sheetMax(context),
     builder:
         (ctx) => StatefulBuilder(
           builder: (ctx, set) {
@@ -419,7 +429,7 @@ Future<(TimeOfDay, TimeOfDay)?> pickTimeRangeSheet(
                     ss == null || ee == null
                         ? '0~23시, 0~59분으로 눌러 주세요 · 1530 → 15:30'
                         : '총 ${dur(ss, ee)}${toMin(ee) <= toMin(ss) ? ' · 퇴근은 다음 날' : ''}',
-                    style: const TextStyle(fontSize: 13, color: AppColors.textTertiary),
+                    style: const TextStyle(fontSize: AppFontSize.body2, color: AppColors.textTertiary),
                   ),
                 ),
                 Padding(
@@ -440,9 +450,11 @@ Future<(TimeOfDay, TimeOfDay)?> pickTimeRangeSheet(
                 ),
                 SafeArea(
                   top: false,
+                  minimum: const EdgeInsets.only(bottom: 34),
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                    padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
                     child: AppPrimaryButton(
+                      height: 48,
                       label: '확인',
                       onPressed: ss == null || ee == null
                           ? null
@@ -501,6 +513,7 @@ Future<DateTime?> pickYmdPadSheet(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
+    constraints: _sheetMax(context),
     builder:
         (ctx) => StatefulBuilder(
           builder: (ctx, set) {
@@ -523,12 +536,12 @@ Future<DateTime?> pickYmdPadSheet(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('숫자로 눌러요 · 19980312', style: TextStyle(fontSize: 12, color: AppColors.textTertiary)),
+                        const Text('숫자로 눌러요 · 19980312', style: TextStyle(fontSize: AppFontSize.meta, color: AppColors.textTertiary)),
                         const SizedBox(height: 2),
                         Text(
                           shown(typing),
                           style: TextStyle(
-                            fontSize: 24,
+                            fontSize: AppFontSize.h1,
                             fontWeight: FontWeight.w700,
                             color: typing.isEmpty && initial == null ? AppColors.textTertiary : _text,
                           ),
@@ -546,9 +559,11 @@ Future<DateTime?> pickYmdPadSheet(
                 ),
                 SafeArea(
                   top: false,
+                  minimum: const EdgeInsets.only(bottom: 34),
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                    padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
                     child: AppPrimaryButton(
+                      height: 48,
                       label: value == null
                           ? (typing.length == 8 ? '없는 날짜예요' : '8자리를 눌러 주세요')
                           : '${value.year}년 ${value.month}월 ${value.day}일로 정하기',
