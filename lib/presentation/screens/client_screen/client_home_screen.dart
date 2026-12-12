@@ -1798,7 +1798,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
             ),
           ],
           const SizedBox(height: 8),
-          AppTextLink('쓰기 어려우세요? 카카오톡으로 대신 올려 드려요 · 첫 1건 무료',
+          AppTextLink('어려우면 카톡으로 대신 올려 드려요 · 첫 1건 무료',
               gray: true, onPressed: () => Navigator.pop(ctx, 'kakao')),
         ]),
       ),
