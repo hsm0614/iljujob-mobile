@@ -67,19 +67,18 @@ void main() {
     expect(find.text('광고 이미지를 골라 주세요.'), findsOneWidget);
     await press(t, '글자로 만들기');
     await t.enterText(find.byKey(const Key('ad_title')), '주말 홀서빙 모집');
-    await t.runAsync(() async {
-      for (var i = 0; i < 20; i++) {
-        await t.pump(const Duration(milliseconds: 100));
-        await Future<void>.delayed(const Duration(milliseconds: 20));
-      }
-    });
+    // 이미지 그리기는 실제 시간이 든다 — 여러 시험이 함께 돌면 느려서, 다 그릴 때까지 기다린다
+    for (var i = 0; i < 100 && find.text('여기에 내 이미지가 보여요').evaluate().isNotEmpty; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await t.pump(const Duration(milliseconds: 100));
+    }
     await press(t, '다음');
     expect(find.text('누르면 어디로 갈까요?'), findsOneWidget);
     expect(find.textContaining('고를 수 없어요'), findsOneWidget); // 광고보다 먼저 끝나는 공고
     await press(t, '다음');
     expect(find.text('현장 알바 모집'), findsOneWidget);
     await t.tap(find.text('50,000원 결제하고 등록하기'));
-    for (var i = 0; i < 10; i++) {
+    for (var i = 0; i < 100 && find.text('광고를 등록했어요').evaluate().isEmpty; i++) {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50))); // 이미지를 파일로 쓰는 동안
       await t.pump(const Duration(milliseconds: 100));
     }
