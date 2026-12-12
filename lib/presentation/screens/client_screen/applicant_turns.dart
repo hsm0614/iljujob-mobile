@@ -138,9 +138,7 @@ class _TurnBoardState extends State<_TurnBoard> {
           padding: const EdgeInsets.symmetric(horizontal: 8),
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [for (final t in _Turn.values) tabLabel(t)],
-            ),
+            child: Row(children: [for (final t in _Turn.values) tabLabel(t)]),
           ),
         ),
         Expanded(
@@ -237,10 +235,7 @@ class _TurnBoardState extends State<_TurnBoard> {
                 text: ' $n',
                 style: TextStyle(
                   fontWeight: FontWeight.w700,
-                  color:
-                      t == _Turn.reply && n > 0
-                          ? AppColors.error
-                          : null,
+                  color: t == _Turn.reply && n > 0 ? AppColors.error : null,
                 ),
               ),
             ],
@@ -270,13 +265,11 @@ class _TurnBoardState extends State<_TurnBoard> {
     final km = double.tryParse('${field('distance_km', 'value')}');
     final total = int.tryParse('${field('attendance', 'total')}');
     final attended = int.tryParse('${field('attendance', 'attended')}');
-    final exp = field('experience', 'value')?.toString().trim();
     final parts = [
       if (km != null) '${km.toStringAsFixed(1)}km',
       if (total == 0) '첫 근무',
       if (total != null && total > 0 && attended != null)
         '지난 출근 $attended/$total',
-      if (exp != null && exp.isNotEmpty) exp,
     ];
     return parts.isEmpty ? null : parts.join(' · ');
   }
@@ -316,7 +309,11 @@ class _TurnBoardState extends State<_TurnBoard> {
                     ? null
                     : DateTime.now().difference(snap.data!).inHours;
             return AppStatusChip(
-              h == null ? '제안 보냄' : h <= 0 ? '방금 제안' : '제안 $h시간 전',
+              h == null
+                  ? '제안 보냄'
+                  : h <= 0
+                  ? '방금 제안'
+                  : '제안 $h시간 전',
             );
           },
         );
@@ -376,6 +373,8 @@ class _TurnBoardState extends State<_TurnBoard> {
                         ),
                       ),
                     ),
+                  // 사장님이 먼저 보는 사실 한 줄(12-12 이력서): 요일·경력·기간·보건증 — 모든 칸에서
+                  ApplicantFactsLine(a.facts),
                   if (tab == _Turn.decide && facts != null)
                     Text(facts, style: KitText.meta),
                 ],
@@ -397,11 +396,15 @@ class _TurnBoardState extends State<_TurnBoard> {
       builder:
           (ctx) => AppSheetFrame(
             title: a.age > 0 ? '${a.workerName} · ${a.age}세' : a.workerName,
-            subtitle: {for (final e in person.entries) e.$2.jobTitle}.join('\n'),
+            subtitle: {
+              for (final e in person.entries) e.$2.jobTitle,
+            }.join('\n'),
             body: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 10,
               children: [
+                if (applicantFactPills(a.facts).isNotEmpty)
+                  ApplicantFactsLine(a.facts),
                 if (facts != null) Text(facts, style: AppTextStyles.body1),
                 if (a.aiSummary?.trim().isNotEmpty == true)
                   Text(

@@ -162,7 +162,8 @@ void main() {
       await t.tap(rich('뽑을 사람 2'));
       await t.pumpAndSettle();
       expect(find.text('저녁 알바 외 1개'), findsOneWidget);
-      expect(find.text('1.2km · 지난 출근 3/3 · 1년'), findsOneWidget);
+      expect(find.text('1.2km · 지난 출근 3/3'), findsOneWidget);
+      expect(find.text('1년'), findsWidgets); // 경력은 사실 알약으로(12-12)
       expect(find.text('첫 근무'), findsOneWidget);
       final offer = find.descendant(
         of: find.byKey(const ValueKey('applicant-3')),

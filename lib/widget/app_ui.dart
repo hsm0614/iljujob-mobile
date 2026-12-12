@@ -59,13 +59,18 @@ class JobSignalBadge extends StatelessWidget {
             Icon(icon, size: pill ? 14 : 12, color: _color),
             const SizedBox(width: 4),
           ],
-          Text(
-            label,
-            style: TextStyle(
-              color: _color,
-              fontSize: pill ? AppFontSize.meta : AppFontSize.caption,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.2,
+          // 좁은 칸·큰 글자에서 넘치지 않게 줄임표(12-12 지원자 카드 사실 알약)
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: _color,
+                fontSize: pill ? AppFontSize.meta : AppFontSize.caption,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.2,
+              ),
             ),
           ),
         ],
