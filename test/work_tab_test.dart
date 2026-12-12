@@ -148,6 +148,23 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('급여: 주휴수당은 후보만 보여 주고 [명세서에 넣기]를 눌러야 서버로', (tester) async {
+    final service = FixtureService();
+    (service.data['/board/pay']['people'] as List).first['juhu'] = {
+      'state': 'candidate', 'amount': 42800, 'how': '주 20시간 ÷ 40 × 8시간 × 10,700원', 'reason': '12/1~12/7 약속한 날 모두 출근', 'weeks': [],
+    };
+    await pumpOwner(tester, service, initialTab: 4);
+    expect(find.textContaining('주휴수당 42,800원 더할 수 있어요'), findsOneWidget);
+    expect(service.requests.where((r) => r.contains('/pay-statements/juhu')), isEmpty);
+    await tester.tap(find.textContaining('주휴수당 42,800원'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('명세서에 넣기'));
+    await tester.pumpAndSettle();
+    expect(service.requests, contains('POST /pay-statements/juhu'));
+    expect(service.bodies[service.requests.indexOf('POST /pay-statements/juhu')]!['staff_id'], 3);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('직원: 상태 전환과 사람 상세', (tester) async {
     final service = FixtureService();
     await pumpOwner(tester, service, initialTab: 3);

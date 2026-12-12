@@ -220,10 +220,7 @@ class _WorkTabState extends State<WorkTab> {
     }
     if (tab == 2) {
       final month = payPeriod == '이번 달';
-      final from =
-          month ? ariYmd(DateTime.utc(day.year, day.month)) : dateAt(0);
-      final to =
-          month ? ariYmd(DateTime.utc(day.year, day.month + 1, 0)) : dateAt(6);
+      final (from, to) = payRange();
       // 급여 참고가 막혀도(402) 탭은 열고, 그 자리에 구독 안내를 둔다
       requests['pay'] = api.pay(from, to, payBySite).catchError(
         (Object e) => <String, dynamic>{'paid_block': (e as WorkTabPaid).data},
@@ -1914,6 +1911,51 @@ class _WorkTabState extends State<WorkTab> {
     ],
   );
 
+  (String, String) payRange() => payPeriod == '이번 달'
+      ? (ariYmd(DateTime.utc(day.year, day.month)), ariYmd(DateTime.utc(day.year, day.month + 1, 0)))
+      : (dateAt(0), dateAt(6));
+
+  /// 주휴수당(1279) — 서버가 계산한 후보를 보여 주고, 사장님이 [넣기]를 눌러야 명세서에 들어간다. 저절로 더하지 않는다
+  Future<void> juhuSheet(BoardJson person) async {
+    final j = person['juhu'] as Map;
+    final state = j['state'];
+    final (from, to) = payRange();
+    final yes = await showAppSheet(
+      context,
+      title: '${person['name'] ?? '직원'} 주휴수당',
+      message: [
+        if (j['amount'] != null) _won(j['amount'] as num),
+        if ('${j['how'] ?? ''}'.isNotEmpty) '${j['how']}',
+        if ('${j['reason'] ?? ''}'.isNotEmpty) '${j['reason']}',
+        '주휴수당은 제안만 해 드려요. 맞는지 보고 넣어 주세요. 가게 상황에 따라 다를 수 있어요(고용노동부 1350).',
+      ].join('\n'),
+      confirmLabel: switch (state) { 'candidate' => '명세서에 넣기', 'added' => '명세서에서 빼기', _ => '확인' },
+      cancelLabel: state == 'check' ? null : '닫기',
+      destructive: state == 'added',
+    );
+    if (!yes || state == 'check' || !mounted) return;
+    try {
+      await api.request('POST', '/pay-statements/juhu', {
+        'staff_id': person['staff_id'],
+        'from': from,
+        'to': to,
+        if (state == 'added') 'remove': true,
+      });
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(state == 'added' ? '주휴수당을 뺐어요' : '주휴수당을 명세서에 넣었어요')));
+      refresh();
+    } on AriException catch (e) {
+      if (!mounted) return;
+      final msg = switch (e.code) {
+        'NO_STATEMENT' => '이 기간 임금명세서가 아직 없어요. 웹 근무 관리에서 명세서를 만든 뒤 넣을 수 있어요.',
+        'NOT_CANDIDATE' => '기록이 바뀌어서 지금은 넣을 수 없어요. 다시 확인해 주세요.',
+        _ => e.message,
+      };
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+      if (e.code == 'NOT_CANDIDATE') refresh();
+    }
+  }
+
   List<Widget> paySections(
     BoardJson data,
     List<BoardJson> sites,
@@ -2033,6 +2075,8 @@ class _WorkTabState extends State<WorkTab> {
                         : amounts.fold<int>(0, (a, b) => a + b),
                     id: entry.key,
                     divider: true,
+                    juhu: !bySite && server?['juhu'] is Map ? server!['juhu'] as Map : null,
+                    onTap: !bySite && server?['juhu'] is Map ? () => juhuSheet(server!) : null,
                     reason: rows
                         .where((r) => confirmedBase(r) == null)
                         .map(
@@ -2070,11 +2114,23 @@ Widget _payRow(
   Object? id,
   bool divider = false,
   String reason = '',
+  Map? juhu,
+  VoidCallback? onTap,
 }) => AppRow(
   divider: divider,
+  onTap: onTap,
   leading: AppPersonAvatar(name, id: id, size: 32),
   title: name,
-  subtitle: [ariMinutes(minutes), if (reason.isNotEmpty) reason].join(' · '),
+  subtitle: [
+    ariMinutes(minutes),
+    if (reason.isNotEmpty) reason,
+    if (juhu != null)
+      switch (juhu['state']) {
+        'candidate' => '주휴수당 ${_won((juhu['amount'] as num?) ?? 0)} 더할 수 있어요',
+        'added' => '주휴수당 넣음',
+        _ => '주휴수당 확인 필요',
+      },
+  ].join(' · '),
   trailing: Text(
     amount == null ? '계산 전' : _won(amount),
     style: amount == null ? KitText.meta : KitText.value,
