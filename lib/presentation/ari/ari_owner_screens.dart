@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:iljujob/utils/condition_guard.dart' show minWageOn, wonText;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -428,7 +429,7 @@ Future<void> showAriAddSlotSheet(BuildContext context, {int? staffId}) async {
   wageController.dispose();
   if (done == null || !context.mounted) return;
   if (done['wage_warning'] == 'below_min_wage') {
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('최저시급(10,320원)보다 낮아요. 확인해 주세요.')));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('최저시급(${wonText(minWageOn(date))})보다 낮아요. 확인해 주세요.')));
   }
   final s = staff.where((s) => s['id'] == pick).firstOrNull;
   if (s == null) {

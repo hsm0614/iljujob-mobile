@@ -41,9 +41,8 @@ import '../../../config/messages.dart';
 import 'package:uuid/uuid.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:iljujob/data/services/ai_consent.dart';
+import 'package:iljujob/utils/condition_guard.dart' show minWageOn, wonText;
 
-// 2026년 적용 최저시급
-const int minWagePerHour = 10320;
 const int _kMaxImages = 10;
 const int _totalQ = 6;
 const String _draftKey = 'post_job_draft_v1';
@@ -79,7 +78,7 @@ const _qSubs = [
   '누르면 제목이 만들어져요. 여러 개 골라도 돼요',
   '알바생에게 *집에서 몇 km*인지 보여 줘요',
   '',
-  '최저시급 *10,320원* 이상이어야 해요',
+  '최저시급 *{min}* 이상이어야 해요',
   '모두 선택이에요. 적을수록 지원이 늘어요',
 ];
 const _jobPostStepEvents = [
@@ -145,6 +144,7 @@ class _PostJobFormState extends State<PostJobForm>
   bool _gpsLoading = false;
   bool _isShortTerm = true;
   DateTime? _startDate, _endDate;
+  int get minWagePerHour => minWageOn(_startDate); // 근무일 기준(1월 근무면 2027 값)
   List<String> _weekdays = [];
   String _longTermMode = '요일 지정';
   String _negotiationText = '';
@@ -703,7 +703,7 @@ class _PostJobFormState extends State<PostJobForm>
 
     // ── 월급: 209시간 기준 최저 월급여 검증
     if (_payType == '월급') {
-      const int minMonthly = 2156880; // 10,320 × 209h
+      final int minMonthly = minWagePerHour * 209;
       setState(
         () =>
             _payWarning =
@@ -1799,7 +1799,7 @@ class _PostJobFormState extends State<PostJobForm>
                     Text(_qHeads[_q], style: _headStyle),
                     if (_qSubs[_q].isNotEmpty) ...[
                       const SizedBox(height: 8),
-                      _subText(_qSubs[_q]),
+                      _subText(_qSubs[_q].replaceFirst('{min}', wonText(minWagePerHour))),
                     ],
                     const SizedBox(height: 24),
                     _buildQ(),
@@ -3056,7 +3056,7 @@ class _PostJobFormState extends State<PostJobForm>
                       : _payType == '주급'
                       ? '예) 412,800'
                       : _payType == '시급'
-                      ? '예) 10,320'
+                      ? '예) ${NumberFormat('#,###').format(minWagePerHour)}'
                       : '예) 100,000',
               suffixText: _payType == '시급' ? '원/시간' : '원',
               // 최저시급은 위 부제에 이미 있다 — 여기선 부제에 없는 것만
@@ -3886,8 +3886,8 @@ class _LaborNoticeState extends State<_LaborNotice> {
             dense: true,
             leading: const Icon(Icons.gavel_rounded, size: 16, color: AppColors.primary),
             title: const Text('최저임금법 준수', style: TextStyle(fontSize: AppFontSize.meta)),
-            subtitle: const Text(
-              '2026년 기준 시급 10,320원 이상',
+            subtitle: Text(
+              '시급 ${wonText(minWageOn())} 이상${minWageOn(DateTime(DateTime.now().year + 1)) > minWageOn() ? ' · 내년 ${wonText(minWageOn(DateTime(DateTime.now().year + 1)))}' : ''}',
               style: TextStyle(fontSize: AppFontSize.caption),
             ),
             trailing: const Icon(Icons.chevron_right, size: 14),

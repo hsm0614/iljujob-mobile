@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:iljujob/utils/condition_guard.dart' show minWageOn, wonText;
 import 'package:iljujob/widget/app_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:iljujob/widget/app_kit.dart';
@@ -66,7 +67,7 @@ class EditJobScreen extends StatefulWidget {
 
 class _EditJobScreenState extends State<EditJobScreen> {
   // ===== Brand =====
-  static const int minWagePerHour = 10320; // 2026년 적용
+  int get minWagePerHour => minWageOn(_Tx.toKst(startDateUtc)); // 근무일 기준(1월 근무면 2027 값)
 
   final _formKey = GlobalKey<FormState>();
   final _scroll = ScrollController();
@@ -368,7 +369,7 @@ class _EditJobScreenState extends State<EditJobScreen> {
       return;
     }
     if (payType == '월급') {
-      const minMonthly = 2156880; // 10,320 × 209h
+      final minMonthly = minWagePerHour * 209;
       setState(
         () =>
             _payWarning =

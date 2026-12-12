@@ -1159,7 +1159,7 @@ class _ProposeWorkConfirmationSheetState
   Widget build(BuildContext context) {
     final hours = _estimatedHours;
     final wage = _wage;
-    final lowWage = wage != null && wage > 0 && wage < _minWage &&
+    final lowWage = wage != null && wage > 0 && wage < minWageOn(_date) &&
         (!_isLong || _schedulePayType == '시급');
 
     String fmt(TimeOfDay t) =>
@@ -1335,7 +1335,7 @@ class _ProposeWorkConfirmationSheetState
             const SizedBox(height: 6),
             if (lowWage)
               Text(
-                '최저시급(${NumberFormat('#,###').format(_minWage)}원)보다 낮아요',
+                '최저시급(${NumberFormat('#,###').format(minWageOn(_date))}원)보다 낮아요',
                 style: AppTextStyles.caption.copyWith(color: AppColors.error),
               )
             else if (_wageNote != null)
@@ -1619,7 +1619,6 @@ class _ProposeWorkConfirmationSheetState
       );
 }
 
-const _minWage = 10320; // 2026 최저시급 — 서버 lib/laborContract.js MIN_WAGE 와 같이
 
 InputDecoration _inputDeco(String hint, {String? suffix}) => InputDecoration(
       hintText: hint,

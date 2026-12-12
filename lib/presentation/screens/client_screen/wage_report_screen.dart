@@ -1,5 +1,6 @@
 // 임금 AI 리포트 화면 — 사장님이 급여 설정 전 시장 데이터 + AI 분석 확인
 
+import 'package:iljujob/utils/condition_guard.dart' show minWageOn, wonText;
 import 'package:flutter/material.dart';
 import 'package:iljujob/widget/app_ui.dart';
 import 'package:iljujob/widget/app_kit.dart';
@@ -256,7 +257,7 @@ class _WageReportScreenState extends State<WageReportScreen> {
           // ── 데이터 출처 ───────────────────────────────────────────
           Center(
             child: Text(
-              '* 알바일주 DB 기반 분석 · ${r.cached ? '캐시' : '실시간'} · 2026년 최저임금 10,320원 기준',
+              '* 알바일주 DB 기반 분석 · ${r.cached ? '캐시' : '실시간'} · 최저임금 ${wonText(minWageOn())} 기준',
               style: const TextStyle(fontSize: AppFontSize.caption, color: AppColors.textSecondary),
               textAlign: TextAlign.center,
             ),
