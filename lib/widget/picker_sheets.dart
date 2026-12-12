@@ -50,7 +50,8 @@ Future<DateTime?> pickDateSheet(
     builder:
         (ctx) => StatefulBuilder(
           builder:
-              (ctx, set) => Column(
+              (ctx, set) => SingleChildScrollView(
+                child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   const AppSheetHandle(),
@@ -113,6 +114,7 @@ Future<DateTime?> pickDateSheet(
                   ),
                 ],
               ),
+              ),
         ),
   );
 }
@@ -141,7 +143,8 @@ Future<List<DateTime>?> pickDatesSheet(
     builder:
         (ctx) => StatefulBuilder(
           builder:
-              (ctx, set) => Column(
+              (ctx, set) => SingleChildScrollView(
+                child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   const AppSheetHandle(),
@@ -186,6 +189,7 @@ Future<List<DateTime>?> pickDatesSheet(
                     onPressed: picked.isEmpty ? null : () => Navigator.pop(ctx, picked.toList()..sort()),
                   ),
                 ],
+              ),
               ),
         ),
   );
