@@ -1277,10 +1277,15 @@ Future<void> _maybeShowUpgradeDialog(Upgrader upgrader) async {
 
     const force = false;
 
-    await showDialog(
+    await showModalBottomSheet(
       context: ctx,
-      barrierDismissible: !force,
-      builder: (_) => _AlbailjuUpgradeDialog(upgrader: upgrader, force: force),
+      isScrollControlled: true,
+      isDismissible: !force,
+      enableDrag: !force,
+      builder: (_) => PopScope(
+        canPop: !force,
+        child: _AlbailjuUpgradeDialog(upgrader: upgrader, force: force),
+      ),
     );
   } catch (e) {
     debugPrint('❌ 업그레이드 모달 체크 실패: $e');
@@ -1294,82 +1299,35 @@ class _AlbailjuUpgradeDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Dialog(
-      insetPadding: const EdgeInsets.symmetric(horizontal: 18),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 52,
-              height: 52,
-              decoration: BoxDecoration(
-                color: AppColors.primary.withOpacity(0.12),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.system_update_alt,
-                color: AppColors.primary,
-                size: 26,
-              ),
+    return AppSheetFrame(
+      title: '업데이트가 있어요',
+      subtitle: force
+          ? '안정적인 이용을 위해 최신 버전으로 업데이트가 필요합니다.'
+          : '더 빠르고 편해진 알바일주를 써보세요.',
+      closeButton: false,
+      body: _ReleaseNotesBox(text: upgrader.releaseNotes),
+      bottom: Row(
+        children: [
+          Expanded(
+            child: AppGrayButton(
+              onPressed: force ? null : () => Navigator.pop(context),
+              height: 48,
+              label: force ? '필수 업데이트' : '나중에',
             ),
-            const SizedBox(height: 12),
-            const Text(
-              '업데이트가 있어요',
-              style: TextStyle(fontSize: AppFontSize.titleLg, fontWeight: FontWeight.w900),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            flex: 2,
+            child: AppPrimaryButton(
+              onPressed: () async {
+                await upgrader.sendUserToAppStore();
+                if (!force && context.mounted) Navigator.pop(context);
+              },
+              height: 48,
+              label: '업데이트하기',
             ),
-            const SizedBox(height: 6),
-            Text(
-              force
-                  ? '안정적인 이용을 위해 최신 버전으로 업데이트가 필요합니다.'
-                  : '더 빠르고 편해진 알바일주를 써보세요.',
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: AppFontSize.body2,
-                height: 1.35,
-                color: AppColors.textSecondary,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 12),
-            _ReleaseNotesBox(text: upgrader.releaseNotes),
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                Expanded(
-                  child: AppGrayButton(
-                    onPressed: force ? null : () => Navigator.pop(context),
-                    height: 46,
-                    label: force ? '필수 업데이트' : '나중에',
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: AppPrimaryButton(
-                    onPressed: () async {
-                      await upgrader.sendUserToAppStore();
-                      if (!force && context.mounted) Navigator.pop(context);
-                    },
-                    height: 46,
-                    label: '업데이트하기',
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            if (!force)
-              const Text(
-                '업데이트는 스토어에서 진행됩니다.',
-                style: TextStyle(
-                  fontSize: AppFontSize.caption,
-                  color: AppColors.textTertiary,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
