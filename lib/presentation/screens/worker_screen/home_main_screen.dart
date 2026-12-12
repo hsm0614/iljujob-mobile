@@ -1044,7 +1044,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
 
     int cmpPinned(Job a, Job b) {
       // 상단 노출은 상품명이 아니라 실제 pinned_until 만 따른다.
-      // 긴급호출도 24시간이 지나면 일반 정렬로 돌아가야 한다.
+      // 긴급호출도 3일이 지나면 일반 정렬로 돌아가야 한다.
       final ap = isPinned(a), bp = isPinned(b);
       if (ap != bp) return bp ? 1 : -1;
       if (ap && bp) return b.pinnedUntil!.compareTo(a.pinnedUntil!);

@@ -539,7 +539,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
                 const SizedBox(height: 16),
                 const Text('맨 위로 올리려면 · 긴급 호출', style: AppTextStyles.h3),
                 const SizedBox(height: 8),
-                check('24시간 동안 목록 맨 위에 고정돼요'),
+                check('3일 동안 목록 맨 위에 고정돼요'),
                 check('근처 활동 알바생 10명에게 직접 메시지를 보내요'),
                 check('아무도 답하지 않으면 이용권을 돌려드려요'),
                 const Text('바로 공개 이용권은 공개를 앞당겨 주고, 목록 순서는 바꾸지 않아요.', style: AppTextStyles.caption),
@@ -559,7 +559,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     if (go == true) await _raiseToTop(job);
   }
 
-  // 기존 공고를 긴급 호출로(서버 upgrade-urgent: 이용권 1장 → 24시간 고정). 이용권이 없으면(402) 긴급 탭에서 사고 돌아와 바로 적용
+  // 기존 공고를 긴급 호출로(서버 upgrade-urgent: 이용권 1장 → 3일 고정). 이용권이 없으면(402) 긴급 탭에서 사고 돌아와 바로 적용
   Future<void> _raiseToTop(Job job) async {
     ClientTrackingService.instance.track('exposure_raise_tap', properties: {'job_id': job.id});
     final uri = Uri.parse('$baseUrl/api/job/${job.id}/upgrade-urgent');
@@ -572,7 +572,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
       }
       if (res.statusCode == 200) {
         ClientTrackingService.instance.track('exposure_raise_done', properties: {'job_id': job.id});
-        _toast('24시간 동안 맨 위에 고정됐어요. 근처 알바생에게 직접 연락해 보세요.');
+        _toast('3일 동안 맨 위에 고정됐어요. 근처 알바생에게 직접 연락해 보세요.');
         await _loadMyJobs();
         await _openUrgentCall(job);
         return;

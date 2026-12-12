@@ -31,7 +31,7 @@ class JobListTile extends StatelessWidget {
   final bool isBookmarked;
   final bool isApplied;
 
-  /// 지금 상단 고정 중(pinned_until > 지금)일 때만 true. 즉시게시·긴급호출(24시간) 공통
+  /// 지금 상단 고정 중(pinned_until > 지금)일 때만 true. 즉시게시·긴급호출(3일) 공통
   final bool isPinned;
   final VoidCallback onTap;
 

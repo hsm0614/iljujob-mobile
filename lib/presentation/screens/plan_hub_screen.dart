@@ -323,7 +323,7 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
       ),
       _ProductRow(
         title: '바로 공개 1회',
-        sub: '지금 바로 공개 · 첫 24시간 맨 위 · 근무일까지 노출\n지원·연락이 0명이면 이용권을 돌려드려요',
+        sub: '지금 바로 공개 · 첫 3일 맨 위 · 근무일까지 노출\n지원·연락이 0명이면 이용권을 돌려드려요',
         price: _checkout.priceLabel(s.pass),
         selected: _pick == 'pass',
         onTap: () => setState(() => _pick = 'pass'),
