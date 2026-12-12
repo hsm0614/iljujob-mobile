@@ -49,7 +49,7 @@ class JobActionsSheet extends StatelessWidget {
     final (String, Color, Color) badge = shownClosed
         ? ('마감', AppColors.bgMuted, AppColors.textSecondary)
         : reserved
-        ? ('예약', const Color(0xFFFFF1E0), const Color(0xFFD96B00))
+        ? ('예약', AppColors.warningLight, AppColors.warningDark)
         : ('모집 중', AppColors.primaryLight, AppColors.primary);
 
     void pop(String v) => Navigator.pop(context, v);
@@ -64,7 +64,7 @@ class JobActionsSheet extends StatelessWidget {
             icon,
             const SizedBox(width: 14),
             Expanded(
-              child: Text(label, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: AppColors.textPrimary)),
+              child: Text(label, style: const TextStyle(fontSize: AppFontSize.buttonLg, fontWeight: FontWeight.w500, color: AppColors.textPrimary)),
             ),
             const SizedBox(width: 8),
             trailing ?? const Icon(Icons.chevron_right_rounded, size: 22, color: AppColors.textTertiary),
@@ -76,9 +76,9 @@ class JobActionsSheet extends StatelessWidget {
 
     Widget stat(String label, String value) => Expanded(
       child: Column(children: [
-        Text(label, style: const TextStyle(fontSize: 13, color: AppColors.textSecondary)),
+        Text(label, style: const TextStyle(fontSize: AppFontSize.body2, color: AppColors.textSecondary)),
         const SizedBox(height: 2),
-        Text(value, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+        Text(value, style: const TextStyle(fontSize: AppFontSize.titleLg, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
       ]),
     );
 
@@ -97,17 +97,17 @@ class JobActionsSheet extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 7),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(color: badge.$2, borderRadius: BorderRadius.circular(AppRadius.xs)),
-                  child: Text(badge.$1, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: badge.$3)),
+                  child: Text(badge.$1, style: TextStyle(fontSize: AppFontSize.meta, fontWeight: FontWeight.w700, color: badge.$3)),
                 ),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(timeText, maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 14, color: AppColors.textSecondary)),
+                      style: const TextStyle(fontSize: AppFontSize.button, color: AppColors.textSecondary)),
                 ),
               ]),
               const SizedBox(height: 6),
               Text(job.title, maxLines: 2, overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: AppColors.textPrimary, letterSpacing: -0.4, height: 1.3)),
+                  style: const TextStyle(fontSize: AppFontSize.h2, fontWeight: FontWeight.w700, color: AppColors.textPrimary, letterSpacing: -0.4, height: 1.3)),
               const SizedBox(height: 2),
               Text.rich(
                 TextSpan(children: [
@@ -118,7 +118,7 @@ class JobActionsSheet extends StatelessWidget {
                 ]),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 15, color: AppColors.textBody, height: 1.4),
+                style: const TextStyle(fontSize: AppFontSize.body1, color: AppColors.textBody, height: 1.4),
               ),
             ]),
           ),
@@ -135,7 +135,7 @@ class JobActionsSheet extends StatelessWidget {
           if (primary case final p?)
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 14, 20, 4),
-              child: AppPrimaryButton(label: p.$1, onPressed: () => pop(p.$2)),
+              child: AppPrimaryButton(height: 48, label: p.$1, onPressed: () => pop(p.$2)),
             ),
           const SizedBox(height: 6),
           row(AppColorIcon.applicants, '지원자 보기', 'applicants',
@@ -160,7 +160,7 @@ class JobActionsSheet extends StatelessWidget {
             onTap: () => pop('delete'),
             child: const Padding(
               padding: EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-              child: Text('공고 삭제', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: AppColors.error)),
+              child: Text('공고 삭제', style: TextStyle(fontSize: AppFontSize.buttonLg, fontWeight: FontWeight.w500, color: AppColors.error)),
             ),
           ),
         ],
@@ -169,7 +169,7 @@ class JobActionsSheet extends StatelessWidget {
   }
 }
 
-const _valueStyle = TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.textPrimary);
+const _valueStyle = TextStyle(fontSize: AppFontSize.body1, fontWeight: FontWeight.w700, color: AppColors.textPrimary);
 
 /// 오른쪽 파란 작은 '구독' 뱃지 (구독 상품 기능)
 class _SubBadge extends StatelessWidget {
@@ -179,6 +179,6 @@ class _SubBadge extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
     decoration: BoxDecoration(color: AppColors.primaryLight, borderRadius: BorderRadius.circular(AppRadius.xs)),
-    child: const Text('구독', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.primary)),
+    child: const Text('구독', style: TextStyle(fontSize: AppFontSize.meta, fontWeight: FontWeight.w700, color: AppColors.primary)),
   );
 }
