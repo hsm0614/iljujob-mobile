@@ -1414,70 +1414,46 @@ class _WorkTabState extends State<WorkTab> {
   /// ☰ 출근 방법 — 앱·문자 링크·가게 QR 언제 쓰는지(직원 칸에서 옮김).
   Future<void> showAttendanceMethods() => showModalBottomSheet<void>(
     context: context,
-    backgroundColor: AppColors.bgCard,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-    ),
+    isScrollControlled: true,
     builder:
-        (ctx) => SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const AppSheetHandle(),
-                const AppSheetHeader('출근 방법'),
-                const AppRow(
-                  leading: Icon(
-                    Icons.phone_iphone_rounded,
-                    color: AppColors.textSecondary,
-                  ),
+        (ctx) => AppSheetFrame(
+          title: '출근 방법',
+          bodyPadding: const EdgeInsets.only(top: 4, bottom: 8),
+          body: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+                AppSheetTile(
+                  leading: Icon(Icons.phone_iphone_rounded, size: 20, color: AppColors.textSecondary),
                   title: '앱이 있는 직원',
                   subtitle: '앱에서 [출근하기]',
                 ),
-                const AppRow(
-                  divider: true,
-                  leading: Icon(
-                    Icons.sms_outlined,
-                    color: AppColors.textSecondary,
-                  ),
+                AppSheetTile(
+                  leading: Icon(Icons.sms_outlined, size: 20, color: AppColors.textSecondary),
                   title: '앱이 없는 직원',
                   subtitle: '직원 칸의 [출근 링크]를 문자로 보내요',
                 ),
-                const AppRow(
-                  divider: true,
-                  leading: Icon(
-                    Icons.qr_code_2_rounded,
-                    color: AppColors.textSecondary,
-                  ),
+                AppSheetTile(
+                  leading: Icon(Icons.qr_code_2_rounded, size: 20, color: AppColors.textSecondary),
                   title: '여러 명이 한곳에서',
                   subtitle: '가게에 QR을 붙여 둬요',
                 ),
-                const AppRow(
-                  divider: true,
-                  leading: Icon(
-                    Icons.wifi_rounded,
-                    color: AppColors.textDisabled,
-                  ),
+                AppSheetTile(
+                  leading: Icon(Icons.wifi_rounded, size: 20, color: AppColors.textDisabled),
                   title: '와이파이·위치',
                   subtitle: '준비 중',
                 ),
-                const SizedBox(height: 12),
-                AppGrayButton(
-                  label: '출퇴근 QR 보기',
-                  onPressed: () {
-                    Navigator.pop(ctx);
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute<void>(
-                        builder: (_) => const AriQrScreen(),
-                      ),
-                    );
-                  },
-                ),
-              ],
-            ),
+            ],
+          ),
+          bottom: AppGrayButton(
+            label: '출퇴근 QR 보기',
+            height: 48,
+            onPressed: () {
+              Navigator.pop(ctx);
+              Navigator.push(
+                context,
+                MaterialPageRoute<void>(builder: (_) => const AriQrScreen()),
+              );
+            },
           ),
         ),
   );

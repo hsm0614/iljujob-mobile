@@ -17,21 +17,23 @@ extension _WorkActions on _WorkTabState {
     if (slots.length < 2) return slots.firstOrNull;
     return showModalBottomSheet<BoardJson>(
       context: context,
+      isScrollControlled: true,
       builder:
-          (ctx) => SafeArea(
-            child: ListView(
-              shrinkWrap: true,
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+          (ctx) => AppSheetFrame(
+            title: '근무 고르기',
+            bodyPadding: const EdgeInsets.only(top: 4, bottom: 30),
+            body: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
                 for (final s in slots)
-                  AppRow(
+                  AppSheetTile(
                     leading: AppPersonDot(
                       id: s['staff_id'],
                       name: '${s['name'] ?? ''}',
                     ),
                     title: "${s['name'] ?? '빈자리'} · ${_actionDay(s['date'])}",
                     subtitle: "${s['start']}–${s['end']}",
-                    chevron: true,
+                    trailing: const Icon(Icons.chevron_right_rounded, color: AppColors.textTertiary),
                     onTap: () => Navigator.pop(ctx, s),
                   ),
               ],
@@ -139,47 +141,23 @@ extension _WorkActions on _WorkTabState {
     ];
     final action = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
       builder:
-          (ctx) => SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      AppPersonDot(
-                        id: s['staff_id'],
-                        name: '${s['name'] ?? ''}',
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          "${s['name'] ?? '빈자리'} · ${_actionDay(s['date'])} ${_timeRange(s)}시",
-                          style: KitText.cardTitle,
-                        ),
-                      ),
-                    ],
+          (ctx) => AppSheetFrame(
+            title: "${s['name'] ?? '빈자리'} · ${_actionDay(s['date'])} ${_timeRange(s)}시",
+            bodyPadding: const EdgeInsets.only(top: 4, bottom: 30),
+            body: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final (label, icon, meta) in items)
+                  AppSheetTile(
+                    icon: icon,
+                    title: label,
+                    subtitle: meta,
+                    destructive: label == '빼기',
+                    onTap: () => Navigator.pop(ctx, label),
                   ),
-                  const SizedBox(height: 4),
-                  for (final (label, icon, meta) in items)
-                    AppRow(
-                      leading: Icon(
-                        icon,
-                        size: 22,
-                        color:
-                            label == '빼기'
-                                ? AppColors.error
-                                : AppColors.textSecondary,
-                      ),
-                      title: label,
-                      subtitle: meta,
-                      titleColor: label == '빼기' ? AppColors.error : null,
-                      onTap: () => Navigator.pop(ctx, label),
-                    ),
-                ],
-              ),
+              ],
             ),
           ),
     );
