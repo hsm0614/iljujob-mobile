@@ -1,4 +1,5 @@
 import 'package:iljujob/utils/profile_completeness.dart';
+import 'package:iljujob/utils/store_review.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -350,6 +351,7 @@ class _WorkerMyPageScreenState extends State<WorkerMyPageScreen> {
         builder: (_) => _GradeUpPage(from: seen, to: _grade, score: _totalScore),
       ),
     );
+    maybeRequestStoreReview(); // 등급이 오른 순간(#685)
   }
 
   // =========================

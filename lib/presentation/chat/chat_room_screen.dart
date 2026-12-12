@@ -3,6 +3,7 @@
 // 채팅방 화면 — build() 전담.
 // 모든 상태/로직은 ChatRoomController에 있음.
 
+import 'package:iljujob/utils/store_review.dart';
 import 'package:flutter/rendering.dart';
 import 'dart:io';
 import 'dart:ui';
@@ -710,7 +711,11 @@ class _ChatRoomViewState extends State<ChatRoomView> {
       primaryLabel: '캘린더에서 보기',
       secondaryLabel: '채팅으로 돌아가기',
     );
-    if (r == 'primary') _addToCalendar(conf);
+    if (r == 'primary') {
+      _addToCalendar(conf);
+    } else {
+      maybeRequestStoreReview(); // 같이 일하게 된 순간(#685) — 캘린더로 가면 그 화면을 가리지 않게 묻지 않는다
+    }
   }
 
   void _addToCalendar(WorkConfirmation conf) {
