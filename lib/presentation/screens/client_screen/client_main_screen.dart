@@ -669,7 +669,7 @@ class _ClientMainScreenState extends State<ClientMainScreen>
               ? WorkTab(initialTab: _workSubtab, jump: _workJump)
               : _cachedScreens[_selectedIndex],
           // 떠 있는 아리(12-13 대표) — 채팅 탭은 아리 방이 맨 위라 뺀다
-          if (_selectedIndex != 3) AriFloat(onOpen: _ariOpen),
+          if (_selectedIndex != 3) AriFloat(onOpen: _ariOpen, lift: _selectedIndex == 1 ? 72 : 0), // 근무 탭 (+) 위로
         ],
       ),
       ),

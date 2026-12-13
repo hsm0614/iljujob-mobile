@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../config/app_theme.dart';
 import '../../data/services/ai_consent.dart';
 import '../../data/services/ari_ask_service.dart';
+import '../../data/services/client_tracking_service.dart';
 import '../../widget/app_ui.dart';
 import 'ari_ask_sheet.dart';
 import 'ari_guide.dart';
@@ -18,7 +19,9 @@ import 'ari_guide.dart';
 class AriFloat extends StatefulWidget {
   final bool worker;
   final bool Function(String route, Map<String, dynamic> args)? onOpen;
-  const AriFloat({super.key, this.worker = false, this.onOpen});
+  /// 화면 오른쪽 아래 둥근 버튼(근무 탭 +)이 있는 탭에서 그 위로 올린다
+  final double lift;
+  const AriFloat({super.key, this.worker = false, this.onOpen, this.lift = 0});
 
   static const _bubbleMaxPerDay = 3;
   static const _kSide = 'ari_float_side', _kHidden = 'ari_float_hidden', _kDay = 'ari_float_day', _kSeen = 'ari_float_seen';
@@ -44,7 +47,7 @@ class AriFloat extends StatefulWidget {
 
 enum _Phase { face, work, ask, done }
 
-const _float = [...AppShadows.cardElevated, BoxShadow(color: Color(0x0F000000), blurRadius: 2, offset: Offset(0, 1))];
+const _float = AppShadows.cardElevated; // 8% 한 겹(DESIGN.md)
 
 /// 말풍선 글: (아리 제안 — 크게, 서버 사실 — 작게). "확인해 주세요"가 숙제처럼 들려서 맡기고 싶은 말로(12-13 Codex 채점)
 (String, String) ariOffer(Map t) {
@@ -56,7 +59,9 @@ const _float = [...AppShadows.cardElevated, BoxShadow(color: Color(0x0F000000), 
     'quiet' => ('지원이 왜 없는지 제가 볼까요?', '지원 없는 공고 $n개'),
     'ending' => ('곧 끝나는 공고, 어떤지 볼까요?', '하루 안에 끝나는 공고 $n개'),
     'contract' => ('계약서 안 쓴 사람, 찾아 드릴까요?', '계약서 없는 근무 $n건'),
-    'absent' || 'silent' || 'no_answer' => ('제가 물어볼까요?', text),
+    // 맡기면 물어보지 않고 누군지 찾아 준다 — '물어볼까요?'는 지키지 못할 약속이었다(12-13 impeccable)
+    'absent' => ('누가 안 왔는지 찾아 볼까요?', text),
+    'silent' || 'no_answer' => ('제가 물어볼까요?', text),
     'replace' => ('대신 올 사람, 찾아 볼까요?', text),
     'checkin' => ('누군지 보여 드릴까요?', text),
     _ => ('제가 알아볼까요?', text),
@@ -68,7 +73,9 @@ class _AriFloatState extends State<AriFloat> {
   Map<String, dynamic>? _bubble; // 지금 띄운 챙길 일
   _Phase _phase = _Phase.face;
   String _say = '', _sub = '';
-  static const _peek = 22.0; // 접힌 얼굴이 화면 안에 보이는 폭 — 목록 글·[지원하기]를 덮지 않게(12-13 Codex 채점)
+  // 화면 안에 보이는 폭: 접힘(할 일 없음·넘기는 중) 26 · 반쯤(할 일 있음, 쉴 때) 36 — 다 나와 [바로 공개]를 덮던 것(12-13 대표·채점 3곳)
+  static const _peekTucked = 26.0, _peekHalf = 36.0;
+  Map? _card; // 알약 [열기]로 바로 갈 화면 카드
   double _drag = 0;
   Timer? _back;
 
@@ -111,9 +118,18 @@ class _AriFloatState extends State<AriFloat> {
     p.setStringList(AriFloat._kDay, [_today, '${n + 1}']);
     p.setString(AriFloat._kSeen, AriAskService.todoKey);
     setState(() => _bubble = todos.first);
+    _log('ari_float_bubble', {'kind': todos.first['kind']});
   }
 
-  void _later() => setState(() => _bubble = null);
+  /// 쓰이는지 보려고 남긴다(12-13 대표 "사람들이 쓰냐가 문제") — 사장님만(client_events)
+  void _log(String e, [Map<String, dynamic>? p]) {
+    if (!widget.worker) ClientTrackingService.instance.track(e, properties: p);
+  }
+
+  void _later() {
+    _log('ari_float_later', {'kind': _bubble?['kind']});
+    setState(() => _bubble = null);
+  }
 
   Future<void> _open({String? first}) async {
     setState(() => (_bubble = null, _phase = _Phase.face));
@@ -121,10 +137,23 @@ class _AriFloatState extends State<AriFloat> {
     await showAriAskSheet(context, worker: widget.worker, first: first, onOpen: widget.onOpen, half: true);
   }
 
+  /// 알약 [열기] — 화면 카드면 그 화면으로 바로(한 번 덜 누르기, 12-13 impeccable), 아니면 대화
+  void _go() {
+    final c = _card;
+    _log('ari_float_pill_go', {'screen': c?['route']});
+    if (c != null && widget.onOpen?.call('${c['route']}', Map<String, dynamic>.from((c['args'] as Map?) ?? const {})) == true) {
+      _back?.cancel();
+      setState(() => (_phase = _Phase.face, _card = null));
+      return;
+    }
+    _open();
+  }
+
   /// 말풍선 [맡기기] — 대화를 열지 않고 뒤에서 부탁한다. 답은 아리 방에 그대로 쌓인다
   Future<void> _delegate(Map<String, dynamic> t) async {
     if (!await ensureAiConsent(context) || !mounted) return;
     final fact = ariOffer(t).$2;
+    _log('ari_float_delegate', {'kind': t['kind']});
     setState(() => (_bubble = null, _phase = _Phase.work, _say = '알아보는 중', _sub = fact));
     AriAskService.seeTodos();
     String say, sub;
@@ -132,6 +161,7 @@ class _AriFloatState extends State<AriFloat> {
     try {
       final r = await AriAskService.ask('${t['ask']}');
       final list = (r['cards'] as List?) ?? const [];
+      _card = list.whereType<Map>().where((c) => c['type'] == 'open' && c['route'] != null).firstOrNull;
       final cards = list.isNotEmpty;
       // 알약 = 찾은 것(답 첫 문장, 짧을 때만) + 누를 것(첫 카드 버튼) — '사장님 차례'만으론 뭘 할지 몰랐다(12-13 Codex)
       final first = '${r['answer'] ?? ''}'.split(RegExp(r'(?<=[.?!])\s|\n')).first.trim().replaceAll(RegExp(r'[.]$'), '');
@@ -151,6 +181,7 @@ class _AriFloatState extends State<AriFloat> {
   }
 
   Future<void> _hideToday() async {
+    _log('ari_float_hide');
     (await SharedPreferences.getInstance()).setString(AriFloat._kHidden, _today);
     if (!mounted) return;
     setState(() => _on = false);
@@ -159,8 +190,7 @@ class _AriFloatState extends State<AriFloat> {
 
   void _dragEnd(DragEndDetails _) async {
     final w = MediaQuery.sizeOf(context).width;
-    final box = context.findRenderObject() as RenderBox?;
-    final x = (_left ? 14 + 29 : (box?.size.width ?? w) - 14 - 29) + _drag;
+    final x = (_left ? 14 + 29 : w - 14 - 29) + _drag;
     final left = x < w / 2;
     setState(() => (_left = left, _drag = 0));
     (await SharedPreferences.getInstance()).setBool(AriFloat._kSide, left);
@@ -170,10 +200,12 @@ class _AriFloatState extends State<AriFloat> {
   Widget build(BuildContext context) {
     if (!_on || AriGuide.active || MediaQuery.viewInsetsOf(context).bottom > 0) return const SizedBox.shrink();
     final b = _bubble;
+    // 좌우 여백은 안쪽(말풍선·알약·얼굴)에서 준다 — 숨은 얼굴이 누를 수 있는 영역 밖으로 밀려 안 눌렸다(12-13)
+    const pad = EdgeInsets.symmetric(horizontal: 14);
     return Positioned(
-      left: 14,
-      right: 14,
-      bottom: 12,
+      left: 0,
+      right: 0,
+      bottom: 12 + widget.lift,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: _left ? CrossAxisAlignment.start : CrossAxisAlignment.end,
@@ -185,7 +217,7 @@ class _AriFloatState extends State<AriFloat> {
               alignment: _left ? Alignment.bottomLeft : Alignment.bottomRight,
               child: FadeTransition(opacity: a, child: c),
             ),
-            child: b == null ? const SizedBox.shrink() : _Bubble(key: ValueKey(b['text']), todo: b, left: _left, onLater: _later, onGo: () => _delegate(b)),
+            child: b == null ? const SizedBox.shrink() : Padding(key: ValueKey(b['text']), padding: pad, child: _Bubble(todo: b, left: _left, onLater: _later, onGo: () => _delegate(b))),
           ),
           const SizedBox(height: 10),
           Transform.translate(
@@ -199,7 +231,7 @@ class _AriFloatState extends State<AriFloat> {
                 // SizeTransition은 그림자를 네모로 자른다 — 크기·투명도로
                 transitionBuilder: (c, a) => ScaleTransition(scale: Tween(begin: 0.7, end: 1.0).animate(CurvedAnimation(parent: a, curve: Curves.easeOutBack)), alignment: _left ? Alignment.centerLeft : Alignment.centerRight, child: FadeTransition(opacity: a, child: c)),
                 layoutBuilder: (cur, prev) => Stack(clipBehavior: Clip.none, alignment: _left ? Alignment.centerLeft : Alignment.centerRight, children: [...prev, if (cur != null) cur]),
-                child: _phase == _Phase.face ? _face(canTuck: b == null && _drag == 0) : _island(),
+                child: _phase == _Phase.face ? _face(canTuck: b == null && _drag == 0) : Padding(key: ValueKey(_phase), padding: pad, child: _island()),
               ),
             ),
           ),
@@ -215,21 +247,32 @@ class _AriFloatState extends State<AriFloat> {
     builder: (_, __) {
       final n = AriAskService.todoCount.value;
       final tucked = canTuck && (n == 0 || AriFloat.scrolling.value);
+      final peek = !canTuck ? null : tucked ? _peekTucked : _peekHalf; // null = 다 나옴(말풍선·끌기 중)
       return Semantics(
       button: true,
       label: n > 0 ? '아리, 챙길 일 $n개. 길게 누르면 오늘은 숨겨요' : '아리에게 묻기. 길게 누르면 오늘은 숨겨요',
       excludeSemantics: true,
       child: GestureDetector(
-        onTap: _open,
+        onTap: () {
+          _log('ari_float_face', {'n': n});
+          _open();
+        },
         child: Builder(
           builder: (_) {
             final d = tucked ? 46.0 : 58.0;
-            // 접히면 화면 끝 너머로 밀어 [_peek]만 보이게(바깥 여백 14 + 숨길 몫)
-            final shift = tucked ? 14 + d - _peek : 0.0;
-            return AnimatedSlide(
+            // 숨을 땐 [peek] 폭 상자에 얼굴 안쪽만 보이게(나머지는 화면 밖), 다 나오면 여백 14
+            final edge = _left ? Alignment.centerRight : Alignment.centerLeft;
+            return AnimatedContainer(
               duration: const Duration(milliseconds: 220),
-              offset: Offset((_left ? -shift : shift) / d, 0),
-              child: Stack(
+              curve: Curves.easeOut,
+              width: peek ?? d + 14,
+              height: d,
+              padding: peek != null ? EdgeInsets.zero : (_left ? const EdgeInsets.only(left: 14) : const EdgeInsets.only(right: 14)),
+              child: OverflowBox(
+                minWidth: d,
+                maxWidth: d,
+                alignment: edge,
+                child: Stack(
                 clipBehavior: Clip.none,
                 children: [
                   AnimatedContainer(
@@ -261,6 +304,7 @@ class _AriFloatState extends State<AriFloat> {
                     ),
                 ],
               ),
+              ),
             );
           },
         ),
@@ -279,7 +323,7 @@ class _AriFloatState extends State<AriFloat> {
       label: '아리. $_say. $_sub',
       excludeSemantics: true,
       child: GestureDetector(
-        onTap: work ? null : _open,
+        onTap: work ? null : () => _open(),
         child: Container(
           height: 58,
           constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width - 28),
@@ -314,12 +358,15 @@ class _AriFloatState extends State<AriFloat> {
               if (work)
                 const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2.4, color: AppColors.primaryMid))
               else if (_phase == _Phase.ask)
-                Container(
-                  height: 36,
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(18)),
-                  child: Text('보기', style: AppTextStyles.btnSm.copyWith(color: Colors.white)),
+                GestureDetector(
+                  onTap: _go,
+                  child: Container(
+                    height: 36,
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(18)),
+                    child: Text(_card != null ? '열기' : '보기', style: AppTextStyles.btnSm.copyWith(color: Colors.white)),
+                  ),
                 )
               else
                 Container(
@@ -341,7 +388,7 @@ class _Bubble extends StatelessWidget {
   final Map<String, dynamic> todo;
   final bool left;
   final VoidCallback onLater, onGo;
-  const _Bubble({super.key, required this.todo, required this.left, required this.onLater, required this.onGo});
+  const _Bubble({required this.todo, required this.left, required this.onLater, required this.onGo});
 
   @override
   Widget build(BuildContext context) => Semantics(
