@@ -28,11 +28,29 @@ class AriFloat extends StatefulWidget {
 
 enum _Phase { face, work, ask, done }
 
+/// 말풍선 글: (아리 제안 — 크게, 서버 사실 — 작게). "확인해 주세요"가 숙제처럼 들려서 맡기고 싶은 말로(12-13 Codex 채점)
+(String, String) ariOffer(Map t) {
+  final text = '${t['text']}'.trim().replaceAll(RegExp(r'[.]$'), '');
+  final n = RegExp(r'\d+').firstMatch(text)?.group(0) ?? '';
+  return switch ('${t['kind']}') {
+    'applicants' => ('누가 좋아 보이는지 제가 볼까요?', '지원자 $n명이 답을 기다려요'),
+    'records' => ('빠진 출퇴근, 제가 찾아 볼까요?', '끝난 근무 $n건'),
+    'quiet' => ('지원이 왜 없는지 제가 볼까요?', '지원 없는 공고 $n개'),
+    'ending' => ('곧 끝나는 공고, 어떤지 볼까요?', '하루 안에 끝나는 공고 $n개'),
+    'contract' => ('계약서 안 쓴 사람, 찾아 드릴까요?', '계약서 없는 근무 $n건'),
+    'absent' || 'silent' || 'no_answer' => ('제가 물어볼까요?', text),
+    'replace' => ('대신 올 사람, 찾아 볼까요?', text),
+    'checkin' => ('누군지 보여 드릴까요?', text),
+    _ => ('제가 알아볼까요?', text),
+  };
+}
+
 class _AriFloatState extends State<AriFloat> {
   bool _on = false, _left = false; // 알바생은 왼쪽에서 시작 — 공고 줄 오른쪽 [지원하기]를 가리지 않게
   Map<String, dynamic>? _bubble; // 지금 띄운 챙길 일
   _Phase _phase = _Phase.face;
   String _say = '', _sub = '';
+  static const _peek = 22.0; // 접힌 얼굴이 화면 안에 보이는 폭 — 목록 글·[지원하기]를 덮지 않게(12-13 Codex 채점)
   double _drag = 0;
   Timer? _back;
 
@@ -88,17 +106,18 @@ class _AriFloatState extends State<AriFloat> {
   /// 말풍선 [맡기기] — 대화를 열지 않고 뒤에서 부탁한다. 답은 아리 방에 그대로 쌓인다
   Future<void> _delegate(Map<String, dynamic> t) async {
     if (!await ensureAiConsent(context) || !mounted) return;
-    setState(() => (_bubble = null, _phase = _Phase.work, _say = '아리가 알아보는 중', _sub = '${t['text']}'));
+    final fact = ariOffer(t).$2;
+    setState(() => (_bubble = null, _phase = _Phase.work, _say = '알아보는 중', _sub = fact));
     AriAskService.seeTodos();
     String say, sub;
     _Phase next;
     try {
       final r = await AriAskService.ask('${t['ask']}');
-      final first = '${r['answer'] ?? ''}'.split(RegExp(r'(?<=[.?!요])\s|\n')).firstWhere((s) => s.trim().isNotEmpty, orElse: () => '');
       final cards = (r['cards'] as List?)?.isNotEmpty == true;
       next = cards ? _Phase.ask : _Phase.done;
-      say = cards ? '확인할 게 있어요' : '다 했어요';
-      sub = first.trim().isEmpty ? '눌러서 보기' : first.trim();
+      say = cards ? '확인할 게 있어요' : '다 봤어요';
+      sub = cards ? '$fact · 사장님 차례' : '$fact · 눌러서 답 보기'; // 긴 답 첫 문장은 알약에서 잘렸다
+      if (widget.worker && cards) sub = '$fact · 내 차례';
     } catch (_) {
       next = _Phase.done;
       say = '지금은 못 했어요';
@@ -159,7 +178,7 @@ class _AriFloatState extends State<AriFloat> {
                 // SizeTransition은 그림자를 네모로 자른다 — 크기·투명도로
                 transitionBuilder: (c, a) => ScaleTransition(scale: Tween(begin: 0.7, end: 1.0).animate(CurvedAnimation(parent: a, curve: Curves.easeOutBack)), alignment: _left ? Alignment.centerLeft : Alignment.centerRight, child: FadeTransition(opacity: a, child: c)),
                 layoutBuilder: (cur, prev) => Stack(clipBehavior: Clip.none, alignment: _left ? Alignment.centerLeft : Alignment.centerRight, children: [...prev, if (cur != null) cur]),
-                child: _phase == _Phase.face ? _face() : _island(),
+                child: _phase == _Phase.face ? _face(tucked: b == null && _drag == 0) : _island(),
               ),
             ),
           ),
@@ -168,7 +187,8 @@ class _AriFloatState extends State<AriFloat> {
     );
   }
 
-  Widget _face() => ValueListenableBuilder<int>(
+  /// [tucked] = 화면 끝에 반쯤 숨은 얼굴. 말풍선이 뜨거나 끌 때만 다 나온다
+  Widget _face({bool tucked = false}) => ValueListenableBuilder<int>(
     key: const ValueKey('face'),
     valueListenable: AriAskService.todoCount,
     builder: (_, n, __) => Semantics(
@@ -177,35 +197,49 @@ class _AriFloatState extends State<AriFloat> {
       excludeSemantics: true,
       child: GestureDetector(
         onTap: _open,
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Container(
-              width: 58,
-              height: 58,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: AppColors.bgCard,
-                shape: BoxShape.circle,
-                border: Border.all(color: AppColors.border),
-                boxShadow: const [BoxShadow(color: Color(0x33191F28), blurRadius: 18, offset: Offset(0, 6))],
+        child: Builder(
+          builder: (_) {
+            final d = tucked ? 46.0 : 58.0;
+            // 접히면 화면 끝 너머로 밀어 [_peek]만 보이게(바깥 여백 14 + 숨길 몫)
+            final shift = tucked ? 14 + d - _peek : 0.0;
+            return AnimatedSlide(
+              duration: const Duration(milliseconds: 220),
+              offset: Offset((_left ? -shift : shift) / d, 0),
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 220),
+                    width: d,
+                    height: d,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: AppColors.bgCard,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: AppColors.border),
+                      boxShadow: [BoxShadow(color: Color(tucked ? 0x1F191F28 : 0x33191F28), blurRadius: 18, offset: const Offset(0, 6))],
+                    ),
+                    child: Iljui(size: d * 0.76, mood: n > 0 ? IljuiMood.happy : IljuiMood.normal, animate: !tucked),
+                  ),
+                  if (n > 0)
+                    Positioned(
+                      top: -3,
+                      // 숫자는 화면 안쪽에 — 접혔을 때도 보이게
+                      left: _left ? null : -3,
+                      right: _left ? -3 : null,
+                      child: Container(
+                        constraints: const BoxConstraints(minWidth: 22),
+                        height: 22,
+                        padding: const EdgeInsets.symmetric(horizontal: 5),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(color: const Color(0xFFF04452), borderRadius: BorderRadius.circular(11), border: Border.all(color: Colors.white, width: 2)),
+                        child: Text('$n', style: AppTextStyles.captionBold.copyWith(color: Colors.white, height: 1)),
+                      ),
+                    ),
+                ],
               ),
-              child: Iljui(size: 44, mood: n > 0 ? IljuiMood.happy : IljuiMood.normal, animate: true),
-            ),
-            if (n > 0)
-              Positioned(
-                top: -3,
-                right: -3,
-                child: Container(
-                  constraints: const BoxConstraints(minWidth: 22),
-                  height: 22,
-                  padding: const EdgeInsets.symmetric(horizontal: 5),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(color: const Color(0xFFF04452), borderRadius: BorderRadius.circular(11), border: Border.all(color: Colors.white, width: 2)),
-                  child: Text('$n', style: AppTextStyles.captionBold.copyWith(color: Colors.white, height: 1)),
-                ),
-              ),
-          ],
+            );
+          },
         ),
       ),
     ),
@@ -311,15 +345,16 @@ class _Bubble extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('아리', style: AppTextStyles.captionBold.copyWith(color: AppColors.primaryDark)),
+              // 작게 사실, 크게 아리 제안. 낱말 단위로만 줄바꿈(keepWords) — '주세/요'처럼 꺾이던 것
+              Text(keepWords('아리 · ${ariOffer(todo).$2}'), maxLines: 2, overflow: TextOverflow.ellipsis, style: AppTextStyles.captionBold.copyWith(color: AppColors.primaryDark)),
               const SizedBox(height: 3),
-              Text('${todo['text']}', maxLines: 3, overflow: TextOverflow.ellipsis, style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700, height: 1.45)),
+              Text(keepWords(ariOffer(todo).$1), maxLines: 2, overflow: TextOverflow.ellipsis, style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700, height: 1.45)),
               const SizedBox(height: 11),
               Row(
                 children: [
                   Expanded(child: _btn('나중에', AppColors.bgMuted, AppColors.textBody, onLater)),
                   const SizedBox(width: 6),
-                  Expanded(child: _btn('아리에게 맡기기', AppColors.primary, Colors.white, onGo)),
+                  Expanded(child: _btn('맡기기', AppColors.primary, Colors.white, onGo)),
                 ],
               ),
             ],

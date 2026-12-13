@@ -212,7 +212,8 @@ class _AriChatScreenState extends State<AriChatScreen> {
   /// 입력칸 위 추천 말 — 아리가 챙길 일 먼저, 빈 대화면 자주 하는 말도
   List<String> get _chips {
     final todo = [for (final t in _todos) '${t['ask']}'];
-    return [...todo, if (_shown.isEmpty) ..._starters].where((c) => !_asked.contains(c)).take(5).toList();
+    final said = {for (final m in _shown) if (m['role'] == 'me') '${m['text']}'}; // 떠 있는 아리로 이미 물은 말은 다시 권하지 않는다
+    return [...todo, if (_shown.isEmpty) ..._starters].where((c) => !_asked.contains(c) && !said.contains(c)).take(5).toList();
   }
 
   List<Map<String, dynamic>> get _shown {
