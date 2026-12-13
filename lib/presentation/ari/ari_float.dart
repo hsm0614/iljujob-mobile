@@ -44,6 +44,8 @@ class AriFloat extends StatefulWidget {
 
 enum _Phase { face, work, ask, done }
 
+const _float = [...AppShadows.cardElevated, BoxShadow(color: Color(0x0F000000), blurRadius: 2, offset: Offset(0, 1))];
+
 /// 말풍선 글: (아리 제안 — 크게, 서버 사실 — 작게). "확인해 주세요"가 숙제처럼 들려서 맡기고 싶은 말로(12-13 Codex 채점)
 (String, String) ariOffer(Map t) {
   final text = '${t['text']}'.trim().replaceAll(RegExp(r'[.]$'), '');
@@ -135,7 +137,7 @@ class _AriFloatState extends State<AriFloat> {
       final first = '${r['answer'] ?? ''}'.split(RegExp(r'(?<=[.?!])\s|\n')).first.trim().replaceAll(RegExp(r'[.]$'), '');
       final btn = list.map((c) => c is Map ? '${c['button'] ?? ''}' : '').firstWhere((b) => b.isNotEmpty, orElse: () => '');
       next = cards ? _Phase.ask : _Phase.done;
-      say = first.isNotEmpty && first.length <= 22 ? first : (cards ? '확인할 게 있어요' : '다 봤어요');
+      say = first.isNotEmpty && first.length <= 14 ? first : (cards ? '확인할 게 있어요' : '다 봤어요');
       sub = cards ? (btn.isNotEmpty ? '[$btn] 누르면 돼요' : fact) : '$fact · 눌러서 답 보기';
     } catch (_) {
       next = _Phase.done;
@@ -238,8 +240,7 @@ class _AriFloatState extends State<AriFloat> {
                     decoration: BoxDecoration(
                       color: AppColors.bgCard,
                       shape: BoxShape.circle,
-                      border: Border.all(color: AppColors.border),
-                      boxShadow: [BoxShadow(color: Color(tucked ? 0x1F191F28 : 0x33191F28), blurRadius: 18, offset: const Offset(0, 6))],
+                      boxShadow: _float, // DESIGN.md: 그림자 0.08 이하·테두리와 같이 안 씀(12-13 design-review)
                     ),
                     child: Iljui(size: d * 0.76, mood: n > 0 ? IljuiMood.happy : IljuiMood.normal, animate: !tucked),
                   ),
@@ -286,7 +287,7 @@ class _AriFloatState extends State<AriFloat> {
           decoration: BoxDecoration(
             color: AppColors.textPrimary,
             borderRadius: BorderRadius.circular(29),
-            boxShadow: const [BoxShadow(color: Color(0x59191F28), blurRadius: 22, offset: Offset(0, 8))],
+            boxShadow: _float,
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -305,7 +306,7 @@ class _AriFloatState extends State<AriFloat> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(_say, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTextStyles.body1.copyWith(color: Colors.white, fontWeight: FontWeight.w700, height: 1.3)),
-                    Text(_sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTextStyles.caption.copyWith(color: const Color(0xFFB0B8C1), height: 1.3)),
+                    Text(_sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTextStyles.caption.copyWith(color: Colors.white.withValues(alpha: 0.72), height: 1.3)),
                   ],
                 ),
               ),
@@ -361,8 +362,7 @@ class _Bubble extends StatelessWidget {
           decoration: BoxDecoration(
             color: AppColors.bgCard,
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: AppColors.border),
-            boxShadow: const [BoxShadow(color: Color(0x33191F28), blurRadius: 30, offset: Offset(0, 10))],
+            boxShadow: _float,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
