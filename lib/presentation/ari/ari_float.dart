@@ -73,8 +73,9 @@ class _AriFloatState extends State<AriFloat> {
   Map<String, dynamic>? _bubble; // 지금 띄운 챙길 일
   _Phase _phase = _Phase.face;
   String _say = '', _sub = '';
-  // 화면 안에 보이는 폭: 접힘(할 일 없음·넘기는 중) 26 · 반쯤(할 일 있음, 쉴 때) 36 — 다 나와 [바로 공개]를 덮던 것(12-13 대표·채점 3곳)
-  static const _peekTucked = 26.0, _peekHalf = 36.0;
+  // 늘 다 나와 있고 손으로 목록을 넘기는 동안만 끝에 접힌다(이때 26만 보임).
+  // 12-13 반쯤 숨겨 봤다가 대표 "숨겨놓으면 오히려 안 쓸 것" — 가끔 버튼을 가리는 건 넘기면 비켜 주는 걸로 감수(FAB처럼)
+  static const _peekTucked = 26.0;
   Map? _card; // 알약 [열기]로 바로 갈 화면 카드
   double _drag = 0;
   Timer? _back;
@@ -246,8 +247,8 @@ class _AriFloatState extends State<AriFloat> {
     listenable: Listenable.merge([AriAskService.todoCount, AriFloat.scrolling]),
     builder: (_, __) {
       final n = AriAskService.todoCount.value;
-      final tucked = canTuck && (n == 0 || AriFloat.scrolling.value);
-      final peek = !canTuck ? null : tucked ? _peekTucked : _peekHalf; // null = 다 나옴(말풍선·끌기 중)
+      final tucked = canTuck && AriFloat.scrolling.value;
+      final peek = tucked ? _peekTucked : null; // null = 다 나옴
       return Semantics(
       button: true,
       label: n > 0 ? '아리, 챙길 일 $n개. 길게 누르면 오늘은 숨겨요' : '아리에게 묻기. 길게 누르면 오늘은 숨겨요',
