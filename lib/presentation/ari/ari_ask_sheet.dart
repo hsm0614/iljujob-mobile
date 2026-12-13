@@ -18,7 +18,7 @@ import '../screens/worker_screen/labor_consult_screen.dart';
 import 'ari_guide.dart';
 
 /// 아리에게 부탁하기 — 채팅 화면의 '아리' 탭(옛 '긴급' 자리)으로 들어온다(12-11 대표).
-/// 떠 있는 버튼·아리 상자는 없앴다. 챙길 일은 채팅 탭 빨간 숫자 + 홈에서 하루 한 번 말풍선([AriTodoBubble]). 켜짐은 서버가 정한다([AriAskService.enabled]).
+/// 떠 있는 버튼·아리 상자는 없앴다. 챙길 일은 채팅 탭 빨간 숫자 + 떠 있는 아리 말풍선([AriFloat]). 켜짐은 서버가 정한다([AriAskService.enabled]).
 
 /// 아리 대화방을 연다(12-08 대표 "대화방으로 키우긴 해야지") — 입력칸·떠 있는 아리 버튼·아리 한 줄이 모두 같은 방으로.
 /// 카드로 화면 열기를 고르면 방을 닫고 그 화면으로 간다([onOpen]이 먼저 처리할 수 있다).
@@ -27,12 +27,32 @@ Future<void> showAriAskSheet(
   bool worker = false,
   String? first,
   bool Function(String route, Map<String, dynamic> args)? onOpen,
+  bool half = false, // 떠 있는 아리에서 — 지금 화면 위로 반쯤(12-13)
 }) async {
   if (!await ensureAiConsent(context) || !context.mounted) return; // 외부 AI 동의(12-08 Apple 5.1.2(i))
   final nav = Navigator.of(context);
-  final picked = await nav.push<(String, Map<String, dynamic>)>(
-    _AriTalkRoute(builder: (_) => AriChatScreen(worker: worker, first: first)),
-  );
+  var picked =
+      half
+          ? await showModalBottomSheet<(String, Map<String, dynamic>)>(
+            context: context,
+            isScrollControlled: true,
+            useSafeArea: true,
+            backgroundColor: Colors.transparent,
+            builder:
+                (_) => FractionallySizedBox(
+                  heightFactor: 0.78,
+                  child: ClipRRect(
+                    borderRadius: const BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
+                    child: AriChatScreen(worker: worker, first: first, half: true),
+                  ),
+                ),
+          )
+          : null;
+  if (!half || picked?.$1 == 'full') {
+    picked = await nav.push<(String, Map<String, dynamic>)>(
+      _AriTalkRoute(builder: (_) => AriChatScreen(worker: worker, first: half ? null : first)),
+    );
+  }
   AriAskService.loadTodos(force: true); // 방금 처리한 일이 숫자에서 빠지게
   if (picked == null || !context.mounted) return;
   if (picked.$1 == 'guide') {
@@ -162,7 +182,8 @@ TextSpan ariSpan(String text, TextStyle style) => TextSpan(
 class AriChatScreen extends StatefulWidget {
   final bool worker;
   final String? first;
-  const AriChatScreen({super.key, this.worker = false, this.first});
+  final bool half; // 반쯤 올라온 대화 — 위에 손잡이와 [크게 보기]
+  const AriChatScreen({super.key, this.worker = false, this.first, this.half = false});
 
   @override
   State<AriChatScreen> createState() => _AriChatScreenState();
@@ -683,12 +704,19 @@ class _AriChatScreenState extends State<AriChatScreen> {
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         centerTitle: true,
+        automaticallyImplyLeading: !widget.half,
+        leading: widget.half ? IconButton(tooltip: '닫기', icon: const Icon(Icons.keyboard_arrow_down_rounded, color: AppColors.textPrimary), onPressed: () => Navigator.pop(context)) : null,
         title: const Row(
           mainAxisSize: MainAxisSize.min,
           children: [Text('아리', style: AppTextStyles.h3), SizedBox(width: 6), _AiBadge()],
         ),
         actions: [
-          Builder(
+          if (widget.half)
+            TextButton(
+              onPressed: () => Navigator.pop(context, ('full', <String, dynamic>{})),
+              child: Text('크게 보기', style: AppTextStyles.btnSm.copyWith(color: AppColors.primaryDark)),
+            ),
+          if (!widget.half) Builder(
             builder:
                 (context) => IconButton(
                   tooltip: '지난 대화',

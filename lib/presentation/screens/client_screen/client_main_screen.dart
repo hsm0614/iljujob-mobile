@@ -24,7 +24,7 @@ import 'applicant_management_screen.dart';
 import '../../ari/work_tab/work_tab.dart';
 import '../../ari/ari_attendance_ui.dart';
 import '../../ari/ari_guide.dart';
-import '../../ari/ari_todo_bubble.dart';
+import '../../ari/ari_float.dart';
 import '../../../data/services/ari_service.dart';
 import 'package:iljujob/widget/app_ui.dart';
 import 'package:iljujob/widget/app_kit.dart';
@@ -665,8 +665,8 @@ class _ClientMainScreenState extends State<ClientMainScreen>
               // 근무 칸은 자기 머리줄(달 ▾·가게·🔔·☰)을 그린다. 공고는 (+) 메뉴 '빈자리 공고'(12-07 v7)
               ? WorkTab(initialTab: _workSubtab, jump: _workJump)
               : _cachedScreens[_selectedIndex],
-          // 아리가 챙길 일 — 홈에서만, 하루 한 번(12-11 대표)
-          if (_selectedIndex == 2) Positioned(left: 16, right: 16, bottom: 10, child: AriTodoBubble(onOpen: _ariOpen)),
+          // 떠 있는 아리(12-13 대표) — 채팅 탭은 아리 방이 맨 위라 뺀다
+          if (_selectedIndex != 3) AriFloat(onOpen: _ariOpen),
         ],
       ),
       bottomNavigationBar: _buildBottomNav(),
