@@ -4328,7 +4328,7 @@ class _PublishSheetState extends State<_PublishSheet> {
       final instant = option(
         value: 'instant',
         title: exhausted ? '바로 공개 한 번' : '바로 공개',
-        lines: const ['지금 바로 공개 · 첫 3일 맨 위 · 근무일까지 노출'],
+        lines: const ['지금 바로 공개 · 최대 3일 맨 위 · 근무일까지(최대 7일) 노출'],
         price: _passCountFailed
             ? '확인 실패'
             : _unlimitedInstant
@@ -4394,7 +4394,7 @@ class _PublishSheetState extends State<_PublishSheet> {
           title: '긴급 호출',
           price: _urgentPassCount == -1 ? '구독 혜택' : '$_urgentPassCount장 보유',
           money: false,
-          lines: const ['하루 동안 맨 위 + 근처 10명에게 직접 연락'],
+          lines: const ['최대 3일 맨 위 + 근처 10명에게 직접 연락'],
         ));
       }
     }
