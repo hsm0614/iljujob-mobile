@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../config/app_theme.dart';
@@ -21,6 +22,21 @@ class AriFloat extends StatefulWidget {
 
   static const _bubbleMaxPerDay = 3;
   static const _kSide = 'ari_float_side', _kHidden = 'ari_float_hidden', _kDay = 'ari_float_day', _kSeen = 'ari_float_seen';
+
+  /// 목록을 움직이는 동안만 접힌다(12-13 대표: 일 있으면 다 나오고 스크롤 땐 접힘). 메인 화면 body를 이걸로 감싼다
+  static final scrolling = ValueNotifier(false);
+  static Timer? _idle;
+  /// 사람이 손으로 움직일 때만(UserScrollNotification) — 저절로 도는 띠·배너는 세지 않는다
+  static bool onScroll(UserScrollNotification n) {
+    if (n.metrics.axis != Axis.vertical) return false;
+    _idle?.cancel();
+    if (n.direction != ScrollDirection.idle) {
+      scrolling.value = true;
+    } else {
+      _idle = Timer(const Duration(milliseconds: 600), () => scrolling.value = false);
+    }
+    return false;
+  }
 
   @override
   State<AriFloat> createState() => _AriFloatState();
@@ -113,11 +129,14 @@ class _AriFloatState extends State<AriFloat> {
     _Phase next;
     try {
       final r = await AriAskService.ask('${t['ask']}');
-      final cards = (r['cards'] as List?)?.isNotEmpty == true;
+      final list = (r['cards'] as List?) ?? const [];
+      final cards = list.isNotEmpty;
+      // 알약 = 찾은 것(답 첫 문장, 짧을 때만) + 누를 것(첫 카드 버튼) — '사장님 차례'만으론 뭘 할지 몰랐다(12-13 Codex)
+      final first = '${r['answer'] ?? ''}'.split(RegExp(r'(?<=[.?!])\s|\n')).first.trim().replaceAll(RegExp(r'[.]$'), '');
+      final btn = list.map((c) => c is Map ? '${c['button'] ?? ''}' : '').firstWhere((b) => b.isNotEmpty, orElse: () => '');
       next = cards ? _Phase.ask : _Phase.done;
-      say = cards ? '확인할 게 있어요' : '다 봤어요';
-      sub = cards ? '$fact · 사장님 차례' : '$fact · 눌러서 답 보기'; // 긴 답 첫 문장은 알약에서 잘렸다
-      if (widget.worker && cards) sub = '$fact · 내 차례';
+      say = first.isNotEmpty && first.length <= 22 ? first : (cards ? '확인할 게 있어요' : '다 봤어요');
+      sub = cards ? (btn.isNotEmpty ? '[$btn] 누르면 돼요' : fact) : '$fact · 눌러서 답 보기';
     } catch (_) {
       next = _Phase.done;
       say = '지금은 못 했어요';
@@ -178,7 +197,7 @@ class _AriFloatState extends State<AriFloat> {
                 // SizeTransition은 그림자를 네모로 자른다 — 크기·투명도로
                 transitionBuilder: (c, a) => ScaleTransition(scale: Tween(begin: 0.7, end: 1.0).animate(CurvedAnimation(parent: a, curve: Curves.easeOutBack)), alignment: _left ? Alignment.centerLeft : Alignment.centerRight, child: FadeTransition(opacity: a, child: c)),
                 layoutBuilder: (cur, prev) => Stack(clipBehavior: Clip.none, alignment: _left ? Alignment.centerLeft : Alignment.centerRight, children: [...prev, if (cur != null) cur]),
-                child: _phase == _Phase.face ? _face(tucked: b == null && _drag == 0) : _island(),
+                child: _phase == _Phase.face ? _face(canTuck: b == null && _drag == 0) : _island(),
               ),
             ),
           ),
@@ -187,11 +206,14 @@ class _AriFloatState extends State<AriFloat> {
     );
   }
 
-  /// [tucked] = 화면 끝에 반쯤 숨은 얼굴. 말풍선이 뜨거나 끌 때만 다 나온다
-  Widget _face({bool tucked = false}) => ValueListenableBuilder<int>(
+  /// 접힘 = 화면 끝에 반쯤 숨은 얼굴. 챙길 일이 없을 때나 목록을 움직이는 동안만(말풍선·끌기 중엔 다 나온다)
+  Widget _face({bool canTuck = false}) => ListenableBuilder(
     key: const ValueKey('face'),
-    valueListenable: AriAskService.todoCount,
-    builder: (_, n, __) => Semantics(
+    listenable: Listenable.merge([AriAskService.todoCount, AriFloat.scrolling]),
+    builder: (_, __) {
+      final n = AriAskService.todoCount.value;
+      final tucked = canTuck && (n == 0 || AriFloat.scrolling.value);
+      return Semantics(
       button: true,
       label: n > 0 ? '아리, 챙길 일 $n개. 길게 누르면 오늘은 숨겨요' : '아리에게 묻기. 길게 누르면 오늘은 숨겨요',
       excludeSemantics: true,
@@ -242,7 +264,8 @@ class _AriFloatState extends State<AriFloat> {
           },
         ),
       ),
-    ),
+    );
+    },
   );
 
   /// 검은 알약 — 하는 중(점 셋) · 확인할 게 있어요[보기] · 다 했어요 ✓

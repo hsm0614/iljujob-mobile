@@ -362,7 +362,10 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Stack(
+      // 목록을 움직이는 동안 떠 있는 아리를 접는다
+      body: NotificationListener<UserScrollNotification>(
+        onNotification: AriFloat.onScroll,
+        child: Stack(
         fit: StackFit.expand,
         children: [
           if (_homeOpened)
@@ -377,6 +380,7 @@ class _HomeScreenState extends State<HomeScreen> {
           // 떠 있는 아리(12-13 대표) — 채팅 탭은 아리 방이 맨 위라 뺀다
           if (_selectedIndex != 3) AriFloat(worker: true, onOpen: _ariOpen),
         ],
+      ),
       ),
       bottomNavigationBar: Column(
         mainAxisSize: MainAxisSize.min,
