@@ -63,6 +63,9 @@ const _float = AppShadows.cardElevated; // 8% 한 겹(DESIGN.md)
     'absent' => ('누가 안 왔는지 찾아 볼까요?', text),
     'silent' || 'no_answer' => ('제가 물어볼까요?', text),
     'replace' => ('대신 올 사람, 찾아 볼까요?', text),
+    // 알바생(12-13 대표): 일 찾기·근무 답
+    'jobs' => ('저한테 맞는 걸 골라 드릴까요?', '근처 공고 $n개'),
+    'answer' => ('어떤 근무인지 보여 드릴까요?', text),
     'checkin' => ('누군지 보여 드릴까요?', text),
     _ => ('제가 알아볼까요?', text),
   };
