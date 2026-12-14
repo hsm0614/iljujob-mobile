@@ -1123,8 +1123,12 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
       if (sd != null) DateFormat('M월 d일').format(sd),
       if (!j.isTimeNegotiable && j.startTime.isNotEmpty) j.startTime,
     ].join(' ');
-    return '안녕하세요, ${name.isEmpty ? '' : '$name입니다. '}알바일주에서 \'${j.title}\' 공고 보고 연락드려요.'
-        '${when.isEmpty ? '' : ' $when 근무'} 가능합니다.';
+    // 말로 읽기 좋게: 앞의 [지역]·[모집] 꼬리표를 떼고 짧게
+    var t = j.title.replaceAll(RegExp(r'\[[^\]]*\]'), '').trim();
+    if (t.isEmpty) t = j.title;
+    if (t.length > 22) t = '${t.substring(0, 22).trim()}…';
+    return '안녕하세요, ${name.isEmpty ? '' : '$name입니다. '}알바일주에서 \'$t\' 공고 보고 연락드려요.'
+        '${when.isEmpty ? '' : ' $when 근무 가능합니다.'} 아직 구하시나요?';
   }
 
   // phone이 있으면(대행 공고) 바로 걸고 문자도 보낸다. 없으면(사장님 전화 지원) 지원 기록 후 걸어야 번호를 받으므로 기존 _phoneApply를 쓴다.

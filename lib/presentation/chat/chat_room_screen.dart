@@ -41,6 +41,8 @@ import 'message_list.dart';
 import 'chat_room_helpers.dart';
 import 'work_confirmation_card.dart';
 import '../ari/ari_assignment_screen.dart';
+import '../ari/ari_hiring_screens.dart' show showAriClosingSheet;
+import '../../utils/pay_display.dart' show formatJobPay;
 import '../../data/services/work_confirmation_service.dart';
 import '../../data/services/ari_service.dart';
 import '../../utils/chat_stage.dart' show inShiftWindow, isPoliteKo, isWorkDateToday, isWorkDatePast;
@@ -91,6 +93,33 @@ class _ChatRoomViewState extends State<ChatRoomView> {
   // 사장님에게 보이는 알바생 요약 한 줄 — 프로필을 열지 않고도 누군지 알게
   String? _workerSummary;
   bool _summaryAsked = false;
+
+  // 채용 확정 뒤 '다른 지원자 마감 안내' 명단(서버 /ari/jobs/:id/closing — 시범 가게만 열려 있고 나머지는 실패 → 안 보임)
+  Map<String, dynamic>? _closing;
+  bool _closingAsked = false;
+
+  Future<void> _loadClosing(int jobId) async {
+    _closingAsked = true;
+    try {
+      final c = await AriService.closing(jobId);
+      if (mounted) setState(() => _closing = c);
+    } catch (_) {}
+  }
+
+  /// 모집 인원(없으면 1명)이 다 찼고 아직 안내 안 받은 지원자가 있을 때만 [마감 안내]
+  VoidCallback? _closeNoticeAction(ChatRoomController ctrl) {
+    final c = _closing;
+    final jobId = int.tryParse('${ctrl.jobSource['id'] ?? ctrl.jobSource['job_id'] ?? ''}');
+    if (c == null || jobId == null || c['ready'] != true) return null;
+    final headcount = int.tryParse('${ctrl.jobSource['headcount'] ?? ''}') ?? 1;
+    final hired = (c['hired'] as List?)?.length ?? 0;
+    if (hired < headcount || ((c['recipients'] as List?) ?? const []).isEmpty) return null;
+    return () async {
+      ScreenAnalyticsService.instance.logEvent('chat_close_notice_tap', params: {'job_id': jobId});
+      await showAriClosingSheet(context, jobId, c);
+      if (mounted) await _loadClosing(jobId); // 보냈으면 명단이 비어 버튼이 사라진다
+    };
+  }
 
   Future<void> _loadWorkerSummary(int workerId) async {
     _summaryAsked = true;
@@ -432,7 +461,56 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     );
   }
 
-  Future<void> _showProposeSheet(ChatRoomController ctrl) async {
+  /// [이분으로 할게요](12-14): 공고 조건 그대로 작은 확인 시트 → [보내기] 한 번(서버가 빈 칸을 공고에서 채운다).
+  /// 확정은 예전처럼 알바생 [할게요] 뒤(묶음 2a). 날짜가 없거나 지났거나 요일·장기 공고면 예전 조건 시트로.
+  Future<void> _quickHire(ChatRoomController ctrl, String? workerName) async {
+    final j = ctrl.jobSource;
+    ScreenAnalyticsService.instance.logEvent('chat_confirm_tap', params: {'room_id': ctrl.chatRoomId});
+    final jobId = int.tryParse('${j['id'] ?? j['job_id'] ?? ''}');
+    final workerId = ctrl.roomWorkerId;
+    final date = DateTime.tryParse('${j['start_date'] ?? ''}'.trim());
+    final time = formatTimeRange(j['start_time'], j['end_time']);
+    final weekdays = '${j['weekdays'] ?? ''}'.trim();
+    final longJob = j['job_type'] == 'long' || (weekdays.isNotEmpty && weekdays != 'null');
+    if (jobId == null || workerId == null || date == null || time.isEmpty || longJob ||
+        DateUtils.dateOnly(date).isBefore(DateUtils.dateOnly(DateTime.now()))) {
+      return _showProposeSheet(ctrl, via: 'sheet_fallback');
+    }
+    final pay = formatJobPay('${j['pay'] ?? ''}', '${j['pay_type'] ?? ''}', includeType: true);
+    final title = '${j['title'] ?? ''}'.trim();
+    final ok = await showAppChoiceSheet(
+      context,
+      title: '${(workerName ?? '').trim().isEmpty ? '이 지원자' : '${workerName!.trim()}님'}으로 할까요?',
+      message: '알바생이 [할게요]를 누르면 채용이 확정돼요.',
+      child: Text(
+        [
+          if (title.isNotEmpty) title,
+          [DateFormat('M월 d일(E)', 'ko_KR').format(date), time, if (pay.isNotEmpty) pay].join(' · '),
+        ].join('\n'),
+        style: AppTextStyles.body2.copyWith(color: AppColors.textPrimary),
+      ),
+      confirmLabel: '보내기',
+      cancelLabel: '조건 바꾸기',
+    );
+    if (ok == null || !mounted) return; // 바깥을 눌러 닫음
+    if (!ok) return _showProposeSheet(ctrl, via: 'sheet_edit');
+    try {
+      await WorkConfirmationService.propose(chatRoomId: ctrl.chatRoomId, jobId: jobId, workerId: workerId);
+    } on WorkConfirmationException catch (e) {
+      // 공고에 급여가 없는 등(서버 MISSING_FIELDS) — 칸을 채우는 조건 시트로
+      if (e.code == 'MISSING_FIELDS') return _showProposeSheet(ctrl, via: 'sheet_fallback');
+      ctrl.onShowSnackbar?.call(e.message);
+      return;
+    } catch (_) {
+      ctrl.onShowSnackbar?.call('보내지 못했어요. 잠시 후 다시 해 주세요.');
+      return;
+    }
+    ScreenAnalyticsService.instance.logEvent('chat_confirm_done', params: {'room_id': ctrl.chatRoomId, 'via': 'quick'});
+    await ctrl.fetchWorkConfirmations();
+    ctrl.onShowSnackbar?.call('보냈어요. 알바생이 [할게요]를 누르면 확정되고 알려 드려요.');
+  }
+
+  Future<void> _showProposeSheet(ChatRoomController ctrl, {String via = 'sheet'}) async {
     final jobSource = ctrl.jobSource;
     final jobId = int.tryParse(
       jobSource['id']?.toString() ?? jobSource['job_id']?.toString() ?? '',
@@ -463,6 +541,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
             weekdays: jobSource['weekdays']?.toString(),
         jobType: jobSource['job_type']?.toString(),
         onPropose: (_) {
+              ScreenAnalyticsService.instance.logEvent('chat_confirm_done', params: {'room_id': ctrl.chatRoomId, 'via': via});
               ctrl.fetchWorkConfirmations();
               ctrl.onShowSnackbar?.call('보냈어요. 알바생이 [할게요]를 누르면 알려 드려요.');
             },
@@ -1180,6 +1259,11 @@ class _ChatRoomViewState extends State<ChatRoomView> {
           );
         onProfileTap = () => _openProfile('/worker-profile', wId);
       }
+      final closingJobId = int.tryParse('${ctrl.jobSource['id'] ?? ctrl.jobSource['job_id'] ?? ''}');
+      if (!_closingAsked && closingJobId != null && (ctrl.isConfirmed || ctrl.hasAcceptedWork)) {
+        _closingAsked = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) => _loadClosing(closingJobId));
+      }
     } else {
       targetName = widget.jobInfo['client_company_name']?.toString() ?? '기업';
       targetThumbnailUrl = widget.jobInfo['client_thumbnail_url']?.toString();
@@ -1391,7 +1475,8 @@ class _ChatRoomViewState extends State<ChatRoomView> {
                     schedule: ctrl.workSchedule,
                     status: ctrl.status,
                     onOpenWork: ctrl.isClient && messageList.hasWork ? () => messageList.openWorkSheet(context) : null,
-                    onProposeWorkConfirmation: () => _showProposeSheet(ctrl),
+                    onProposeWorkConfirmation: () => _quickHire(ctrl, targetName),
+                    onCloseNotice: ctrl.isClient ? _closeNoticeAction(ctrl) : null,
                     // '완료 처리'가 뭘 하는지 몰랐다(12-06 대표) — 누르기 전에 한 번 알려 준다
                     onMarkCompleted: () async {
                       final ok = await showAppSheet(

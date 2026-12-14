@@ -86,6 +86,8 @@ class ChatRoomJobPanel extends StatelessWidget {
   /// 이 방의 근무가 이미 끝났다(끝난 근무 약속만 있고 열린 것 없음) — [완료 처리] 대신 [채용 제안하기]로 새 근무(12-06 시험: 끝난 방에서 제안을 보내려다 [완료 처리]를 눌렀다)
   final bool workDone;
   final VoidCallback? onProposeWorkConfirmation;
+  /// 채용이 찼고 나머지 지원자가 있으면 [마감 안내](시범 가게 — 서버 closing 이 열린 곳만). null이면 안 보인다
+  final VoidCallback? onCloseNotice;
 
   // 워커 액션 콜백
   final bool workLoading;
@@ -130,6 +132,7 @@ class ChatRoomJobPanel extends StatelessWidget {
     this.onConfirmRecord,
     this.workDone = false,
     this.onProposeWorkConfirmation,
+    this.onCloseNotice,
     this.onEvaluate,
     // 워커
     this.workLoading = false,
@@ -308,6 +311,9 @@ class ChatRoomJobPanel extends StatelessWidget {
                 onConfirmRecord: onConfirmRecord,
                 workDone: workDone,
                 onProposeWorkConfirmation: onProposeWorkConfirmation,
+                onCloseNotice: onCloseNotice,
+                jobClosed: const {'closed', 'deleted', 'expired'}
+                    .contains((_pick(['job_status']) ?? '').toString()),
                 onEvaluate: onEvaluate,
               )
               : _WorkerActions(
@@ -362,6 +368,8 @@ class _ClientActions extends StatelessWidget {
   /// 이 방의 근무가 이미 끝났다(끝난 근무 약속만 있고 열린 것 없음) — [완료 처리] 대신 [채용 제안하기]로 새 근무(12-06 시험: 끝난 방에서 제안을 보내려다 [완료 처리]를 눌렀다)
   final bool workDone;
   final VoidCallback? onProposeWorkConfirmation;
+  final VoidCallback? onCloseNotice;
+  final bool jobClosed;
   final ValueChanged<bool>? onEvaluate;
 
   const _ClientActions({
@@ -376,6 +384,8 @@ class _ClientActions extends StatelessWidget {
     this.onConfirmRecord,
     this.workDone = false,
     this.onProposeWorkConfirmation,
+    this.onCloseNotice,
+    this.jobClosed = false,
     this.onEvaluate,
   });
 
@@ -425,10 +435,11 @@ class _ClientActions extends StatelessWidget {
         isCheckedIn;
     // 큰 파란 버튼 + 버튼처럼 생긴 파란 안내 알약(누를 수 없음)이 나란히 있던 것 →
     // 지금 상태를 말하는 한 줄 + 할 일이 있을 때만 오른쪽 버튼 하나.
-    final String line;
+    String line;
     String? label;
     VoidCallback? onTap;
     IconData? icon;
+    var big = false; // 오른쪽 작은 알약 대신 줄 아래 꽉 찬 파란 버튼
     if (isCompleted) {
       line = '근무 완료';
       icon = Icons.check_circle_rounded;
@@ -442,10 +453,20 @@ class _ClientActions extends StatelessWidget {
       icon = isCheckedIn ? Icons.check_circle_rounded : Icons.event_available_rounded;
       label = '근무 칸';
       onTap = onConfirmRecord;
+      if (onCloseNotice != null) {
+        line = '확정됐어요 · 다른 지원자에게 마감을 알릴 수 있어요';
+        label = '마감 안내';
+        onTap = onCloseNotice;
+      }
     } else if (isConfirmed || isCheckedIn) {
       line = isCheckedIn ? '출근 확인됐어요 · 끝나면 눌러 주세요' : '근무가 끝나면 눌러 주세요';
       label = '근무 끝났어요';
       onTap = onMarkCompleted;
+      if (!isCheckedIn && onCloseNotice != null) {
+        line = '확정됐어요 · 다른 지원자에게 마감을 알릴 수 있어요';
+        label = '마감 안내';
+        onTap = onCloseNotice;
+      }
     } else if (isWorkAccepted) {
       line = '확정됐어요 · 근무일에 알림이 가요';
       icon = Icons.event_available_rounded;
@@ -462,10 +483,12 @@ class _ClientActions extends StatelessWidget {
     } else if (!isActive) {
       line = '지금은 근무를 보낼 수 없어요';
     } else {
-      line = '함께 일할 분이면 눌러 주세요';
-      // 옛 [채용 확정](수락 없이 즉시 확정)은 없앴다 — 채용은 제안 → 알바생 수락 하나(묶음 2a)
-      label = '채용 제안하기';
+      // 옛 [채용 확정](수락 없이 즉시 확정)은 없앴다 — 채용은 제안 → 알바생 수락 하나(묶음 2a).
+      // 12-14: 오른쪽 작은 알약 '채용 제안하기'를 14일 동안 사장님 1명만 눌렀다 → 공고가 열려 있으면 꽉 찬 버튼
+      line = '전화·채팅으로 정하셨으면 눌러 주세요';
+      label = jobClosed ? '채용 제안하기' : '이분으로 할게요';
       onTap = onProposeWorkConfirmation;
+      big = !jobClosed;
     }
 
     final row = Row(
@@ -478,12 +501,22 @@ class _ClientActions extends StatelessWidget {
         if (onOpenWork != null) const Icon(
             Icons.chevron_right_rounded, size: 20, color: AppColors.textTertiary,
           ),
-        if (label != null) ...[
+        if (label != null && !big) ...[
           const SizedBox(width: 12),
           AppHeadPill(label, onPressed: onTap),
         ],
       ],
     );
+    if (big) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          row,
+          const SizedBox(height: 8),
+          AppPrimaryButton(label: label!, height: 44, onPressed: onTap),
+        ],
+      );
+    }
     if (onOpenWork == null) return row;
     return InkWell(
       onTap: onOpenWork, borderRadius: BorderRadius.circular(AppRadius.md), child: row,
