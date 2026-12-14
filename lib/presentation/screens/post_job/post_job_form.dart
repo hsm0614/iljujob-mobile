@@ -2282,6 +2282,13 @@ class _PostJobFormState extends State<PostJobForm>
           }
         });
         _scheduleDraftSave();
+        // 12-14 리팩: 하는 일·제목이 같은 화면 아래에 생긴다 — 화면 밖이라 못 보던 것, 내려서 보여 준다
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (_contentScrollCtrl.hasClients) {
+            _contentScrollCtrl.animateTo(_contentScrollCtrl.position.maxScrollExtent,
+                duration: AppMotion.slow, curve: AppMotion.out);
+          }
+        });
       },
       child: AnimatedContainer(
         duration: AppMotion.fast,
