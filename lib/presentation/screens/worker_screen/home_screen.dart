@@ -458,20 +458,15 @@ class _HomeScreenState extends State<HomeScreen> {
   // 채팅 탭 (뱃지 포함)
   Widget _navItemChat() {
     final isActive = _selectedIndex == 3;
-    // 안 읽은 채팅 + 아리가 챙길 일(12-11).
-    return ValueListenableBuilder<int>(
-      valueListenable: AriAskService.todoCount,
-      builder: (_, todo, __) {
-        final n = unreadCount + AriAskService.navCount(todo);
-        return AppBottomNavItem(
-          isActive: isActive,
-          icon: Icons.chat_bubble_outline_rounded,
-          activeIcon: Icons.chat_bubble_rounded,
-          label: '채팅',
-          onTap: () => _onItemTapped(3),
-          badgeLabel: n > 0 ? (n > 99 ? '99+' : '$n') : null,
-        );
-      },
+    // 안 읽은 채팅만 — 아리 챙길 일은 떠 있는 아리 숫자가 보여 준다(12-14 리팩: 숫자 겹침)
+    final n = unreadCount;
+    return AppBottomNavItem(
+      isActive: isActive,
+      icon: Icons.chat_bubble_outline_rounded,
+      activeIcon: Icons.chat_bubble_rounded,
+      label: '채팅',
+      onTap: () => _onItemTapped(3),
+      badgeLabel: n > 0 ? (n > 99 ? '99+' : '$n') : null,
     );
   }
 }

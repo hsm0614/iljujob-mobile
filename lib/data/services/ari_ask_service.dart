@@ -77,8 +77,6 @@ class AriAskService {
     }
   }
 
-  /// 채팅 탭 숫자에 더할 것 — '안 읽은 채팅'은 채팅 숫자에 이미 들어 있다
-  static int navCount(int count) => count == 0 ? 0 : todos.where((t) => t['kind'] != 'chat').length;
 
   static Future<void> seeTodos() async {
     todoCount.value = 0;

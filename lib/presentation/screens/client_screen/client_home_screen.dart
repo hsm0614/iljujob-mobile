@@ -738,7 +738,14 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     final zero = myJobs.where((j) => _isLive(j) && j.applicantCount == 0 && j.createdAt != null &&
         now.difference(j.createdAt!).inHours >= 24).firstOrNull;
     final zeroId = int.tryParse('${zero?.id}');
+    final late = _homeToday ? myJobs.where((j) => _isLive(j) && _publishTooLate(j)).toList() : const <Job>[];
+    String md(DateTime d) => '${_toLocal(d).month}/${_toLocal(d).day}';
     final rows = <(String, String?, String?, VoidCallback)>[
+      if (late.isNotEmpty)
+        ('공개 전에 근무가 끝나요${late.length > 1 ? ' · ${late.length}개' : ''}',
+            '${md(late.first.startDate ?? late.first.endDate!)} 근무인데 ${md(late.first.publishAt!)} 공개 · ${late.first.title}',
+            '고치기',
+            () => Navigator.pushNamed(context, '/edit_job', arguments: late.first.id)),
       if (unansweredCount > 0)
         ('답장 기다리는 지원자', null, '$unansweredCount명', () => widget.onOpenApplicants?.call()),
       if (_homeToday && zero != null && zeroId != null)
@@ -770,7 +777,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(r.$1, style: AppTextStyles.body1),
-                          if (r.$2 != null) Text(r.$2!, style: AppTextStyles.body2),
+                          if (r.$2 != null) Text(r.$2!, style: AppTextStyles.body2, maxLines: 1, overflow: TextOverflow.ellipsis),
                         ],
                       ),
                     ),
@@ -1528,6 +1535,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
   }
 
   Widget _buildFixFirst() {
+    if (_homeToday) return const SizedBox.shrink(); // 12-14 리팩: '오늘 할 일' 첫 줄로 들어감
     final bad = myJobs.where((j) => _isLive(j) && _publishTooLate(j)).toList();
     if (bad.isEmpty) return const SizedBox.shrink();
     final j = bad.first;
@@ -1754,7 +1762,8 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
               ],
               SliverToBoxAdapter(child: _buildPaginationWidget()),
             ],
-            const SliverToBoxAdapter(child: SizedBox(height: 24)),
+            // 떠 있는 아리(58)가 마지막 카드 버튼을 덮지 않게
+            const SliverToBoxAdapter(child: SizedBox(height: 96)),
           ],
         ),
       ),
