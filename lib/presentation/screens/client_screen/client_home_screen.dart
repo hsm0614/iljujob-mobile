@@ -813,7 +813,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
         ('공개 전에 근무가 끝나요${late.length > 1 ? ' · ${late.length}개' : ''}',
             '${md(late.first.startDate ?? late.first.endDate!)} 근무인데 ${md(late.first.publishAt!)} 공개 · ${late.first.title}',
             '고치기',
-            () => Navigator.pushNamed(context, '/edit_job', arguments: late.first.id)),
+            () => Navigator.pushNamed(context, '/edit_job', arguments: {'id': late.first.id, 'focus': 'schedule'})),
       if (unansweredCount > 0)
         ('답장 기다리는 지원자', null, '$unansweredCount명', () => widget.onOpenApplicants?.call()),
       if (_homeToday && zero != null && zeroId != null)
@@ -1384,7 +1384,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
         isClosed
             ? ('다시 올리기', () => _repost(job))
             : publishTooLate
-            ? ('일정 고치기', () => Navigator.pushNamed(context, '/edit_job', arguments: job.id))
+            ? ('일정 고치기', () => Navigator.pushNamed(context, '/edit_job', arguments: {'id': job.id, 'focus': 'schedule'}))
             : reserved && !job.isPaid
             ? ('바로 공개', () => _upgradeToInstant(job))
             : job.applicantCount > 0
@@ -1632,7 +1632,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
           AppPrimaryButton(
             label: '공개 일정 고치기',
             height: 44,
-            onPressed: () => Navigator.pushNamed(context, '/edit_job', arguments: j.id),
+            onPressed: () => Navigator.pushNamed(context, '/edit_job', arguments: {'id': j.id, 'focus': 'schedule'}),
           ),
         ],
       ),

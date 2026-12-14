@@ -83,6 +83,7 @@ class _EditJobScreenState extends State<EditJobScreen> {
   final _titleKey = GlobalKey();
   final _locationKey = GlobalKey();
   final _payKey = GlobalKey();
+  final _scheduleKey = GlobalKey();
 
   // State
   String jobId = '';
@@ -139,8 +140,13 @@ class _EditJobScreenState extends State<EditJobScreen> {
         if (mounted) Navigator.pop(context);
         return;
       }
-      jobId = args as String;
+      // '일정 고치기'로 오면 {'id', 'focus': 'schedule'} — 근무 기간으로 바로 내린다(12-14, 맨 위에서 열려 스크롤해야 했다)
+      final a = args is Map ? args : {'id': args};
+      jobId = '${a['id']}';
       await _load();
+      if (a['focus'] == 'schedule' && mounted) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToKey(_scheduleKey));
+      }
     });
   }
 
@@ -528,6 +534,7 @@ class _EditJobScreenState extends State<EditJobScreen> {
 
   // ===================== UI Helpers =====================
   Widget _sectionCard({
+    Key? key,
     required String title,
     required String subtitle,
     IconData? icon,
@@ -535,10 +542,10 @@ class _EditJobScreenState extends State<EditJobScreen> {
     Widget? trailing,
   }) {
     return Container(
+      key: key,
       width: double.infinity,
-      margin: const EdgeInsets.only(bottom: 8),
       color: AppColors.bgCard,
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -560,23 +567,47 @@ class _EditJobScreenState extends State<EditJobScreen> {
   }
 
   InputDecoration _inputDeco(String label, {String? hint, Widget? suffix}) {
-    OutlineInputBorder line(Color c, [double w = 1]) => OutlineInputBorder(
-      borderRadius: BorderRadius.circular(AppRadius.md),
+    UnderlineInputBorder line(Color c, [double w = 1.5]) => UnderlineInputBorder(
       borderSide: BorderSide(color: c, width: w),
     );
     return InputDecoration(
-      labelText: label,
       hintText: hint,
-      filled: true,
-      fillColor: AppColors.bgMuted,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      filled: false,
+      contentPadding: const EdgeInsets.symmetric(vertical: 14),
       suffixIcon: suffix,
-      enabledBorder: line(Colors.transparent),
+      enabledBorder: line(AppColors.border),
       focusedBorder: line(AppColors.primary, 1.5),
       errorBorder: line(AppColors.error),
       focusedErrorBorder: line(AppColors.error, 1.5),
     );
   }
+
+  Widget _fieldLabel(String t) => Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Align(alignment: Alignment.centerLeft, child: Text(t, style: AppTextStyles.body2.copyWith(fontWeight: FontWeight.w600))),
+      );
+
+  // 날짜·시간 고르는 줄 — 밑줄 칸과 같은 모양(회색 상자 섞임 정리)
+  Widget _pickRow({required IconData icon, required String text, required bool filled, required VoidCallback onTap}) => InkWell(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.border, width: 1.5))),
+          child: Row(children: [
+            Icon(icon, size: 18, color: AppColors.textSecondary),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(text,
+                  style: TextStyle(
+                    fontSize: AppFontSize.button,
+                    fontWeight: FontWeight.w600,
+                    color: filled ? AppColors.textPrimary : AppColors.textTertiary,
+                  )),
+            ),
+            const Icon(Icons.chevron_right, color: AppColors.textTertiary),
+          ]),
+        ),
+      );
 
   Widget _pillToggle({
     required String left,
@@ -622,9 +653,10 @@ class _EditJobScreenState extends State<EditJobScreen> {
           duration: AppMotion.fast,
           padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 16),
           decoration: BoxDecoration(
-            color: selected ? AppColors.primary : Colors.white,
+            color: selected ? AppColors.primaryLight : Colors.white,
             border: Border.all(
               color: selected ? AppColors.primary : AppColors.border,
+              width: selected ? 1.5 : 1,
             ),
             borderRadius: BorderRadius.circular(AppRadius.full),
           ),
@@ -633,7 +665,7 @@ class _EditJobScreenState extends State<EditJobScreen> {
             textAlign: TextAlign.center,
             style: AppTextStyles.body2.copyWith(
               fontWeight: FontWeight.w600,
-              color: selected ? Colors.white : AppColors.textPrimary,
+              color: selected ? AppColors.primary : AppColors.textPrimary,
             ),
           ),
         ),
@@ -778,51 +810,14 @@ class _EditJobScreenState extends State<EditJobScreen> {
     required String label,
     String? value,
     required VoidCallback onTap,
-  }) {
-    return Material(
-      color: AppColors.bgMuted,
-      borderRadius: BorderRadius.circular(AppRadius.md),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-          child: Row(
-            children: [
-              const Icon(
-                Icons.calendar_today_outlined,
-                size: 18,
-                color: AppColors.textSecondary,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  value ?? '$label 선택',
-                  style: TextStyle(
-                    fontSize: AppFontSize.button,
-                    fontWeight: FontWeight.w600,
-                    color:
-                        value == null
-                            ? AppColors.textSecondary
-                            : AppColors.textPrimary,
-                  ),
-                ),
-              ),
-              const Icon(Icons.chevron_right, color: AppColors.textSecondary),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  }) =>
+      _pickRow(icon: Icons.calendar_today_outlined, text: value ?? '$label 선택', filled: value != null, onTap: onTap);
 
   Widget _weekdayChips() {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
+    return Row(
       children: [
         for (final day in weekdays)
-          _toggleChip(
+          Expanded(child: Padding(padding: EdgeInsets.only(right: day == weekdays.last ? 0 : 6), child: _toggleChip(
             label: day,
             selected: selectedWeekdays.contains(day),
             onTap: () {
@@ -831,47 +826,18 @@ class _EditJobScreenState extends State<EditJobScreen> {
               });
               _validatePay();
             },
-          ),
+          ))),
       ],
     );
   }
 
   Widget _timeRangeRow() {
     final has = startTime != null && endTime != null;
-    return Material(
-      color: AppColors.bgMuted,
-      borderRadius: BorderRadius.circular(AppRadius.md),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        onTap: _openTimePicker,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-          child: Row(
-            children: [
-              const Icon(
-                Icons.schedule_outlined,
-                size: 18,
-                color: AppColors.textSecondary,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  has
-                      ? '${_Tx.fmtHmOf(startTime)} ~ ${_Tx.fmtHmOf(endTime)}'
-                      : '근무 시간 선택',
-                  style: TextStyle(
-                    fontSize: AppFontSize.button,
-                    fontWeight: FontWeight.w600,
-                    color:
-                        has ? AppColors.textPrimary : AppColors.textSecondary,
-                  ),
-                ),
-              ),
-              const Icon(Icons.chevron_right, color: AppColors.textSecondary),
-            ],
-          ),
-        ),
-      ),
+    return _pickRow(
+      icon: Icons.schedule_outlined,
+      text: has ? '${_Tx.fmtHmOf(startTime)} ~ ${_Tx.fmtHmOf(endTime)}' : '근무 시간 선택',
+      filled: has,
+      onTap: _openTimePicker,
     );
   }
 
@@ -942,7 +908,7 @@ class _EditJobScreenState extends State<EditJobScreen> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      major.isEmpty ? c : '$c  ·  $major',
+                      major.isEmpty || major.contains(c) ? c : '$c  ·  $major',
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
@@ -966,7 +932,7 @@ class _EditJobScreenState extends State<EditJobScreen> {
 
     return UnfocusOnTap(
       child: Scaffold(
-        backgroundColor: AppColors.bgPage,
+        backgroundColor: AppColors.bgCard,
         resizeToAvoidBottomInset: true,
         appBar: AppBar(title: const Text('공고 수정'), elevation: 0),
         body: SingleChildScrollView(
@@ -982,6 +948,7 @@ class _EditJobScreenState extends State<EditJobScreen> {
                   icon: Icons.edit_note_rounded,
                   child: Column(
                     children: [
+                      _fieldLabel('제목'),
                       Container(
                         key: _titleKey,
                         child: TextFormField(
@@ -1006,15 +973,18 @@ class _EditJobScreenState extends State<EditJobScreen> {
                                       : null,
                         ),
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 20),
+                      _fieldLabel('하는 일'),
                       _categoryDropdown(),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 20),
+                      _fieldLabel('근무지'),
                       Container(
                         key: _locationKey,
                         child: TextFormField(
                           controller: _location,
                           readOnly: true,
-                          decoration: _inputDeco('근무지', hint: '주소를 선택하세요'),
+                          decoration: _inputDeco('근무지', hint: '주소를 선택하세요',
+                              suffix: const Icon(Icons.search_rounded, color: AppColors.textTertiary)),
                           validator:
                               (v) =>
                                   (v == null || v.trim().isEmpty)
@@ -1057,11 +1027,12 @@ class _EditJobScreenState extends State<EditJobScreen> {
                   subtitle: '선택사항 · 현장 사진이 있으면 지원이 더 잘 와요',
                   icon: Icons.photo_library_outlined,
                   // 선택 항목이라 큰 파란 버튼 대신 글자 버튼
-                  trailing: AppHeadPill('사진 추가', onPressed: _pickImages),
+                  trailing: AppTextLink('사진 추가', onPressed: _pickImages),
                   child: _imageThumbs(),
                 ),
 
                 _sectionCard(
+                  key: _scheduleKey,
                   title: '근무 기간',
                   subtitle: '',
                   icon: Icons.event_available_outlined,
@@ -1115,12 +1086,9 @@ class _EditJobScreenState extends State<EditJobScreen> {
                                   width: double.infinity,
                                   padding: const EdgeInsets.all(14),
                                   decoration: BoxDecoration(
-                                    color: AppColors.primaryLight,
+                                    color: AppColors.bgMuted,
                                     borderRadius: BorderRadius.circular(
                                       AppRadius.md,
-                                    ),
-                                    border: Border.all(
-                                      color: AppColors.primaryMid,
                                     ),
                                   ),
                                   child: const Text(
@@ -1155,8 +1123,9 @@ class _EditJobScreenState extends State<EditJobScreen> {
                                             ),
                                   ).copyWith(
                                     errorText: _payWarning,
-                                    helperText:
-                                        '최저시급 ${_moneyFmt.format(minWagePerHour)}원 이상 권장',
+                                    helperText: payType == '시급'
+                                        ? '최저시급 ${_moneyFmt.format(minWagePerHour)}원 이상'
+                                        : null,
                                     helperStyle: const TextStyle(
                                       fontSize: AppFontSize.caption,
                                     ),
@@ -1192,18 +1161,19 @@ class _EditJobScreenState extends State<EditJobScreen> {
                       expands: true,
                       keyboardType: TextInputType.multiline,
                       textInputAction: TextInputAction.newline,
-                      decoration: _inputDeco(
-                        '자세한 설명',
-                        hint: '예: 업무는 2가지(피킹/포장) · 교육 10분 · 초보 가능',
-                        suffix:
-                            _desc.text.isEmpty
-                                ? null
-                                : IconButton(
-                                  tooltip: '지우기',
-                                  icon: const Icon(Icons.clear),
-                                  onPressed:
-                                      () => setState(() => _desc.clear()),
-                                ),
+                      textAlignVertical: TextAlignVertical.top,
+                      decoration: InputDecoration(
+                        hintText: '예: 업무는 2가지(피킹/포장) · 교육 10분 · 초보 가능',
+                        filled: false,
+                        contentPadding: const EdgeInsets.all(14),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(AppRadius.md),
+                          borderSide: const BorderSide(color: AppColors.border, width: 1.5),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(AppRadius.md),
+                          borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
+                        ),
                       ),
                       validator: (_) => null, // 선택 입력
                       onChanged: (_) => setState(() {}),
