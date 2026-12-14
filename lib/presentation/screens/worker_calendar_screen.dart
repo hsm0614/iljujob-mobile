@@ -191,9 +191,13 @@ class _WorkerCalendarScreenState extends State<WorkerCalendarScreen> {
           isCompleted: '${row['is_completed']}' == '1',
           clientReplied: '${row['client_replied']}' == '1',
           appliedAt: DateTime.tryParse('${row['applied_at']}'),
+          lastWorkDay: row['end_date'] ?? row['start_date'],
         );
         if (stage.group == 'done') continue;
-        if (stage.group == 'waiting') waiting++;
+        // 근무일이 지난 채로 답이 없는 지원은 '답장 기다리는 중'이 아니다
+        if (stage.group == 'waiting' && '${row['work_day_passed']}' != '1') {
+          waiting++;
+        }
         final job = Job.fromJson(row);
         final start = job.startDate;
         if (start == null) continue;

@@ -61,6 +61,7 @@ ApplyStage applyStageOf({
   bool clientReplied = false,
   DateTime? appliedAt,
   DateTime? now,
+  Object? lastWorkDay, // end_date ?? start_date (my-jobs). 장기(날짜 없음)는 null
 }) {
   switch (workStatus) {
     case 'proposed':
@@ -77,9 +78,23 @@ ApplyStage applyStageOf({
     return ApplyStage(workStatusLabel('accepted'), '채팅에서 일정 확인', AppColors.badgeSameDay);
   }
   if (jobStatus != 'active') return const ApplyStage('마감', null, AppColors.textTertiary);
+  // 근무일이 다 지났는데 확정이 안 됐으면 기다릴 게 없다 — 공고가 '진행 중'이어도 지난 지원으로(12-15 검토)
+  final last = _localDay(lastWorkDay);
+  if (last != null) {
+    final t = now ?? DateTime.now();
+    if (last.isBefore(DateTime(t.year, t.month, t.day))) return const ApplyStage('근무일 지남', null, AppColors.textTertiary);
+  }
   if (clientReplied) {
     return const ApplyStage('사장님이 답장했어요', '채팅 확인하기', AppColors.primary);
   }
   final since = (now ?? DateTime.now()).difference(appliedAt ?? DateTime.now());
   return since.inHours >= 24 ? ApplyStage.waitingLong : ApplyStage.waiting;
+}
+
+/// 서버 DATE는 'YYYY-MM-DD' 또는 UTC 자정 ISO로 온다 — 둘 다 KST 날짜로
+DateTime? _localDay(Object? v) {
+  final d = DateTime.tryParse('${v ?? ''}');
+  if (d == null) return null;
+  final l = d.isUtc ? d.toLocal() : d;
+  return DateTime(l.year, l.month, l.day);
 }

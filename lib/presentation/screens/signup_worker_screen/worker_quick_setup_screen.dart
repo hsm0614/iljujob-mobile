@@ -137,9 +137,15 @@ class _WorkerQuickSetupScreenState extends State<WorkerQuickSetupScreen> {
   Widget build(BuildContext context) {
     final last = _step == 1;
     return PopScope(
-      canPop: _step == 0,
+      // 가입은 이미 끝났다 — 첫 단계에서 뒤로 가면 로그인 선택 화면이 아니라 홈으로
+      canPop: false,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) setState(() => _step = 0);
+        if (didPop) return;
+        if (_step == 1) {
+          setState(() => _step = 0);
+        } else if (!_saving) {
+          _goHome();
+        }
       },
       child: Scaffold(
         backgroundColor: AppColors.bgCard,

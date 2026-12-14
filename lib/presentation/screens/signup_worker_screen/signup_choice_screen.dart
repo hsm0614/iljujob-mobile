@@ -54,7 +54,7 @@ class _SignupChoiceScreenState extends State<SignupChoiceScreen> {
 
   Future<void> _saveAndGoHome(Map<String, dynamic> data) async {
     if (data['success'] != true) {
-      _toast('로그인 실패: ${data['message'] ?? '알 수 없음'}');
+      _toast(data['message']?.toString() ?? '로그인하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
       return;
     }
 
@@ -172,7 +172,7 @@ class _SignupChoiceScreenState extends State<SignupChoiceScreen> {
 
       if (res.statusCode != 200) {
         final errorData = jsonDecode(res.body);
-        _toast('로그인 실패: ${errorData['message'] ?? '알 수 없는 오류'}');
+        _toast(errorData['message']?.toString() ?? '로그인하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
         return;
       }
 
@@ -181,7 +181,8 @@ class _SignupChoiceScreenState extends State<SignupChoiceScreen> {
     } catch (e, stackTrace) {
       debugPrint('❌ 카카오 로그인 오류: $e');
       debugPrint('Stack trace: $stackTrace');
-      _toast('로그인 중 오류가 발생했습니다. 다시 시도해주세요.');
+      // 사용자가 로그인 창을 닫은 것은 오류가 아니다
+      if (!(e is kakao.KakaoClientException && e.reason == kakao.ClientErrorCause.cancelled)) _toast('로그인하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -205,7 +206,7 @@ class _SignupChoiceScreenState extends State<SignupChoiceScreen> {
 
   Future<void> _signInWithApple() async {
     if (!Platform.isIOS) {
-      _toast('Apple 로그인은 iOS에서만 지원됩니다.');
+      _toast('Apple 로그인은 아이폰에서만 쓸 수 있어요.');
       return;
     }
     if (_loading) return;
@@ -224,7 +225,7 @@ class _SignupChoiceScreenState extends State<SignupChoiceScreen> {
 
       final identityToken = credential.identityToken;
       if (identityToken == null) {
-        _toast('Apple identityToken을 받지 못했어요.');
+        _toast('Apple 로그인을 마치지 못했어요. 다시 시도해 주세요.');
         return;
       }
 
@@ -248,7 +249,7 @@ class _SignupChoiceScreenState extends State<SignupChoiceScreen> {
       final data = jsonDecode(res.body);
       await _saveAndGoHome(data);
     } catch (e) {
-      _toast('Apple 로그인 오류: $e');
+      if (!(e is SignInWithAppleAuthorizationException && e.code == AuthorizationErrorCode.canceled)) _toast('Apple 로그인을 하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
     } finally {
       if (mounted) setState(() => _loading = false);
     }

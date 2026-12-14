@@ -87,7 +87,10 @@ class JobListTile extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.fromLTRB(20, 14, 16, 14),
           decoration: BoxDecoration(
-            border: divider ? const Border(bottom: BorderSide(color: AppColors.border)) : null,
+            border:
+                divider
+                    ? const Border(bottom: BorderSide(color: AppColors.border))
+                    : null,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -113,7 +116,8 @@ class JobListTile extends StatelessWidget {
                                       overflow: TextOverflow.ellipsis,
                                       style: AppTextStyles.jobMeta,
                                     ),
-                                  if (head.isNotEmpty) Text(head, style: AppTextStyles.jobMeta),
+                                  if (head.isNotEmpty)
+                                    Text(head, style: AppTextStyles.jobMeta),
                                 ],
                               ),
                             ),
@@ -129,18 +133,32 @@ class JobListTile extends StatelessWidget {
                                     // 누르면 하트가 톡 튀어나온다 (해제는 그냥 바뀐다)
                                     child: AnimatedSwitcher(
                                       duration: AppMotion.base,
-                                      transitionBuilder: (child, a) => ScaleTransition(
-                                        scale: child.key == const ValueKey(true)
-                                            ? CurvedAnimation(parent: a, curve: AppMotion.emph)
-                                            : a,
-                                        child: child,
-                                      ),
+                                      transitionBuilder:
+                                          (child, a) => ScaleTransition(
+                                            scale:
+                                                child.key ==
+                                                        const ValueKey(true)
+                                                    ? CurvedAnimation(
+                                                      parent: a,
+                                                      curve: AppMotion.emph,
+                                                    )
+                                                    : a,
+                                            child: child,
+                                          ),
                                       child: Icon(
                                         key: ValueKey(isBookmarked),
-                                        isBookmarked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                                        isBookmarked
+                                            ? Icons.favorite_rounded
+                                            : Icons.favorite_border_rounded,
                                         size: 20,
-                                        color: isBookmarked ? AppColors.badgeNew : AppColors.textTertiary,
-                                        semanticLabel: isBookmarked ? '관심 공고 해제' : '관심 공고 추가',
+                                        color:
+                                            isBookmarked
+                                                ? AppColors.badgeNew
+                                                : AppColors.textTertiary,
+                                        semanticLabel:
+                                            isBookmarked
+                                                ? '관심 공고 해제'
+                                                : '관심 공고 추가',
                                       ),
                                     ),
                                   ),
@@ -156,6 +174,45 @@ class JobListTile extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: AppTextStyles.jobTitle,
                         ),
+                        if (schedule != null) ...[
+                          const SizedBox(height: 4),
+                          Text(schedule!, style: AppTextStyles.jobMeta),
+                        ],
+                        const SizedBox(height: 4),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 2,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text.rich(
+                              TextSpan(
+                                children: [
+                                  TextSpan(
+                                    text: pay,
+                                    style:
+                                        // '협의'는 정보가 없는데 급여 자리를 크게 차지했다 → 작은 회색 한 줄
+                                        negotiablePay
+                                            ? AppTextStyles.body2.copyWith(
+                                              fontWeight: FontWeight.w600,
+                                              color: AppColors.textSecondary,
+                                            )
+                                            : AppTextStyles.jobPayHero,
+                                  ),
+                                  if (payType.isNotEmpty && !negotiablePay)
+                                    TextSpan(
+                                      text: ' $payType',
+                                      style: AppTextStyles.jobPayUnit,
+                                    ),
+                                ],
+                              ),
+                            ),
+                            if (sameDayPay)
+                              const Text(
+                                '당일지급',
+                                style: AppTextStyles.jobPayUnit,
+                              ),
+                          ],
+                        ),
                       ],
                     ),
                   ),
@@ -167,7 +224,12 @@ class JobListTile extends StatelessWidget {
                       child: Column(
                         children: [
                           // 사진 없으면 업종 색 타일을 안 그린다 — 제목이 이미 무슨 일인지 말해 준다(12-05 디자인 점수)
-                          if (hasImage) _Thumb(imageUrl: imageUrl, size: _thumb, category: category),
+                          if (hasImage)
+                            _Thumb(
+                              imageUrl: imageUrl,
+                              size: _thumb,
+                              category: category,
+                            ),
                           if (onApply != null) ...[
                             if (hasImage) const SizedBox(height: 6),
                             AppPressScale(
@@ -182,30 +244,45 @@ class JobListTile extends StatelessWidget {
                                     padding: EdgeInsets.zero,
                                     minimumSize: Size.zero,
                                     shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(AppRadius.sm),
+                                      borderRadius: BorderRadius.circular(
+                                        AppRadius.sm,
+                                      ),
                                     ),
                                     backgroundColor: AppColors.primaryLight,
                                     foregroundColor: AppColors.primaryDark,
                                     disabledBackgroundColor: AppColors.bgMuted,
-                                    disabledForegroundColor: AppColors.textSecondary,
-                                    textStyle: Theme.of(context).textTheme.labelLarge
+                                    disabledForegroundColor:
+                                        AppColors.textSecondary,
+                                    textStyle: Theme.of(context)
+                                        .textTheme
+                                        .labelLarge
                                         ?.merge(AppTextStyles.body2)
-                                        .copyWith(fontWeight: FontWeight.w600, letterSpacing: -0.2),
+                                        .copyWith(
+                                          fontWeight: FontWeight.w600,
+                                          letterSpacing: -0.2,
+                                        ),
                                   ),
                                   onPressed: isApplied ? null : onApply,
                                   child: AnimatedSwitcher(
                                     duration: AppMotion.base,
-                                    child: isApplied
-                                        ? const Row(
-                                            key: ValueKey('applied'),
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Icon(Icons.check_rounded, size: 14),
-                                              SizedBox(width: 2),
-                                              Text('지원 완료'),
-                                            ],
-                                          )
-                                        : const Text('지원하기', key: ValueKey('apply')),
+                                    child:
+                                        isApplied
+                                            ? const Row(
+                                              key: ValueKey('applied'),
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Icon(
+                                                  Icons.check_rounded,
+                                                  size: 14,
+                                                ),
+                                                SizedBox(width: 2),
+                                                Text('지원 완료'),
+                                              ],
+                                            )
+                                            : const Text(
+                                              '지원하기',
+                                              key: ValueKey('apply'),
+                                            ),
                                   ),
                                 ),
                               ),
@@ -215,38 +292,6 @@ class JobListTile extends StatelessWidget {
                       ),
                     ),
                   ],
-                ],
-              ),
-              if (schedule != null) ...[
-                const SizedBox(height: 4),
-                Text(schedule!, style: AppTextStyles.jobMeta),
-              ],
-              const SizedBox(height: 4),
-              Wrap(
-                spacing: 6,
-                runSpacing: 2,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text.rich(
-                    TextSpan(
-                      children: [
-                        TextSpan(
-                          text: pay,
-                          style:
-                              // '협의'는 정보가 없는데 급여 자리를 크게 차지했다 → 작은 회색 한 줄
-                              negotiablePay
-                              ? AppTextStyles.body2.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.textSecondary,
-                                )
-                              : AppTextStyles.jobPayHero,
-                        ),
-                        if (payType.isNotEmpty && !negotiablePay)
-                          TextSpan(text: ' $payType', style: AppTextStyles.jobPayUnit),
-                      ],
-                    ),
-                  ),
-                  if (sameDayPay) const Text('당일지급', style: AppTextStyles.jobPayUnit),
                 ],
               ),
               if (badges.isNotEmpty || tags.isNotEmpty) ...[
@@ -273,29 +318,56 @@ class JobListTile extends StatelessWidget {
 (IconData, Color, Color) jobCategoryLook(String c) {
   bool has(List<String> ks) => ks.any(c.contains);
   if (has(['홀서빙', '주방', '설거지', '패스트푸드', '요리', '음식'])) {
-    return (Icons.restaurant_rounded, const Color(0xFFFFF1E6), const Color(0xFFE07B39));
+    return (
+      Icons.restaurant_rounded,
+      const Color(0xFFFFF1E6),
+      const Color(0xFFE07B39),
+    );
   }
   if (has(['카페', '바리스타', '베이커리'])) {
-    return (Icons.local_cafe_rounded, const Color(0xFFF6EFE8), const Color(0xFF9A6B45));
+    return (
+      Icons.local_cafe_rounded,
+      const Color(0xFFF6EFE8),
+      const Color(0xFF9A6B45),
+    );
   }
   if (has(['물류', '택배', '상하차', '배송', '검품', '포장'])) {
-    return (Icons.local_shipping_rounded, const Color(0xFFE8F6F1), const Color(0xFF2F9A78));
+    return (
+      Icons.local_shipping_rounded,
+      const Color(0xFFE8F6F1),
+      const Color(0xFF2F9A78),
+    );
   }
   if (has(['건설', '제조', '생산', '조립', '반도체', '노무', '청소'])) {
-    return (Icons.construction_rounded, const Color(0xFFFFF6DD), const Color(0xFFC08A12));
+    return (
+      Icons.construction_rounded,
+      const Color(0xFFFFF6DD),
+      const Color(0xFFC08A12),
+    );
   }
   if (has(['행사', '진행', '이벤트', '모델', '도우미', '시식', '홍보', '캐릭터'])) {
-    return (Icons.celebration_rounded, const Color(0xFFEEF5FF), const Color(0xFF3B8AFF));
+    return (
+      Icons.celebration_rounded,
+      const Color(0xFFEEF5FF),
+      const Color(0xFF3B8AFF),
+    );
   }
   if (has(['편의점', '매장', '판매', '마트'])) {
-    return (Icons.storefront_rounded, const Color(0xFFFDEEF2), const Color(0xFFD45C7A));
+    return (
+      Icons.storefront_rounded,
+      const Color(0xFFFDEEF2),
+      const Color(0xFFD45C7A),
+    );
   }
   if (has(['사무', '데이터', '안내', '접수', '상담'])) {
-    return (Icons.badge_rounded, const Color(0xFFEDF1F7), const Color(0xFF5B6B85));
+    return (
+      Icons.badge_rounded,
+      const Color(0xFFEDF1F7),
+      const Color(0xFF5B6B85),
+    );
   }
   return (Icons.work_rounded, AppColors.bgMuted, AppColors.textTertiary);
 }
-
 
 /// 업종 아이콘 칸 — 사진이 없는 자리(사장님 공고 카드 제목 옆 등)
 class JobCategoryIcon extends StatelessWidget {
@@ -309,7 +381,10 @@ class JobCategoryIcon extends StatelessWidget {
     return Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(AppRadius.md)),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+      ),
       alignment: Alignment.center,
       child: Icon(icon, size: size * 0.5, color: fg),
     );
@@ -320,7 +395,11 @@ class _Thumb extends StatelessWidget {
   final String? imageUrl;
   final double size;
   final String category;
-  const _Thumb({required this.imageUrl, required this.size, this.category = ''});
+  const _Thumb({
+    required this.imageUrl,
+    required this.size,
+    this.category = '',
+  });
   static const _compact = 56.0;
 
   @override
@@ -352,7 +431,9 @@ class _Thumb extends StatelessWidget {
   }
 }
 
-final _payPrefix = RegExp(r'^\s*[\[(]?(시급|일급|주급|월급)\s*[\d,.]+\s*만?\s*원?[\])]?\s*[·|/:,\-]?\s*');
+final _payPrefix = RegExp(
+  r'^\s*[\[(]?(시급|일급|주급|월급)\s*[\d,.]+\s*만?\s*원?[\])]?\s*[·|/:,\-]?\s*',
+);
 
 /// '시급 14,000원 · 떡산 분식 판매' → '떡산 분식 판매'. 남는 게 너무 짧으면 그대로
 String stripPayPrefix(String title) {

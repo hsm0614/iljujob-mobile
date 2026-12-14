@@ -35,7 +35,7 @@ class _VacancyRecoveryScreenState extends State<VacancyRecoveryScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _auto = !on);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e is VacancyException ? e.message : '잠시 후 다시 시도해 주세요.')));
     }
   }
 
@@ -68,7 +68,7 @@ class _VacancyRecoveryScreenState extends State<VacancyRecoveryScreen> {
       _message.text = (d['draft'] as Map?)?['message']?.toString() ?? '';
       if (mounted) setState(() => _data = d);
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) setState(() => _error = e is VacancyException ? e.message : '불러오지 못했어요. 잠시 후 다시 시도해 주세요.');
     }
   }
 
@@ -82,7 +82,7 @@ class _VacancyRecoveryScreenState extends State<VacancyRecoveryScreen> {
       _data = null;
       await _load();
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e is VacancyException ? e.message : '잠시 후 다시 시도해 주세요.')));
     } finally {
       if (mounted) setState(() => _sending = false);
     }

@@ -2791,6 +2791,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
       _kWorkLocKey,
       jsonEncode({'lat': lat, 'lng': lng, 'label': label}),
     );
+    if (!mounted) return;
     setState(() {
       currentLatitude = lat;
       currentLongitude = lng;
@@ -2803,6 +2804,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
   Future<void> _useCurrentLocation() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_kWorkLocKey);
+    if (!mounted) return;
     setState(() => _myRegionLabel = null);
     await _init();
     await _setScope('near');

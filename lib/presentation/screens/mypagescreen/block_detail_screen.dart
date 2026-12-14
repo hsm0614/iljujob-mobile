@@ -29,17 +29,23 @@ class _BlockedUserListScreenState extends State<BlockedUserListScreen> {
     final prefs = await SharedPreferences.getInstance();
     final userId = prefs.getInt('userId') ?? 0;
 
-    final res = await AuthenticatedHttpClient.get(
-      Uri.parse('$baseUrl/api/user-block/list?userId=$userId'),
-    );
-    if (res.statusCode == 200) {
-      final data = List<Map<String, dynamic>>.from(jsonDecode(res.body));
-      setState(() {
-        blockedUsers = data;
-        isLoading = false;
-      });
-    } else {
-      setState(() => isLoading = false);
+    try {
+      final res = await AuthenticatedHttpClient.get(
+        Uri.parse('$baseUrl/api/user-block/list?userId=$userId'),
+      );
+      if (!mounted) return;
+      if (res.statusCode == 200) {
+        final data = List<Map<String, dynamic>>.from(jsonDecode(res.body));
+        setState(() {
+          blockedUsers = data;
+          isLoading = false;
+        });
+      } else {
+        setState(() => isLoading = false);
+      }
+    } catch (_) {
+      // 네트워크 오류에서 로딩이 끝나지 않던 것
+      if (mounted) setState(() => isLoading = false);
     }
   }
 
@@ -51,17 +57,26 @@ class _BlockedUserListScreenState extends State<BlockedUserListScreen> {
       confirmLabel: '차단 해제',
       cancelLabel: '취소',
     );
-    if (!ok) return;
+    if (!ok || !mounted) return;
 
     final prefs = await SharedPreferences.getInstance();
     final userId = prefs.getInt('userId') ?? 0;
 
-    await AuthenticatedHttpClient.postJson(
-      Uri.parse('$baseUrl/api/user-block/unblock'),
-      body: {'userId': userId, 'targetId': user['id'], 'targetType': user['type']},
-    );
+    try {
+      final r = await AuthenticatedHttpClient.postJson(
+        Uri.parse('$baseUrl/api/user-block/unblock'),
+        body: {'userId': userId, 'targetId': user['id'], 'targetType': user['type']},
+      );
+      if (r.statusCode != 200 && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('차단을 풀지 못했어요. 잠시 뒤 다시 해 주세요.')));
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('차단을 풀지 못했어요. 잠시 뒤 다시 해 주세요.')));
+      }
+    }
 
-    _loadBlockedUsers(); // 차단 해제 후 다시 목록 불러오기
+    if (mounted) _loadBlockedUsers(); // 차단 해제 후 다시 목록 불러오기
   }
 
   @override

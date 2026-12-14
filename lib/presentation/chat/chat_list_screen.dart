@@ -1236,10 +1236,8 @@ class _PrettyListView extends StatelessWidget {
         // 배너는 세 번째 대화 뒤 — 첫 대화 바로 뒤에 끼면 흐름이 끊겼다. 대화가 3개 미만이면 맨 끝
         final slot = items.length < 3 ? items.length : 3;
         if (afterFirst != null && i == slot) {
-          return Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: afterFirst!,
-          );
+          // 배너 위젯이 자기 여백을 갖는다 — 광고가 없을 때 바깥 여백만 빈 띠로 남던 것(12-15 시험)
+          return afterFirst!;
         }
         final itemIndex = afterFirst != null && i > slot ? i - 1 : i;
         final chat = items[itemIndex] as Map;

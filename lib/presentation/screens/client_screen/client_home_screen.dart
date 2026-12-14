@@ -138,7 +138,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     final nowUtc = DateTime.now().toUtc();
     final expiresAtUtc = _toUtc(job.expiresAt);
 
-    if (expiresAtUtc.isBefore(nowUtc)) return '만료되었습니다';
+    if (expiresAtUtc.isBefore(nowUtc)) return '만료됐어요';
 
     final diff = expiresAtUtc.difference(nowUtc);
     final hours = diff.inHours;
@@ -179,11 +179,11 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
       try {
         await JobService.deleteJob(job.id);
         if (!mounted) return;
-        _toast('공고가 삭제되었습니다.');
+        _toast('공고를 삭제했어요.');
         _loadMyJobs();
       } catch (_) {
         if (!mounted) return;
-        _toast('삭제에 실패했습니다.');
+        _toast('삭제하지 못했어요. 다시 시도해 주세요.');
       }
     }
   }
@@ -312,7 +312,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
       final prefs = await SharedPreferences.getInstance();
       final clientId = prefs.getInt('userId');
       if (clientId == null) {
-        _toast('로그인 정보가 확인되지 않습니다.');
+        _toast('로그인 정보를 확인하지 못했어요. 다시 로그인해 주세요.');
         return;
       }
 
@@ -336,11 +336,11 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
         });
         _loadExposure();
       } else {
-        _toast('공고 목록을 불러오지 못했습니다.');
+        _toast('공고 목록을 불러오지 못했어요.');
       }
     } catch (e) {
       debugPrint('jobs load error: $e');
-      _toast('공고 목록을 불러오는 중 오류가 발생했습니다.');
+      _toast('공고 목록을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.');
     } finally {
       if (!mounted) return;
       setState(() => isLoading = false);
@@ -480,6 +480,8 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
       } else {
         _toast(e.message);
       }
+    } catch (_) {
+      if (mounted) _toast('켜지 못했어요. 인터넷 연결을 확인해 주세요.');
     }
   }
 
@@ -495,7 +497,13 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     if (ok != true || !mounted) return;
     Future<int> call() async =>
         (await AuthenticatedHttpClient.postJson(Uri.parse('$baseUrl/api/job/${job.id}/raise-instant'))).statusCode;
-    var code = await call();
+    int code;
+    try {
+      code = await call();
+    } catch (_) {
+      if (mounted) _toast('올리지 못했어요. 인터넷 연결을 확인해 주세요.');
+      return;
+    }
     if (code == 402 && mounted) {
       // 이용권이 없으면 그 자리에서 사고 돌아와 바로 올린다(바로 공개와 같은 길)
       final bought = await Navigator.push<bool>(
@@ -503,7 +511,12 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
         MaterialPageRoute(builder: (_) => const PlanHubScreen(source: 'home_raise_instant', initialPick: 'pass', popOnSuccess: true)),
       );
       if (bought != true || !mounted) return;
-      code = await call();
+      try {
+        code = await call();
+      } catch (_) {
+        if (mounted) _toast('올리지 못했어요. 인터넷 연결을 확인해 주세요.');
+        return;
+      }
     }
     if (!mounted) return;
     if (code == 200) {
@@ -730,7 +743,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
   Future<void> _openRecommendedWorkersByJobId(String jobIdStr) async {
     final jid = int.tryParse(jobIdStr);
     if (jid == null) {
-      _toast('공고 ID가 올바르지 않습니다.');
+      _toast('공고 정보를 찾지 못했어요.');
       return;
     }
 
@@ -761,7 +774,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
       );
     } catch (e) {
       debugPrint('open recommended workers error: $e');
-      _toast('추천 인재를 불러오는 중 오류가 발생했습니다.');
+      _toast('추천 인재를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.');
     }
   }
 
@@ -772,7 +785,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
 
     final go = await showAppSheet(
       context,
-      title: '맞춤 인재 기능은 구독 전용입니다',
+      title: '맞춤 인재 추천은 구독하면 쓸 수 있어요',
       message: '공고 조건에 맞는 인재를 추천해요. 구독하면 이용할 수 있어요.',
       cancelLabel: '닫기',
       confirmLabel: '구독하기',
@@ -936,6 +949,11 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
               style: AppTextStyles.h1.copyWith(fontWeight: FontWeight.w700, height: 1.4),
             );
           }),
+          if (!myJobs.any(_isLive))
+            Align(
+              alignment: Alignment.centerLeft,
+              child: AppTextLink('새 공고 올리기', icon: Icons.add_rounded, onPressed: _askPostOrAd),
+            ),
           const SizedBox(height: 8),
         ],
       ),
@@ -1184,7 +1202,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
       case 'urgent-call':
         final prefs = await SharedPreferences.getInstance();
         final clientId = prefs.getInt('userId');
-        if (clientId != null) {
+        if (clientId != null && mounted) {
           Navigator.pushNamed(
             context,
             '/nearby-workers',
@@ -1264,7 +1282,14 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     }
 
     // v3는 결제기간 제공량, 구버전은 기존 지급 이용권을 따로 사용한다.
-    final sub = await AiApi(baseUrl).fetchMySubscription();
+    final SubscriptionStatus sub;
+    try {
+      sub = await AiApi(baseUrl).fetchMySubscription();
+    } catch (_) {
+      _toast('이용권 정보를 불러오지 못했어요. 다시 시도해 주세요.');
+      return;
+    }
+    if (!mounted) return;
     final isUnlimited =
         sub.active &&
         sub.plan == 'pro' &&
@@ -1597,7 +1622,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     final clientId = prefs.getInt('userId');
     if (!mounted) return;
     if (clientId == null) {
-      _toast('로그인 정보가 확인되지 않습니다.');
+      _toast('로그인 정보를 확인하지 못했어요. 다시 로그인해 주세요.');
       return;
     }
 

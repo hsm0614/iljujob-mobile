@@ -209,7 +209,7 @@ class _SignupClientScreenState extends State<SignupClientScreen> {
       debugPrint('조회 실패: $e');
       _showSnackbar(Msg.server);
     } finally {
-      setState(() => _isLoading = false);
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -284,7 +284,7 @@ class _SignupClientScreenState extends State<SignupClientScreen> {
       debugPrint('가입 실패: $e');
       _showSnackbar(Msg.signupFailed);
     } finally {
-      setState(() => _isLoading = false);
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 

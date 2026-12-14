@@ -29,7 +29,8 @@ const _marketing = _Item('marketing', '공고 추천 알림(광고성 정보) �
 const _askedKey = 'worker_nearby_consent_asked_v1';
 
 /// 카카오·애플 신규 가입 직후. 필수 항목에 동의해야 닫힌다.
-Future<void> showSignupConsentSheet(BuildContext context) async {
+/// [client]: 사장님 간편가입도 약관 화면이 없었다(12-15 검토) — 위치 없이 약관·개인정보 필수, 혜택 알림 선택.
+Future<void> showSignupConsentSheet(BuildContext context, {bool client = false}) async {
   final agreed = await _show(
     context,
     title: '알바일주 이용에 동의해 주세요',
@@ -37,13 +38,26 @@ Future<void> showSignupConsentSheet(BuildContext context) async {
     items: [
       _terms,
       _privacy,
-      const _Item('location', '[필수] 위치기반서비스 이용', 'assets/terms/location_terms.txt', '위치기반서비스 이용약관', required: true),
-      const _Item('marketing', '[선택] 공고 추천 알림(광고성 정보) 수신', 'assets/terms/marketing_terms.txt', '마케팅 수신 동의'),
+      if (!client) const _Item('location', '[필수] 위치기반서비스 이용', 'assets/terms/location_terms.txt', '위치기반서비스 이용약관', required: true),
+      client
+          ? const _Item('marketing', '[선택] 혜택·소식(광고성 정보) 수신', 'assets/terms/marketing_terms.txt', '마케팅 수신 동의')
+          : const _Item('marketing', '[선택] 공고 추천 알림(광고성 정보) 수신', 'assets/terms/marketing_terms.txt', '마케팅 수신 동의'),
     ],
     confirmLabel: '동의하고 시작하기',
     dismissible: false,
   );
-  if (agreed != null && context.mounted) await _save(context, agreed, 'signup_social');
+  if (agreed == null || !context.mounted) return;
+  if (!client) return _save(context, agreed, 'signup_social');
+  // 사장님 약관·개인정보는 서버가 간편가입 때 이미 1로 적는다 — 여기선 광고성 동의만 저장
+  if (!agreed.contains('marketing')) return;
+  final messenger = ScaffoldMessenger.of(context);
+  try {
+    final res = await AuthenticatedHttpClient.postJson(Uri.parse('$baseUrl/api/client/marketing-consent'), body: {'agreed': true});
+    if (res.statusCode == 200) {
+      final now = DateTime.now();
+      messenger.showSnackBar(SnackBar(content: Text('알바일주 혜택·소식 수신에 동의하셨어요 (${now.year}. ${now.month}. ${now.day}.)')));
+    }
+  } catch (_) {}
 }
 
 /// 기존 알바생: 위치·광고성 정보 동의가 없으면 홈에서 한 번. 보여줬으면 true.

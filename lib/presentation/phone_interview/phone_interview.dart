@@ -21,7 +21,7 @@ class PhoneInterviewApi {
   static Future<bool> available() async {
     if (_available != null) return _available!;
     try {
-      final r = await AuthenticatedHttpClient.get(_u('/me'));
+      final r = await AuthenticatedHttpClient.get(_u('/me')).timeout(const Duration(seconds: 3)); // ⋯ 메뉴가 이걸 기다린다
       if (r.statusCode == 200) _available = (jsonDecode(r.body) as Map)['available'] == true;
     } catch (_) {}
     return _available ?? false;
@@ -81,7 +81,9 @@ const _intro = '지원하면 아리가 070으로 2분 전화해 조건을 먼저
 class PhoneInterviewPostCard extends StatefulWidget {
   final ValueChanged<Map<String, dynamic>?> onChanged;
   final Map<String, dynamic>? initial;
-  const PhoneInterviewPostCard({super.key, required this.onChanged, this.initial});
+  /// 이미 한 번 보여 줬거나 사장님이 껐으면 true — 시트를 다시 열어도 자동으로 켜지 않는다
+  final bool touched;
+  const PhoneInterviewPostCard({super.key, required this.onChanged, this.initial, this.touched = false});
   @override
   State<PhoneInterviewPostCard> createState() => _PhoneInterviewPostCardState();
 }
@@ -99,9 +101,9 @@ class _PhoneInterviewPostCardState extends State<PhoneInterviewPostCard> {
       // 12-15 대표 'AI는 켜 둔 채로': 시범 사장님은 처음부터 켜 둔다(직접 끈 뒤 다시 열면 그 값 유지)
       setState(() {
         _show = true;
-        if (widget.initial == null) _on = true;
+        if (widget.initial == null && !widget.touched) _on = true;
       });
-      if (widget.initial == null) _emit();
+      if (widget.initial == null && !widget.touched) _emit();
     });
   }
 

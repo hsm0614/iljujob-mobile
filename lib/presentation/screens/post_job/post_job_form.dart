@@ -181,6 +181,7 @@ class _PostJobFormState extends State<PostJobForm>
   // AI 지원자 응대 — 유료 공고 + 공고 정보 충분할 때만, 사장님이 직접 켠다(기본 끔)(서버 lib/aiReply.js readiness와 같은 기준)
   Map<String, dynamic> _aiReply = {'enabled': false, 'checks': ['date'], 'custom': '', 'adultOnly': false};
   bool _aiTouched = false; // 사장님이 직접 끄면 다시 켜 두지 않는다
+  bool _phoneTouched = false; // 한 번 열렸거나 직접 껐으면 시트를 다시 열어도 다시 켜지 않는다
   Map<String, dynamic>? _phoneInterview; // AI 전화 면접(12-15) — 게시 시트에서 켜면 {call, extraQuestion}
   final List<File> _images = [];
   List<String> _imageUrls = [], _deleteImageUrls = [];
@@ -334,8 +335,21 @@ class _PostJobFormState extends State<PostJobForm>
     super.dispose();
   }
 
+  // 단계 이동 중 연타 방지 — 화면 전환(fade) 도중 '다음'을 또 누르면 단계를 건너뛰거나 시트가 두 겹으로 떴다
+  bool _navBusy = false;
+  bool _sheetOpen = false;
+
   Future<void> _nextQ() async {
-    if (!_canNext) return;
+    if (!_canNext || _navBusy) return;
+    _navBusy = true;
+    try {
+      await _nextQInner();
+    } finally {
+      _navBusy = false;
+    }
+  }
+
+  Future<void> _nextQInner() async {
     FocusManager.instance.primaryFocus?.unfocus();
 
     // GA4 퍼널 이벤트
@@ -383,8 +397,14 @@ class _PostJobFormState extends State<PostJobForm>
       _requestExit();
       return;
     }
-    await _fadeCtrl.reverse();
-    setState(() => _q -= _q == 2 ? 2 : 1);
+    if (_navBusy) return;
+    _navBusy = true;
+    try {
+      await _fadeCtrl.reverse();
+      setState(() => _q -= _q == 2 ? 2 : 1);
+    } finally {
+      _navBusy = false;
+    }
     _scheduleDraftSave();
     _fadeCtrl.forward();
     _scrollToCurrent();
@@ -814,8 +834,14 @@ class _PostJobFormState extends State<PostJobForm>
     _submitLock = true;
     try {
       // AI 응대가 켜져 있는데 외부 AI 동의 전이면 여기서 한 번 묻는다(Apple 5.1.2(i)). '안 쓸래요'면 끄고 그대로 올린다
-      if (_aiReply['enabled'] == true && _aiMissing.isEmpty && !AiConsent.agreedNow) {
-        if (!await ensureAiConsent(context)) _aiReply = {..._aiReply, 'enabled': false};
+      // AI 전화 면접도 공고·사장님 질문을 외부 AI에 넘긴다 — 둘 중 하나만 켜져도 묻고, 거절하면 둘 다 끈다(12-15 검토)
+      final aiOn = _aiReply['enabled'] == true && _aiMissing.isEmpty;
+      final callOn = _phoneInterview?['call'] == true;
+      if ((aiOn || callOn) && !AiConsent.agreedNow) {
+        if (!await ensureAiConsent(context)) {
+          _aiReply = {..._aiReply, 'enabled': false};
+          if (callOn) _phoneInterview = {..._phoneInterview!, 'call': false};
+        }
         if (!mounted) return;
       }
       // 급여 단계에서 '맞아요'를 눌렀으면 서버가 같은 걸 또 묻지 않게 확인 표시를 같이 보낸다
@@ -968,7 +994,10 @@ class _PostJobFormState extends State<PostJobForm>
         enableDrag: false,
         useSafeArea: true,
         builder:
-            (sheetCtx) => AppSheetFrame(
+            (sheetCtx) => PopScope(
+              // 뒤로 가기로 닫히면 올린 뒤에도 폼이 남아 '작성 중' 확인이 뜬다 — 버튼으로만 나간다
+              canPop: false,
+              child: AppSheetFrame(
               title:
                   isUrgent
                       ? '긴급 공고를 올렸어요'
@@ -1093,6 +1122,7 @@ class _PostJobFormState extends State<PostJobForm>
                 ],
               ),
             ),
+            ),
       );
     } catch (e) {
       // 원시 예외 문자열은 사장님에게 아무 의미가 없다. 로그로만 남긴다.
@@ -1130,9 +1160,9 @@ class _PostJobFormState extends State<PostJobForm>
         }
         return;
       } else {
-        _showError(
-          e is JobPostException ? e.message : '공고를 등록하지 못했어요.\n잠시 후 다시 시도해주세요.',
-        );
+        final base = e is JobPostException ? e.message : '공고를 등록하지 못했어요.\n잠시 후 다시 시도해주세요.';
+        // 이미 결제한 뒤 실패했으면 돈이 나갔는지부터 걱정한다 — 이용권이 남아 있다고 먼저 알린다
+        _showError(isPaid ? '$base\n결제한 이용권은 그대로 남아 있어요. 다시 올려 주세요.' : base);
       }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
@@ -1167,8 +1197,10 @@ class _PostJobFormState extends State<PostJobForm>
     // 퍼널 이벤트는 그대로 둘 다 남긴다(preview_view → publish_options_view 연속성).
     _trackPost('job_post_preview_view');
     if (_nearbyFew && !_fewAsked) {
+      if (_sheetOpen) return;
       _fewAsked = true;
-      _askFewNearby();
+      _sheetOpen = true;
+      _askFewNearby().whenComplete(() => _sheetOpen = false);
       return;
     }
     _showPublishSheet();
@@ -1211,6 +1243,7 @@ class _PostJobFormState extends State<PostJobForm>
         ]),
       ),
     );
+    _sheetOpen = false; // 아래에서 게시 시트를 열 수 있게
     if (!mounted || pick == null) return;
     _trackPost('job_post_few_nearby_pick', properties: {'pick': pick, 'count': _nearby});
     if (pick == 'pay') return _goToStep(4);
@@ -1348,6 +1381,16 @@ class _PostJobFormState extends State<PostJobForm>
   /// 게시 방법 바텀시트(가격 V4 시안 1a·1b·2a·2b). 결제도 이 안에서 한다.
   /// [freeLimitHit] — 서버가 무료 한도로 막아 다시 여는 경우(2a/2b로 연다)
   Future<void> _showPublishSheet({bool freeLimitHit = false, String? choice}) async {
+    if (_sheetOpen) return;
+    _sheetOpen = true;
+    try {
+      await _showPublishSheetInner(freeLimitHit: freeLimitHit, choice: choice);
+    } finally {
+      _sheetOpen = false;
+    }
+  }
+
+  Future<void> _showPublishSheetInner({bool freeLimitHit = false, String? choice}) async {
     _trackPost('job_post_publish_options_view');
     // 12-15 대표 'AI는 켜 둔 채로': '안 쓸래요'라고 한 사장님만 빼고 응대를 켜 둔 채로 연다(30일 공고 125개 중 3개만 켬).
     // 아직 동의 전이면 올릴 때 한 번 묻는다(_submit)
@@ -1421,7 +1464,14 @@ class _PostJobFormState extends State<PostJobForm>
               },
               onFill: () => Navigator.pop(ctx),
             ),
-            phoneInterviewCard: PhoneInterviewPostCard(initial: _phoneInterview, onChanged: (v) => _phoneInterview = v),
+            phoneInterviewCard: PhoneInterviewPostCard(
+              initial: _phoneInterview,
+              touched: _phoneTouched,
+              onChanged: (v) {
+                _phoneTouched = true;
+                _phoneInterview = v;
+              },
+            ),
             onFreeSubmit: () {
               Navigator.pop(ctx);
               if (_externalApplyEnabled) {
@@ -4236,6 +4286,7 @@ class _PublishSheetState extends State<_PublishSheet> {
       );
       if (widget.initialChoice == 'instant') pick = 'instant';
       if (widget.initialChoice == 'free' && !_freeExhausted && !widget.externalApplyEnabled) pick = 'free';
+      if (pick == 'free' && widget.externalApplyEnabled) pick = 'instant'; // 외부 신청 연결은 무료로 못 올린다
       if (pick == 'sub_many' && _many == null) pick = _fast != null && _workSoon ? 'sub_fast' : 'instant';
       if (pick == 'sub_fast' && _fast == null) pick = 'instant';
       // 다시 읽은 뒤 고른 구독을 더는 살 수 없으면(서버가 다른 구독을 늘려 줌 등) 처음 고를 것으로
@@ -4271,7 +4322,11 @@ class _PublishSheetState extends State<_PublishSheet> {
   }
 
   bool get _canConfirm =>
-      !_isScheduled || (_scheduledDate != null && _scheduledTime != null);
+      !_isScheduled ||
+      (_scheduledDate != null &&
+          _scheduledTime != null &&
+          DateTime(_scheduledDate!.year, _scheduledDate!.month, _scheduledDate!.day, _scheduledTime!.hour, _scheduledTime!.minute)
+              .isAfter(DateTime.now()));
 
   // 예약 시각을 로컬 DateTime으로 명시적 생성
   //         → _submit()에서 .toUtc()로 변환되므로 여기선 로컬로 넘겨야 함
@@ -4334,7 +4389,8 @@ class _PublishSheetState extends State<_PublishSheet> {
     }
     switch (_choice) {
       case 'free':
-        return (label: '무료로 올리기', note: null, onTap: _submitFree, loading: false);
+        // 외부 신청 연결 공고는 무료로 못 올린다 — 눌러서 시트가 닫힌 뒤 오류를 보게 하지 않고 여기서 막는다
+        return (label: '무료로 올리기', note: null, onTap: widget.externalApplyEnabled ? null : _submitFree, loading: false);
       case 'urgent':
         return (
           label: '긴급 호출로 올리기',
@@ -4346,7 +4402,7 @@ class _PublishSheetState extends State<_PublishSheet> {
           loading: false,
         );
       case 'instant_7d':
-        if (!_canConfirm) return (label: '예약하기', note: '공개할 날짜와 시간을 골라 주세요', onTap: null, loading: false);
+        if (!_canConfirm) return (label: '예약하기', note: '지금보다 뒤의 날짜와 시간을 골라 주세요', onTap: null, loading: false);
         return (
           label: _isScheduled ? '$_scheduledLabel에 올리기' : '7일권 1장으로 바로 공개',
           note: '7일권 $_sevenDayPassCount장 중 1장을 써요',
@@ -4378,7 +4434,7 @@ class _PublishSheetState extends State<_PublishSheet> {
             loading: false,
           );
         }
-        if (!_canConfirm) return (label: '예약하기', note: '공개할 날짜와 시간을 골라 주세요', onTap: null, loading: false);
+        if (!_canConfirm) return (label: '예약하기', note: '지금보다 뒤의 날짜와 시간을 골라 주세요', onTap: null, loading: false);
         return (
           label: _isScheduled
               ? '$_scheduledLabel에 올리기'

@@ -227,12 +227,16 @@ class _ClientMainScreenState extends State<ClientMainScreen>
     // 서버가 snoozeDays를 주면 사용(없으면 7일)
     final int snoozeDays =
         (body['snoozeDays'] is int) ? body['snoozeDays'] as int : 7;
+    final promoTitle = body['title']?.toString() ?? '';
+    final promoMessage = body['message']?.toString() ?? '';
 
     _showServerPromoModal(
       imageUrl: imageUrl,
       checkboxLabel: checkboxLabel,
       dismissLabel: dismissLabel,
       snoozeDays: snoozeDays,
+      title: promoTitle,
+      message: promoMessage,
     );
   }
 
@@ -241,6 +245,8 @@ class _ClientMainScreenState extends State<ClientMainScreen>
     required String checkboxLabel,
     required String dismissLabel,
     int snoozeDays = 7,
+    String title = '',
+    String message = '',
   }) {
     showDialog(
       context: context,
@@ -288,30 +294,35 @@ class _ClientMainScreenState extends State<ClientMainScreen>
                     ),
                   ),
                 ),
-                const SizedBox(height: 12),
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 16),
-                  child: Text(
-                    '한정 이벤트 진행 중',
-                    style: TextStyle(
-                      fontSize: AppFontSize.titleLg,
-                      fontWeight: FontWeight.w800,
+                // 서버가 준 문구만 — 예전엔 어떤 안내든 '한정 이벤트·보너스'라고 적혀 있었다
+                if (title.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: AppFontSize.titleLg,
+                        fontWeight: FontWeight.w800,
+                      ),
+                      textAlign: TextAlign.center,
                     ),
-                    textAlign: TextAlign.center,
                   ),
-                ),
-                const SizedBox(height: 6),
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 16),
-                  child: Text(
-                    '지금 참여하면 보너스 혜택을 드려요.',
-                    style: TextStyle(
-                      fontSize: AppFontSize.button,
-                      color: AppColors.textSecondary,
+                ],
+                if (message.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Text(
+                      message,
+                      style: const TextStyle(
+                        fontSize: AppFontSize.button,
+                        color: AppColors.textSecondary,
+                      ),
+                      textAlign: TextAlign.center,
                     ),
-                    textAlign: TextAlign.center,
                   ),
-                ),
+                ],
                 const SizedBox(height: 14),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
@@ -453,6 +464,7 @@ class _ClientMainScreenState extends State<ClientMainScreen>
         final data = jsonDecode(response.body);
         final newCount = int.tryParse(data['unreadCount'].toString()) ?? 0;
 
+        if (!mounted) return;
         setState(() {
           unreadCount = newCount;
         });

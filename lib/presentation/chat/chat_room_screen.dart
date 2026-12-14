@@ -481,7 +481,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
   bool _justProposed = false;
 
   Widget? _ariCoach(ChatRoomController ctrl, String? workerName) {
-    if (!ctrl.isClient || ctrl.status != 'active' || _coachHidden || ctrl.isCompleted) return null;
+    if (!ctrl.isClient || ctrl.status != 'active' || _coachHidden || ctrl.isCompleted || ctrl.isLoadingJobInfo) return null;
     final j = ctrl.jobSource;
     if (const {'closed', 'deleted', 'expired'}.contains('${j['job_status'] ?? j['status'] ?? ''}')) return null;
     final name = (workerName ?? '').trim().isEmpty ? '이 지원자' : '${workerName!.trim()}님';
@@ -569,7 +569,10 @@ class _ChatRoomViewState extends State<ChatRoomView> {
 
   /// [이분으로 할게요](12-14): 공고 조건 그대로 작은 확인 시트 → [보내기] 한 번(서버가 빈 칸을 공고에서 채운다).
   /// 확정은 예전처럼 알바생 [할게요] 뒤(묶음 2a). 날짜가 없거나 지났거나 요일·장기 공고면 예전 조건 시트로.
+  bool _proposing = false;
+
   Future<void> _quickHire(ChatRoomController ctrl, String? workerName, {bool direct = false}) async {
+    if (_proposing) return; // 보내는 중 또 누르면 제안이 두 번 나간다
     final j = ctrl.jobSource;
     ScreenAnalyticsService.instance.logEvent('chat_confirm_tap', params: {'room_id': ctrl.chatRoomId, if (direct) 'via': 'ari_coach'});
     final jobId = int.tryParse('${j['id'] ?? j['job_id'] ?? ''}');
@@ -601,6 +604,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     );
     if (ok == null || !mounted) return; // 바깥을 눌러 닫음
     if (!ok) return _showProposeSheet(ctrl, via: 'sheet_edit');
+    _proposing = true;
     try {
       await WorkConfirmationService.propose(chatRoomId: ctrl.chatRoomId, jobId: jobId, workerId: workerId);
     } on WorkConfirmationException catch (e) {
@@ -611,6 +615,8 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     } catch (_) {
       ctrl.onShowSnackbar?.call('보내지 못했어요. 잠시 후 다시 해 주세요.');
       return;
+    } finally {
+      _proposing = false;
     }
     ScreenAnalyticsService.instance.logEvent('chat_confirm_done', params: {'room_id': ctrl.chatRoomId, 'via': direct ? 'ari_coach' : 'quick'});
     if (mounted) setState(() => _justProposed = true);

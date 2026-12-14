@@ -188,6 +188,7 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
                   isCompleted: '${r['is_completed']}' == '1',
                   clientReplied: '${r['client_replied']}' == '1',
                   appliedAt: DateTime.tryParse('${r['applied_at']}'),
+                  lastWorkDay: r['end_date'] ?? r['start_date'],
                 ),
               ),
             ),
@@ -236,21 +237,26 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
 
         // 후기 여부 미리 로딩
         reviewStatusMap.clear();
-        for (final job in jobs) {
-          if (job.clientId == null) continue;
-          final key = '${job.clientId}-${job.title}';
-          reviewStatusMap[key] = await _checkIfReviewed(
-            clientId: job.clientId!,
-            jobTitle: job.title,
-          );
-        }
+        // 공고마다 차례로 기다리면 지원이 많을수록 화면이 늦게 뜬다 — 한꺼번에 묻는다
+        await Future.wait([
+          for (final job in jobs)
+            if (job.clientId != null)
+              _checkIfReviewed(
+                clientId: job.clientId!,
+                jobTitle: job.title,
+              ).then(
+                (v) => reviewStatusMap['${job.clientId}-${job.title}'] = v,
+              ),
+        ]);
 
         appliedJobs = jobs;
       } else {
         appliedJobs = [];
+        _showErrorSnackbar('지원 내역을 불러오지 못했어요. 잠시 후 다시 해 주세요.');
       }
     } catch (_) {
       appliedJobs = [];
+      _showErrorSnackbar('지원 내역을 불러오지 못했어요. 잠시 후 다시 해 주세요.');
     }
   }
 
@@ -411,6 +417,13 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
     if (filterStatus != '전체') {
       a = a.where((j) => _matchesActivityFilter(j, filterStatus)).toList();
     }
+    // 할 일 → 답장 대기 → 지난 지원 순(같은 묶음 안은 원래 순서) — 지난 지원이 맨 위에 남던 것(12-15 검토)
+    const rank = {'todo': 0, 'waiting': 1, 'done': 2};
+    final order = {for (final (i, j) in a.indexed) j: i};
+    a.sort((x, y) {
+      final r = rank[_stage(x).group]!.compareTo(rank[_stage(y).group]!);
+      return r != 0 ? r : order[x]!.compareTo(order[y]!);
+    });
 
     if (!mounted) return;
     setState(() {
@@ -424,6 +437,7 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
   // Actions
   // ---------------------------
   void _showErrorSnackbar(String msg) {
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 

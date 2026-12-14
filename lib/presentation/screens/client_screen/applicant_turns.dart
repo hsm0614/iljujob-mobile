@@ -24,7 +24,7 @@ Future<List<JobApplicantGroup>> _loadApplicants() async {
 
 enum _Turn {
   reply('답장할 사람', '지원하고 사장님 답을 기다려요. 누르면 채팅이 열려요.'),
-  decide('뽑을 사람', '대화가 끝났어요. 뽑을 분께 [제안]을 보내요. 수락하면 근무표에 들어가요.'),
+  decide('뽑을 사람', '마음에 드는 분께 [제안]을 보내요. 수락하면 근무표에 들어가요.'),
   wait('제안 보낸 사람', '알바생이 수락하면 근무 칸에 들어가요.');
 
   final String title, hint;
@@ -45,9 +45,11 @@ class _Turns {
   int get mine =>
       sections[_Turn.reply]!.length + sections[_Turn.decide]!.length;
 
+  final bool single; // 공고 하나를 골라 보는 중 — 빈 화면 말이 달라진다
   _Turns(
     List<JobApplicantGroup> groups, {
     Set<_MessageKey> answered = const {},
+    this.single = false,
   }) {
     for (final group in groups) {
       for (final a in group.activeApplicants) {
@@ -150,7 +152,7 @@ class _TurnBoardState extends State<_TurnBoard> {
               children: [
                 if (data.people.isEmpty)
                   AppCard(
-                    title: '이 공고엔 아직 지원자가 없어요',
+                    title: data.single ? '이 공고엔 아직 지원자가 없어요' : '아직 지원자가 없어요',
                     children: [
                       const Text(
                         '바로 공개하면 지금부터 보여요.\n전에 함께 일한 분께 먼저 물어볼 수도 있어요.',
@@ -191,6 +193,7 @@ class _TurnBoardState extends State<_TurnBoard> {
                     ],
                   ),
                 ],
+                if (widget.onWork != null)
                 AppCard(
                   padding: const EdgeInsets.fromLTRB(16, 2, 12, 2),
                   children: [

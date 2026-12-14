@@ -147,7 +147,8 @@ class ChatRoomController extends ChangeNotifier {
 
   WorkConfirmation? get openWorkConfirmation {
     for (final confirm in workConfirmations) {
-      if (_openWorkConfirmationStatuses.contains(confirm.status)) {
+      // 근무일이 지나도록 답이 없던 제안은 '열린 제안'이 아니다 — 남기면 '수락을 기다려요'에서 영영 안 풀린다
+      if (_openWorkConfirmationStatuses.contains(confirm.status) && !confirm.isExpiredProposal) {
         return confirm;
       }
     }

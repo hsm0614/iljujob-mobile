@@ -20,6 +20,9 @@ class TermsDetailScreen extends StatelessWidget {
       body: FutureBuilder<String>(
         future: rootBundle.loadString(filePath),
         builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return const Center(child: Text('문서를 불러오지 못했어요.', style: AppTextStyles.body2));
+          }
           if (!snapshot.hasData) {
             return const Center(child: CircularProgressIndicator());
           }

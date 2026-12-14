@@ -212,9 +212,6 @@ class _SignupWorkerScreenState extends State<SignupWorkerScreen> {
 
         // ✅ main.dart의 통합 FCM 함수 사용
         await sendFcmTokenUnified();
-        if (mounted) {
-          Navigator.pushNamedAndRemoveUntil(context, '/home', (_) => false);
-        }
 
         if (!mounted) return;
         Navigator.pushNamedAndRemoveUntil(context, '/home', (route) => false);
@@ -441,6 +438,8 @@ class _SignupWorkerScreenState extends State<SignupWorkerScreen> {
 
         // ✅ main.dart의 통합 FCM 함수 사용
         await sendFcmTokenUnified();
+        // 예전엔 가입이 끝나도 화면이 그대로여서 '가입 완료'를 눌러도 아무 일도 없어 보였다
+        if (mounted) Navigator.pushNamedAndRemoveUntil(context, '/home', (_) => false);
       } else {
         _showSnackbar('회원가입 실패: ${data['message']}');
       }
@@ -448,7 +447,7 @@ class _SignupWorkerScreenState extends State<SignupWorkerScreen> {
       debugPrint('회원가입 실패: $e');
       _showSnackbar(Msg.signupFailed);
     } finally {
-      setState(() => _isLoading = false);
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -676,7 +675,7 @@ class _SignupWorkerScreenState extends State<SignupWorkerScreen> {
               ),
               const SizedBox(height: 12),
               const Text(
-                '이름과 성별, 출생년도를 정확히 입력해 주세요.',
+                '이름과 성별, 생년월일을 확인해 주세요.',
                 style: TextStyle(
                   fontSize: AppFontSize.button,
                   color: AppColors.textSecondary,
@@ -744,7 +743,7 @@ class _SignupWorkerScreenState extends State<SignupWorkerScreen> {
                     ),
                     const SizedBox(height: 16),
                     _buildLabeledField(
-                      '출생년도',
+                      '생년월일',
                       TextField(
                         controller: _birthController,
                         keyboardType: TextInputType.number,

@@ -853,10 +853,10 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
               }
 
               return AppSheetFrame(
-                title: '아리가 곧 전화해요',
+                title: tomorrow ? '내일 아침에 전화해요' : '아리가 곧 전화해요',
                 body: Text(
                   tomorrow
-                      ? '내일 아침 9시에 전화해요'
+                      ? '지금은 늦은 시간이라 내일 아침 9시에 070-5235-7982로 2분 전화가 와요. 못 받으면 채팅으로 물어봐요.'
                       : '070-5235-7982로 2분 전화가 와요. 공고 날짜·경험·사장님 질문을 여쭤봐요.',
                   style: AppTextStyles.body1,
                 ),
@@ -864,14 +864,17 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     AppPrimaryButton(
-                      label: '지금 받을게요',
+                      label: tomorrow ? '좋아요, 그때 받을게요' : '지금 받을게요',
                       onPressed: sending ? null : () => choose('now'),
                     ),
-                    const SizedBox(height: 8),
-                    AppGrayButton(
-                      label: '30분 뒤에',
-                      onPressed: sending ? null : () => choose('later'),
-                    ),
+                    // 밤에는 어차피 다음 날 아침 9시라 '30분 뒤'가 의미 없다
+                    if (!tomorrow) ...[
+                      const SizedBox(height: 8),
+                      AppGrayButton(
+                        label: '30분 뒤에',
+                        onPressed: sending ? null : () => choose('later'),
+                      ),
+                    ],
                     AppTextLink(
                       '채팅으로 할게요',
                       onPressed: sending ? null : () => choose('chat'),
@@ -1711,6 +1714,9 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
     if (widget.job.hasExternalApply && !isClosed) {
       text = '공고 내용을 확인한 뒤 별도 신청 페이지에서 진행해요.';
       icon = Icons.open_in_new_rounded;
+    } else if (hasApplied && _phoneInterview?['status'] == 'queued') {
+      text = '아리(AI)가 곧 전화해요. 070 번호로 오면 받아 주세요.';
+      icon = Icons.call_outlined;
     } else if (hasApplied) {
       text = '이미 지원한 공고예요. 채팅에서 사장님 답변을 확인해보세요.';
       icon = Icons.check_circle_rounded;

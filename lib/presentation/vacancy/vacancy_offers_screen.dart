@@ -38,9 +38,11 @@ class _VacancyOffersScreenState extends State<VacancyOffersScreen> {
       if (accept && roomId != null) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('근무가 확정됐어요.')));
         openChatRoomById(roomId);
+      } else if (accept) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('수락했어요. 채팅 목록에서 확인해 주세요.')));
       }
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e is VacancyException ? e.message : '잠시 후 다시 시도해 주세요.')));
     } finally {
       if (mounted) setState(() => _busyId = null);
       _load();

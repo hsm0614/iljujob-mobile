@@ -111,7 +111,10 @@ String url = selectedType == 'job'
       child: InkWell(
         onTap: () {
           if (on) return;
-          setState(() => selectedType = type);
+          setState(() {
+            selectedType = type;
+            loading = true;
+          });
           _loadReports();
         },
         child: Container(

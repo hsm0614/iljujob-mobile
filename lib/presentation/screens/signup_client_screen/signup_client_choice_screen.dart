@@ -5,6 +5,7 @@ import 'dart:io' show Platform;
 import 'dart:math';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
+import 'package:iljujob/widget/worker_consent_sheet.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -59,7 +60,7 @@ class _SignupClientChoiceScreenState extends State<SignupClientChoiceScreen> {
   /// Apple 심사 Guideline 4(12-04 거절): Apple이 준 이름을 다시 묻지 않는다 — 줬으면 이름 화면 없이, 안 줬으면 선택으로.
   Future<void> _handleSocialResponse(Map<String, dynamic> data, {bool? appleGaveName}) async {
     if (data['success'] != true) {
-      _toast('로그인 실패: ${data['message'] ?? '알 수 없음'}');
+      _toast(data['message']?.toString() ?? '로그인하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
       return;
     }
 
@@ -104,6 +105,10 @@ class _SignupClientChoiceScreenState extends State<SignupClientChoiceScreen> {
       return;
     }
 
+    // 간편가입엔 약관 화면이 없었다 — 알바생처럼 여기서 동의를 받는다(12-15 검토)
+    if (isNewUser) await showSignupConsentSheet(context, client: true);
+    if (!mounted) return;
+
     if (isNewUser && appleGaveName == true) {
       // 이름은 서버가 Apple 이름으로 저장했고 위에서 userName에도 넣었다
       Navigator.pushNamedAndRemoveUntil(context, '/client_welcome', (_) => false);
@@ -146,13 +151,13 @@ class _SignupClientChoiceScreenState extends State<SignupClientChoiceScreen> {
       );
 
       if (res.statusCode != 200) {
-        _toast('로그인 실패: ${jsonDecode(res.body)['message'] ?? '알 수 없는 오류'}');
+        _toast(jsonDecode(res.body)['message']?.toString() ?? '로그인하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
         return;
       }
 
       await _handleSocialResponse(jsonDecode(res.body));
     } catch (e) {
-      _toast('카카오 로그인 오류: $e');
+      if (!(e is kakao.KakaoClientException && e.reason == kakao.ClientErrorCause.cancelled)) _toast('카카오 로그인을 하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -171,7 +176,7 @@ class _SignupClientChoiceScreenState extends State<SignupClientChoiceScreen> {
 
   Future<void> _apple() async {
     if (!Platform.isIOS) {
-      _toast('Apple 로그인은 iOS에서만 지원됩니다.');
+      _toast('Apple 로그인은 아이폰에서만 쓸 수 있어요.');
       return;
     }
     if (_loading) return;
@@ -190,7 +195,7 @@ class _SignupClientChoiceScreenState extends State<SignupClientChoiceScreen> {
 
       final identityToken = credential.identityToken;
       if (identityToken == null) {
-        _toast('Apple identityToken을 받지 못했어요.');
+        _toast('Apple 로그인을 마치지 못했어요. 다시 시도해 주세요.');
         return;
       }
 
@@ -213,7 +218,7 @@ class _SignupClientChoiceScreenState extends State<SignupClientChoiceScreen> {
 
       await _handleSocialResponse(jsonDecode(res.body), appleGaveName: fullName.isNotEmpty);
     } catch (e) {
-      _toast('Apple 로그인 오류: $e');
+      if (!(e is SignInWithAppleAuthorizationException && e.code == AuthorizationErrorCode.canceled)) _toast('Apple 로그인을 하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
     } finally {
       if (mounted) setState(() => _loading = false);
     }

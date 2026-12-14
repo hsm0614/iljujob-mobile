@@ -441,6 +441,8 @@ class _ClientActions extends StatelessWidget {
       'day_of_confirmed',
     }.contains(openStatus);
     final isCheckedIn = openStatus == 'checked_in';
+    // 지난 근무가 있어 isConfirmed가 켜져 있어도, 새 제안이 수락을 기다리면 '확정'이 아니다
+    final confirmed = isConfirmed && !isWaitingWorker;
     final hasOpenConfirmation =
         hasPendingWorkConfirmation ||
         isWaitingWorker ||
@@ -460,7 +462,7 @@ class _ClientActions extends StatelessWidget {
       line = '지난 근무는 끝났어요 · 또 쓰려면 눌러 주세요';
       label = '채용 제안하기';
       onTap = onProposeWorkConfirmation;
-    } else if ((isConfirmed || isCheckedIn) && onConfirmRecord != null) {
+    } else if ((confirmed || isCheckedIn) && onConfirmRecord != null) {
       // 채팅엔 제안·수락만 — 출퇴근 확인·근무 완료는 근무 칸에서(12-07 대표 "채팅에서는 제안과 수락 이것만")
       line = isCheckedIn ? '출근했어요 · 출퇴근은 근무 칸에서 확인해요' : '확정됐어요 · 출퇴근은 근무 칸에서 봐요';
       icon = isCheckedIn ? Icons.check_circle_rounded : Icons.event_available_rounded;
@@ -471,7 +473,7 @@ class _ClientActions extends StatelessWidget {
         label = '마감 안내';
         onTap = onCloseNotice;
       }
-    } else if (isConfirmed || isCheckedIn) {
+    } else if (confirmed || isCheckedIn) {
       line = isCheckedIn ? '출근 확인됐어요 · 끝나면 눌러 주세요' : '근무가 끝나면 눌러 주세요';
       label = '근무 끝났어요';
       onTap = onMarkCompleted;
@@ -502,7 +504,7 @@ class _ClientActions extends StatelessWidget {
       final waited = waitingSince == null ? null : DateTime.now().difference(waitingSince!);
       urge = waited != null && waited >= const Duration(hours: 1);
       line = urge
-          ? '답장 기다린 지 ${waited!.inHours >= 24 ? '${waited.inDays}일' : '${waited.inHours}시간'}째 · 늦으면 다른 곳에 먼저 가요'
+          ? '답장 기다린 지 ${waited.inHours >= 24 ? '${waited.inDays}일' : '${waited.inHours}시간'}째 · 늦으면 다른 곳에 먼저 가요'
           : '조건이 맞으면 채용 제안을 보내요';
       if (!coachShown) {
         label = '채용 제안';
@@ -528,7 +530,7 @@ class _ClientActions extends StatelessWidget {
     );
     // 채용 단계 바(12-15 대표 A+B 혼용): 지원 → 대화 → 제안 → 확정 → 출근
     final step = isCompleted || workDone || isCheckedIn ? 4
-        : isWorkAccepted || isConfirmed ? 3
+        : isWorkAccepted || confirmed ? 3
         : isWaitingWorker || hasOpenConfirmation ? 2
         : status == 'pending' ? 0 : 1;
     final withSteps = Column(
@@ -695,15 +697,15 @@ class _WorkerActions extends StatelessWidget {
       // 출근 확인 뒤 근무 중 — 후기는 근무가 끝난 뒤에
       line = '출근했어요';
       icon = Icons.check_circle_rounded;
+    } else if (proposalWaiting) {
+      // 답하는 버튼은 바로 아래 근무 카드에 있다 — 여기선 알리기만
+      line = '근무 제안이 왔어요 · 아래 카드에서 답해 주세요';
+      icon = Icons.mark_email_unread_outlined;
     } else if (_hireConfirmed) {
       line = nextWork == null
           ? '확정됐어요 · 근무일에 알림이 가요'
           : upcomingWorkLine(nextWork!);
       icon = Icons.event_available_rounded;
-    } else if (proposalWaiting) {
-      // 답하는 버튼은 바로 아래 근무 카드에 있다 — 여기선 알리기만
-      line = '근무 제안이 왔어요';
-      icon = Icons.mark_email_unread_outlined;
     } else {
       line = '채팅으로 근무 조건을 맞춰 보세요';
     }

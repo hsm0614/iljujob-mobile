@@ -139,7 +139,7 @@ void main() {
         ),
       );
       await t.pumpWidget(panel(wc: 'proposed'));
-      expect(find.text('근무 제안이 왔어요'), findsOneWidget);
+      expect(find.text('근무 제안이 왔어요 · 아래 카드에서 답해 주세요'), findsOneWidget);
       await t.pumpWidget(panel(confirmed: true, wc: 'accepted'));
       expect(find.text('확정됐어요 · 근무일에 알림이 가요'), findsOneWidget);
     });

@@ -33,7 +33,7 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
 
   Future<void> _loadSettings() async {
     final settings = await NotificationService.fetchSettings();
-    if (settings != null) {
+    if (settings != null && mounted) {
       setState(() {
         matchAlert = settings['match_alert'] == 1;
         adAlert = settings['ad_alert'] == 1;

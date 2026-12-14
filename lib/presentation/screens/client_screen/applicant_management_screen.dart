@@ -2,6 +2,7 @@
 import 'dart:convert';
 import 'dart:math' show max;
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:iljujob/widget/app_ui.dart';
 import 'package:iljujob/widget/app_kit.dart';
 import 'package:iljujob/presentation/screens/worker_screen/worker_profile_screen.dart';
@@ -137,7 +138,7 @@ class ApplicantModel {
       call: switch (j['interview']) {
         final Map i => {
             'call_id': i['id'], 'call_status': i['status'], 'call_summary': i['line'],
-            'call_match_n': (i['match'] as List?)?.first, 'call_match_total': (i['match'] as List?)?.last,
+            'call_match_n': (i['match'] as List?)?.firstOrNull, 'call_match_total': (i['match'] as List?)?.lastOrNull,
             'call_answers': i['answers'], 'worker_name': j['worker_name'],
           },
         _ => null,
@@ -703,7 +704,7 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
         throw Exception(body['message']?.toString() ?? '연락처 조회 실패');
       }
       final phone = body['worker_phone']?.toString() ?? '';
-      if (phone.isEmpty) throw Exception('등록된 연락처가 없습니다.');
+      if (phone.isEmpty) throw Exception('등록된 연락처가 없어요.');
       setState(() {
         _visiblePhones[applicant.applicationId] = _formatPhone(phone);
       });
@@ -766,7 +767,7 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
                 maxLines: 7,
                 maxLength: 500,
                 decoration: const InputDecoration(
-                  hintText: '지원자에게 보낼 메시지를 입력하세요.',
+                  hintText: '지원자에게 보낼 메시지를 입력해 주세요.',
                 ),
               ),
             ],
@@ -899,7 +900,8 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
         ],
       ),
       body:
-          _loading
+          // 다시 불러올 때(채팅 갔다 옴·제안 보냄) 목록을 비우지 않는다 — 스크롤 자리를 잃었다
+          _loading && _groups.isEmpty
               ? const AppSkeletonList(avatar: true)
               : _error != null
               ? _buildError()
@@ -1162,9 +1164,18 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
       await _sheet<void>(
         '지원자 연락처',
         (ctx) => [
+          // '전화 걸기'인데 복사만 됐다(12-15 검토) — 바로 걸기를 위에, 복사는 아래
           ListTile(
-            title: Text(number),
-            trailing: const Icon(Icons.copy),
+            leading: const Icon(Icons.call_rounded),
+            title: Text('$number 전화 걸기'),
+            onTap: () {
+              Navigator.pop(ctx);
+              launchUrl(Uri(scheme: 'tel', path: number.replaceAll(RegExp(r'[^0-9+]'), '')));
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.copy),
+            title: const Text('번호 복사'),
             onTap: () {
               Navigator.pop(ctx);
               _copyApplicantPhone(number);
@@ -1217,9 +1228,11 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
     turns: _Turns(
       _selectedJob == null ? _groups : [_selectedJob!],
       answered: _answered,
+      single: _selectedJob != null,
     ),
     onRefresh: _fetch,
-    onWork: widget.onGoWork,
+    // 근무 칸은 시범 가게만 — 아닌데 누르면 안내만 뜨고 막혔다
+    onWork: AriService.attendanceTab.value ? widget.onGoWork : null,
     onRegulars: _regulars,
     onPublish:
         () => Navigator.pushNamed(
