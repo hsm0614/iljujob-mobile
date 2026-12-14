@@ -1514,7 +1514,7 @@ class _IljuiState extends State<Iljui> with TickerProviderStateMixin {
               child: Transform.rotate(angle: x * math.pi / 180, child: child),
             );
           case IljuiMotion.pop:
-            final p = const Cubic(.2, 1.5, .4, 1).transform(t);
+            final p = AppMotion.emph.transform(t); // 도착 튕김은 emph 하나로(12-14)
             return Opacity(
               opacity: t.clamp(0, 1),
               child: Transform.scale(scale: .2 + .8 * p, alignment: Alignment.bottomCenter, child: child),

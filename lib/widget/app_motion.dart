@@ -374,9 +374,10 @@ class _AppSuccessPageState extends State<_AppSuccessPage>
 
   @override
   Widget build(BuildContext context) {
-    final pop = _seg(0, 0.45, AppMotion.emph); // 이 화면의 튕김은 여기 한 곳
-    final draw = _seg(0.2, 0.55);
     final own = widget.motion != IljuiMotion.none; // 일주이가 직접 움직이면 깡충·체크는 뺀다
+    // 이 화면의 튕김(emph)은 도착 한 곳 — 일주이가 직접 톡 튀면(own) 바깥 크기는 차분하게
+    final pop = _seg(0, 0.45, own ? AppMotion.out : AppMotion.emph);
+    final draw = _seg(0.2, 0.55);
     final hop = own ? kAlwaysDismissedAnimation : _seg(0.45, 0.8, AppMotion.out);
     final text = _seg(0.35, 0.8);
     final rest = _seg(0.55, 1);

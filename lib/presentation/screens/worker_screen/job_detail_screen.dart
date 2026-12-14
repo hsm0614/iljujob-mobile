@@ -63,6 +63,8 @@ class JobDetailScreen extends StatefulWidget {
 class _JobDetailScreenState extends State<JobDetailScreen> {
   SuspensionState? _suspension; // /me에서 가져온 정지 상태
   bool hasApplied = false;
+  /// 지원 처리 중 — 버튼은 처리 중 모양, 두 번 눌러도 요청은 한 번 (12-14 움직임 규칙)
+  bool _applying = false;
   bool isBookmarked = false;
   int applicantCount = 0;
   int viewCount = 0;
@@ -726,7 +728,19 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
     }
   }
 
-  Future<void> _applyToJob() async {
+  Future<void> _busy(Future<void> Function() run) async {
+    if (_applying) return;
+    setState(() => _applying = true);
+    try {
+      await run();
+    } finally {
+      if (mounted) setState(() => _applying = false);
+    }
+  }
+
+  Future<void> _applyToJob() => _busy(_applyToJobRun);
+
+  Future<void> _applyToJobRun() async {
     // 퍼널: 지원 의도 → 성공/실패. 셋을 다 찍어야 어디서 깨지는지 보인다.
     ScreenAnalyticsService.instance.logEvent(
       'worker_apply_tap',
@@ -915,7 +929,9 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
 
   // 사장님이 켠 [전화로 지원](#270): 지원 기록을 먼저 남기고 — 서버는 그때만 번호를 준다 — 전화 앱을 연다.
   // 이미 지원했으면(409) 번호만 받아 다시 건다.
-  Future<void> _phoneApply() async {
+  Future<void> _phoneApply() => _busy(_phoneApplyRun);
+
+  Future<void> _phoneApplyRun() async {
     final s = _suspension ??
         const SuspensionState(suspendedType: null, suspendedUntil: null, suspendedReason: null);
     if (!guardSuspended(context, s)) return;
@@ -1085,7 +1101,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                                   ScreenAnalyticsService.instance.logEvent('agency_call_click', params: {'job_id': widget.job.id.toString()});
                                   _callAgencyPhone(agencyPhone);
                                 }
-                              : (isClosed || isBlocked || (_suspension?.isSuspended ?? false))
+                              : (isClosed || isBlocked || _applying || (_suspension?.isSuspended ?? false))
                               ? null
                               : _phoneApply,
                           label: '전화로 지원',
@@ -1120,6 +1136,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                   // 지원하기 버튼
                   Expanded(
                     child: AppPrimaryButton(
+                        loading: _applying,
                         onPressed:
                             isButtonDisabled
                                 ? null

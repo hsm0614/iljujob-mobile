@@ -18,6 +18,7 @@ import '../../utils/condition_guard.dart' show legalBreakMinutes;
 import 'chat_room_helpers.dart';
 import 'chat_room_components.dart';
 import 'work_confirmation_card.dart';
+import '../../widget/app_motion.dart';
 
 // ─────────────────────────────────────────────
 // 메시지 목록 메인 위젯
@@ -774,7 +775,7 @@ class _MessageBubble extends StatelessWidget {
                   ),
                   // 전송 중… → 시간으로 부드럽게 바뀐다
                   child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 200),
+                    duration: AppMotion.fast,
                     child:
                       isFailed
                           ? GestureDetector(
@@ -975,7 +976,7 @@ class _BotMessageBubbleState extends State<_BotMessageBubble> {
   }
 }
 
-/// 방금 오간 말풍선: 아래에서 살짝 올라오며 나타난다 (0.22초, 한 번만)
+/// 방금 오간 말풍선: 입력창 쪽(아래)에서 10px 올라오며 나타난다 (base, 한 번만 — 채팅 움직임은 280ms 이하)
 class _MessageEntrance extends StatelessWidget {
   final Widget child;
   final bool animate; // 처음 그려질 때만 본다 (TweenAnimationBuilder의 begin)
@@ -983,12 +984,12 @@ class _MessageEntrance extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-    tween: Tween(begin: animate ? 0 : 1, end: 1),
-    duration: const Duration(milliseconds: 220),
-    curve: Curves.easeOutCubic,
+    tween: Tween(begin: animate && !AppMotion.reduced(context) ? 0 : 1, end: 1),
+    duration: AppMotion.base,
+    curve: AppMotion.out,
     builder: (_, t, c) => Opacity(
       opacity: t,
-      child: Transform.translate(offset: Offset(0, 12 * (1 - t)), child: c),
+      child: Transform.translate(offset: Offset(0, 10 * (1 - t)), child: c),
     ),
     child: child,
   );

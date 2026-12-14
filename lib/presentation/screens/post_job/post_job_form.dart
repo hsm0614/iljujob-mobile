@@ -955,11 +955,12 @@ class _PostJobFormState extends State<PostJobForm>
               body: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // 끝난 순간을 또렷하게 (피크엔드) — 아이콘이 살짝 튀어 오른다
+                  // 끝난 순간을 또렷하게 (피크엔드). 튕김(emph)은 '공개됐어요'(바로 공개·긴급) 도착에만 —
+                  // 결제 진행·12시간 뒤 공개는 차분하게 out (12-14 움직임 규칙)
                   TweenAnimationBuilder<double>(
-                    tween: Tween(begin: 0.6, end: 1),
+                    tween: Tween(begin: AppMotion.reduced(sheetCtx) ? 1 : 0.6, end: 1),
                     duration: AppMotion.slow,
-                    curve: AppMotion.emph,
+                    curve: isDelayed ? AppMotion.out : AppMotion.emph,
                     builder: (_, v, child) => Transform.scale(scale: v, child: child),
                     child: Container(
                       width: 68,
