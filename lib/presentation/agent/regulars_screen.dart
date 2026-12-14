@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../config/app_theme.dart';
 import '../../data/services/agent_service.dart';
 import '../../widget/app_ui.dart';
+import '../../widget/app_motion.dart';
 
 /// 일주 매니저: 단골 재고용 — "지난번 그 친구 또 부를까요?" 사장님이 고른 사람에게만 연락한다
 class RegularsScreen extends StatefulWidget {
@@ -144,7 +145,7 @@ class _RegularsScreenState extends State<RegularsScreen> {
               const Text('연락함', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.textSecondary))
             else
               AnimatedContainer(
-                duration: const Duration(milliseconds: 150),
+                duration: AppMotion.fast,
                 width: 26,
                 height: 26,
                 decoration: BoxDecoration(

@@ -6,6 +6,7 @@ import '../../data/services/screen_analytics_service.dart';
 import '../../widget/app_kit.dart';
 import '../../widget/app_ui.dart';
 import 'package:iljujob/data/services/ai_consent.dart';
+import '../../widget/app_motion.dart';
 
 /// 일주 매니저 2호: 지원 0명 공고 — 원인과 고친 안, [이대로 고치기] 한 번 (2026-11-12)
 class JobRescueScreen extends StatefulWidget {
@@ -147,7 +148,7 @@ class _JobRescueScreenState extends State<JobRescueScreen> {
   );
 
   Widget _check(bool on) => AnimatedContainer(
-    duration: const Duration(milliseconds: 150),
+    duration: AppMotion.fast,
     width: 24,
     height: 24,
     decoration: BoxDecoration(

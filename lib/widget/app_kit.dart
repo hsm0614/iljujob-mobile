@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:iljujob/config/app_theme.dart';
 
 import 'app_ui.dart' show AppPressScale;
+import 'app_motion.dart';
 
 /// 부품 안 글자 — AppTextStyles에 없는 기그 결(한 단계 가볍게).
 abstract final class KitText {
@@ -270,7 +271,7 @@ class AppSegment<T> extends StatelessWidget {
                 behavior: HitTestBehavior.opaque,
                 onTap: () => onChanged(v),
                 child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 160),
+                  duration: AppMotion.fast,
                   height: 34,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(

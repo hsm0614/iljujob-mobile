@@ -19,6 +19,7 @@ import '../../../config/app_theme.dart';
 import 'package:iljujob/data/models/job.dart';
 import 'package:iljujob/utils/pay_display.dart';
 import 'package:iljujob/widget/app_ui.dart';
+import '../../../widget/app_motion.dart';
 
 // ── 디자인 토큰 ───────────────────────────────────────────────────
 const _red = AppColors.badgeUrgent; // 긴급 = 주황 (DESIGN.md Two-Signal)
@@ -1203,7 +1204,7 @@ class _WorkerMapViewState extends State<WorkerMapView> {
                         return GestureDetector(
                           onTap: () => _selectJob(i),
                           child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 150),
+                            duration: AppMotion.fast,
                             padding: const EdgeInsets.symmetric(horizontal: 14),
                             decoration: BoxDecoration(
                               color: sel ? AppColors.primary : Colors.white,

@@ -22,6 +22,7 @@ import '../../../widget/app_ui.dart';
 import '../../../widget/app_color_icons.dart';
 import '../../../widget/app_toss.dart';
 import 'package:iljujob/data/services/ai_consent.dart';
+import '../../../widget/app_motion.dart';
 
 class WorkerMyPageScreen extends StatefulWidget {
   /// 정산 박스를 누르면 캘린더 탭으로 (월별 정산이 거기 있다)
@@ -896,8 +897,8 @@ class _GradeUpPageState extends State<_GradeUpPage> {
                         borderRadius: BorderRadius.circular(6),
                         child: TweenAnimationBuilder<double>(
                           tween: Tween(begin: 0, end: ((widget.score - start) / (end - start)).clamp(0, 1).toDouble()),
-                          duration: const Duration(milliseconds: 900),
-                          curve: Curves.easeOutCubic,
+                          duration: AppMotion.draw,
+                          curve: AppMotion.out,
                           builder: (_, v, __) => LinearProgressIndicator(
                             value: v,
                             minHeight: 10,

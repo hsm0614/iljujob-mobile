@@ -19,6 +19,7 @@ import '../../../widget/app_kit.dart';
 import '../../../widget/app_ui.dart';
 import 'package:iljujob/data/services/ai_consent.dart';
 import 'package:iljujob/presentation/screens/worker_screen/quick_resume_sheet.dart';
+import '../../../widget/app_motion.dart';
 
 // =====================
 // 알바일주 색상 팔레트 (worker_calendar_screen과 통일)
@@ -736,7 +737,7 @@ class _EditWorkerProfileScreenState extends State<EditWorkerProfileScreen> {
                       borderRadius: BorderRadius.circular(AppRadius.md),
                       onTap: () => setLocal(() => tempGender = label),
                       child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 160),
+                        duration: AppMotion.fast,
                         padding: const EdgeInsets.symmetric(vertical: 12),
                         decoration: BoxDecoration(
                           color: selected ? AppColors.primaryLight : kBg,
@@ -1145,7 +1146,7 @@ class _EditWorkerProfileScreenState extends State<EditWorkerProfileScreen> {
       borderRadius: BorderRadius.circular(999),
       onTap: onTap,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 120),
+        duration: AppMotion.fast,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
         decoration: BoxDecoration(
           color: selected ? AppColors.primary : AppColors.bgCard,

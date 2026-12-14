@@ -78,8 +78,8 @@ class _AdBannerWidgetState extends State<AdBannerWidget> {
       if (_failedImages.contains(_banners[next].id)) continue;
       _pageController.animateToPage(
         next,
-        duration: const Duration(milliseconds: 350),
-        curve: Curves.easeInOut,
+        duration: AppMotion.base,
+        curve: AppMotion.out,
       );
       return;
     }

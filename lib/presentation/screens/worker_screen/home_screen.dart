@@ -26,6 +26,7 @@ import 'package:iljujob/widget/push_permission.dart';
 import 'package:iljujob/widget/worker_consent_sheet.dart';
 import 'package:iljujob/data/services/ari_ask_service.dart';
 import 'package:iljujob/main.dart'; // sendFcmTokenUnified
+import '../../../widget/app_motion.dart';
 
 class HomeScreen extends StatefulWidget {
   final int initialTabIndex;
@@ -580,7 +581,7 @@ class _RecommendSheetState extends State<_RecommendSheet> {
                               _reloadTick++;
                             }),
                         child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 140),
+                          duration: AppMotion.fast,
                           padding: const EdgeInsets.symmetric(
                             horizontal: 12,
                             vertical: 8,

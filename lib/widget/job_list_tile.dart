@@ -128,10 +128,10 @@ class JobListTile extends StatelessWidget {
                                     alignment: Alignment.centerRight,
                                     // 누르면 하트가 톡 튀어나온다 (해제는 그냥 바뀐다)
                                     child: AnimatedSwitcher(
-                                      duration: const Duration(milliseconds: 320),
+                                      duration: AppMotion.base,
                                       transitionBuilder: (child, a) => ScaleTransition(
                                         scale: child.key == const ValueKey(true)
-                                            ? CurvedAnimation(parent: a, curve: Curves.elasticOut)
+                                            ? CurvedAnimation(parent: a, curve: AppMotion.emph)
                                             : a,
                                         child: child,
                                       ),
@@ -194,7 +194,7 @@ class JobListTile extends StatelessWidget {
                                   ),
                                   onPressed: isApplied ? null : onApply,
                                   child: AnimatedSwitcher(
-                                    duration: const Duration(milliseconds: 220),
+                                    duration: AppMotion.base,
                                     child: isApplied
                                         ? const Row(
                                             key: ValueKey('applied'),

@@ -345,8 +345,8 @@ class _ChatRoomViewState extends State<ChatRoomView> {
       if (_hasNewBelow && mounted) setState(() => _hasNewBelow = false);
       _scrollController.animateTo(
         position.minScrollExtent,
-        duration: const Duration(milliseconds: 250),
-        curve: Curves.easeOut,
+        duration: AppMotion.base,
+        curve: AppMotion.out,
       );
     });
   }

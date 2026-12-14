@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:iljujob/config/app_theme.dart';
 import 'package:iljujob/widget/app_ui.dart';
 import 'package:iljujob/widget/app_kit.dart';
+import '../../../widget/app_motion.dart';
 
 /// 가입 완료 직후 보여주는 웰컴 화면
 /// 핵심 목적: 첫 공고 등록 유도 (가장 중요한 전환 포인트)
@@ -23,13 +24,13 @@ class _ClientWelcomeScreenState extends State<ClientWelcomeScreen>
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 700),
+      duration: AppMotion.slow,
     );
-    _fadeIn = CurvedAnimation(parent: _controller, curve: Curves.easeOut);
+    _fadeIn = CurvedAnimation(parent: _controller, curve: AppMotion.out);
     _slideUp = Tween<Offset>(
       begin: const Offset(0, 0.08),
       end: Offset.zero,
-    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOut));
+    ).animate(CurvedAnimation(parent: _controller, curve: AppMotion.out));
     _controller.forward();
   }
 

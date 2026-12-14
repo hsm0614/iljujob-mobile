@@ -715,8 +715,8 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
       final nextPage = (_currentBannerIndex + 1) % bannerAds.length;
       _pageController.animateToPage(
         nextPage,
-        duration: const Duration(milliseconds: 480),
-        curve: Curves.easeInOut,
+        duration: AppMotion.slow,
+        curve: AppMotion.out,
       );
     });
   }
@@ -795,8 +795,8 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
       final safe = ((index % len) + len) % len;
       _pageController.animateToPage(
         safe,
-        duration: const Duration(milliseconds: 420),
-        curve: Curves.easeOutCubic,
+        duration: AppMotion.slow,
+        curve: AppMotion.out,
       );
     }
 
@@ -912,7 +912,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
                 children: List.generate(
                   bannerAds.length,
                   (i) => AnimatedContainer(
-                    duration: const Duration(milliseconds: 180),
+                    duration: AppMotion.fast,
                     width: _currentBannerIndex == i ? 18 : 6,
                     height: 6,
                     margin: const EdgeInsets.symmetric(horizontal: 3),

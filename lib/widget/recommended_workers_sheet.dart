@@ -5,6 +5,7 @@ import '../../data/services/ai_api.dart';
 import '../../data/services/client_tracking_service.dart';
 import '../config/messages.dart';
 import 'app_kit.dart';
+import 'app_motion.dart';
 
 enum _Sort { recommend, distance }
 
@@ -333,7 +334,7 @@ class _SortChip extends StatelessWidget {
   Widget build(BuildContext context) => GestureDetector(
         onTap: onTap,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
+          duration: AppMotion.fast,
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           decoration: BoxDecoration(
             color: selected ? AppColors.primary : AppColors.bgMuted,
@@ -731,7 +732,7 @@ class _WorkerCard extends StatelessWidget {
       GestureDetector(
         onTap: onTap,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
+          duration: AppMotion.fast,
           padding:
               const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
           decoration: BoxDecoration(

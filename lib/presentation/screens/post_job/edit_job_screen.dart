@@ -13,6 +13,7 @@ import 'package:iljujob/utils/pay_display.dart';
 import 'package:iljujob/config/app_theme.dart';
 import 'package:iljujob/config/job_categories.dart';
 import 'package:iljujob/widget/picker_sheets.dart';
+import '../../../widget/app_motion.dart';
 
 /// ------------------------------------------------------------
 /// Time helpers (UTC/KST-safe, self-contained for this screen)
@@ -437,8 +438,8 @@ class _EditJobScreenState extends State<EditJobScreen> {
     if (ctx == null) return;
     Scrollable.ensureVisible(
       ctx,
-      duration: const Duration(milliseconds: 260),
-      curve: Curves.easeOut,
+      duration: AppMotion.base,
+      curve: AppMotion.out,
       alignment: 0.15,
     );
   }
@@ -618,7 +619,7 @@ class _EditJobScreenState extends State<EditJobScreen> {
       child: GestureDetector(
         onTap: onTap,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
+          duration: AppMotion.fast,
           padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 16),
           decoration: BoxDecoration(
             color: selected ? AppColors.primary : Colors.white,

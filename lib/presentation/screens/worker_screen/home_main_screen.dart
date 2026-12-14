@@ -56,7 +56,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _shimmerCtrl = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1300),
+    duration: const Duration(milliseconds: 1300), // 빛줄기 주기라 토큰 대신 그대로
   )..repeat(); // 왼쪽 → 오른쪽으로 한 방향 흐름
   String? _workerGender;
 

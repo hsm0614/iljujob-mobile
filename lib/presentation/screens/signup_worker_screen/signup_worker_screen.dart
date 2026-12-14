@@ -18,6 +18,7 @@ import 'package:iljujob/widget/worker_consent_sheet.dart';
 import 'package:iljujob/data/services/screen_analytics_service.dart';
 import '../../../config/messages.dart';
 import '../../../config/app_theme.dart';
+import '../../../widget/app_motion.dart';
 
 const kBrand = AppColors.primary;
 
@@ -232,8 +233,8 @@ class _SignupWorkerScreenState extends State<SignupWorkerScreen> {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) return;
           _pageController.nextPage(
-            duration: const Duration(milliseconds: 300),
-            curve: Curves.easeInOut,
+            duration: AppMotion.base,
+            curve: AppMotion.out,
           );
           setState(() => _currentPage = 1);
         });
@@ -769,8 +770,8 @@ class _SignupWorkerScreenState extends State<SignupWorkerScreen> {
                             attemptId: _signupAttemptId,
                           );
                           _pageController.nextPage(
-                            duration: const Duration(milliseconds: 300),
-                            curve: Curves.easeInOut,
+                            duration: AppMotion.base,
+                            curve: AppMotion.out,
                           );
                           setState(() => _currentPage = 2);
                         },

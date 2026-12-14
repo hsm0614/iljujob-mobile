@@ -19,6 +19,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:iljujob/widget/app_ui.dart';
 import 'package:iljujob/widget/app_kit.dart';
 import 'package:iljujob/data/services/ai_consent.dart';
+import '../../widget/app_motion.dart';
 
 // ── 채팅 내 출근 확정 카드 ──────────────────────────────────
 class WorkConfirmationCard extends StatelessWidget {
@@ -548,8 +549,8 @@ class _StatusHint extends StatelessWidget {
     // begin==end라 카드가 처음 그려질 땐 움직이지 않고, 상태가 바뀔 때만 움직인다.
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: cur.toDouble(), end: cur.toDouble()),
-      duration: const Duration(milliseconds: 700),
-      curve: Curves.easeInOutCubic,
+      duration: AppMotion.base,
+      curve: AppMotion.out,
       builder: (context, v, _) {
         final now = v.round();
         return Column(
@@ -599,7 +600,7 @@ class _StatusHint extends StatelessWidget {
             const SizedBox(height: 10),
             // 안내 문구도 바뀔 때 부드럽게
             if (showText) AnimatedSwitcher(
-              duration: const Duration(milliseconds: 250),
+              duration: AppMotion.base,
               child: Text(
                   text, key: ValueKey(text), style: AppTextStyles.body2,
                 ),
@@ -612,7 +613,7 @@ class _StatusHint extends StatelessWidget {
 
   Widget _dot({required bool done, required bool now}) {
     return AnimatedContainer(
-      duration: const Duration(milliseconds: 200),
+      duration: AppMotion.fast,
       width: 16,
       height: 16,
       decoration: BoxDecoration(
@@ -630,8 +631,8 @@ class _StatusHint extends StatelessWidget {
       ),
       child: AnimatedScale(
         scale: done ? 1 : 0,
-        duration: const Duration(milliseconds: 420),
-        curve: Curves.elasticOut,
+        duration: AppMotion.base,
+        curve: AppMotion.emph,
         child: const Icon(Icons.check_rounded, size: 10, color: Colors.white),
       ),
     );

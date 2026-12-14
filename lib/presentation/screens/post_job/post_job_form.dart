@@ -42,6 +42,7 @@ import 'package:uuid/uuid.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:iljujob/data/services/ai_consent.dart';
 import 'package:iljujob/utils/condition_guard.dart' show minWageOn, wonText;
+import '../../../widget/app_motion.dart';
 
 const int _kMaxImages = 10;
 const int _totalQ = 6;
@@ -259,9 +260,9 @@ class _PostJobFormState extends State<PostJobForm>
     _trackPost('job_post_start');
     _fadeCtrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 260),
+      duration: AppMotion.base,
     );
-    _fadeAnim = CurvedAnimation(parent: _fadeCtrl, curve: Curves.easeOut);
+    _fadeAnim = CurvedAnimation(parent: _fadeCtrl, curve: AppMotion.out);
     _fadeCtrl.forward();
     _loadInitialData();
     _loadSuspension();
@@ -957,8 +958,8 @@ class _PostJobFormState extends State<PostJobForm>
                   // 끝난 순간을 또렷하게 (피크엔드) — 아이콘이 살짝 튀어 오른다
                   TweenAnimationBuilder<double>(
                     tween: Tween(begin: 0.6, end: 1),
-                    duration: const Duration(milliseconds: 420),
-                    curve: Curves.easeOutBack,
+                    duration: AppMotion.slow,
+                    curve: AppMotion.emph,
                     builder: (_, v, child) => Transform.scale(scale: v, child: child),
                     child: Container(
                       width: 68,
@@ -1743,7 +1744,7 @@ class _PostJobFormState extends State<PostJobForm>
                         if (i > 0) const SizedBox(width: 4),
                         Expanded(
                           child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 200),
+                            duration: AppMotion.fast,
                             height: 4,
                             decoration: BoxDecoration(
                               color: i <= _q ? AppColors.primary : AppColors.border,
@@ -2244,7 +2245,7 @@ class _PostJobFormState extends State<PostJobForm>
         _scheduleDraftSave();
       },
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
+        duration: AppMotion.fast,
         padding: const EdgeInsets.symmetric(horizontal: 4),
         decoration: BoxDecoration(
           color: on ? AppColors.primaryLight : AppColors.bgCard,
@@ -2348,7 +2349,7 @@ class _PostJobFormState extends State<PostJobForm>
           child: GestureDetector(
             onTap: onTap,
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 160),
+              duration: AppMotion.fast,
               width: width,
               height: 64,
               alignment: Alignment.center,
@@ -2767,7 +2768,7 @@ class _PostJobFormState extends State<PostJobForm>
                               sel ? _weekdays.remove(d) : _weekdays.add(d);
                             }),
                         child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 160),
+                          duration: AppMotion.fast,
                           width: 44,
                           height: 44,
                           decoration: BoxDecoration(
@@ -3258,7 +3259,7 @@ class _PostJobFormState extends State<PostJobForm>
                   behavior: HitTestBehavior.opaque,
                   onTap: () => setState(() => _isAlwaysOpen = !_isAlwaysOpen),
                   child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 200),
+                    duration: AppMotion.fast,
                     width: 46,
                     height: 26,
                     decoration: BoxDecoration(
@@ -3266,7 +3267,7 @@ class _PostJobFormState extends State<PostJobForm>
                       color: _isAlwaysOpen ? AppColors.primary : AppColors.border,
                     ),
                     child: AnimatedAlign(
-                      duration: const Duration(milliseconds: 200),
+                      duration: AppMotion.fast,
                       alignment:
                           _isAlwaysOpen
                               ? Alignment.centerRight
@@ -3640,7 +3641,7 @@ class _SmallToggle extends StatelessWidget {
       child: GestureDetector(
         onTap: onTap,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
+          duration: AppMotion.fast,
           padding: const EdgeInsets.symmetric(vertical: 12),
           decoration: BoxDecoration(
             color: selected ? AppColors.primaryLight : AppColors.bgMuted,
@@ -3727,7 +3728,7 @@ class _ExternalApplyOption extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AnimatedContainer(
-      duration: const Duration(milliseconds: 180),
+      duration: AppMotion.fast,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: enabled ? AppColors.primaryLight : AppColors.bgMuted,
@@ -4725,7 +4726,7 @@ class _AiReplyCardState extends State<_AiReplyCard> {
         Text('유료 공고에서 쓸 수 있어요', style: AppTextStyles.body2.copyWith(fontSize: AppFontSize.button)),
         const SizedBox(height: 12),
         AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
+          duration: AppMotion.fast,
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             color: AppColors.bgCard,

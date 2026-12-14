@@ -9,6 +9,44 @@ import 'app_ui.dart';
 
 /// 움직임 공용 (2026-10, 토스식). 원칙: 짧게(≤0.7초) · 한 화면에 한 번 · 정보가 늦게 보이게 하지 않는다.
 
+/// 움직임 숫자 규칙 (2026-12-14, DESIGN.md '움직임'). 새 애니메이션은 이 값만 쓴다.
+/// 들어올 땐 slow, 나갈 땐 fast. 튕김(emph)은 한 화면에 한 곳 — 결과·도착에만.
+class AppMotion {
+  AppMotion._();
+
+  /// 눌림·닫힘·사라짐
+  static const fast = Duration(milliseconds: 160);
+
+  /// 내용 교체·색·체크
+  static const base = Duration(milliseconds: 280);
+
+  /// 등장·시트·카드·이동
+  static const slow = Duration(milliseconds: 520);
+
+  /// 차트 선·막대 차오름
+  static const draw = Duration(milliseconds: 1200);
+
+  /// 평소 곡선
+  static const out = Cubic(.2, .8, .2, 1);
+
+  /// 도착 한 곳만 — 살짝 넘쳤다 제자리
+  static const emph = Cubic(.3, 1.35, .4, 1);
+
+  /// 남은 시간 표시만
+  static const linear = Curves.linear;
+
+  /// 목록 차례 등장 간격 (빨리 지나갈 목록은 staggerFast)
+  static const stagger = Duration(milliseconds: 70);
+  static const staggerFast = Duration(milliseconds: 40);
+
+  /// 누를 수 있는 것의 눌림 크기
+  static const pressScale = .96;
+
+  /// 기기 '움직임 줄이기'가 켜져 있으면 true — 이때는 애니메이션 없이 바로 보여 준다.
+  static bool reduced(BuildContext context) =>
+      MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+}
+
 /// 숫자가 0에서 올라가며 멈춘다 — 화면의 '큰 숫자 하나'에만 쓴다.
 class AppCountUp extends StatelessWidget {
   final int value;
@@ -27,8 +65,8 @@ class AppCountUp extends StatelessWidget {
   Widget build(BuildContext context) {
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: value.toDouble()),
-      duration: const Duration(milliseconds: 700),
-      curve: Curves.easeOutCubic,
+      duration: AppMotion.slow,
+      curve: AppMotion.out,
       builder:
           (_, v, __) => Text('${_fmt.format(v.round())}$suffix', style: style),
     );
@@ -49,7 +87,7 @@ class _AppShimmerState extends State<AppShimmer>
     with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1300),
+    duration: const Duration(milliseconds: 1300), // 빛줄기 한 바퀴 주기 — 토큰 대신 그대로
   )..repeat();
 
   @override
@@ -91,8 +129,8 @@ Widget appImageFrame(BuildContext context, Widget child, int? frame, bool sync) 
       if (frame == null) const Positioned.fill(child: AppShimmer()),
       AnimatedOpacity(
         opacity: frame == null ? 0 : 1,
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOut,
+        duration: AppMotion.base,
+        curve: AppMotion.out,
         child: child,
       ),
     ],
@@ -114,7 +152,7 @@ class _AppRadarPulseState extends State<AppRadarPulse>
     with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 900),
+    duration: const Duration(milliseconds: 900), // 원 두 개가 퍼지는 맥박 주기 — 토큰 대신 그대로
   );
 
   @override
@@ -174,17 +212,17 @@ class _AppBumpNumberState extends State<AppBumpNumber>
     with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 500),
+    duration: AppMotion.slow,
   );
   late final Animation<double> _s = TweenSequence([
-    TweenSequenceItem(tween: Tween(begin: 1.0, end: 1.35).chain(CurveTween(curve: Curves.easeOut)), weight: 35),
-    TweenSequenceItem(tween: Tween(begin: 1.35, end: 1.0).chain(CurveTween(curve: Curves.elasticOut)), weight: 65),
+    TweenSequenceItem(tween: Tween(begin: 1.0, end: 1.35).chain(CurveTween(curve: AppMotion.out)), weight: 35),
+    TweenSequenceItem(tween: Tween(begin: 1.35, end: 1.0).chain(CurveTween(curve: AppMotion.emph)), weight: 65),
   ]).animate(_c);
 
   @override
   void didUpdateWidget(AppBumpNumber old) {
     super.didUpdateWidget(old);
-    if (widget.value > old.value) _c.forward(from: 0);
+    if (widget.value > old.value && !AppMotion.reduced(context)) _c.forward(from: 0);
   }
 
   @override
@@ -215,11 +253,11 @@ class _AppFadeSlideInState extends State<AppFadeSlideIn>
     with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 280),
+    duration: AppMotion.base,
   );
   late final Animation<double> _t = CurvedAnimation(
     parent: _c,
-    curve: Curves.easeOutCubic,
+    curve: AppMotion.out,
   );
 
   @override
@@ -228,7 +266,7 @@ class _AppFadeSlideInState extends State<AppFadeSlideIn>
     if (widget.index >= 8) {
       _c.value = 1; // 화면 밖에서 스크롤로 들어오는 줄은 바로
     } else {
-      Future.delayed(Duration(milliseconds: 40 * widget.index), () {
+      Future.delayed(AppMotion.staggerFast * widget.index, () {
         if (mounted) _c.forward();
       });
     }
@@ -272,7 +310,7 @@ Future<String?> showAppSuccess(
   return Navigator.of(context).push<String>(
     PageRouteBuilder(
       opaque: true,
-      transitionDuration: const Duration(milliseconds: 220),
+      transitionDuration: AppMotion.base,
       pageBuilder:
           (_, __, ___) => _AppSuccessPage(
             title: title,
@@ -315,10 +353,17 @@ class _AppSuccessPageState extends State<_AppSuccessPage>
     with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(
     vsync: this,
+    // 여러 조각을 잇는 순서표 전체 길이. 도착 튕김 조각(0~45%)이 약 slow(400ms)라 그대로 둔다.
     duration: const Duration(milliseconds: 900),
   )..forward();
 
-  Animation<double> _seg(double a, double b, [Curve c = Curves.easeOutCubic]) =>
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (AppMotion.reduced(context)) _c.value = 1; // 움직임 줄이기 켠 분은 다 그려진 채로
+  }
+
+  Animation<double> _seg(double a, double b, [Curve c = AppMotion.out]) =>
       CurvedAnimation(parent: _c, curve: Interval(a, b, curve: c));
 
   @override
@@ -329,10 +374,10 @@ class _AppSuccessPageState extends State<_AppSuccessPage>
 
   @override
   Widget build(BuildContext context) {
-    final pop = _seg(0, 0.45, Curves.elasticOut);
+    final pop = _seg(0, 0.45, AppMotion.emph); // 이 화면의 튕김은 여기 한 곳
     final draw = _seg(0.2, 0.55);
     final own = widget.motion != IljuiMotion.none; // 일주이가 직접 움직이면 깡충·체크는 뺀다
-    final hop = own ? kAlwaysDismissedAnimation : _seg(0.45, 0.8, Curves.easeOut);
+    final hop = own ? kAlwaysDismissedAnimation : _seg(0.45, 0.8, AppMotion.out);
     final text = _seg(0.35, 0.8);
     final rest = _seg(0.55, 1);
 

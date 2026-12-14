@@ -10,6 +10,7 @@ import '../../../config/constants.dart';
 import '../../../data/services/authenticated_http_client.dart';
 import '../worker_screen/worker_profile_screen.dart';
 import '../../../config/messages.dart';
+import '../../../widget/app_motion.dart';
 
 class NearbyWorkersScreen extends StatefulWidget {
   final int jobId;
@@ -316,7 +317,7 @@ class _NearbyWorkersScreenState extends State<NearbyWorkersScreen> {
             });
           },
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
+            duration: AppMotion.fast,
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
               color:
@@ -340,7 +341,7 @@ class _NearbyWorkersScreenState extends State<NearbyWorkersScreen> {
               children: [
                 // 선택 체크
                 AnimatedContainer(
-                  duration: const Duration(milliseconds: 150),
+                  duration: AppMotion.fast,
                   width: 22,
                   height: 22,
                   decoration: BoxDecoration(

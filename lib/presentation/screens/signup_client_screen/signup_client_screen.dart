@@ -17,6 +17,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
 import '../../../config/messages.dart';
 import '../../../config/app_theme.dart';
+import '../../../widget/app_motion.dart';
 
 
 class SignupClientScreen extends StatefulWidget {
@@ -196,8 +197,8 @@ class _SignupClientScreenState extends State<SignupClientScreen> {
           );
         } else {
           _pageController.nextPage(
-            duration: const Duration(milliseconds: 400),
-            curve: Curves.easeInOut,
+            duration: AppMotion.slow,
+            curve: AppMotion.out,
           );
           setState(() => _currentPage++);
         }
@@ -338,7 +339,7 @@ class _SignupClientScreenState extends State<SignupClientScreen> {
         GestureDetector(
           onTap: () => onChanged(!value),
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
+            duration: AppMotion.fast,
             width: 22,
             height: 22,
             decoration: BoxDecoration(
@@ -552,7 +553,7 @@ class _SignupClientScreenState extends State<SignupClientScreen> {
                       child: Row(
                         children: [
                           AnimatedContainer(
-                            duration: const Duration(milliseconds: 150),
+                            duration: AppMotion.fast,
                             width: 22,
                             height: 22,
                             decoration: BoxDecoration(
@@ -657,7 +658,7 @@ class _StepIndicator extends StatelessWidget {
         children: List.generate(totalPages, (i) {
           final isActive = i == currentPage;
           return AnimatedContainer(
-            duration: const Duration(milliseconds: 250),
+            duration: AppMotion.base,
             margin: const EdgeInsets.only(right: 6),
             height: 4,
             width: isActive ? 24 : 8,

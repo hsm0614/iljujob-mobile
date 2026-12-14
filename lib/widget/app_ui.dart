@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:iljujob/config/app_theme.dart';
+import 'app_motion.dart';
 
 /// 공고 신호 뱃지. 색 의미가 고정돼 있다 (DESIGN.md — The Two-Signal Rule):
 ///   time  = 시간이 급함 (긴급·마감임박)
@@ -301,8 +302,8 @@ class AppBottomNavItem extends StatelessWidget {
         onTap: onTap,
         behavior: HitTestBehavior.opaque,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeInOut,
+          duration: AppMotion.fast,
+          curve: AppMotion.out,
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -317,8 +318,8 @@ class AppBottomNavItem extends StatelessWidget {
                     TweenAnimationBuilder<double>(
                       key: ValueKey(isActive),
                       tween: Tween(begin: isActive ? 0.72 : 1.0, end: 1.0),
-                      duration: const Duration(milliseconds: 450),
-                      curve: Curves.elasticOut,
+                      duration: AppMotion.slow,
+                      curve: AppMotion.emph,
                       builder: (_, sc, c) => Transform.scale(scale: sc, child: c),
                       child: Icon(
                         isActive ? activeIcon : icon,
@@ -992,7 +993,7 @@ class _AppSkeletonListState extends State<AppSkeletonList>
     with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 900),
+    duration: const Duration(milliseconds: 900), // 반짝임 주기라 토큰 대신 그대로(짧으면 깜빡거림)
   )..repeat(reverse: true);
 
   @override
@@ -1084,7 +1085,7 @@ class AppPressScale extends StatefulWidget {
   const AppPressScale({
     super.key,
     required this.child,
-    this.scale = 0.97,
+    this.scale = AppMotion.pressScale,
     this.haptic = true,
   });
 
@@ -1108,11 +1109,11 @@ class _AppPressScaleState extends State<AppPressScale> {
       },
       onPointerUp: (_) => _set(false),
       onPointerCancel: (_) => _set(false),
-      // 누를 땐 빠르게 들어가고, 뗄 땐 살짝 넘쳤다가(easeOutBack) 제자리 — 고무 버튼 같은 반동
+      // 누르고 떼는 반응 모두 fast·out (12-14 움직임 규칙). 튕김은 결과 화면에만 쓴다.
       child: AnimatedScale(
         scale: _down ? widget.scale : 1,
-        duration: Duration(milliseconds: _down ? 90 : 260),
-        curve: _down ? Curves.easeOut : Curves.easeOutBack,
+        duration: AppMotion.fast,
+        curve: AppMotion.out,
         child: widget.child,
       ),
     );
@@ -1138,8 +1139,8 @@ class AppSelectCard extends StatelessWidget {
     return AppPressScale(
       scale: 0.98,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOut,
+        duration: AppMotion.fast,
+        curve: AppMotion.out,
         decoration: BoxDecoration(
           color: selected ? AppColors.primaryLight : AppColors.bgCard,
           borderRadius: radius,
@@ -1415,7 +1416,7 @@ class Iljui extends StatefulWidget {
 
 class _IljuiState extends State<Iljui> with TickerProviderStateMixin {
   late final AnimationController _c =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 2800));
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 2800)); // 일주이 숨쉬기 주기 — 캐릭터 동작이라 토큰 밖
   late final AnimationController _m = AnimationController(vsync: this);
 
   // (한 번 길이 ms, 몇 번)
@@ -1462,7 +1463,7 @@ class _IljuiState extends State<Iljui> with TickerProviderStateMixin {
     super.dispose();
   }
 
-  /// 키프레임 [(시점, 값)] 사이를 곧게 잇는다 — 시안 CSS @keyframes 그대로
+  /// 키프레임 [(시점, 값)] 사이를 곧게 잇는다 — 시안 CSS @keyframes 그대로 (캐릭터 동작이라 AppMotion 곡선 밖)
   static double _kf(double t, List<(double, double)> k) {
     for (var i = 1; i < k.length; i++) {
       if (t <= k[i].$1) {

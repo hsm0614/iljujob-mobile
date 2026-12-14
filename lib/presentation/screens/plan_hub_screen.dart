@@ -443,7 +443,7 @@ class _ProductRow extends StatelessWidget {
       child: Opacity(
         opacity: onTap == null && priceIsMoney ? 0.45 : 1,
         child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
+        duration: AppMotion.fast,
         decoration: BoxDecoration(
           color: selected ? AppColors.primaryLight : AppColors.bgSoft,
           borderRadius: radius,

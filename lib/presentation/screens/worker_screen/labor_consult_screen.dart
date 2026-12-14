@@ -9,6 +9,7 @@ import 'package:iljujob/config/constants.dart';
 import 'package:iljujob/data/services/authenticated_http_client.dart';
 import '../../../config/messages.dart';
 import 'package:iljujob/data/services/ai_consent.dart';
+import '../../../widget/app_motion.dart';
 
 const _blue = AppColors.primary;
 const _bg = AppColors.bgPage;
@@ -132,8 +133,8 @@ class _LaborConsultScreenState extends State<LaborConsultScreen> {
       if (_scroll.hasClients) {
         _scroll.animateTo(
           _scroll.position.maxScrollExtent,
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeOut,
+          duration: AppMotion.base,
+          curve: AppMotion.out,
         );
       }
     });
@@ -374,7 +375,7 @@ class _LaborConsultScreenState extends State<LaborConsultScreen> {
             GestureDetector(
               onTap: () => _send(_ctrl.text),
               child: AnimatedContainer(
-                duration: const Duration(milliseconds: 150),
+                duration: AppMotion.fast,
                 width: 42,
                 height: 42,
                 decoration: BoxDecoration(
@@ -420,7 +421,7 @@ class _TypingDotsState extends State<_TypingDots>
     super.initState();
     _ctrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 900),
+      duration: const Duration(milliseconds: 900), // 반복 주기라 토큰 대신 그대로
     )..repeat();
   }
 
