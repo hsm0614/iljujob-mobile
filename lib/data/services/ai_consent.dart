@@ -108,3 +108,59 @@ class _AiConsentRowState extends State<AiConsentRow> {
     trailing: Switch.adaptive(value: _on, activeTrackColor: AppColors.primary, onChanged: _toggle),
   );
 }
+
+/// 앱을 열 때 한 번 — AI를 켜려면 마이까지 가야 했다(12-14 대표 "AI 켜게 많이 유도").
+/// 아직 한 번도 안 물은 사장님(서버 ai_consent NULL, 최근 30일 33명 중 24명)에게만. [나중에]면 7일 뒤 다시.
+/// 띄웠으면 true(하루 한 장 규칙에 쓴다).
+Future<bool> maybeShowAiIntro(BuildContext context, {required void Function(String, Map<String, dynamic>) track}) async {
+  if (await AiConsent.status() != null) return false;
+  final prefs = await SharedPreferences.getInstance();
+  final until = prefs.getInt('ai_intro_skip_until') ?? 0;
+  if (DateTime.now().millisecondsSinceEpoch < until || !context.mounted) return false;
+  final free = DateTime.now().toUtc().isBefore(DateTime.utc(2027, 1, 14, 15));
+  Widget row(IconData icon, String title, String sub) => Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(icon, size: 22, color: AppColors.primary),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(title, style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700)),
+              Text(sub, style: AppTextStyles.body2),
+            ]),
+          ),
+        ]),
+      );
+  track('ai_intro_view', const {});
+  final agree = await showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    builder: (ctx) => AppSheetFrame(
+      title: '지원자 응대, 아리에게 맡겨 볼까요?',
+      subtitle: free ? '1월 14일까지 모든 공고 무료예요' : null,
+      closeButton: false,
+      body: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+        row(Icons.forum_outlined, '지원자 첫 응대', '지원하면 가능 날짜·경험을 먼저 묻고 정리해 드려요'),
+        row(Icons.auto_awesome_outlined, '답장 추천', '채팅에서 보낼 말을 골라 드려요'),
+        row(Icons.edit_note_rounded, '공고 대신 쓰기', '메모·사진만 주시면 공고 칸을 채워요'),
+        const SizedBox(height: 4),
+        Text(_aiConsentMessage, style: AppTextStyles.caption),
+      ]),
+      bodyPadding: const EdgeInsets.fromLTRB(20, 6, 20, 8),
+      bottom: AppSheetFrame.actions(
+        cancelLabel: '나중에',
+        onCancel: () => Navigator.pop(ctx, false),
+        confirmLabel: '동의하고 켜기',
+        onConfirm: () => Navigator.pop(ctx, true),
+      ),
+    ),
+  );
+  track('ai_intro_answer', {'answer': agree == true ? 'agree' : 'later'});
+  if (agree == true) {
+    await AiConsent.set(true);
+  } else {
+    // '안 쓸래요'로 굳히지 않는다 — 7일 뒤 다시(마이·각 기능 입구에서는 그대로 물음)
+    await prefs.setInt('ai_intro_skip_until', DateTime.now().add(const Duration(days: 7)).millisecondsSinceEpoch);
+  }
+  return true;
+}

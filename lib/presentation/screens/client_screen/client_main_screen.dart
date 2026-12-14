@@ -30,6 +30,8 @@ import 'package:iljujob/widget/app_ui.dart';
 import 'package:iljujob/widget/app_kit.dart';
 import 'package:iljujob/data/services/ari_ask_service.dart';
 import 'package:iljujob/main.dart' show openPendingAiTrial;
+import 'package:iljujob/data/services/ai_consent.dart';
+import 'package:iljujob/data/services/client_tracking_service.dart';
 
 class ClientMainScreen extends StatefulWidget {
   final int initialTabIndex;
@@ -97,6 +99,10 @@ class _ClientMainScreenState extends State<ClientMainScreen>
         title: '지원자가 오면\n바로 알려드릴까요?',
         message: '지원·채팅·출근 확인을 놓치지 않게 알려드려요. 답이 빠를수록 사람이 빨리 구해져요.',
       )) {
+        return markOpenSheetShown();
+      }
+      // AI 안내문(12-14 대표): 아직 안 물은 사장님에게 한 번 — 마이까지 가야 켜졌다
+      if (mounted && await maybeShowAiIntro(context, track: (e, p) => ClientTrackingService.instance.track(e, properties: p))) {
         return markOpenSheetShown();
       }
       if (mounted && _selectedIndex == 2) {
