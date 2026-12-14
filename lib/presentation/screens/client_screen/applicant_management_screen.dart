@@ -460,7 +460,8 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
       _focusJob(loaded: true);
       if (groups.any((g) => g.applicants.any((a) => !a.isCanceled))) {
         Future.delayed(const Duration(seconds: 2), () {
-          if (!AriGuide.active) maybeRequestStoreReview(); // 아리가 안내하는 중엔 별점 창을 안 띄운다
+          // 아리가 안내하는 중·다른 시트가 떠 있을 땐 별점 창을 안 띄운다(12-14: AI 응대 안내 시트 위에 겹쳐 뜸)
+          if (mounted && !AriGuide.active && (ModalRoute.of(context)?.isCurrent ?? false)) maybeRequestStoreReview();
         });
       }
       _ariIntro();
