@@ -113,6 +113,10 @@ class ChatRoomJobPanel extends StatelessWidget {
 
   // 공고 상세 이동
   final VoidCallback? onOpenJobDetail;
+  /// 알바생 말에 사장님이 아직 답하지 않은 때(알바생 마지막 말 시각) — 1시간 넘으면 단계 바 문구를 주황으로 재촉(12-15 대표 '계속 유도')
+  final DateTime? waitingSince;
+  /// 아리 카드가 대화 안에 제안 버튼을 보이고 있다 — 위 알약은 숨겨 주 행동을 하나로
+  final bool coachShown;
 
   const ChatRoomJobPanel({
     super.key,
@@ -153,6 +157,8 @@ class ChatRoomJobPanel extends StatelessWidget {
     this.onCancelApplication,
     this.onGoReview,
     this.onOpenJobDetail,
+    this.waitingSince,
+    this.coachShown = false,
   });
 
   // ── 공고 정보 추출 헬퍼
@@ -315,6 +321,8 @@ class ChatRoomJobPanel extends StatelessWidget {
                 jobClosed: const {'closed', 'deleted', 'expired'}
                     .contains((_pick(['job_status']) ?? '').toString()),
                 onEvaluate: onEvaluate,
+                waitingSince: waitingSince,
+                coachShown: coachShown,
               )
               : _WorkerActions(
                   status: status,
@@ -371,6 +379,9 @@ class _ClientActions extends StatelessWidget {
   final VoidCallback? onCloseNotice;
   final bool jobClosed;
   final ValueChanged<bool>? onEvaluate;
+  final DateTime? waitingSince;
+  /// 아리 카드가 대화 안에 제안 버튼을 보이고 있다 — 위 알약은 숨겨 주 행동을 하나로
+  final bool coachShown;
 
   const _ClientActions({
     required this.isConfirmed,
@@ -387,6 +398,8 @@ class _ClientActions extends StatelessWidget {
     this.onCloseNotice,
     this.jobClosed = false,
     this.onEvaluate,
+    this.waitingSince,
+    this.coachShown = false,
   });
 
   @override
@@ -439,7 +452,7 @@ class _ClientActions extends StatelessWidget {
     String? label;
     VoidCallback? onTap;
     IconData? icon;
-    var big = false; // 오른쪽 작은 알약 대신 줄 아래 꽉 찬 파란 버튼
+    var urge = false; // 답장이 늦어 주황으로 재촉
     if (isCompleted) {
       line = '근무 완료';
       icon = Icons.check_circle_rounded;
@@ -485,10 +498,16 @@ class _ClientActions extends StatelessWidget {
     } else {
       // 옛 [채용 확정](수락 없이 즉시 확정)은 없앴다 — 채용은 제안 → 알바생 수락 하나(묶음 2a).
       // 12-14: 오른쪽 작은 알약 '채용 제안하기'를 14일 동안 사장님 1명만 눌렀다 → 공고가 열려 있으면 꽉 찬 버튼
-      line = '전화·채팅으로 정하셨으면 눌러 주세요';
-      label = jobClosed ? '채용 제안하기' : '이분으로 할게요';
-      onTap = onProposeWorkConfirmation;
-      big = !jobClosed;
+      // 12-15 대표 '이분으로 할게요 버튼 별로·계속 유도': 큰 파란 판 → 단계 바 + 아리 카드(대화 안)가 주 행동, 여기는 작은 알약
+      final waited = waitingSince == null ? null : DateTime.now().difference(waitingSince!);
+      urge = waited != null && waited >= const Duration(hours: 1);
+      line = urge
+          ? '답장 기다린 지 ${waited!.inHours >= 24 ? '${waited.inDays}일' : '${waited.inHours}시간'}째 · 늦으면 다른 곳에 먼저 가요'
+          : '조건이 맞으면 채용 제안을 보내요';
+      if (!coachShown) {
+        label = '채용 제안';
+        onTap = onProposeWorkConfirmation;
+      }
     }
 
     final row = Row(
@@ -497,30 +516,26 @@ class _ClientActions extends StatelessWidget {
           Icon(icon, size: 16, color: AppColors.textSecondary),
           const SizedBox(width: 6),
         ],
-        Expanded(child: Text(keepWords(line), style: AppTextStyles.body2)),
+        Expanded(child: Text(keepWords(line), style: urge ? AppTextStyles.body2.copyWith(color: AppColors.badgeUrgent, fontWeight: FontWeight.w600) : AppTextStyles.body2)),
         if (onOpenWork != null) const Icon(
             Icons.chevron_right_rounded, size: 20, color: AppColors.textTertiary,
           ),
-        if (label != null && !big) ...[
+        if (label != null) ...[
           const SizedBox(width: 12),
           AppHeadPill(label, onPressed: onTap),
         ],
       ],
     );
-    if (big) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          row,
-          const SizedBox(height: 8),
-          AppPrimaryButton(label: label!, height: 44, onPressed: onTap),
-        ],
-      );
-    }
-    if (onOpenWork == null) return row;
-    return InkWell(
-      onTap: onOpenWork, borderRadius: BorderRadius.circular(AppRadius.md), child: row,
+    // 채용 단계 바(12-15 대표 A+B 혼용): 지원 → 대화 → 제안 → 확정 → 출근
+    final step = isCompleted || workDone || isCheckedIn ? 4
+        : isWorkAccepted || isConfirmed ? 3
+        : isWaitingWorker || hasOpenConfirmation ? 2
+        : status == 'pending' ? 0 : 1;
+    final withSteps = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [HireStepBar(step: step), const SizedBox(height: 8), if (onOpenWork == null) row else InkWell(onTap: onOpenWork, borderRadius: BorderRadius.circular(AppRadius.md), child: row)],
     );
+    return withSteps;
   }
 }
 
@@ -913,3 +928,38 @@ class ChatRoomCancelledBanner extends StatelessWidget {
 }
 
 /// 패널 안 작은 행동 버튼 — 연파랑 바탕·파랑 글자, 높이 34. 채팅이 주인공이라 큰 파란 알약은 쓰지 않는다
+
+
+/// 채용 단계 바(12-15 대표 '계속 유도' — 시안 B). 지난 단계는 옅은 파랑, 지금 단계는 파랑 굵게
+class HireStepBar extends StatelessWidget {
+  final int step;
+  const HireStepBar({super.key, required this.step});
+  static const names = ['지원', '대화', '제안', '확정', '출근'];
+
+  @override
+  Widget build(BuildContext context) => Row(
+        children: [
+          for (var i = 0; i < names.length; i++) ...[
+            if (i > 0) const SizedBox(width: 4),
+            Expanded(
+              child: Column(
+                children: [
+                  Container(
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: i < step ? AppColors.primary.withValues(alpha: 0.35) : i == step ? AppColors.primary : AppColors.bgMuted,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(names[i], style: AppTextStyles.caption.copyWith(
+                    color: i == step ? AppColors.primary : AppColors.textTertiary,
+                    fontWeight: i == step ? FontWeight.w700 : FontWeight.w400,
+                  )),
+                ],
+              ),
+            ),
+          ],
+        ],
+      );
+}

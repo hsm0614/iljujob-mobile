@@ -164,6 +164,15 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     return null;
   }
 
+  /// 알바생 마지막 말에 사장님이 아직 답하지 않았으면 그 말 시각
+  DateTime? _workerWaitingSince(ChatRoomController ctrl) {
+    final m = _lastTalk(ctrl);
+    if (m?['sender'] != 'worker') return null;
+    final ms = m!['createdAtMs'];
+    if (ms is int && ms > 0) return DateTime.fromMillisecondsSinceEpoch(ms);
+    return DateTime.tryParse('${m['createdAt'] ?? ''}')?.toLocal() ?? parseServerTime(m['timestamp'] ?? m['created_at'] ?? m['sent_at']);
+  }
+
   // 외부 AI 동의 전에는 답장 추천을 부르지 않고 '답장 추천 받기' 칩 하나만(12-08 Apple 5.1.2(i))
   bool _askAiConsent = false;
 
@@ -467,11 +476,102 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     );
   }
 
+  // 아리 코치(12-15 대표 '계속 유도·아리를 띄우던가' — 시안 A): 사장님 대화 맨 아래에서 아리가 다음 할 일을 먼저 꺼낸다
+  bool _coachHidden = false;
+  bool _justProposed = false;
+
+  Widget? _ariCoach(ChatRoomController ctrl, String? workerName) {
+    if (!ctrl.isClient || ctrl.status != 'active' || _coachHidden || ctrl.isCompleted) return null;
+    final j = ctrl.jobSource;
+    if (const {'closed', 'deleted', 'expired'}.contains('${j['job_status'] ?? j['status'] ?? ''}')) return null;
+    final name = (workerName ?? '').trim().isEmpty ? '이 지원자' : '${workerName!.trim()}님';
+    final open = ctrl.openWorkConfirmation;
+    void tap(String a) => ScreenAnalyticsService.instance.logEvent('ari_coach_tap', params: {'room_id': ctrl.chatRoomId, 'action': a});
+    void hide(String a) { tap(a); setState(() => _coachHidden = true); }
+    final start = formatTimeRange(j['start_time'], j['end_time']).split('~').first.trim();
+    if (open != null) {
+      // 방금 제안을 보냈다 — 기다리는 동안 근무지 안내를 미리
+      if (!_justProposed || open.status != 'proposed') return null;
+      final place = '${j['location'] ?? ''}'.trim();
+      return _coachCard(
+        '보냈어요. $name이 수락하면 바로 알려 드릴게요. 기다리는 동안 근무지 안내를 미리 보내 둘까요?',
+        primary: ('안내 글 써 줘', () {
+          tap('guide');
+          _fillInput(['근무지는 ${place.isEmpty ? '○○' : place}이에요.', if (start.isNotEmpty) '$start까지 와 주세요!'].join(' '));
+          setState(() => _coachHidden = true);
+        }),
+        secondary: ('나중에', () => hide('later')),
+      );
+    }
+    if (ctrl.isConfirmed || ctrl.hasAcceptedWork || ctrl.hasPendingWorkConfirmation) return null;
+    final date = DateTime.tryParse('${j['start_date'] ?? ''}'.trim());
+    final time = formatTimeRange(j['start_time'], j['end_time']);
+    final weekdays = '${j['weekdays'] ?? ''}'.trim();
+    final longJob = j['job_type'] == 'long' || (weekdays.isNotEmpty && weekdays != 'null');
+    final quick = date != null && time.isNotEmpty && !longJob && !DateUtils.dateOnly(date).isBefore(DateUtils.dateOnly(DateTime.now()));
+    final pay = formatJobPay('${j['pay'] ?? ''}', '${j['pay_type'] ?? ''}', includeType: true);
+    final dayText = date == null ? null : DateFormat('M월 d일(E)', 'ko_KR').format(date);
+    return _coachCard(
+      quick
+          ? '$name과 일정이 맞으면 바로 제안해요. 수락하면 확정되고, 근무 전날 알림까지 제가 챙겨요.'
+          : '$name과 이야기가 됐으면 근무 날짜·시간을 정해 제안해요. 수락하면 확정돼요.',
+      summary: quick ? [dayText!, time, if (pay.isNotEmpty) pay].join(' · ') : null,
+      primary: quick
+          ? ('이대로 제안 보내기', () { tap('send'); _quickHire(ctrl, workerName, direct: true); })
+          : ('조건 정해서 제안하기', () { tap('sheet'); _showProposeSheet(ctrl, via: 'ari_coach'); }),
+      secondary: quick ? ('고치기', () { tap('edit'); _showProposeSheet(ctrl, via: 'ari_coach_edit'); }) : null,
+      ask: ('먼저 물어볼래요', () {
+        hide('ask');
+        _fillInput(quick && start.isNotEmpty ? '혹시 ${dayText!} $start부터 가능하세요?' : '언제부터 일할 수 있으세요?');
+      }),
+    );
+  }
+
+  Widget _coachCard(String text, {String? summary, required (String, VoidCallback) primary, (String, VoidCallback)? secondary, (String, VoidCallback)? ask}) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 10, 8, 6),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        decoration: BoxDecoration(
+          color: AppColors.bgCard,
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          border: Border.all(color: AppColors.primary, width: 1.5),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const AriMark('아리'),
+            const SizedBox(height: 6),
+            Text(text, style: AppTextStyles.body1.copyWith(color: AppColors.textPrimary, height: 1.45)),
+            if (summary != null) ...[
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(color: AppColors.bgMuted, borderRadius: BorderRadius.circular(AppRadius.md)),
+                child: Text(summary, style: AppTextStyles.body2.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.w600)),
+              ),
+            ],
+            const SizedBox(height: 12),
+            Row(children: [
+              Expanded(flex: 2, child: AppPrimaryButton(label: primary.$1, height: 44, onPressed: primary.$2)),
+              if (secondary != null) ...[
+                const SizedBox(width: 8),
+                Expanded(child: AppGrayButton(label: secondary.$1, height: 44, onPressed: secondary.$2)),
+              ],
+            ]),
+            if (ask != null)
+              TextButton(onPressed: ask.$2, child: Text(ask.$1, style: AppTextStyles.body2.copyWith(color: AppColors.textSecondary))),
+          ],
+        ),
+      ),
+    );
+  }
+
   /// [이분으로 할게요](12-14): 공고 조건 그대로 작은 확인 시트 → [보내기] 한 번(서버가 빈 칸을 공고에서 채운다).
   /// 확정은 예전처럼 알바생 [할게요] 뒤(묶음 2a). 날짜가 없거나 지났거나 요일·장기 공고면 예전 조건 시트로.
-  Future<void> _quickHire(ChatRoomController ctrl, String? workerName) async {
+  Future<void> _quickHire(ChatRoomController ctrl, String? workerName, {bool direct = false}) async {
     final j = ctrl.jobSource;
-    ScreenAnalyticsService.instance.logEvent('chat_confirm_tap', params: {'room_id': ctrl.chatRoomId});
+    ScreenAnalyticsService.instance.logEvent('chat_confirm_tap', params: {'room_id': ctrl.chatRoomId, if (direct) 'via': 'ari_coach'});
     final jobId = int.tryParse('${j['id'] ?? j['job_id'] ?? ''}');
     final workerId = ctrl.roomWorkerId;
     final date = DateTime.tryParse('${j['start_date'] ?? ''}'.trim());
@@ -484,7 +584,8 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     }
     final pay = formatJobPay('${j['pay'] ?? ''}', '${j['pay_type'] ?? ''}', includeType: true);
     final title = '${j['title'] ?? ''}'.trim();
-    final ok = await showAppChoiceSheet(
+    // 아리 카드의 [이대로 제안 보내기]는 카드에 조건을 이미 보여 줬다 — 확인 시트 없이 바로
+    final ok = direct ? true : await showAppChoiceSheet(
       context,
       title: '${(workerName ?? '').trim().isEmpty ? '이 지원자' : '${workerName!.trim()}님'}으로 할까요?',
       message: '알바생이 [할게요]를 누르면 채용이 확정돼요.',
@@ -511,7 +612,8 @@ class _ChatRoomViewState extends State<ChatRoomView> {
       ctrl.onShowSnackbar?.call('보내지 못했어요. 잠시 후 다시 해 주세요.');
       return;
     }
-    ScreenAnalyticsService.instance.logEvent('chat_confirm_done', params: {'room_id': ctrl.chatRoomId, 'via': 'quick'});
+    ScreenAnalyticsService.instance.logEvent('chat_confirm_done', params: {'room_id': ctrl.chatRoomId, 'via': direct ? 'ari_coach' : 'quick'});
+    if (mounted) setState(() => _justProposed = true);
     await ctrl.fetchWorkConfirmations();
     ctrl.onShowSnackbar?.call('보냈어요. 알바생이 [할게요]를 누르면 확정되고 알려 드려요.');
   }
@@ -548,6 +650,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
         jobType: jobSource['job_type']?.toString(),
         onPropose: (_) {
               ScreenAnalyticsService.instance.logEvent('chat_confirm_done', params: {'room_id': ctrl.chatRoomId, 'via': via});
+              if (mounted) setState(() => _justProposed = true);
               ctrl.fetchWorkConfirmations();
               ctrl.onShowSnackbar?.call('보냈어요. 알바생이 [할게요]를 누르면 알려 드려요.');
             },
@@ -1285,6 +1388,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     // 목록 위젯을 먼저 만든다 — 사장님 공고 줄을 누르면 이 목록의 근무 시트를 연다
     final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
     final messageList = ChatMessageList(
+                                    footer: typing ? null : _ariCoach(ctrl, targetName),
                                     hideWorkCard: typing,
                                     messages: ctrl.messages,
                                     // 근무 끝난 방은 마지막 아리 안내도 접기(패널 '근무가 끝났어요'와 같은 기준, main c4f2492)
@@ -1482,6 +1586,8 @@ class _ChatRoomViewState extends State<ChatRoomView> {
                     status: ctrl.status,
                     onOpenWork: ctrl.isClient && messageList.hasWork ? () => messageList.openWorkSheet(context) : null,
                     onProposeWorkConfirmation: () => _quickHire(ctrl, targetName),
+                    waitingSince: ctrl.isClient ? _workerWaitingSince(ctrl) : null,
+                    coachShown: messageList.footer != null,
                     onCloseNotice: ctrl.isClient ? _closeNoticeAction(ctrl) : null,
                     // '완료 처리'가 뭘 하는지 몰랐다(12-06 대표) — 누르기 전에 한 번 알려 준다
                     onMarkCompleted: () async {

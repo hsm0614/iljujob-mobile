@@ -59,6 +59,8 @@ class ChatMessageList extends StatelessWidget {
   /// 근무가 끝난 방 — 마지막 아리 안내('내일 첫 출근 안내')도 접는다. 지난 지시가 가장 크게 남아 있었다(재채점 12-06)
   final bool foldAllBots;
   final bool hideWorkCard;
+  /// 대화 맨 아래에 붙는 카드(사장님 아리 코치 — 12-15 대표 A+B). 새 메시지보다 아래, 입력창 바로 위
+  final Widget? footer;
 
   const ChatMessageList({
     super.key,
@@ -82,6 +84,7 @@ class ChatMessageList extends StatelessWidget {
     this.onRetryMessage,
     this.foldAllBots = false,
     this.hideWorkCard = false,
+    this.footer,
   });
 
   // ── 날짜 키 계산
@@ -176,15 +179,17 @@ class ChatMessageList extends StatelessWidget {
     final list = ListView.builder(
       controller: scrollController,
       reverse: true,
-      findChildIndexCallback: (k) => k is ValueKey<String> ? keyIndex[k.value] : null,
+      findChildIndexCallback: (k) => k is ValueKey<String> ? (keyIndex[k.value] == null ? null : keyIndex[k.value]! + (footer == null ? 0 : 1)) : null,
       padding: EdgeInsets.only(
         left: 8,
         right: 8,
         top: 4,
         bottom: inputOverlayHeight + bottomInset,
       ),
-      itemCount: ordered.length,
-      itemBuilder: (context, i) {
+      itemCount: ordered.length + (footer == null ? 0 : 1),
+      itemBuilder: (context, at) {
+        if (footer != null && at == 0) return KeyedSubtree(key: const ValueKey<String>('ari-coach'), child: footer!);
+        final i = footer == null ? at : at - 1;
         final row = ordered[i];
         final child = _buildRow(row, foldBot: row.kind == _RowKind.bot && (foldAllBots || fold(i)));
         // 방금 오간 메시지만 아래에서 톡 올라온다 — 채팅방을 열 때 쌓인 과거 메시지는 그대로
