@@ -13,6 +13,7 @@ class ChatRoomMoreMenu extends StatelessWidget {
   final VoidCallback? onProfile;
   final VoidCallback? onEndSchedule;
   final VoidCallback? onQuit;
+  final VoidCallback? onLeave;
 
   const ChatRoomMoreMenu({
     super.key,
@@ -21,6 +22,7 @@ class ChatRoomMoreMenu extends StatelessWidget {
     this.onProfile,
     this.onEndSchedule,
     this.onQuit,
+    this.onLeave,
   });
 
   @override
@@ -32,6 +34,8 @@ class ChatRoomMoreMenu extends StatelessWidget {
         onEndSchedule?.call();
       } else if (value == 'quit') {
         onQuit?.call();
+      } else if (value == 'leave') {
+        onLeave?.call();
       } else {
         onProfile?.call();
       }
@@ -46,6 +50,8 @@ class ChatRoomMoreMenu extends StatelessWidget {
           schedule!.quit == null &&
           onQuit != null)
         const PopupMenuItem(value: 'quit', child: Text('그만둘게요')),
+      if (onLeave != null)
+        const PopupMenuItem(value: 'leave', child: Text('채팅방 나가기')),
     ],
   );
 }

@@ -16,6 +16,7 @@ import 'package:iljujob/widget/ari_confirm_card.dart';
 import 'package:iljujob/data/services/ai_consent.dart';
 import 'package:iljujob/widget/app_kit.dart';
 import 'package:iljujob/config/constants.dart';
+import 'package:iljujob/config/messages.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -1125,6 +1126,41 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     );
   }
 
+  // 12-14 신고: 차단했는데 방이 그대로 — 프로필에서 차단하고 돌아오면 이 방도 닫는다(서버가 목록에서 뺐다)
+  Future<void> _openProfile(String route, int id) async {
+    final r = await Navigator.pushNamed(context, route, arguments: id);
+    if (r == 'blocked' && mounted) Navigator.pop(context, 'updated');
+  }
+
+  // 12-14 신고: 나가기가 목록 길게 누르기·밀기에만 있어 못 찾았다 — 방 안 ⋮에도 둔다
+  Future<void> _confirmLeave(ChatRoomController ctrl) async {
+    final ok = await showAppSheet(
+      context,
+      title: '채팅방 나가기',
+      message: ctrl.isClient
+          ? '내 채팅 목록에서 사라지고, 구직자에게 채팅이 종료됐다는 안내가 가요.'
+          : '채팅 목록에서 사라지고, 확정되지 않은 지원은 취소돼요.\n사장님에게 나갔다는 안내가 가요.',
+      confirmLabel: '나가기',
+      cancelLabel: '취소',
+      destructive: true,
+    );
+    if (ok != true || !mounted) return;
+    try {
+      final res = await AuthenticatedHttpClient.delete(
+        Uri.parse('$baseUrl/api/chat/leave/${ctrl.chatRoomId}'),
+      );
+      if (!mounted) return;
+      if (res.statusCode == 200 || res.statusCode == 404) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('채팅방을 나갔어요.')));
+        Navigator.pop(context, 'updated');
+        return;
+      }
+    } catch (_) {}
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text(Msg.chatLeaveFailed)));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final ctrl = context.watch<ChatRoomController>();
@@ -1142,18 +1178,14 @@ class _ChatRoomViewState extends State<ChatRoomView> {
         if (!_summaryAsked) WidgetsBinding.instance.addPostFrameCallback(
             (_) => _loadWorkerSummary(wId),
           );
-        onProfileTap =
-            () =>
-                Navigator.pushNamed(context, '/worker-profile', arguments: wId);
+        onProfileTap = () => _openProfile('/worker-profile', wId);
       }
     } else {
       targetName = widget.jobInfo['client_company_name']?.toString() ?? '기업';
       targetThumbnailUrl = widget.jobInfo['client_thumbnail_url']?.toString();
       final cId = int.tryParse(widget.jobInfo['client_id']?.toString() ?? '');
       if (cId != null) {
-        onProfileTap =
-            () =>
-                Navigator.pushNamed(context, '/client-profile', arguments: cId);
+        onProfileTap = () => _openProfile('/client-profile', cId);
       }
     }
 
@@ -1273,11 +1305,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
             ),
             // 문제가 생기는 자리는 채팅방인데 신고·차단은 상대 프로필에만 있었다.
             // 구현을 옮기지는 않고(프로필 화면이 이미 갖고 있다) 진입점만 연다.
-            actions:
-                onProfileTap == null &&
-                    ctrl.workSchedule == null
-                ? null
-                    : [
+            actions: [
                       ChatRoomMoreMenu(
                       isClient: ctrl.isClient,
                       schedule: ctrl.workSchedule,
@@ -1287,6 +1315,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
                           : null,
                       onQuit: !ctrl.isClient && ctrl.workSchedule?.quit == null
                           ? () => _showQuitSchedule(ctrl) : null,
+                      onLeave: () => _confirmLeave(ctrl),
                       ),
                     ],
             titleWidget: Row(

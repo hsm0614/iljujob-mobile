@@ -107,6 +107,8 @@ class _ClientProfileScreenState extends State<ClientProfileScreen> {
             content: Text(isBlocked ? '차단했어요.' : '차단을 풀었어요.'),
           ),
         );
+        // 채팅방에서 열었으면 방도 닫히게(12-14 신고: 차단했는데 방이 안 나가짐)
+        if (isBlocked) Navigator.pop(context, 'blocked');
       } else {
         debugPrint('차단 요청 실패: ${response.body}');
         _showError(Msg.server);

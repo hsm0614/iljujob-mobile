@@ -113,6 +113,8 @@ class _WorkerProfileScreenState extends State<WorkerProfileScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(response.statusCode == 200 ? '차단했어요.' : Msg.server)),
     );
+    // 채팅방에서 열었으면 방도 닫히게(12-14 신고: 차단했는데 방이 안 나가짐)
+    if (response.statusCode == 200) Navigator.pop(context, 'blocked');
   }
 
   // 신고·차단은 자주 쓰는 게 아니다 — 앱바에 빨간 신고·검정 차단 아이콘이 늘 떠 있던 것을 ⋯ 하나로
