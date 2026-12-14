@@ -394,7 +394,8 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     final nearby = (exp?['nearbyWorkers'] as num?)?.toInt() ?? 0;
     if (exp == null || rank == null || total == null || total < 2) return const SizedBox.shrink();
     final seenToday = (exp['seenToday'] as num?)?.toInt() ?? 0;
-    final rescue = job.applicantCount == 0 && ((exp['ageHours'] as num?)?.toInt() ?? 0) >= 6 && seenToday > 0;
+    final rescue = job.applicantCount == 0 && ((exp['ageHours'] as num?)?.toInt() ?? 0) >= 6;
+    final canRaise = !job.isPaid && !isJobPinned(job);
     final segs = total.clamp(2, 12);
     final pos = ((rank - 1) / (total - 1) * (segs - 1)).round();
     return box(
@@ -445,15 +446,50 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
         // '안 보여요' 안내를 여기 한 곳으로(12-14 돈 퍼널: 순위 카드·살리기·맨 위로 올리기가 따로 있었고 결제 0)
         if (rescue) ...[
           const SizedBox(height: 8),
-          Text('본 사람은 있는데 지원이 없어요', style: AppTextStyles.body2.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.w600)),
+          Text(seenToday > 0 ? '본 사람은 있는데 지원이 없어요' : '아직 지원이 없어요',
+              style: AppTextStyles.body2.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.w600)),
           Wrap(spacing: 4, children: [
             AppTextLink('고칠 곳 보기', onPressed: () => _openRescue(job, 'fix', seenToday)),
             AppTextLink('맞는 알바생 추천받기', onPressed: () => _openRescue(job, 'talent', seenToday)),
+            // 12-14 제품 1509: 공개 중 무료 공고도 바로 공개 이용권으로 맨 위에(서버 raise-instant)
+            if (canRaise) AppTextLink('맨 위로 올리기', onPressed: () => _raiseWithInstant(job, seenToday)),
           ]),
         ],
       ],
       onTap: () => _openExposureSheet(job, exp),
     );
+  }
+
+  Future<void> _raiseWithInstant(Job job, int seenToday) async {
+    ClientTrackingService.instance.track('raise_instant_tap', properties: {'job_id': job.id, 'seen_today': seenToday});
+    final ok = await showAppChoiceSheet(
+      context,
+      title: '맨 위로 올릴까요?',
+      message: '바로 공개 이용권 1장으로 30km 안 알바생 목록 맨 위에 최대 3일 · 근무일까지 최대 7일 노출돼요.',
+      cancelLabel: '취소',
+      confirmLabel: '이용권 1장으로 올리기',
+    );
+    if (ok != true || !mounted) return;
+    Future<int> call() async =>
+        (await AuthenticatedHttpClient.postJson(Uri.parse('$baseUrl/api/job/${job.id}/raise-instant'))).statusCode;
+    var code = await call();
+    if (code == 402 && mounted) {
+      // 이용권이 없으면 그 자리에서 사고 돌아와 바로 올린다(바로 공개와 같은 길)
+      final bought = await Navigator.push<bool>(
+        context,
+        MaterialPageRoute(builder: (_) => const PlanHubScreen(source: 'home_raise_instant', initialPick: 'pass', popOnSuccess: true)),
+      );
+      if (bought != true || !mounted) return;
+      code = await call();
+    }
+    if (!mounted) return;
+    if (code == 200) {
+      ClientTrackingService.instance.track('raise_instant_done', properties: {'job_id': job.id});
+      _toast('맨 위로 올렸어요. 최대 3일 동안 맨 위에 보여요.');
+      _loadMyJobs();
+    } else {
+      _toast(code == 409 ? '이미 바로 공개된 공고예요.' : '올리지 못했어요. 다시 시도해 주세요.');
+    }
   }
 
   void _openRescue(Job job, String pick, int seenToday) {
