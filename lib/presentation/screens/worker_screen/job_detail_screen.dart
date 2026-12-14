@@ -34,6 +34,7 @@ import 'package:iljujob/widget/push_permission.dart';
 import 'package:iljujob/widget/job_list_tile.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 import 'ai_interview_prep_sheet.dart';
+import 'contact_sheet.dart';
 import 'recent_jobs_screen.dart';
 import 'package:iljujob/utils/pay_display.dart';
 import '../../../config/messages.dart';
@@ -1109,6 +1110,58 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
     if (!ok) _showSnack('전화 앱을 열 수 없어요');
   }
 
+  // 전화로 연락해야 하는 공고(대행 · 전화 지원)의 [연락하기] 시트
+  void _logContact(String name) =>
+      ScreenAnalyticsService.instance.logEvent(name, params: {'job_id': widget.job.id.toString()});
+
+  Future<String> _contactScript() async {
+    final prefs = await SharedPreferences.getInstance();
+    final name = (prefs.getString('userName') ?? '').trim();
+    final j = widget.job;
+    final sd = j.startDate?.add(const Duration(hours: 9)); // KST 날짜
+    final when = [
+      if (sd != null) DateFormat('M월 d일').format(sd),
+      if (!j.isTimeNegotiable && j.startTime.isNotEmpty) j.startTime,
+    ].join(' ');
+    return '안녕하세요, ${name.isEmpty ? '' : '$name입니다. '}알바일주에서 \'${j.title}\' 공고 보고 연락드려요.'
+        '${when.isEmpty ? '' : ' $when 근무'} 가능합니다.';
+  }
+
+  // phone이 있으면(대행 공고) 바로 걸고 문자도 보낸다. 없으면(사장님 전화 지원) 지원 기록 후 걸어야 번호를 받으므로 기존 _phoneApply를 쓴다.
+  Future<void> _openContactSheet(String? phone) async {
+    final script = await _contactScript();
+    if (!mounted) return;
+    _logContact('contact_sheet_open');
+    await showContactSheet(
+      context,
+      script: script,
+      onCopy: () {
+        _logContact('contact_copy');
+        Clipboard.setData(ClipboardData(text: script));
+        _showSnack('복사했어요');
+      },
+      onCall: () {
+        _logContact('contact_call');
+        if (phone == null) {
+          _phoneApply();
+          return;
+        }
+        final jobIdInt = int.tryParse(widget.job.id.toString());
+        if (jobIdInt != null) LogService.instance.logEvent(eventType: LogService.call, jobId: jobIdInt);
+        ScreenAnalyticsService.instance.logEvent('agency_call_click', params: {'job_id': widget.job.id.toString()});
+        _callAgencyPhone(phone);
+      },
+      onSms: phone == null
+          ? null
+          : () async {
+              _logContact('contact_sms');
+              final uri = Uri(scheme: 'sms', path: phone, queryParameters: {'body': script});
+              final ok = await launchUrl(uri).catchError((_) => false);
+              if (!ok) _showSnack('문자 앱을 열 수 없어요');
+            },
+    );
+  }
+
   Widget _buildGuestApplyBar() {
     return Container(
       decoration: const BoxDecoration(
@@ -1198,17 +1251,10 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                     Expanded(
                       child: AppGrayButton(
                           height: 52,
-                          onPressed: agencyPhoneApply
-                              ? () {
-                                  final jobIdInt = int.tryParse(widget.job.id.toString());
-                                  if (jobIdInt != null) LogService.instance.logEvent(eventType: LogService.call, jobId: jobIdInt);
-                                  ScreenAnalyticsService.instance.logEvent('agency_call_click', params: {'job_id': widget.job.id.toString()});
-                                  _callAgencyPhone(agencyPhone);
-                                }
-                              : (isClosed || isBlocked || _applying || (_suspension?.isSuspended ?? false))
+                          onPressed: (isClosed || isBlocked || _applying || isSuspended)
                               ? null
-                              : _phoneApply,
-                          label: '전화로 지원',
+                              : () => _openContactSheet(agencyPhoneApply ? agencyPhone : null),
+                          label: '연락하기',
                           icon: Icons.call_outlined,
                       ),
                     )

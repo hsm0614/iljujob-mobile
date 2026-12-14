@@ -86,16 +86,19 @@ class _ClientMainScreenState extends State<ClientMainScreen>
     // 초기 탭이 내 공고이면 모달 체크
     // 가입 직후 첫 홈이면 '어디서 알게 되셨어요?'(#696)를 먼저, 그때는 프로모를 겹치지 않는다.
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted || await openSheetShownToday()) return; // 하루 하나(12-14)
       if (!mounted) return;
-      if (await maybeShowReferralAsk(context)) return;
+      if (await maybeShowReferralAsk(context)) return markOpenSheetShown();
       // 설명 없는 OS 팝업 대신 구직자와 같은 안내 시트 → 권한(교차 검토 #8)
       if (!mounted) return;
-      await maybeShowPushPrimer(
+      if (await maybeShowPushPrimer(
         context,
         source: 'client_home_primer',
         title: '지원자가 오면\n바로 알려드릴까요?',
         message: '지원·채팅·출근 확인을 놓치지 않게 알려드려요. 답이 빠를수록 사람이 빨리 구해져요.',
-      );
+      )) {
+        return markOpenSheetShown();
+      }
       if (mounted && _selectedIndex == 2) {
         _maybeFetchAndShowServerPromo();
       }
@@ -123,7 +126,7 @@ class _ClientMainScreenState extends State<ClientMainScreen>
   }
 
   Future<void> _maybeFetchAndShowServerPromo() async {
-    if (_promoShownThisSession) return;
+    if (_promoShownThisSession || await openSheetShownToday()) return;
 
     final prefs = await SharedPreferences.getInstance();
 
@@ -212,6 +215,7 @@ class _ClientMainScreenState extends State<ClientMainScreen>
 
     // 세션 노출 플래그 & 모달 표시
     _promoShownThisSession = true;
+    markOpenSheetShown();
     if (!mounted) return;
 
     // 서버가 snoozeDays를 주면 사용(없으면 7일)

@@ -65,13 +65,15 @@ class _HomeScreenState extends State<HomeScreen> {
     // 다른 화면·팝업이 위에 떠 있으면(지원 이어가기·프로모) 건너뛰고 다음 기회(공고 상세)에 맡긴다.
     Future.delayed(const Duration(milliseconds: 1500), () async {
       if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? false)) return;
+      if (await openSheetShownToday()) return; // 앱 켤 때 창은 하루 하나(12-14)
+      if (!mounted) return;
       // 가입 직후 첫 홈: '어디서 알게 되셨어요?' 한 번(#696). 답하면 이번엔 다른 안내를 겹치지 않는다.
       final asked = await maybeShowReferralAsk(context);
       if (!mounted) return;
       final prefs = await SharedPreferences.getInstance();
       if (asked) {
         await prefs.remove('worker_first_home_skip_primer');
-        return;
+        return markOpenSheetShown();
       }
       if (prefs.getBool('worker_first_home_skip_primer') ?? false) {
         await prefs.remove('worker_first_home_skip_primer');
@@ -79,13 +81,15 @@ class _HomeScreenState extends State<HomeScreen> {
       }
       if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? false)) return;
       // 위치·광고성 정보 동의가 없으면 그것부터(알림 권한도 같이 묻는다). 보여줬으면 이번엔 끝.
-      if (await maybeShowNearbyConsentSheet(context)) return;
+      if (await maybeShowNearbyConsentSheet(context)) return markOpenSheetShown();
       if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? false)) return;
-      maybeShowPushPrimer(
+      if (await maybeShowPushPrimer(
         context,
         source: 'home_primer',
         title: '근처에 새 일급 공고가 올라오면\n바로 알려드릴까요?',
-      );
+      )) {
+        await markOpenSheetShown();
+      }
     });
   }
 

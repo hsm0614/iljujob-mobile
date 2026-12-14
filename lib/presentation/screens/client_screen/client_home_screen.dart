@@ -393,6 +393,8 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     final total = (exp?['total'] as num?)?.toInt();
     final nearby = (exp?['nearbyWorkers'] as num?)?.toInt() ?? 0;
     if (exp == null || rank == null || total == null || total < 2) return const SizedBox.shrink();
+    final seenToday = (exp['seenToday'] as num?)?.toInt() ?? 0;
+    final rescue = job.applicantCount == 0 && ((exp['ageHours'] as num?)?.toInt() ?? 0) >= 6 && seenToday > 0;
     final segs = total.clamp(2, 12);
     final pos = ((rank - 1) / (total - 1) * (segs - 1)).round();
     return box(
@@ -428,7 +430,27 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
           ],
         ),
         const SizedBox(height: 8),
-        Text('30km 안 활동 알바생 ${NumberFormat('#,###').format(nearby)}명 · 위에 있는 공고부터 먼저 봐요', style: AppTextStyles.body2),
+        if (seenToday > 0)
+          Text.rich(
+            TextSpan(children: [
+              const TextSpan(text: '오늘 알바생 '),
+              TextSpan(text: '${NumberFormat('#,###').format(seenToday)}명', style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+              TextSpan(text: '이 봤어요 · 30km 안 활동 ${NumberFormat('#,###').format(nearby)}명'),
+            ]),
+            style: AppTextStyles.body2,
+          )
+        else
+          Text('30km 안 활동 알바생 ${NumberFormat('#,###').format(nearby)}명 · 위에 있는 공고부터 먼저 봐요', style: AppTextStyles.body2),
+        // 12-14 리팩: 공개 6시간 넘게 봤는데 지원 0명 → 고칠 곳으로(기다리는 시간을 할 일로)
+        if (rescue)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: AppTextLink('본 사람은 있는데 지원이 없어요 · 고칠 곳 보기',
+                onPressed: () {
+                  ClientTrackingService.instance.track('exposure_rescue_tap', properties: {'job_id': job.id, 'seen_today': seenToday});
+                  Navigator.pushNamed(context, '/job-rescue', arguments: int.tryParse(job.id.toString()));
+                }),
+          ),
       ],
       onTap: () => _openExposureSheet(job, exp),
     );

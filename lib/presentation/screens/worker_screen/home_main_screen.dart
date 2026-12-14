@@ -1447,7 +1447,6 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                   padding: EdgeInsets.fromLTRB(16, 0, 16, 0),
                   sliver: SliverToBoxAdapter(child: HomeNudges()),
                 ),
-                if (!_isGuest) SliverToBoxAdapter(child: _buildTodayCard()),
                 // ── 적용 중인 필터 ───────────────────────────────────
                 // 필터를 걸어둔 걸 잊으면 "공고가 없다"로 오해한다.
                 // 화면에 보이고, 여기서 바로 뗄 수 있어야 한다.
@@ -1508,13 +1507,21 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                                 ? _itemsToShow
                                 : listJobs.length;
                         final slotAt = visibleCount < 3 ? visibleCount : 3;
+                        // 3번째 뒤엔 한 칸(광고 우선), 나머지 안내는 8번째 뒤로. 공고가 3개 이하면 한 칸에 같이
+                        final hasB = visibleCount > 3;
+                        final slotB = visibleCount < 8 ? visibleCount : 8;
                         return SliverList.builder(
-                          itemCount: visibleCount + 1,
+                          itemCount: visibleCount + (hasB ? 2 : 1),
                           itemBuilder: (context, index) {
                             if (index == slotAt) {
-                              return _buildFeedSlot();
+                              return _buildFeedSlot(first: true, second: !hasB);
                             }
-                            final jobIdx = index > slotAt ? index - 1 : index;
+                            if (hasB && index == slotB + 1) {
+                              return _buildFeedSlot(first: false, second: true);
+                            }
+                            final jobIdx = index -
+                                (index > slotAt ? 1 : 0) -
+                                (hasB && index > slotB + 1 ? 1 : 0);
                             // 처음 그려질 때 위에서부터 차례로 떠오른다 (같은 공고는 다시 재생 안 함)
                             return AppFadeSlideIn(
                               key: ValueKey('job_${listJobs[jobIdx].id}'),
@@ -1524,7 +1531,8 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                                 // 바로 뒤에 광고 자리가 오거나 목록 끝이면 구분선 없음
                                 last:
                                     jobIdx == visibleCount - 1 ||
-                                    jobIdx == slotAt - 1,
+                                    jobIdx == slotAt - 1 ||
+                                    (hasB && jobIdx == slotB - 1),
                               ),
                             );
                           },
@@ -2871,6 +2879,17 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                 selected: _sheetFilterCount > 0,
                 onTap: _openFilterSheet,
               ),
+              // 켜 두면 사장님 긴급 호출·공고 지도 후보에 먼저 뜬다
+              if (!_isGuest) ...[
+                const SizedBox(width: 6),
+                _pill(
+                  label: '오늘 근무 가능',
+                  selected: isAvailableToday,
+                  onTap: () {
+                    if (!_savingAvailability) setAvailableToday(!isAvailableToday);
+                  },
+                ),
+              ],
             ],
           ),
         ),
@@ -2938,36 +2957,42 @@ class _HomeMainScreenState extends State<HomeMainScreen>
     );
   }
 
-  /// 목록 3번째 공고 뒤 한 칸: 알림 꺼짐 · 성별 안내 · 배너 · 파트너 광고
-  Widget _buildFeedSlot() {
+  /// 목록 중간 안내 칸. first(3번째 공고 뒤): 파트너 광고 > 알림 꺼짐 중 하나만.
+  /// second(8번째 뒤): 새로 생겼어요 > 성별 안내 중 하나 (+ 광고가 first를 차지했으면 알림 꺼짐)
+  Widget _buildFeedSlot({required bool first, required bool second}) {
     final jobAd = _jobAd;
+    const pushOff = PushOffBanner(
+      message: '알림이 꺼져 있어요 · 켜면 근처 새 공고를 바로 받아요',
+      source: 'worker_home_banner',
+    );
+    // '새로 생겼어요'(#576) — 가입 직후 첫 홈은 뺀다(#443)
+    final showWhatsNew = !_isGuest && _firstHomeRead && !_firstHomeNearby;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // 광고는 공고와 섞여 보이지 않게 위아래 8px 회색 띠로 나눈다 (공고 사이는 1px 선)
-        if (jobAd != null) ...[
-          const SizedBox(height: 8),
-          _buildPartnerRecruitCard(jobAd),
-          const SizedBox(height: 8),
+        if (first)
+          if (jobAd != null) ...[
+            // 광고는 공고와 섞여 보이지 않게 위아래 8px 회색 띠로 나눈다 (공고 사이는 1px 선)
+            const SizedBox(height: 8),
+            _buildPartnerRecruitCard(jobAd),
+            const SizedBox(height: 8),
+          ] else
+            pushOff,
+        if (second) ...[
+          if (first ? false : jobAd != null) pushOff,
+          if (showWhatsNew)
+            WhatsNewCard(
+              prefsKey: 'whats_new_2026_12_worker',
+              title: '근무를 끝까지 하면 활동 점수 +10',
+              body: '사장님은 지원자 목록에서 내 등급을 봐요. 급구·대타 연락도 점수 높은 순으로 먼저 가요. 출근 확인에 답하면 +2, 근무를 끝까지 하면 +10. 확정 뒤 취소하면 −3, 노쇼는 −10이에요.',
+              rows: [
+                ('출근 전날 알림에서 [갈게요]만 누르세요', '출근 확인에 답하면 점수 +2',
+                    () => Navigator.pushNamed(context, '/worker-calendar')),
+              ],
+            )
+          else if (!isLoading && _workerGender == null && !_genderHintDismissed)
+            _buildGenderHintCard(),
         ],
-        // '새로 생겼어요'(#576) — 문구 marketing/cmo/ai-manager-marketing-brief.md §6-5.
-        // 맨 위에 있으면 첫 화면에 공고가 한 개만 보였다(교차 검토 #9) → 3번째 공고 뒤로. 가입 직후 첫 홈은 뺀다(#443)
-        if (!_isGuest && _firstHomeRead && !_firstHomeNearby)
-          WhatsNewCard(
-            prefsKey: 'whats_new_2026_12_worker',
-            title: '근무를 끝까지 하면 활동 점수 +10',
-            body: '사장님은 지원자 목록에서 내 등급을 봐요. 급구·대타 연락도 점수 높은 순으로 먼저 가요. 출근 확인에 답하면 +2, 근무를 끝까지 하면 +10. 확정 뒤 취소하면 −3, 노쇼는 −10이에요.',
-            rows: [
-              ('출근 전날 알림에서 [갈게요]만 누르세요', '출근 확인에 답하면 점수 +2',
-                  () => Navigator.pushNamed(context, '/worker-calendar')),
-            ],
-          ),
-        const PushOffBanner(
-          message: '알림이 꺼져 있어요 · 켜면 근처 새 공고를 바로 받아요',
-          source: 'worker_home_banner',
-        ),
-        if (!isLoading && _workerGender == null && !_genderHintDismissed)
-          _buildGenderHintCard(),
         const SizedBox(height: 12),
       ],
     );
@@ -3044,12 +3069,6 @@ class _HomeMainScreenState extends State<HomeMainScreen>
       padding: const EdgeInsets.symmetric(vertical: 5),
       child: child,
     ),
-  );
-
-  /// '오늘 일할 수 있어요' — 켜 두면 사장님 긴급 호출·공고 지도 후보에 먼저 뜬다 (알바생 홈 시안, 2026-11)
-  Widget _buildTodayCard() => TodayAvailabilitySwitch(
-    value: isAvailableToday,
-    onChanged: _savingAvailability ? null : setAvailableToday,
   );
 
   bool get _showSoon => _firstHomeNearby && _soonJobs.isNotEmpty;
@@ -3245,16 +3264,3 @@ String? dayWord(DateTime d, DateTime now) {
   return diff == 0 ? '오늘' : diff == 1 ? '내일' : null;
 }
 
-class TodayAvailabilitySwitch extends StatelessWidget {
-  final bool value;
-  final ValueChanged<bool>? onChanged;
-  const TodayAvailabilitySwitch({super.key, required this.value, required this.onChanged});
-
-  @override
-  Widget build(BuildContext context) => SwitchListTile.adaptive(
-    title: const Text('오늘 근무 가능', style: AppTextStyles.h3),
-    subtitle: const Text('켜면 근처 사장님이 지도에서 볼 수 있어요.', style: AppTextStyles.body2),
-    value: value,
-    onChanged: onChanged,
-  );
-}

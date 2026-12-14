@@ -41,6 +41,7 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
   final Map<String, String> _replySpeedByJob = {};
   final Map<String, int> _assignmentByJob = {};
   final Set<String> _reviewableJobs = {};
+  final Set<String> _ownerReadJobs = {}; // 사장님이 내 지원을 본 공고(서버 owner_read)
   ApplyStage _stage(Job j) =>
       _stageByJob['${j.id}'] ?? applyStageOf(jobStatus: j.status);
 
@@ -216,6 +217,11 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
                   '${r['client_replied']}' == '1' &&
                   '${r['work_day_passed']}' == '1',
             ).map((r) => '${r['id']}'),
+          );
+        _ownerReadJobs
+          ..clear()
+          ..addAll(
+            raw.whereType<Map>().where((r) => '${r['owner_read']}' == '1').map((r) => '${r['id']}'),
           );
         _replySpeedByJob.clear();
         for (final r in raw.whereType<Map>()) {
@@ -873,6 +879,16 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
                         ]),
                         style: CompanyMetaLine._style,
                       ),
+                    // 답장 전(waiting)인 지원만: 사장님이 봤는지
+                    if (!bookmarkedTab && stage.group == 'waiting') ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        _ownerReadJobs.contains('${job.id}')
+                            ? '사장님이 봤어요 · 답을 기다려요'
+                            : '아직 확인 전이에요',
+                        style: const TextStyle(fontSize: 14, color: AppColors.textTertiary),
+                      ),
+                    ],
                     if (replySpeed != null) ...[
                       const SizedBox(height: 4),
                       Text(replySpeed, style: const TextStyle(fontSize: 14, color: AppColors.textBody)),

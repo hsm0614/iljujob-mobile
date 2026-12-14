@@ -98,17 +98,26 @@ Future<bool> requestPushPermission({required String source}) async {
 
 /// 구직자 홈 첫 진입(가입 직후 포함) 또는 첫 공고 상세 뒤, 둘 중 먼저 오는 곳에서 한 번:
 /// 왜 필요한지 먼저 말하고 묻는다. 공고 상세까지 안 가는 사람이 많아 홈에서도 묻는다(11-10: 신규 구직자 60% 토큰 없음).
-Future<void> maybeShowPushPrimer(
+// 12-14 리팩: 앱 켤 때 뜨는 창(추천인·동의·알림·프로모)은 하루 하나만
+const _kOpenSheetDay = 'open_sheet_day';
+String _today() => DateTime.now().toIso8601String().substring(0, 10);
+Future<bool> openSheetShownToday() async =>
+    (await SharedPreferences.getInstance()).getString(_kOpenSheetDay) == _today();
+Future<void> markOpenSheetShown() async =>
+    (await SharedPreferences.getInstance()).setString(_kOpenSheetDay, _today());
+
+/// 띄웠으면 true
+Future<bool> maybeShowPushPrimer(
   BuildContext context, {
   String source = 'job_detail_primer',
   String title = '이런 공고, 근처에 올라오면\n바로 알려드릴까요?',
   String message = '일급 알바는 하루 안에 마감되는 경우가 많아요. 사장님이 먼저 연락하면 그것도 알려드려요.',
 }) async {
   final prefs = await SharedPreferences.getInstance();
-  if (await isPushAllowed()) return;
-  if (!await pushPrimerDue(prefs)) return;
+  if (await isPushAllowed()) return false;
+  if (!await pushPrimerDue(prefs)) return false;
   await markPushPrimerShown(prefs);
-  if (!context.mounted) return;
+  if (!context.mounted) return false;
 
   final want = await showAppSheet(
     context,
@@ -125,6 +134,7 @@ Future<void> maybeShowPushPrimer(
       params: {'source': source, 'result': 'later'},
     );
   }
+  return true;
 }
 
 /// 첫 지원에 성공한 뒤 한 번만 답장 알림을 안내한다. 홈 안내와 별도 기회지만
