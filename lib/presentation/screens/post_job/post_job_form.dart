@@ -179,6 +179,7 @@ class _PostJobFormState extends State<PostJobForm>
   bool _externalApplyEnabled = false;
   // AI 지원자 응대 — 유료 공고 + 공고 정보 충분할 때만, 사장님이 직접 켠다(기본 끔)(서버 lib/aiReply.js readiness와 같은 기준)
   Map<String, dynamic> _aiReply = {'enabled': false, 'checks': ['date'], 'custom': '', 'adultOnly': false};
+  bool _aiTouched = false; // 사장님이 직접 끄면 다시 켜 두지 않는다
   final List<File> _images = [];
   List<String> _imageUrls = [], _deleteImageUrls = [];
 
@@ -263,6 +264,7 @@ class _PostJobFormState extends State<PostJobForm>
   void initState() {
     super.initState();
     widget.onDraftSaverReady?.call(_saveDraft);
+    AiConsent.status(); // 게시 시트에서 AI 응대를 미리 켜 둘지(동의한 사장님만) — 시트 앞에서 기다리지 않게 미리 읽는다
     _trackPost('job_post_start');
     _fadeCtrl = AnimationController(
       vsync: this,
@@ -1339,6 +1341,8 @@ class _PostJobFormState extends State<PostJobForm>
   /// [freeLimitHit] — 서버가 무료 한도로 막아 다시 여는 경우(2a/2b로 연다)
   Future<void> _showPublishSheet({bool freeLimitHit = false, String? choice}) async {
     _trackPost('job_post_publish_options_view');
+    // 12-14 대표 'AI 켜게 유도': 외부 AI에 이미 동의한 사장님은 응대를 켜 둔 채로 연다(30일 공고 125개 중 3개만 켬)
+    if (!_aiTouched && AiConsent.agreedNow && _aiMissing.isEmpty) _aiReply = {..._aiReply, 'enabled': true};
 
     // 조회를 시트 앞에서 await하면 최대 8초+ 먹통이 된다(C2).
     // 시트를 먼저 띄우고 조회는 시트가 직접 하도록 넘긴다.
@@ -1402,7 +1406,10 @@ class _PostJobFormState extends State<PostJobForm>
             aiReplyCard: _AiReplyCard(
               missing: _aiMissing,
               initial: _aiReply,
-              onChanged: (v) => _aiReply = v,
+              onChanged: (v) {
+                _aiTouched = true;
+                _aiReply = v;
+              },
               onFill: () => Navigator.pop(ctx),
             ),
             onFreeSubmit: () {
@@ -4789,6 +4796,9 @@ class _PublishSheetState extends State<_PublishSheet> {
 }
 
 /// 게시 시트의 AI 응대 카드. 시트는 별도 라우트라 부모 setState로 다시 그려지지 않아 상태를 여기서 들고 onChanged로 올린다.
+/// AI 유료 시작 전인지(서버 lib/aiEntitlement PAYWALL_FROM 2027-01-15 00:00 KST와 같게). 문구만 — 실제 판단은 서버
+bool aiFreeNow() => DateTime.now().toUtc().isBefore(DateTime.utc(2027, 1, 14, 15));
+
 class _AiReplyCard extends StatefulWidget {
   final List<String> missing;
   final Map<String, dynamic> initial;
@@ -4845,7 +4855,7 @@ class _AiReplyCardState extends State<_AiReplyCard> {
         const SizedBox(height: 20),
         const Text('지원자 응대', style: AppTextStyles.h3),
         const SizedBox(height: 4),
-        Text('유료 공고에서 쓸 수 있어요', style: AppTextStyles.body2.copyWith(fontSize: AppFontSize.button)),
+        Text(aiFreeNow() ? '1월 14일까지 모든 공고 무료예요' : '바로 공개·구독 공고에서 쓸 수 있어요', style: AppTextStyles.body2.copyWith(fontSize: AppFontSize.button)),
         const SizedBox(height: 12),
         AnimatedContainer(
           duration: AppMotion.fast,

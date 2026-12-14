@@ -13,6 +13,7 @@ import '../../../data/models/job.dart';
 import '../../../data/services/job_service.dart';
 import '../../../data/services/authenticated_http_client.dart';
 import '../../../data/services/ari_service.dart';
+import '../../../data/services/ai_consent.dart';
 import '../../../data/services/commerce_catalog_service.dart';
 import '../../../data/services/ai_api.dart';
 import 'package:iljujob/widget/recommended_workers_sheet.dart';
@@ -460,6 +461,27 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     );
   }
 
+  Future<void> _turnOnAiReply(Job job) async {
+    final id = int.tryParse(job.id.toString());
+    if (id == null) return;
+    ClientTrackingService.instance.track('ai_reply_nudge_tap', properties: {'job_id': job.id, 'applicants': job.applicantCount});
+    if (!await ensureAiConsent(context) || !mounted) return;
+    try {
+      await AriService.setAiReply(id, true);
+      ClientTrackingService.instance.track('ai_reply_nudge_on', properties: {'job_id': job.id});
+      _toast('켰어요. 새 지원자에게 AI가 가능 날짜·경험을 먼저 물어봐요.');
+      _loadMyJobs();
+    } on AriException catch (e) {
+      if (!mounted) return;
+      if (e.code == 'AI_REPLY_JOB_INCOMPLETE') {
+        _toast('급여·근무 시간·상세 설명(50자)을 채우면 켤 수 있어요.');
+        Navigator.pushNamed(context, '/edit_job', arguments: job.id);
+      } else {
+        _toast(e.message);
+      }
+    }
+  }
+
   Future<void> _raiseWithInstant(Job job, int seenToday) async {
     ClientTrackingService.instance.track('raise_instant_tap', properties: {'job_id': job.id, 'seen_today': seenToday});
     final ok = await showAppChoiceSheet(
@@ -808,6 +830,12 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     final zeroId = int.tryParse('${zero?.id}');
     final late = _homeToday ? myJobs.where((j) => _isLive(j) && _publishTooLate(j)).toList() : const <Job>[];
     String md(DateTime d) => '${_toLocal(d).month}/${_toLocal(d).day}';
+    // 12-14 대표 'AI 켜게 유도': 모집 중인데 AI 응대가 꺼진 공고(지원자 있는 것 먼저) — 무료 기간에만
+    final aiOff = DateTime.now().toUtc().isBefore(DateTime.utc(2027, 1, 14, 15))
+        ? (myJobs.where((j) => _isLive(j) && !isJobReserved(j) && !j.aiReplyOn).toList()
+              ..sort((a, b) => b.applicantCount.compareTo(a.applicantCount)))
+            .firstOrNull
+        : null;
     final rows = <(String, String?, String?, VoidCallback)>[
       if (late.isNotEmpty)
         ('공개 전에 근무가 끝나요${late.length > 1 ? ' · ${late.length}개' : ''}',
@@ -816,6 +844,8 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
             () => Navigator.pushNamed(context, '/edit_job', arguments: {'id': late.first.id, 'focus': 'schedule'})),
       if (unansweredCount > 0)
         ('답장 기다리는 지원자', null, '$unansweredCount명', () => widget.onOpenApplicants?.call()),
+      if (aiOff != null)
+        ('지원자 첫 응대를 AI에게 맡기기', '${aiOff.title} · 1월 14일까지 무료', '켜기', () => _turnOnAiReply(aiOff)),
       if (_homeToday && zero != null && zeroId != null)
         ('지원 0명 공고', zero.title, '고칠 곳 보기', () => Navigator.pushNamed(context, '/job-rescue', arguments: zeroId)),
       if (!_homeToday && !isSafeCompany)
