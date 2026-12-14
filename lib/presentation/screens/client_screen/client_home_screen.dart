@@ -456,7 +456,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     );
   }
 
-  // 노출 상자를 누르면(시안 ②) — 내 위치·숫자·긴급 호출이 해 주는 일. 즉시 게시는 순서를 안 바꾼다고 적는다
+  // 노출 상자를 누르면(시안 ②) — 내 위치·숫자·긴급 호출이 해 주는 일. 바로 공개(유료)는 첫 3일 맨 위 고정(jobPostPolicy PAID_PIN_HOURS, 12-12)
   Future<void> _openExposureSheet(Job job, Map<String, dynamic> exp) async {
     final rank = (exp['rank'] as num).toInt();
     final total = (exp['total'] as num).toInt();
@@ -552,7 +552,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
                 check('최대 3일 동안 목록 맨 위에 고정돼요'),
                 check('근처 활동 알바생 10명에게 직접 메시지를 보내요'),
                 check('아무도 답하지 않으면 이용권을 돌려드려요'),
-                const Text('바로 공개 이용권은 공개를 앞당겨 주고, 목록 순서는 바꾸지 않아요.', style: AppTextStyles.caption),
+                const Text('바로 공개 공고는 30km 안 알바생 목록 맨 위에 최대 3일 고정돼요.', style: AppTextStyles.caption),
               ],
             ],
         ),
