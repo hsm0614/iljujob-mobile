@@ -45,6 +45,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:iljujob/data/services/ai_consent.dart';
 import 'package:iljujob/utils/condition_guard.dart' show minWageOn, wonText;
 import '../../../widget/app_motion.dart';
+import '../../phone_interview/phone_interview.dart';
 
 const int _kMaxImages = 10;
 const int _totalQ = 6;
@@ -180,6 +181,7 @@ class _PostJobFormState extends State<PostJobForm>
   // AI 지원자 응대 — 유료 공고 + 공고 정보 충분할 때만, 사장님이 직접 켠다(기본 끔)(서버 lib/aiReply.js readiness와 같은 기준)
   Map<String, dynamic> _aiReply = {'enabled': false, 'checks': ['date'], 'custom': '', 'adultOnly': false};
   bool _aiTouched = false; // 사장님이 직접 끄면 다시 켜 두지 않는다
+  Map<String, dynamic>? _phoneInterview; // AI 전화 면접(12-15) — 게시 시트에서 켜면 {call, extraQuestion}
   final List<File> _images = [];
   List<String> _imageUrls = [], _deleteImageUrls = [];
 
@@ -917,6 +919,7 @@ class _PostJobFormState extends State<PostJobForm>
         requestId: _attemptId,
         // 무료 공고도 보낸다 — 쓸 수 있는지는 서버 유료 범위(체험 중 전체, 뒤엔 이용권 공고·구독)
         aiReply: _aiReply['enabled'] == true && _aiMissing.isEmpty ? _aiReply : null,
+        phoneInterview: _phoneInterview,
         locationDetail: _locDetailCtrl.text,
         headcount: _headcount,
         breakMinutes: _timeNegotiable ? null : _breakMinutes,
@@ -1412,6 +1415,7 @@ class _PostJobFormState extends State<PostJobForm>
               },
               onFill: () => Navigator.pop(ctx),
             ),
+            phoneInterviewCard: PhoneInterviewPostCard(initial: _phoneInterview, onChanged: (v) => _phoneInterview = v),
             onFreeSubmit: () {
               Navigator.pop(ctx);
               if (_externalApplyEnabled) {
@@ -4071,6 +4075,7 @@ class _PublishSheet extends StatefulWidget {
   /// 맨 위에 붙는 공고 요약
   final Widget? header;
   final Widget? aiReplyCard;
+  final Widget? phoneInterviewCard;
   /// 근무 시작(KST 벽시계). 무료 공개가 이보다 늦으면 미리 알려준다. 장기 공고는 null
   final DateTime? workStartKst;
   /// 제목 아래 근무 한 줄('12월 6일 (토) 10:00 근무')
@@ -4084,6 +4089,7 @@ class _PublishSheet extends StatefulWidget {
     this.initialChoice,
     this.header,
     this.aiReplyCard,
+    this.phoneInterviewCard,
     this.workStartKst,
     this.workLabel,
     this.forceFreeExhausted = false,
@@ -4664,6 +4670,7 @@ class _PublishSheetState extends State<_PublishSheet> {
                   if (widget.aiReplyCard != null)
                     // 무료로 바꿨다 돌아와도 고른 질문이 남게 상태 유지
                     widget.aiReplyCard!,
+                  if (widget.phoneInterviewCard != null) widget.phoneInterviewCard!,
                   if (widget.externalApplyEnabled && !freeOnly) ...[
                     const SizedBox(height: 12),
                     const Text('알바생은 공고를 본 뒤 외부 신청 페이지로 이동해요', style: AppTextStyles.caption),

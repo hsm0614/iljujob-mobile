@@ -17,6 +17,7 @@ import '../../chat/work_confirmation_card.dart';
 import '../../../data/services/ari_service.dart';
 import '../../ari/ari_hiring_screens.dart';
 import '../../ari/ari_guide.dart';
+import '../../phone_interview/phone_interview.dart';
 import '../../widgets/albailju_common.dart';
 import '../../../config/app_theme.dart';
 import '../../../config/messages.dart';
@@ -64,6 +65,8 @@ class ApplicantModel {
   final String? aiSummary;
   final Map<String, dynamic>? facts;
   final DateTime? proposedAt;
+  /// AI 전화 면접 칸(call_*) — PhoneInterviewLine 이 그대로 읽는다
+  final Map<String, dynamic>? call;
 
   ApplicantModel({
     required this.applicationId,
@@ -90,6 +93,7 @@ class ApplicantModel {
     this.aiSummary,
     this.facts,
     this.proposedAt,
+    this.call,
   });
 
   factory ApplicantModel.fromJson(Map<String, dynamic> j) {
@@ -130,6 +134,7 @@ class ApplicantModel {
       aiSummary: j['ai_summary']?.toString(),
       facts: j['facts'] is Map<String, dynamic> ? j['facts'] : null,
       proposedAt: DateTime.tryParse('${j['proposed_at'] ?? ''}'),
+      call: j['call_id'] == null ? null : {for (final e in j.entries) if (e.key.startsWith('call_') || e.key == 'worker_name') e.key: e.value},
     );
   }
 
@@ -1474,6 +1479,7 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
                   const SizedBox(height: 2),
                   Text(meta, style: AppTextStyles.body2),
                   ApplicantFactsLine(applicant.facts),
+                  if (PhoneInterviewLine.has(applicant.call)) PhoneInterviewLine(applicant.call!, onChanged: _fetch),
                   if (!selecting) ...[
                     ApplicantActions(
                       onPropose: canPropose ? () {

@@ -14,6 +14,7 @@ import '../../../data/services/job_service.dart';
 import '../../../data/services/authenticated_http_client.dart';
 import '../../../data/services/ari_service.dart';
 import '../../../data/services/ai_consent.dart';
+import '../../phone_interview/phone_interview.dart';
 import '../../../data/services/commerce_catalog_service.dart';
 import '../../../data/services/ai_api.dart';
 import 'package:iljujob/widget/recommended_workers_sheet.dart';
@@ -1109,6 +1110,8 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
             ? ('근처 알바생에게 긴급 호출', 'urgent-call')
             : null;
 
+    final phoneInterview = await PhoneInterviewApi.available();
+    if (!mounted) return;
     final v = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
@@ -1118,6 +1121,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
         live: _isLive(job),
         publishText: publishRemainText(job),
         primary: primary,
+        phoneInterview: phoneInterview,
       ),
     );
 
@@ -1126,6 +1130,10 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     if (v == null || !mounted) return;
 
     switch (v) {
+      case 'phone-interview':
+        final jid = int.tryParse(job.id.toString());
+        if (jid != null && await showPhoneInterviewSheet(context, jid) && mounted) _toast('저장했어요.');
+        break;
       case 'share':
         showJobShareSheet(context, job, from: 'menu');
         break;

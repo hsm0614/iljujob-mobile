@@ -18,6 +18,8 @@ class JobActionsSheet extends StatelessWidget {
   final String publishText;
   /// 상태별 주 행동 (이름, 돌려줄 값)
   final (String, String)? primary;
+  /// AI 전화 면접이 열린 사장님(시범)이면 줄을 보인다(12-15)
+  final bool phoneInterview;
 
   const JobActionsSheet({
     super.key,
@@ -26,6 +28,7 @@ class JobActionsSheet extends StatelessWidget {
     required this.live,
     required this.publishText,
     required this.primary,
+    this.phoneInterview = false,
   });
 
   @override
@@ -142,6 +145,8 @@ class JobActionsSheet extends StatelessWidget {
           if (!isClosed && job.applicantCount == 0) row(AppColorIcon.rescue, '공고 살리기', 'rescue'),
           row(AppColorIcon.applicants, '지원자 보기', 'applicants',
               trailing: Text('${job.applicantCount}명', style: _valueStyle)),
+          if (!isClosed && phoneInterview)
+            row(const AppColorIcon(Icons.phone_in_talk_rounded, AppColors.primary), 'AI 전화 면접', 'phone-interview'),
           if (!isClosed)
             row(AppColorIcon.edit, '공고 수정', 'edit')
           else

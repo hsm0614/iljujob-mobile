@@ -1,0 +1,407 @@
+// AI 전화 면접 — 사장님 쪽 화면 조각(12-15). 서버 lib/phoneInterview · routes/phoneInterviews.
+// 설계: backend docs/superpowers/plans/2026-12-14-katcloud-phone.md §3
+//   ① 게시 시트 [PhoneInterviewPostCard] ② 공고 ⋯ 메뉴 [showPhoneInterviewSheet] ③ 지원자 줄 [PhoneInterviewLine]
+// 사람 점수는 만들지 않는다 — 공고 조건과 맞는 개수만(대표 12-14 결정 대기, 설계 §3③).
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+
+import '../../config/app_theme.dart';
+import '../../config/constants.dart';
+import '../../data/services/authenticated_http_client.dart';
+import '../../data/services/client_tracking_service.dart';
+import '../../widget/app_kit.dart';
+import '../../widget/app_ui.dart';
+
+class PhoneInterviewApi {
+  static Uri _u(String p) => Uri.parse('$baseUrl/api/phone-interviews$p');
+  static bool? _available;
+
+  /// 이 사장님에게 열려 있나(시범). 한 번 읽으면 앱 켜 있는 동안 그대로
+  static Future<bool> available() async {
+    if (_available != null) return _available!;
+    try {
+      final r = await AuthenticatedHttpClient.get(_u('/me'));
+      if (r.statusCode == 200) _available = (jsonDecode(r.body) as Map)['available'] == true;
+    } catch (_) {}
+    return _available ?? false;
+  }
+
+  static Future<Map<String, dynamic>?> job(int jobId) async {
+    final r = await AuthenticatedHttpClient.get(_u('/job/$jobId'));
+    return r.statusCode == 200 ? jsonDecode(r.body) as Map<String, dynamic> : null;
+  }
+
+  /// 실패하면 서버 문구를 던진다
+  static Future<Map<String, dynamic>> setJob(int jobId, bool call, String extra) async {
+    final r = await AuthenticatedHttpClient.patchJson(_u('/job/$jobId'), body: {'call': call, 'extraQuestion': extra});
+    final m = jsonDecode(r.body) as Map<String, dynamic>;
+    if (r.statusCode != 200) throw m['message']?.toString() ?? '저장하지 못했어요.';
+    return m;
+  }
+
+  static Future<String?> editAnswer(int id, String key, String answer) async {
+    final r = await AuthenticatedHttpClient.patchJson(_u('/$id/answers'), body: {'key': key, 'answer': answer});
+    if (r.statusCode == 200) return null;
+    try {
+      return (jsonDecode(r.body) as Map)['message']?.toString() ?? '고치지 못했어요.';
+    } catch (_) {
+      return '고치지 못했어요.';
+    }
+  }
+}
+
+const _keyLabel = {'date': '근무 날짜·시간', 'experience': '경험', 'vehicle': '차량·운전', 'start': '시작 가능일', 'custom': '사장님 질문'};
+String _quotaLine(Map? q) {
+  if (q == null) return '';
+  final left = q['left'] ?? 0;
+  return switch (q['kind']) {
+    'month' => '이번 달 남은 전화 $left통',
+    'job' => '이 공고 남은 전화 $left통',
+    _ => '맛보기 남은 전화 $left통 · 39,900 구독은 월 30통',
+  };
+}
+
+/// 사장님 질문 한 칸(60자). 나이·결혼 같은 개인 질문은 서버가 막는다
+Widget _extraField(TextEditingController c, VoidCallback onChanged) => TextField(
+      controller: c,
+      maxLength: 60,
+      onChanged: (_) => onChanged(),
+      decoration: const InputDecoration(hintText: '내 질문 하나 (예: 주말 마감도 가능하세요?)', counterText: '', isDense: true),
+    );
+
+Widget _questionList(List<String> qs) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [for (final q in qs) Padding(padding: const EdgeInsets.only(top: 4), child: Text('· $q', style: AppTextStyles.body2))],
+    );
+
+const _intro = '지원하면 아리가 070으로 2분 전화해 조건을 먼저 물어봐요. 알바생이 동의한 경우만 걸고, 녹음하지 않아요.';
+
+/// ① 공고 올리기 마지막 화면 한 줄 — 기본 꺼짐. 켜면 onChanged({call:true, extraQuestion}) / 끄면 null
+class PhoneInterviewPostCard extends StatefulWidget {
+  final ValueChanged<Map<String, dynamic>?> onChanged;
+  final Map<String, dynamic>? initial;
+  const PhoneInterviewPostCard({super.key, required this.onChanged, this.initial});
+  @override
+  State<PhoneInterviewPostCard> createState() => _PhoneInterviewPostCardState();
+}
+
+class _PhoneInterviewPostCardState extends State<PhoneInterviewPostCard> {
+  bool _show = false;
+  late bool _on = widget.initial?['call'] == true;
+  late final _extra = TextEditingController(text: widget.initial?['extraQuestion']?.toString() ?? '');
+
+  @override
+  void initState() {
+    super.initState();
+    PhoneInterviewApi.available().then((v) {
+      if (mounted && v) setState(() => _show = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _extra.dispose();
+    super.dispose();
+  }
+
+  void _emit() => widget.onChanged(_on ? {'call': true, 'extraQuestion': _extra.text.trim()} : null);
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_show) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 20),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: AppColors.bgCard,
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          border: Border.all(color: _on ? AppColors.primary : AppColors.border, width: _on ? 1.5 : 1),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('AI 전화 면접', style: AppTextStyles.body1.copyWith(fontSize: AppFontSize.buttonLg, fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 3),
+                      const Text(_intro, style: AppTextStyles.body2),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Switch.adaptive(
+                  value: _on,
+                  activeTrackColor: AppColors.primary,
+                  onChanged: (v) {
+                    ClientTrackingService.instance.track('phone_interview_toggle', properties: {'where': 'post', 'on': v});
+                    setState(() => _on = v);
+                    _emit();
+                  },
+                ),
+              ],
+            ),
+            if (_on) ...[
+              const SizedBox(height: 12),
+              Text('아리가 물어볼 것', style: AppTextStyles.body2.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.w600)),
+              _questionList(const ['공고 날짜·시간에 일하실 수 있나요?', '비슷한 일 해 보신 적 있으세요?']),
+              const SizedBox(height: 10),
+              _extraField(_extra, _emit),
+              const SizedBox(height: 6),
+              const Text('처음 3통 무료 · 39,900 구독은 월 30통', style: AppTextStyles.caption),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// ② 이미 올린 공고 — 공고 ⋯ 메뉴에서. 저장하면 true
+Future<bool> showPhoneInterviewSheet(BuildContext context, int jobId) async {
+  final data = await PhoneInterviewApi.job(jobId);
+  if (data == null || !context.mounted) return false;
+  ClientTrackingService.instance.track('phone_interview_sheet_view', properties: {'job_id': jobId});
+  final saved = await showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    builder: (_) => _JobSheet(jobId: jobId, data: data),
+  );
+  return saved == true;
+}
+
+class _JobSheet extends StatefulWidget {
+  final int jobId;
+  final Map<String, dynamic> data;
+  const _JobSheet({required this.jobId, required this.data});
+  @override
+  State<_JobSheet> createState() => _JobSheetState();
+}
+
+class _JobSheetState extends State<_JobSheet> {
+  late bool _on = widget.data['call'] == true;
+  late final _extra = TextEditingController(text: widget.data['extraQuestion']?.toString() ?? '');
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _extra.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await PhoneInterviewApi.setJob(widget.jobId, _on, _extra.text.trim());
+      ClientTrackingService.instance.track('phone_interview_toggle', properties: {'where': 'job_menu', 'on': _on, 'job_id': widget.jobId});
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) setState(() => _error = '$e');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final qs = [
+      for (final q in (widget.data['questions'] as List? ?? const []))
+        if ((q as Map)['key'] != 'custom') q['q'].toString(),
+    ];
+    return AppSheetFrame(
+      title: 'AI 전화 면접',
+      subtitle: _quotaLine(widget.data['quota'] as Map?),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              const Expanded(child: Text(_intro, style: AppTextStyles.body2)),
+              const SizedBox(width: 8),
+              Switch.adaptive(value: _on, activeTrackColor: AppColors.primary, onChanged: (v) => setState(() => _on = v)),
+            ],
+          ),
+          if (_on) ...[
+            const SizedBox(height: 12),
+            Text('아리가 물어볼 것', style: AppTextStyles.body2.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.w600)),
+            _questionList(qs),
+            const SizedBox(height: 10),
+            _extraField(_extra, () {}),
+          ],
+          if (_error != null) ...[
+            const SizedBox(height: 8),
+            Text(_error!, style: AppTextStyles.body2.copyWith(color: AppColors.error)),
+          ],
+        ],
+      ),
+      bottom: AppSheetFrame.actions(confirmLabel: '저장', loading: _saving, onConfirm: _saving ? null : _save),
+    );
+  }
+}
+
+/// ③ 지원자 줄 — 서버 지원자 목록의 call_* 칸(routes/applicants). 결과가 없으면 진행 상태만 한 줄
+class PhoneInterviewLine extends StatelessWidget {
+  final Map<String, dynamic> raw;
+  final VoidCallback? onChanged;
+  const PhoneInterviewLine(this.raw, {super.key, this.onChanged});
+
+  static bool has(Map<String, dynamic>? raw) => raw != null && raw['call_id'] != null;
+
+  @override
+  Widget build(BuildContext context) {
+    final status = raw['call_status']?.toString();
+    final summary = (raw['call_summary'] ?? '').toString().trim();
+    final n = int.tryParse('${raw['call_match_n'] ?? ''}');
+    final total = int.tryParse('${raw['call_match_total'] ?? ''}') ?? 0;
+    final head = switch (status) {
+      'done' => '전화 면접',
+      'partial' => '전화 면접 일부',
+      'queued' || 'calling' => '전화 면접 기다리는 중',
+      'no_answer' || 'machine' => '전화 안 받음 · 채팅으로 물어봄',
+      'refused' => '전화 대신 채팅으로',
+      'skipped' => '채팅으로 물어봄',
+      _ => null,
+    };
+    if (head == null) return const SizedBox.shrink();
+    final hasResult = summary.isNotEmpty && (status == 'done' || status == 'partial');
+    return InkWell(
+      onTap: hasResult ? () => _openResult(context) : null,
+      child: Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Text(head, style: AppTextStyles.body2.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.w600)),
+                if (hasResult && total > 0 && n != null) ...[
+                  const SizedBox(width: 6),
+                  JobSignalBadge(label: '조건 $total개 중 $n개 맞음', signal: n == total ? JobSignal.trust : JobSignal.time),
+                ],
+              ],
+            ),
+            if (hasResult) Text(summary, style: AppTextStyles.body2, maxLines: 2, overflow: TextOverflow.ellipsis),
+          ],
+        ),
+      ),
+    );
+  }
+
+  List<Map<String, dynamic>> get _answers {
+    var a = raw['call_answers'];
+    if (a is String) {
+      try {
+        a = jsonDecode(a);
+      } catch (_) {
+        a = null;
+      }
+    }
+    return [for (final x in (a is List ? a : const [])) if (x is Map) Map<String, dynamic>.from(x)];
+  }
+
+  Future<void> _openResult(BuildContext context) async {
+    ClientTrackingService.instance.track('phone_interview_result_open', properties: {'call_id': raw['call_id']});
+    final changed = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => _ResultSheet(callId: int.parse('${raw['call_id']}'), answers: _answers, name: raw['worker_name']?.toString()),
+    );
+    if (changed == true) onChanged?.call();
+  }
+}
+
+class _ResultSheet extends StatefulWidget {
+  final int callId;
+  final List<Map<String, dynamic>> answers;
+  final String? name;
+  const _ResultSheet({required this.callId, required this.answers, this.name});
+  @override
+  State<_ResultSheet> createState() => _ResultSheetState();
+}
+
+class _ResultSheetState extends State<_ResultSheet> {
+  late final _answers = [for (final a in widget.answers) {...a}];
+  bool _changed = false;
+
+  Future<void> _edit(int i) async {
+    final c = TextEditingController(text: _answers[i]['answer']?.toString() ?? '');
+    final text = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+        child: AppSheetFrame(
+          title: '${_keyLabel[_answers[i]['key']] ?? '답'} 고치기',
+          subtitle: '아리가 잘못 들었으면 고쳐 주세요. 원래 답도 남겨 둬요.',
+          body: TextField(controller: c, autofocus: true, maxLength: 100, decoration: const InputDecoration(counterText: '')),
+          bottom: AppSheetFrame.actions(confirmLabel: '저장', onConfirm: () => Navigator.pop(ctx, c.text.trim())),
+        ),
+      ),
+    );
+    c.dispose();
+    if (text == null || text.isEmpty || !mounted) return;
+    final err = await PhoneInterviewApi.editAnswer(widget.callId, _answers[i]['key'].toString(), text);
+    if (!mounted) return;
+    if (err != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
+      return;
+    }
+    ClientTrackingService.instance.track('phone_interview_answer_edit', properties: {'call_id': widget.callId, 'key': _answers[i]['key']});
+    setState(() {
+      _answers[i] = {..._answers[i], 'orig': _answers[i]['orig'] ?? _answers[i]['answer'], 'answer': text};
+      _changed = true;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) Navigator.pop(context, _changed);
+      },
+      child: AppSheetFrame(
+        title: '${widget.name ?? '지원자'} 님 전화 면접',
+        subtitle: '아리가 들은 답이에요 · 녹음은 없어요',
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (i, a) in _answers.indexed)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(_keyLabel[a['key']] ?? '질문', style: AppTextStyles.caption),
+                          Text(a['answer']?.toString() ?? '확인 필요', style: AppTextStyles.body1),
+                          if ((a['orig'] ?? '').toString().isNotEmpty && a['orig'] != a['answer'])
+                            Text('원래 답: ${a['orig']}', style: AppTextStyles.caption),
+                        ],
+                      ),
+                    ),
+                    AppTextLink('고치기', gray: true, onPressed: () => _edit(i)),
+                  ],
+                ),
+              ),
+            const Text('합격 여부는 사장님이 정해요. 알바생도 이 요약을 볼 수 있어요.', style: AppTextStyles.caption),
+          ],
+        ),
+      ),
+    );
+  }
+}

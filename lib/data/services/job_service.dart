@@ -261,6 +261,7 @@ class JobService {
     bool payUnitConfirmed = false,
     // AI 지원자 응대 설정 — 유료 공고 + 공고 정보 충분할 때만 보낸다(서버가 다시 확인)
     Map<String, dynamic>? aiReply,
+    Map<String, dynamic>? phoneInterview, // AI 전화 면접 {call, extraQuestion} — 서버가 시범 사장님만 받는다
     // 선택 항목 (2026-11) — 상세 주소·모집 인원·휴게시간(분)
     String? locationDetail,
     int? headcount,
@@ -301,6 +302,7 @@ class JobService {
               'is_agency': isAgency ? '1' : '0',
               'is_nationwide': isNationwide ? '1' : '0',
               if (aiReply != null) 'ai_reply': jsonEncode(aiReply),
+              if (phoneInterview != null) 'phone_interview': jsonEncode(phoneInterview),
               if (locationDetail != null && locationDetail.trim().isNotEmpty)
                 'location_detail': locationDetail.trim(),
               if (headcount != null) 'headcount': '$headcount',
