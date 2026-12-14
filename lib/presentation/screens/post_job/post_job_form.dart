@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:iljujob/widget/app_ui.dart';
 import 'package:iljujob/widget/app_kit.dart';
+import 'package:iljujob/widget/post_check_sheet.dart';
 import 'package:iljujob/widget/job_share_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:async';
@@ -855,6 +856,7 @@ class _PostJobFormState extends State<PostJobForm>
     required bool isPaid,
     String? passType,
     bool payUnitConfirmed = false,
+    Map<String, String> confirms = const {},
   }) async {
     final prefs = await SharedPreferences.getInstance();
     final clientId = prefs.getInt('userId');
@@ -911,6 +913,7 @@ class _PostJobFormState extends State<PostJobForm>
 
       final result = await JobService.postJobWithImages(
         payUnitConfirmed: payUnitConfirmed,
+        extraFields: {...postCheckFields, ...confirms},
         title: _title.trim(),
         category: _category,
         categoryMajor: majorOfCategory(_category),
@@ -1163,6 +1166,19 @@ class _PostJobFormState extends State<PostJobForm>
             isPaid: isPaid,
             passType: passType,
             payUnitConfirmed: true,
+            confirms: confirms,
+          );
+        }
+        return;
+      } else if (e is JobPostException && isPostCheckCode(e.code)) {
+        // 성별·나이 문구·급여 0원/협의·업체명 빈칸 되묻기(12-15 제품 1549) — 막지 않고 묻는다(업체명만 필수)
+        final add = await askPostCheck(context, e.code, e.message);
+        if (add != null && mounted) {
+          await _submitOnce(
+            isPaid: isPaid,
+            passType: passType,
+            payUnitConfirmed: payUnitConfirmed,
+            confirms: {...confirms, ...add},
           );
         }
         return;

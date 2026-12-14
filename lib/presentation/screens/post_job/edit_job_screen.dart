@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:iljujob/utils/condition_guard.dart' show minWageOn;
 import 'package:iljujob/widget/app_ui.dart';
+import 'package:iljujob/widget/post_check_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:iljujob/widget/app_kit.dart';
 import 'package:flutter/services.dart';
@@ -550,22 +551,34 @@ class _EditJobScreenState extends State<EditJobScreen> {
 
     setState(() => _saving = true);
     try {
-      try {
-        await _send(payload);
-      } catch (e) {
-        // 급여 단위가 의심되면 서버가 한 번 되묻는다 — '맞아요'면 확인 표시를 달아 다시 보낸다
-        final body = _errorBody(e);
-        if (body?['code'] != 'PAY_UNIT_SUSPECT' || body?['block'] == true) rethrow;
-        if (!mounted) return;
-        final ok = await showAppSheet(
-          context,
-          title: '금액이 맞나요?',
-          message: '${body?['message'] ?? '급여 금액을 한 번 더 확인해 주세요.'}',
-          confirmLabel: '맞아요',
-          cancelLabel: '다시 볼게요',
-        );
-        if (!ok || !mounted) return;
-        await _send({...payload, 'pay_unit_confirmed': '1'});
+      // 서버 되묻기(급여 단위·성별 나이 문구·급여 0원/협의·업체명)를 답할 때마다 칸을 덧붙여 다시 보낸다
+      var sending = <String, dynamic>{...payload, ...postCheckFields};
+      for (var tries = 0; ; tries++) {
+        try {
+          await _send(sending);
+          break;
+        } catch (e) {
+          final body = _errorBody(e);
+          final code = body?['code'];
+          if (tries >= 4 || !mounted) rethrow;
+          if (code == 'PAY_UNIT_SUSPECT' && body?['block'] != true) {
+            final ok = await showAppSheet(
+              context,
+              title: '금액이 맞나요?',
+              message: '${body?['message'] ?? '급여 금액을 한 번 더 확인해 주세요.'}',
+              confirmLabel: '맞아요',
+              cancelLabel: '다시 볼게요',
+            );
+            if (!ok || !mounted) return;
+            sending = {...sending, 'pay_unit_confirmed': '1'};
+          } else if (isPostCheckCode(code)) {
+            final add = await askPostCheck(context, '$code', body?['message'] as String?);
+            if (add == null || !mounted) return;
+            sending = {...sending, ...add};
+          } else {
+            rethrow;
+          }
+        }
       }
       if (!mounted) return;
       ScaffoldMessenger.of(

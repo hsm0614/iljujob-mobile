@@ -259,6 +259,8 @@ class JobService {
     String? requestId,
     // 서버가 급여 단위를 되물었을 때(PAY_UNIT_SUSPECT) 사장님이 "맞다"고 한 경우에만 true.
     bool payUnitConfirmed = false,
+    // 서버 되묻기 칸(post_check_sheet.dart: fairness_check·…_confirmed·company_name, 12-15 제품 1549)
+    Map<String, String> extraFields = const {},
     // AI 지원자 응대 설정 — 유료 공고 + 공고 정보 충분할 때만 보낸다(서버가 다시 확인)
     Map<String, dynamic>? aiReply,
     Map<String, dynamic>? phoneInterview, // AI 전화 면접 {call, extraQuestion} — 서버가 시범 사장님만 받는다
@@ -315,6 +317,7 @@ class JobService {
               if (requestId != null && requestId.isNotEmpty)
                 'request_id': requestId,
               if (payUnitConfirmed) 'pay_unit_confirmed': '1',
+              ...extraFields,
               // 장기 공고 전용
               'job_type': jobType,
               if (jobType == 'long') 'is_always_open': isAlwaysOpen ? '1' : '0',
