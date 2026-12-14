@@ -977,6 +977,13 @@ class _PostJobFormState extends State<PostJobForm>
       _draftSaveTimer?.cancel();
       await _clearDraft().catchError((_) {});
       if (!mounted) return;
+      // 서버가 전화 면접을 못 켰으면 그 이유를 알린다 — 켜진 줄 알고 기다리지 않게(12-15 검토, 서버 066268fd)
+      final pi = result['phone_interview'];
+      if (_phoneInterview?['call'] == true && pi is Map && pi['call'] == false) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('AI 전화 면접은 켜지 못했어요${pi['message'] != null ? ' — ${pi['message']}' : ''}. 공고 ⋯ 메뉴에서 다시 켤 수 있어요.'),
+        ));
+      }
       final isUrgent = passType == 'urgent';
       // 같은 요청번호로 이미 등록된 공고가 돌아오면(duplicate) 그 공고의 유료 여부를 따른다.
       final serverPaid = result['is_paid'] == true || result['is_paid'] == 1;
