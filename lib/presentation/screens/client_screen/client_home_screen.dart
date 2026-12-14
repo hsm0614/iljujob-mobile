@@ -442,18 +442,27 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
         else
           Text('30km 안 활동 알바생 ${NumberFormat('#,###').format(nearby)}명 · 위에 있는 공고부터 먼저 봐요', style: AppTextStyles.body2),
         // 12-14 리팩: 공개 6시간 넘게 봤는데 지원 0명 → 고칠 곳으로(기다리는 시간을 할 일로)
-        if (rescue)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: AppTextLink('본 사람은 있는데 지원이 없어요 · 고칠 곳 보기',
-                onPressed: () {
-                  ClientTrackingService.instance.track('exposure_rescue_tap', properties: {'job_id': job.id, 'seen_today': seenToday});
-                  Navigator.pushNamed(context, '/job-rescue', arguments: int.tryParse(job.id.toString()));
-                }),
-          ),
+        // '안 보여요' 안내를 여기 한 곳으로(12-14 돈 퍼널: 순위 카드·살리기·맨 위로 올리기가 따로 있었고 결제 0)
+        if (rescue) ...[
+          const SizedBox(height: 8),
+          Text('본 사람은 있는데 지원이 없어요', style: AppTextStyles.body2.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.w600)),
+          Wrap(spacing: 4, children: [
+            AppTextLink('고칠 곳 보기', onPressed: () => _openRescue(job, 'fix', seenToday)),
+            AppTextLink('맞는 알바생 추천받기', onPressed: () => _openRescue(job, 'talent', seenToday)),
+          ]),
+        ],
       ],
       onTap: () => _openExposureSheet(job, exp),
     );
+  }
+
+  void _openRescue(Job job, String pick, int seenToday) {
+    ClientTrackingService.instance.track('exposure_rescue_tap', properties: {'job_id': job.id, 'seen_today': seenToday, 'pick': pick});
+    if (pick == 'talent') {
+      _openRecommendedWorkersByJobId(job.id.toString());
+    } else {
+      Navigator.pushNamed(context, '/job-rescue', arguments: int.tryParse(job.id.toString()));
+    }
   }
 
   // 노출 상자를 누르면(시안 ②) — 내 위치·숫자·긴급 호출이 해 주는 일. 바로 공개(유료)는 첫 3일 맨 위 고정(jobPostPolicy PAID_PIN_HOURS, 12-12)
@@ -699,6 +708,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
 
   Future<void> _showPaywall() async {
     FirebaseAnalytics.instance.logEvent(name: 'client_paywall_shown');
+    ClientTrackingService.instance.track('paywall_shown', properties: {'from': 'home_talent_gate'});
     if (!mounted) return;
 
     final go = await showAppSheet(
@@ -1045,6 +1055,8 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
       ),
     );
 
+    // 12-14 돈 퍼널 점검: ⋯ 메뉴에서 무엇을 고르는지(인재 추천·인사이트·급여 리포트 등) 우리 DB로
+    ClientTrackingService.instance.track('job_menu_pick', properties: {'pick': v ?? 'close', 'job_id': job.id});
     if (v == null || !mounted) return;
 
     switch (v) {
@@ -1342,7 +1354,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
             : job.applicantCount > 0
             ? ('지원자 보기', openApplicants)
             : suggestTop
-            ? ('맨 위로 올리기', () => _openExposureSheet(job, exp!))
+            ? ('고치기', () => _openRescue(job, 'card', (exp?['seenToday'] as num?)?.toInt() ?? 0))
             : job.isUrgent
             ? ('긴급 호출', () => _openUrgentCall(job))
             : ('추천받기', () => _openRecommendedWorkersByJobId(job.id.toString()));
@@ -1489,6 +1501,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
 
   void _repost(Job job) {
     FirebaseAnalytics.instance.logEvent(name: 'client_repost_tap');
+    ClientTrackingService.instance.track('repost_tap', properties: {'job_id': job.id});
     Navigator.pushNamed(context, '/post_job', arguments: {'isRepost': true, 'existingJob': job});
   }
 

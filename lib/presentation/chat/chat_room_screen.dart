@@ -213,7 +213,13 @@ class _ChatRoomViewState extends State<ChatRoomView> {
           }),
         ], lead: const AriMark('아리 추천'));
       }
-      return _chipRow([for (final s in _suggestions) (s, () => _fillInput(s))], lead: const AriMark('아리 추천'));
+      return _chipRow([
+        for (final (i, s) in _suggestions.indexed)
+          (s, () {
+            ScreenAnalyticsService.instance.logEvent('ai_reply_chip_tap', params: {'index': i, 'chat_room_id': ctrl.chatRoomId});
+            _fillInput(s);
+          }),
+      ], lead: const AriMark('아리 추천'));
     }
     // 알바생: 아리가 묻고 아직 답 안 했으면 빠른 답(12-06 대표). 무엇이든 보내면 사라진다
     if (!ctrl.aiAsking || !_ariWaitingForWorker(ctrl)) return const SizedBox.shrink();

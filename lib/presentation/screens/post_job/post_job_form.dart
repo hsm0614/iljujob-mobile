@@ -4394,7 +4394,10 @@ class _PublishSheetState extends State<_PublishSheet> {
         padding: const EdgeInsets.only(top: 10),
         child: AppSelectCard(
           selected: on,
-          onTap: () => setState(() => _choice = value),
+          onTap: () {
+            if (_choice != value) widget.track('job_post_publish_choice', {'from': _choice, 'to': value});
+            setState(() => _choice = value);
+          },
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             child: Row(
