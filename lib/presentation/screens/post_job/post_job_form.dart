@@ -2841,6 +2841,9 @@ class _PostJobFormState extends State<PostJobForm>
             '시간은 지원자와 채팅으로 정해요. 일급이라면 하루 몇 시간 기준인지 본문에 적어주세요.',
             style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary),
           ),
+          // 12-14 제품(1500): 끝난 공고 중 시간 안 적은 공고 58%가 지원 0명 — 막지 않고 한 줄만
+          const SizedBox(height: 2),
+          Text('시간을 적은 공고가 지원을 더 받아요.', style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary)),
         ],
         const SizedBox(height: 10),
         // 자주 쓰는 시간은 한 번에(12-08 시안) — 다른 시간은 아래 칸에서
@@ -3018,7 +3021,12 @@ class _PostJobFormState extends State<PostJobForm>
 
         // ── 직접 입력 필드
         if (isNegotiable)
-          const Text('공고엔 \'급여 협의\'로 보여요. 정산 방식은 공고 내용에 적어 주세요.', style: AppTextStyles.body2)
+          // 12-14 제품(1500): 급여 협의 공고 56%가 지원 0명 — 막지 않고 한 줄만
+          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('공고엔 \'급여 협의\'로 보여요. 정산 방식은 공고 내용에 적어 주세요.', style: AppTextStyles.body2),
+            const SizedBox(height: 2),
+            Text('급여를 적은 공고가 지원을 더 받아요.', style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary)),
+          ])
         else
           TextField(
             controller: _payCtrl,
