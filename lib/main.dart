@@ -662,6 +662,9 @@ Future<void> _handleNotificationData(Map<String, String> data) async {
     await _openRepostNudge(navigatorKey.currentState, data);
   } else if (type == 'zero_applicant_care') {
     navigatorKey.currentState?.pushNamed('/post_job');
+  } else if (type == 'web_sub_expiring') {
+    // 웹·안드로이드 구독 끝나기 3일 전·당일(12-15 웹 1540, 서버는 대표 승인 뒤 켬) → 구독 화면
+    navigatorKey.currentState?.pushNamed('/subscription/manage', arguments: 'push_web_sub_expiring');
   } else if (type == 'urgent_not_sent') {
     // 긴급 호출로 올리고 아무에게도 안 보냈을 때 — 후보 고르는 화면으로 바로
     navigatorKey.currentState?.pushNamed('/nearby-workers', arguments: <String, dynamic>{...data});
@@ -870,6 +873,8 @@ Future<void> _handleInitialMessage(
       await _openRepostNudge(navigator, initialMessage.data);
     } else if (userType == 'client' && type == 'zero_applicant_care') {
       navigator.pushNamed('/post_job');
+    } else if (userType == 'client' && type == 'web_sub_expiring') {
+      navigator.pushNamed('/subscription/manage', arguments: 'push_web_sub_expiring');
     } else if (type == 'urgent_not_sent') {
       navigator.pushNamed('/nearby-workers', arguments: <String, dynamic>{...initialMessage.data});
     } else if (userType == 'client' && type == 'ad_request_review') {
