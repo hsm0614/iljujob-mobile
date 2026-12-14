@@ -321,6 +321,9 @@ const int _applicantsPreview = 3;
 /// 홈 아리 한 줄 [보기](지원자 정리됨) → 지원자 탭으로 넘기며 이 공고의 지원자 카드를 바로 연다(12-06 시험: 탭에 '할 일 0'만 보여 엇갈렸다)
 final ariOpenApplicantsJob = ValueNotifier<int?>(null);
 
+/// 홈 공고 카드 [지원자] → 이 탭을 그 공고만 골라 연다(12-14 리팩: 옛 ApplicantListScreen과 두 벌이던 것 하나로)
+final openApplicantsForJob = ValueNotifier<int?>(null);
+
 class ApplicantManagementScreen extends StatefulWidget {
   final VoidCallback? onGoWork;
   final ValueChanged<int>? onTurnCount;
@@ -361,6 +364,7 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
     );
     _fetch();
     ariOpenApplicantsJob.addListener(_openAriFromHome);
+    openApplicantsForJob.addListener(_focusJob);
     // 아리 시범 가게면 공고별 지원자 카드 길을 연다(아니면 서버가 꺼짐 → 안 보임)
     AriService.today().then((t) {
       if (!mounted || t['enabled'] != true) return;
@@ -384,7 +388,21 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
   @override
   void dispose() {
     ariOpenApplicantsJob.removeListener(_openAriFromHome);
+    openApplicantsForJob.removeListener(_focusJob);
     super.dispose();
+  }
+
+  // 목록이 아직이면 _fetch 끝에서 다시 부른다. 목록에 없는 공고(지원 0명 등)면 전체로 둔다
+  void _focusJob({bool loaded = false}) {
+    final id = openApplicantsForJob.value;
+    if (id == null || !mounted) return;
+    if (!loaded && _loading) return;
+    openApplicantsForJob.value = null;
+    setState(() {
+      _jobsView = false;
+      _jobId = _groups.any((g) => g.jobId == id) ? id : null;
+      _currentPage = 1;
+    });
   }
 
   // 목록이 아직 안 왔으면 기다렸다가(_fetch 끝에서 다시 부름) 연다. 목록에 없는 공고면 잊는다
@@ -439,6 +457,7 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
       });
       _reportCount();
       _openAriFromHome(loaded: true);
+      _focusJob(loaded: true);
       if (groups.any((g) => g.applicants.any((a) => !a.isCanceled))) {
         Future.delayed(const Duration(seconds: 2), () {
           if (!AriGuide.active) maybeRequestStoreReview(); // 아리가 안내하는 중엔 별점 창을 안 띄운다

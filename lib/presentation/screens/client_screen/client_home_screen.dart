@@ -6,13 +6,10 @@ import 'dart:io' show Platform;
 import 'package:flutter/material.dart';
 import 'package:iljujob/widget/app_kit.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import 'package:iljujob/config/constants.dart';
 import '../../../data/models/job.dart';
-import '../../../data/models/banner_ad.dart';
 import '../../../data/services/job_service.dart';
 import '../../../data/services/authenticated_http_client.dart';
 import '../../../data/services/ari_service.dart';
@@ -38,6 +35,7 @@ import '../../../data/services/client_tracking_service.dart';
 import 'package:iljujob/main.dart'; // sendFcmTokenUnified
 import 'package:iljujob/data/services/screen_analytics_service.dart';
 import 'package:iljujob/data/services/ad_request_service.dart';
+import 'package:iljujob/presentation/screens/client_screen/applicant_management_screen.dart' show openApplicantsForJob;
 
 DateTime _nowLocal() => DateTime.now();
 
@@ -102,14 +100,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
   Map<int, Map<String, dynamic>> _exposure = const {};
   bool _exposureLogged = false;
   bool isLoading = false;
-  static const String _bannerHideUntilKey = 'client_banner_hide_until';
-  static const String _legacyBannerHiddenKey = 'client_banner_hidden';
   // Banner
-  List<BannerAd> bannerAds = [];
-  int _currentBannerIndex = 0;
-  Timer? _bannerTimer;
-  bool _isBannerHidden = false;
-  late final PageController _pageController;
 
   // Paging
   int currentPage = 1;
@@ -125,6 +116,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
 
   // Summary
   int unansweredCount = 0;
+  bool _homeToday = true; // 12-14 리팩: 맨 위 '오늘 할 일'. 서버 요약의 homeToday=false면 옛 배치
   int todayCount = 0;
   int weekCount = 0;
   int monthCount = 0;
@@ -203,7 +195,6 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     ClientTrackingService.instance.init(baseUrl);
     ClientTrackingService.instance.startSession();
 
-    _pageController = PageController(initialPage: 0);
 
     _requestNotificationPermission();
     _saveClientFcmToken();
@@ -213,8 +204,6 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
       if (mounted) setState(() {});
     });
 
-    _loadBannerHidden();
-    _loadBannerAds();
 
     _loadMyJobs();
     _loadSummaryData();
@@ -233,8 +222,6 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     ClientTrackingService.instance.endSession();
-    _bannerTimer?.cancel();
-    _pageController.dispose();
     super.dispose();
   }
 
@@ -302,6 +289,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
         if (!mounted) return;
         setState(() {
           unansweredCount = data['unansweredApplicants'] ?? 0;
+          _homeToday = data['homeToday'] != false;
           todayCount = data['todayApplicants'] ?? 0;
           weekCount = data['weekApplicants'] ?? 0;
           monthCount = data['monthApplicants'] ?? 0;
@@ -648,291 +636,6 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     return filtered;
   }
 
-  // ======= Banner =======
-  Future<void> _loadBannerHidden() async {
-    final prefs = await SharedPreferences.getInstance();
-
-    final hideUntilStr = prefs.getString(_bannerHideUntilKey);
-    final legacyHidden = prefs.getBool(_legacyBannerHiddenKey) ?? false;
-
-    bool hidden = false;
-
-    if (hideUntilStr != null && hideUntilStr.isNotEmpty) {
-      final hideUntil = DateTime.tryParse(hideUntilStr);
-      if (hideUntil != null) {
-        hidden = DateTime.now().isBefore(hideUntil);
-        if (!hidden) {
-          await prefs.remove(_bannerHideUntilKey);
-        }
-      }
-    } else if (legacyHidden) {
-      // 예전 bool 저장값이 남아있는 사용자 정리
-      hidden = false;
-      await prefs.remove(_legacyBannerHiddenKey);
-    }
-
-    if (!mounted) return;
-    setState(() => _isBannerHidden = hidden);
-
-    if (!hidden && bannerAds.length > 1) {
-      _startBannerAutoSlide();
-    }
-  }
-
-  Future<void> _setBannerHidden(bool v) async {
-    final prefs = await SharedPreferences.getInstance();
-
-    if (v) {
-      final now = DateTime.now();
-      final hideUntil = DateTime(now.year, now.month, now.day + 1);
-
-      await prefs.setString(_bannerHideUntilKey, hideUntil.toIso8601String());
-      await prefs.remove(_legacyBannerHiddenKey);
-    } else {
-      await prefs.remove(_bannerHideUntilKey);
-      await prefs.remove(_legacyBannerHiddenKey);
-    }
-
-    if (!mounted) return;
-    setState(() => _isBannerHidden = v);
-
-    if (v) {
-      _bannerTimer?.cancel();
-    } else {
-      if (bannerAds.length > 1) _startBannerAutoSlide();
-    }
-  }
-
-  void _startBannerAutoSlide() {
-    _bannerTimer?.cancel();
-    if (bannerAds.length <= 1) return;
-
-    _bannerTimer = Timer.periodic(const Duration(seconds: 4), (_) {
-      if (!mounted) return;
-      if (_isBannerHidden || bannerAds.isEmpty) return;
-      if (!_pageController.hasClients) return;
-
-      final nextPage = (_currentBannerIndex + 1) % bannerAds.length;
-      _pageController.animateToPage(
-        nextPage,
-        duration: AppMotion.slow,
-        curve: AppMotion.out,
-      );
-    });
-  }
-
-  Future<void> _recordBannerClick(int bannerId) async {
-    try {
-      await http.post(
-        Uri.parse('$baseUrl/api/banners/click'),
-        headers: {"Content-Type": "application/json"},
-        body: jsonEncode({"bannerId": bannerId}),
-      );
-    } catch (e) {
-      debugPrint('banner click record error: $e');
-    }
-  }
-
-  Future<void> _recordBannerImpression(int bannerId) async {
-    try {
-      await http.post(
-        Uri.parse('$baseUrl/api/banners/impression'),
-        headers: {"Content-Type": "application/json"},
-        body: jsonEncode({"bannerId": bannerId}),
-      );
-    } catch (e) {
-      debugPrint('banner impression record error: $e');
-    }
-  }
-
-  Future<void> _loadBannerAds() async {
-    try {
-      final uri = Uri.parse(
-        '$baseUrl/api/banners',
-      ).replace(queryParameters: {'audience': 'client', 'placement': 'home'});
-      final response = await http.get(uri);
-      if (response.statusCode == 200) {
-        final List<dynamic> data = jsonDecode(response.body);
-        if (!mounted) return;
-        final loaded = data.map((json) => BannerAd.fromJson(json)).toList();
-        setState(() {
-          bannerAds = loaded;
-          if (_currentBannerIndex >= bannerAds.length) _currentBannerIndex = 0;
-        });
-        if (!_isBannerHidden && bannerAds.isNotEmpty) {
-          final id = int.tryParse(bannerAds[_currentBannerIndex].id.toString());
-          if (id != null) _recordBannerImpression(id);
-        }
-        if (!_isBannerHidden && bannerAds.length > 1) _startBannerAutoSlide();
-      }
-    } catch (e) {
-      debugPrint('banner load error: $e');
-    }
-  }
-
-  // ignore: unused_element
-  Widget _buildBannerSlider() {
-    if (_isBannerHidden || bannerAds.isEmpty) return const SizedBox.shrink();
-    final canNav = bannerAds.length > 1;
-
-    Widget circleBtn(IconData icon, VoidCallback onTap) => ClipOval(
-      child: Material(
-        color: Colors.black.withValues(alpha: 0.20),
-        child: InkWell(
-          onTap: onTap,
-          child: SizedBox(
-            width: 30,
-            height: 30,
-            child: Icon(icon, size: 18, color: Colors.white),
-          ),
-        ),
-      ),
-    );
-
-    void goTo(int index) {
-      if (!mounted || bannerAds.isEmpty || !_pageController.hasClients) return;
-      final len = bannerAds.length;
-      final safe = ((index % len) + len) % len;
-      _pageController.animateToPage(
-        safe,
-        duration: AppMotion.slow,
-        curve: AppMotion.out,
-      );
-    }
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
-      child: AspectRatio(
-        aspectRatio: 4 / 1,
-        child: Stack(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(AppRadius.lg),
-              child: PageView.builder(
-                controller: _pageController,
-                itemCount: bannerAds.length,
-                onPageChanged: (index) {
-                  setState(() => _currentBannerIndex = index);
-                  final id = int.tryParse(bannerAds[index].id.toString());
-                  if (id != null) _recordBannerImpression(id);
-                },
-                itemBuilder: (context, index) {
-                  final banner = bannerAds[index];
-                  return GestureDetector(
-                    onTap: () async {
-                      final bannerId = int.tryParse(banner.id.toString());
-                      if (bannerId != null) _recordBannerClick(bannerId);
-                      if (banner.linkUrl != null &&
-                          banner.linkUrl!.isNotEmpty) {
-                        final url = Uri.parse(banner.linkUrl!);
-                        try {
-                          await launchUrl(
-                            url,
-                            mode: LaunchMode.externalApplication,
-                          );
-                        } catch (_) {
-                          _toast('링크를 열 수 없습니다.');
-                        }
-                      }
-                    },
-                    child: DecoratedBox(
-                      decoration: const BoxDecoration(color: AppColors.bgMuted),
-                      child: Image.network(
-                        '$baseUrl${banner.imageUrl}',
-                        cacheWidth: 1080,
-                        fit: BoxFit.contain,
-                        alignment: Alignment.center,
-                        filterQuality: FilterQuality.high,
-                        loadingBuilder: (context, child, loadingProgress) {
-                          if (loadingProgress == null) return child;
-                          return const Center(
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          );
-                        },
-                        errorBuilder:
-                            (_, __, ___) => const Center(
-                              child: Icon(
-                                Icons.image_not_supported_outlined,
-                                color: AppColors.textTertiary,
-                              ),
-                            ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-            if (canNav) ...[
-              Positioned(
-                left: 8,
-                top: 0,
-                bottom: 0,
-                child: Center(
-                  child: circleBtn(
-                    Icons.chevron_left,
-                    () => goTo(_currentBannerIndex - 1),
-                  ),
-                ),
-              ),
-              Positioned(
-                right: 8,
-                top: 0,
-                bottom: 0,
-                child: Center(
-                  child: circleBtn(
-                    Icons.chevron_right,
-                    () => goTo(_currentBannerIndex + 1),
-                  ),
-                ),
-              ),
-            ],
-            Positioned(
-              top: 8,
-              right: 8,
-              child: ClipOval(
-                child: Material(
-                  color: Colors.black.withValues(alpha: 0.18),
-                  child: InkWell(
-                    onTap: () => _setBannerHidden(true),
-                    child: const SizedBox(
-                      width: 28,
-                      height: 28,
-                      child: Icon(Icons.close, size: 16, color: Colors.white),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            Positioned(
-              bottom: 8,
-              left: 0,
-              right: 0,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: List.generate(
-                  bannerAds.length,
-                  (i) => AnimatedContainer(
-                    duration: AppMotion.fast,
-                    width: _currentBannerIndex == i ? 18 : 6,
-                    height: 6,
-                    margin: const EdgeInsets.symmetric(horizontal: 3),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(AppRadius.full),
-                      color:
-                          _currentBannerIndex == i
-                              ? Colors.white
-                              : Colors.white.withValues(alpha: 0.45),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   // ======= Recommended Workers + Paywall =======
   Future<void> _openRecommendedWorkersByJobId(String jobIdStr) async {
     final jid = int.tryParse(jobIdStr);
@@ -997,6 +700,17 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     ),
   );
 
+  /// 지원자 탭(그 공고만)으로 — 옛 '/applicants' 화면 대신(12-14 리팩). 탭 연결이 없으면 옛 화면
+  void _openApplicants(Job job) {
+    final jid = int.tryParse('${job.id}');
+    if (widget.onOpenApplicants == null || jid == null) {
+      Navigator.pushNamed(context, '/applicants', arguments: job.id);
+      return;
+    }
+    openApplicantsForJob.value = jid;
+    widget.onOpenApplicants!.call();
+  }
+
   /// '새로 생겼어요'(#576) — 문구는 marketing/cmo/ai-manager-marketing-brief.md §6-2. 퍼뜨리기는 앱 출시 뒤에
   Widget _buildWhatsNew() {
     final zero = myJobs.where((j) => _isLive(j) && j.applicantCount == 0).firstOrNull;
@@ -1019,19 +733,26 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
 
   /// 시안 2번 '할 일' — 줄 목록 (위쪽 회색 알림 띠였던 것)
   Widget _buildTodoSection() {
+    // 12-14 리팩: 지원 0명 공고(하루 지난 것)는 '공고 살리기'로 — 공고 36%가 지원 0명
+    final now = DateTime.now().toUtc();
+    final zero = myJobs.where((j) => _isLive(j) && j.applicantCount == 0 && j.createdAt != null &&
+        now.difference(j.createdAt!).inHours >= 24).firstOrNull;
+    final zeroId = int.tryParse('${zero?.id}');
     final rows = <(String, String?, String?, VoidCallback)>[
       if (unansweredCount > 0)
         ('답장 기다리는 지원자', null, '$unansweredCount명', () => widget.onOpenApplicants?.call()),
-      if (!isSafeCompany)
+      if (_homeToday && zero != null && zeroId != null)
+        ('지원 0명 공고', zero.title, '고칠 곳 보기', () => Navigator.pushNamed(context, '/job-rescue', arguments: zeroId)),
+      if (!_homeToday && !isSafeCompany)
         ('안심기업 인증 받기', '공고에 인증 표시가 붙어요', null, () => Navigator.pushNamed(context, '/edit_profile')),
     ];
     if (rows.isEmpty) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 30, 20, 0),
+      padding: EdgeInsets.fromLTRB(20, _homeToday ? 12 : 30, 20, _homeToday ? 8 : 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('할 일', style: AppTextStyles.h3),
+          Text(_homeToday ? '오늘 할 일' : '할 일', style: AppTextStyles.h3),
           const SizedBox(height: 8),
           for (final (i, r) in rows.indexed)
             InkWell(
@@ -1314,7 +1035,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
         break;
       case 'applicants':
         FirebaseAnalytics.instance.logEvent(name: 'client_applicants_tap');
-        Navigator.pushNamed(context, '/applicants', arguments: job.id);
+        _openApplicants(job);
         break;
       case 'insight':
         final jobId = int.tryParse(job.id.toString());
@@ -1577,7 +1298,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
 
     void openApplicants() {
       FirebaseAnalytics.instance.logEvent(name: 'client_applicants_tap');
-      Navigator.pushNamed(context, '/applicants', arguments: job.id);
+      _openApplicants(job);
     }
 
     // 상태마다 지금 할 일 하나
@@ -1770,46 +1491,11 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     if (mounted) await _loadMyJobs(page: currentPage);
   }
 
-  /// 머리 [공고 올리기] → 공고(무료)·광고(유료) 고르기(12-09 대표 승인 시안 post-choice — 맨 아래 '채용 홍보만 맡기기'가 안 보여서).
-  /// 공고가 하나도 없는 홈은 이미 두 카드라 이걸 안 쓴다.
+  /// 머리 [공고 올리기] → 바로 공고 쓰기. 12-09의 공고·광고 고르기 창은 12-14 리팩에서 없앰(광고 링크는 공고 첫 화면 아래).
   Future<void> _askPostOrAd() async {
-    final go = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      builder: (ctx) => AppSheetFrame(
-        title: '무엇을 할까요?',
-        closeButton: false,
-        body: Column(mainAxisSize: MainAxisSize.min, children: [
-          _choiceCard(
-            primary: true,
-            icon: Icons.description_outlined,
-            title: '공고 올리기',
-            sub: freeRemaining == null ? '알바생이 보고 지원해요' : '알바생이 보고 지원해요 · 이번 달 무료 $freeRemaining회',
-            onTap: () => Navigator.pop(ctx, 'post'),
-          ),
-          if (adEntryOn.value) ...[
-            const SizedBox(height: 10),
-            _choiceCard(
-              primary: false,
-              icon: Icons.campaign_outlined,
-              title: '광고 하기',
-              sub: '알바생 홈에 30일 동안 크게 보여요${_adPrice()}',
-              onTap: () => Navigator.pop(ctx, 'ad'),
-            ),
-          ],
-          const SizedBox(height: 8),
-          AppTextLink('어려우면 카톡으로 대신 올려 드려요 · 첫 1건 무료',
-              gray: true, onPressed: () => Navigator.pop(ctx, 'kakao')),
-        ]),
-      ),
-    );
-    if (!mounted) return;
-    ScreenAnalyticsService.instance.logEvent('client_post_choice', params: {'go': go ?? 'close'});
-    if (go == 'post') await _goToPostJobFlow();
-    if (go == 'ad') _openPromotion();
-    if (go == 'kakao') {
-      await launchUrl(Uri.parse(kakaoChannelChatUrl('app_post_choice')), mode: LaunchMode.externalApplication);
-    }
+    // 12-14 리팩: 고르기 창 없이 바로 공고 쓰기(시작 308번 중 첫 질문에서 46% 멈춤 — 앞 단계 하나 덜기). 광고·카톡은 첫 화면 아래
+    ScreenAnalyticsService.instance.logEvent('client_post_choice', params: {'go': 'post_direct'});
+    await _goToPostJobFlow();
   }
 
 
@@ -1828,6 +1514,19 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
       !job.publishAt!.isBefore(job.endDate!.add(const Duration(days: 1)));
 
   /// 고칠 공고가 있으면 홈 맨 위 한 장 — 아리·새 기능 안내 아래에 묻혀 있었다(12-05 디자인 점수 1번)
+  /// 공고 아래 작은 글자 링크 — 홍보 신청·안심기업 인증(12-14 리팩, 맨 위에서 내림)
+  Widget _buildMinorLinks() {
+    final links = [
+      if (adEntryOn.value) AppTextLink('채용 홍보 신청', onPressed: _openPromotion),
+      if (!isSafeCompany) AppTextLink('안심기업 인증 받기', onPressed: () => Navigator.pushNamed(context, '/edit_profile')),
+    ];
+    if (links.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+      child: Wrap(alignment: WrapAlignment.end, spacing: 4, children: links),
+    );
+  }
+
   Widget _buildFixFirst() {
     final bad = myJobs.where((j) => _isLive(j) && _publishTooLate(j)).toList();
     if (bad.isEmpty) return const SizedBox.shrink();
@@ -2006,14 +1705,14 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
         onRefresh: () async {
             await _fetchClientProfile();
           await _loadSummaryData();
-          await _loadBannerAds();
           await _loadMyJobs(page: currentPage);
         },
         child: CustomScrollView(
           slivers: [
             SliverToBoxAdapter(child: _buildFixFirst()),
-            SliverToBoxAdapter(child: _buildWhatsNew()),
-            if (adEntryOn.value) SliverToBoxAdapter(child: Align(
+            if (_homeToday) SliverToBoxAdapter(child: _buildTodoSection()),
+            if (!_homeToday) SliverToBoxAdapter(child: _buildWhatsNew()),
+            if (!_homeToday && adEntryOn.value) SliverToBoxAdapter(child: Align(
               alignment: Alignment.centerRight,
               child: Padding(
                 padding: const EdgeInsets.only(right: 12),
@@ -2028,7 +1727,12 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
               _buildEmptyJobsState(hasAnyJobs: myJobs.isNotEmpty)
             else ...[
               _jobCards(jobs.where(_isLive).toList()),
-              SliverToBoxAdapter(child: _buildTodoSection()),
+              if (!_homeToday) SliverToBoxAdapter(child: _buildTodoSection()),
+              // 12-14 리팩: 새 소식·홍보·안심기업은 공고 아래로(맨 위는 '오늘 할 일')
+              if (_homeToday) ...[
+                SliverToBoxAdapter(child: _buildWhatsNew()),
+                SliverToBoxAdapter(child: _buildMinorLinks()),
+              ],
               // 원더 배너 — 시안 2번 자리(모집 중 공고·할 일 다음). 10/29엔 맨 위였다
               const SliverToBoxAdapter(
                 child: AdBannerWidget(placement: 'app_home_owner', margin: EdgeInsets.fromLTRB(20, 18, 20, 0)),

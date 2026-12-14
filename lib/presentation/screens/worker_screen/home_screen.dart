@@ -13,9 +13,7 @@ import 'home_my_page_screen.dart';
 import '../../../config/constants.dart';
 import 'package:iljujob/data/services/promo_service.dart';
 import 'package:iljujob/data/models/promo_model.dart';
-import 'package:iljujob/data/services/ai_api.dart';
 import 'package:iljujob/data/services/authenticated_http_client.dart';
-import 'package:iljujob/widget/recommended_section.dart';
 import 'package:iljujob/config/app_theme.dart';
 import 'package:iljujob/widget/app_kit.dart';
 import 'package:iljujob/widget/app_ui.dart';
@@ -26,7 +24,6 @@ import 'package:iljujob/widget/push_permission.dart';
 import 'package:iljujob/widget/worker_consent_sheet.dart';
 import 'package:iljujob/data/services/ari_ask_service.dart';
 import 'package:iljujob/main.dart'; // sendFcmTokenUnified
-import '../../../widget/app_motion.dart';
 
 class HomeScreen extends StatefulWidget {
   final int initialTabIndex;
@@ -49,14 +46,13 @@ class _HomeScreenState extends State<HomeScreen> {
 
   bool _promoShownThisSession = false;
   late final PromoService promoService = PromoService(baseUrl);
-  late final AiApi _aiApi = AiApi(baseUrl);
 
   @override
   void initState() {
     super.initState();
     _selectedIndex = widget.initialTabIndex;
     _homeOpened = _selectedIndex == 2;
-    _homeMainScreen = HomeMainScreen(onAiRecommend: _openRecommendSheet);
+    _homeMainScreen = const HomeMainScreen();
     _initializeHomeScreen();
     WidgetsBinding.instance.addPostFrameCallback((_) => openPendingJobLink());
     // 앱이 켜져 있을 때 오는 푸시는 main.dart 가 한 번만 띄운다(탭하면 열 화면 정보 포함).
@@ -476,201 +472,6 @@ class _HomeScreenState extends State<HomeScreen> {
           badgeLabel: n > 0 ? (n > 99 ? '99+' : '$n') : null,
         );
       },
-    );
-  }
-
-  // ─────────────────────────────────────────────
-  // AI 추천 바텀시트
-  // ─────────────────────────────────────────────
-  Future<void> _openRecommendSheet() async {
-    if (!mounted) return;
-    await showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      useRootNavigator: false,
-      builder:
-          (ctx) => DraggableScrollableSheet(
-            expand: false,
-            initialChildSize: 0.85,
-            minChildSize: 0.55,
-            maxChildSize: 0.85,
-            builder:
-                (context, scrollController) => _RecommendSheet(
-                  api: _aiApi,
-                  scrollController: scrollController,
-                ),
-          ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────
-// AI 추천 시트 (기존 동일)
-// ─────────────────────────────────────────────
-class _RecommendSheet extends StatefulWidget {
-  final AiApi api;
-  final ScrollController? scrollController;
-  const _RecommendSheet({required this.api, this.scrollController});
-
-  @override
-  State<_RecommendSheet> createState() => _RecommendSheetState();
-}
-
-class _RecommendSheetState extends State<_RecommendSheet> {
-  int _reloadTick = 0;
-  final List<String> _chips = const [
-    '오늘 마감',
-    '초보 가능',
-    '단기/하루',
-    '주급',
-    '당일지급',
-    '인기 공고',
-  ];
-  final Set<String> _selected = {};
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      top: false,
-      child: CustomScrollView(
-        controller: widget.scrollController,
-        slivers: [
-          const SliverToBoxAdapter(child: AppSheetHandle()),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 8, 4),
-              child: Row(
-                children: [
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('AI 맞춤 추천', style: AppTextStyles.h2),
-                        SizedBox(height: 2),
-                        Text(
-                          '프로필과 위치를 기준으로 공고를 추천합니다.',
-                          style: AppTextStyles.body2,
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: '새로고침',
-                    onPressed: () => setState(() => _reloadTick++),
-                    icon: const Icon(Icons.refresh_rounded),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 6, 20, 10),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children:
-                    _chips.map((label) {
-                      final selected = _selected.contains(label);
-                      return GestureDetector(
-                        onTap:
-                            () => setState(() {
-                              selected
-                                  ? _selected.remove(label)
-                                  : _selected.add(label);
-                              _reloadTick++;
-                            }),
-                        child: AnimatedContainer(
-                          duration: AppMotion.fast,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
-                          ),
-                          // 고른 칩 = 파랑 채움, 안 고른 칩 = 회색 면(DESIGN '작은 칩은 파랑 채움')
-                          decoration: BoxDecoration(
-                            color:
-                                selected
-                                    ? AppColors.primary
-                                    : AppColors.bgMuted,
-                            borderRadius: BorderRadius.circular(AppRadius.full),
-                          ),
-                          child: Text(
-                            label,
-                            style: TextStyle(
-                              fontSize: AppFontSize.body2,
-                              fontWeight: FontWeight.w600,
-                              color:
-                                  selected
-                                      ? Colors.white
-                                      : AppColors.textPrimary,
-                            ),
-                          ),
-                        ),
-                      );
-                    }).toList(),
-              ),
-            ),
-          ),
-          SliverToBoxAdapter(
-            child: Container(
-              height: 1,
-              color: AppColors.borderSub,
-              margin: const EdgeInsets.only(bottom: 10),
-            ),
-          ),
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
-            sliver: SliverList(
-              delegate: SliverChildListDelegate([
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.bgMuted,
-                    borderRadius: BorderRadius.circular(AppRadius.md),
-                    border: Border.all(color: AppColors.border),
-                  ),
-                  child: const Row(
-                    children: [
-                      Icon(
-                        Icons.lightbulb_outline_rounded,
-                        size: 18,
-                        color: AppColors.primary,
-                      ),
-                      SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          '거리, 일정, 선호 조건, 최근 지원 이력을 반영합니다.',
-                          style: TextStyle(
-                            fontSize: AppFontSize.body2,
-                            color: AppColors.textPrimary,
-                            height: 1.2,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-                RecommendedSection(
-                  key: ValueKey('reco_${_reloadTick}_${_selected.join("|")}'),
-                  api: widget.api,
-                ),
-                const SizedBox(height: 12),
-                const Opacity(
-                  opacity: 0.55,
-                  child: Text(
-                    '추천 결과는 조건에 따라 달라질 수 있어요.',
-                    style: TextStyle(fontSize: AppFontSize.meta),
-                  ),
-                ),
-              ]),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

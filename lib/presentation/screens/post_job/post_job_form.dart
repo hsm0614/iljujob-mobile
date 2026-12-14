@@ -36,6 +36,8 @@ import 'package:iljujob/utils/date_ymd.dart';
 import 'package:iljujob/widget/picker_sheets.dart';
 import 'package:iljujob/utils/nationwide_hint.dart';
 import 'package:iljujob/utils/publish_timing.dart';
+import 'package:iljujob/widget/push_permission.dart' show isPushAllowed, requestPushPermission;
+import 'package:iljujob/data/services/ad_request_service.dart';
 import 'package:iljujob/config/job_categories.dart';
 import '../../../config/messages.dart';
 import 'package:uuid/uuid.dart';
@@ -65,8 +67,9 @@ const _qTitles = [
 ];
 // 부제는 정보가 있을 때만 — 버튼 글자('공고 제목을 입력해주세요')와 같은 말을 되풀이하던 것 정리
 // 화면에 보이는 질문. _qTitles는 이벤트 step_name이라 바꾸지 않는다(버전 사이 집계가 갈라진다)
+// 12-14 리팩: 0·1단계를 한 화면으로 합쳐 0단계 머리는 '무슨 일을' (1단계는 이제 거치지 않는다)
 const _qHeads = [
-  '어떤 사람을\n구하세요?',
+  '무슨 일을\n맡기실 건가요?',
   '무슨 일을\n맡기실 건가요?',
   '어디서\n일하나요?',
   '언제\n일하나요?',
@@ -75,7 +78,7 @@ const _qHeads = [
 ];
 // *별표* 사이는 진하게 (_subText)
 const _qSubs = [
-  '업종을 고르면 다음이 쉬워져요',
+  '고르면 제목이 만들어져요 · 1분이면 끝나요',
   '누르면 제목이 만들어져요. 여러 개 골라도 돼요',
   '알바생에게 *집에서 몇 km*인지 보여 줘요',
   '',
@@ -211,8 +214,8 @@ class _PostJobFormState extends State<PostJobForm>
     if (_canNext) return '다음';
     switch (_q) {
       case 0:
-        return '업종을 골라 주세요';
       case 1:
+        if (_major.isEmpty) return '업종을 골라 주세요';
         return _category.isEmpty ? '하는 일을 골라 주세요' : '공고 제목을 적어 주세요';
       case 2:
         return '근무지를 입력해주세요';
@@ -229,9 +232,8 @@ class _PostJobFormState extends State<PostJobForm>
   bool get _canNext {
     switch (_q) {
       case 0:
-        return _major.isNotEmpty;
       case 1:
-        return _category.isNotEmpty && _title.trim().isNotEmpty;
+        return _major.isNotEmpty && _category.isNotEmpty && _title.trim().isNotEmpty;
       case 2:
         return _location.isNotEmpty;
       case 3:
@@ -353,9 +355,13 @@ class _PostJobFormState extends State<PostJobForm>
       _onPreview();
       return;
     }
+    // 12-14 리팩: 0단계가 1단계(하는 일·제목)까지 받는다 — 1단계 완료도 같이 남겨 퍼널 집계를 잇는다
+    if (_q == 0) {
+      _trackPost(_jobPostStepEvents[1], properties: {'step': 1, 'step_name': _qTitles[1], 'pay_type': _payType, 'is_short_term': _isShortTerm, 'merged': true});
+    }
     await _fadeCtrl.reverse();
     setState(() {
-      _q++;
+      _q += _q == 0 ? 2 : 1;
       if (_q == _totalQ - 1) _autoFillDescription();
     });
     _scheduleDraftSave();
@@ -370,7 +376,7 @@ class _PostJobFormState extends State<PostJobForm>
       return;
     }
     await _fadeCtrl.reverse();
-    setState(() => _q--);
+    setState(() => _q -= _q == 2 ? 2 : 1);
     _scheduleDraftSave();
     _fadeCtrl.forward();
     _scrollToCurrent();
@@ -938,6 +944,9 @@ class _PostJobFormState extends State<PostJobForm>
       // 공개 시각은 올리기 화면과 같은 계산으로 — 'now+12시간'을 '오늘 HH:MM'으로 써서 저녁에 올리면 날짜가 틀렸다
       final nowKst = kstNow();
       final etaStr = kstWhenLabel(freePublishAt(nowKst), nowKst);
+      // 12-14 리팩 행동 유도: 알림이 꺼져 있으면 '지원 오면 알려 드릴게요'가 거짓이 된다 — 켜기 버튼을 앞에
+      final pushOff = userType == 'client' && !await isPushAllowed();
+      if (!mounted) return;
       await showModalBottomSheet(
         context: context,
       isScrollControlled: true,
@@ -1000,6 +1009,15 @@ class _PostJobFormState extends State<PostJobForm>
                     textAlign: TextAlign.center,
                     style: AppTextStyles.body1.copyWith(color: AppColors.textSecondary),
                   ),
+                  // 첫 지원까지 중앙값 약 22시간(12-14 Codex 퍼널) — 기다릴 시간을 미리 말해 '왜 안 와?' 이탈을 줄인다
+                  if (!isUrgent) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      pushOff ? '첫 지원은 보통 하루 안에 와요 · 지금은 알림이 꺼져 있어요' : '첫 지원은 보통 하루 안에 와요',
+                      textAlign: TextAlign.center,
+                      style: AppTextStyles.body2,
+                    ),
+                  ],
                 ],
               ),
               bottom: Column(
@@ -1031,6 +1049,15 @@ class _PostJobFormState extends State<PostJobForm>
                       child: Text(isUrgent ? '긴급 호출 발송하기' : '내 공고 보러가기'),
                     ),
                   ),
+                  if (pushOff) ...[
+                    const SizedBox(height: 8),
+                    AppGrayButton(
+                      label: '지원 알림 켜기',
+                      icon: Icons.notifications_active_outlined,
+                      height: 52,
+                      onPressed: () => requestPushPermission(source: 'post_done'),
+                    ),
+                  ],
                   // 공고 퍼뜨리기(#462) — 공개된 공고만. 등록 완료 시트 위에 열고, 닫으면 이 시트로 돌아온다
                   if (!isDelayed && jobId != null && userType == 'client') ...[
                     const SizedBox(height: 8),
@@ -1497,6 +1524,7 @@ class _PostJobFormState extends State<PostJobForm>
       if (!mounted) return;
       setState(() {
         _q = (d['q'] as int? ?? 0).clamp(0, _totalQ - 1);
+        if (_q == 1) _q = 0;
         _title = d['title']?.toString() ?? '';
         _titleCtrl.text = _title;
         _category = d['category']?.toString() ?? '';
@@ -1679,6 +1707,7 @@ class _PostJobFormState extends State<PostJobForm>
   }
 
   Future<void> _goToStep(int i) async {
+    if (i == 1) i = 0; // 12-14 리팩: 하는 일·제목은 0단계 화면에
     FocusManager.instance.primaryFocus?.unfocus();
     await _fadeCtrl.reverse();
     setState(() => _q = i);
@@ -1741,14 +1770,14 @@ class _PostJobFormState extends State<PostJobForm>
                 Expanded(
                   child: Row(
                     children: [
-                      for (var i = 0; i < _totalQ; i++) ...[
+                      for (var i = 0; i < _totalQ - 1; i++) ...[
                         if (i > 0) const SizedBox(width: 4),
                         Expanded(
                           child: AnimatedContainer(
                             duration: AppMotion.fast,
                             height: 4,
                             decoration: BoxDecoration(
-                              color: i <= _q ? AppColors.primary : AppColors.border,
+                              color: i <= (_q == 0 ? 0 : _q - 1) ? AppColors.primary : AppColors.border,
                               borderRadius: BorderRadius.circular(2),
                             ),
                           ),
@@ -1759,7 +1788,7 @@ class _PostJobFormState extends State<PostJobForm>
                 ),
                 SizedBox(
                   width: 52,
-                  child: Text('${_q + 1}/$_totalQ',
+                  child: Text('${_q == 0 ? 1 : _q}/${_totalQ - 1}',
                       textAlign: TextAlign.center, style: AppTextStyles.body2.copyWith(fontWeight: FontWeight.w600)),
                 ),
               ],
@@ -2050,7 +2079,11 @@ class _PostJobFormState extends State<PostJobForm>
         ),
       ),
       ],
-      // '채용 홍보만 맡기기' 줄은 홈 [공고 올리기] 고르기 창의 '광고 하기'로 옮김(12-09)
+      // '채용 홍보만 맡기기' — 12-09엔 홈 고르기 창에 있었는데 12-14 리팩에서 그 창을 없애고 여기 글자 링크로
+      if (adEntryOn.value) ...[
+        const SizedBox(height: 4),
+        Center(child: AppTextLink('공고 대신 광고만 하고 싶어요', gray: true, onPressed: () => openAds(Navigator.of(context)))),
+      ],
     ];
 
   Widget _recentJobCard(Map<String, dynamic> j) {
@@ -2220,7 +2253,12 @@ class _PostJobFormState extends State<PostJobForm>
               _catTile(cat, picked == cat.name),
           ],
         ),
-        ..._startHelpers(),
+        // 12-14 리팩: 업종을 고르면 같은 화면 아래에 하는 일·제목(예전 2단계)
+        if (picked.isNotEmpty) ...[
+          const SizedBox(height: 24),
+          _buildQ0(),
+        ] else
+          ..._startHelpers(),
       ],
     );
   }

@@ -138,22 +138,26 @@ class JobActionsSheet extends StatelessWidget {
               child: AppPrimaryButton(height: 48, label: p.$1, onPressed: () => pop(p.$2)),
             ),
           const SizedBox(height: 6),
+          // 12-14 리팩: 11줄 → 자주 쓰는 4줄 + '더 보기'. 지원 0명 모집 중이면 '공고 살리기'가 맨 위
+          if (!isClosed && job.applicantCount == 0) row(AppColorIcon.rescue, '공고 살리기', 'rescue'),
           row(AppColorIcon.applicants, '지원자 보기', 'applicants',
               trailing: Text('${job.applicantCount}명', style: _valueStyle)),
           if (!isClosed)
             row(AppColorIcon.edit, '공고 수정', 'edit')
           else
             row(AppColorIcon.detail, '공고 보기', 'detail'),
-          row(AppColorIcon.regulars, '단골 다시 부르기', 'regulars'),
           if (!isClosed && !reserved) row(AppColorIcon.share, '공고 퍼뜨리기', 'share'),
-          if (!isClosed) row(AppColorIcon.rescue, '공고 살리기', 'rescue'),
-          // 쓸 수 있는지는 서버가 판단(막히면 안내 문구). 스위치 모양이지만 누르면 줄과 같이 바로 켜고 끈다
-          if (!isClosed)
-            row(AppColorIcon.aiReply, 'AI 응대', 'ai-reply',
-                trailing: IgnorePointer(child: Switch(value: job.aiReplyOn, onChanged: (_) {}))),
-          if (!isClosed) row(AppColorIcon.recommend, '맞춤 인재 추천', 'recommend', trailing: subBadge),
-          row(AppColorIcon.insight, '공고 인사이트', 'insight', trailing: subBadge),
-          row(AppColorIcon.wage, '임금 리포트', 'wage'),
+          _More(children: [
+            row(AppColorIcon.regulars, '단골 다시 부르기', 'regulars'),
+            if (!isClosed && job.applicantCount > 0) row(AppColorIcon.rescue, '공고 살리기', 'rescue'),
+            // 쓸 수 있는지는 서버가 판단(막히면 안내 문구). 스위치 모양이지만 누르면 줄과 같이 바로 켜고 끈다
+            if (!isClosed)
+              row(AppColorIcon.aiReply, 'AI 응대', 'ai-reply',
+                  trailing: IgnorePointer(child: Switch(value: job.aiReplyOn, onChanged: (_) {}))),
+            if (!isClosed) row(AppColorIcon.recommend, '맞춤 인재 추천', 'recommend', trailing: subBadge),
+            row(AppColorIcon.insight, '공고 인사이트', 'insight', trailing: subBadge),
+            row(AppColorIcon.wage, '임금 리포트', 'wage'),
+          ]),
           const SizedBox(height: 6),
           const ColoredBox(color: AppColors.bgPage, child: SizedBox(height: 8)),
           InkWell(
@@ -164,6 +168,35 @@ class JobActionsSheet extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// '더 보기' — 누르면 아래 줄들이 펼쳐진다
+class _More extends StatefulWidget {
+  final List<Widget> children;
+  const _More({required this.children});
+  @override
+  State<_More> createState() => _MoreState();
+}
+
+class _MoreState extends State<_More> {
+  bool _open = false;
+  @override
+  Widget build(BuildContext context) {
+    if (_open) return Column(mainAxisSize: MainAxisSize.min, children: widget.children);
+    return InkWell(
+      onTap: () => setState(() => _open = true),
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 52),
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: const Row(children: [
+          Expanded(child: Text('더 보기', style: TextStyle(fontSize: AppFontSize.buttonLg, fontWeight: FontWeight.w500, color: AppColors.textSecondary))),
+          Text('단골·AI 응대·인사이트', style: TextStyle(fontSize: AppFontSize.body2, color: AppColors.textTertiary)),
+          SizedBox(width: 4),
+          Icon(Icons.expand_more_rounded, size: 22, color: AppColors.textTertiary),
+        ]),
       ),
     );
   }

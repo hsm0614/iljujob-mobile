@@ -41,9 +41,8 @@ import 'home_nudges.dart';
 import 'package:iljujob/data/services/ai_consent.dart';
 
 class HomeMainScreen extends StatefulWidget {
-  final VoidCallback? onAiRecommend;
 
-  const HomeMainScreen({super.key, this.onAiRecommend});
+  const HomeMainScreen({super.key});
 
   @override
   State<HomeMainScreen> createState() => _HomeMainScreenState();
