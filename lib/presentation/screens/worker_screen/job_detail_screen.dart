@@ -52,7 +52,12 @@ class JobDetailScreen extends StatefulWidget {
   /// (로그인·마감·차단·정지·외부 신청 판단을 한 곳에서만 한다)
   final bool autoApply;
 
-  const JobDetailScreen({super.key, required this.job, this.autoApply = false});
+  /// 어디서 열렸나(12-14 노출 분석 1508): push·list·search·share·ari·other. 서버 job_view_events
+  final String source;
+  /// 푸시로 열렸으면 FCM data의 campaign
+  final String? campaign;
+
+  const JobDetailScreen({super.key, required this.job, this.autoApply = false, this.source = 'other', this.campaign});
 
   /// 비로그인 '지원하기' → 가입 후 돌아올 공고 id (HomeScreen 이 읽고 지운다)
   static const pendingApplyJobKey = 'pending_apply_job_id';
@@ -770,8 +775,9 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
 
   Future<void> _incrementViewCount() async {
     try {
-      final response = await http.post(
+      final response = await AuthenticatedHttpClient.postJson(
         Uri.parse('$baseUrl/api/job/${widget.job.id}/increment-view'),
+        body: {'source': widget.source, 'campaign': widget.campaign},
       );
       if (response.statusCode != 200) {
         print('❌ 조회수 증가 실패: ${response.statusCode}');

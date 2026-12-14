@@ -696,7 +696,7 @@ Future<void> _handleJobNotification(RemoteMessage message) async {
   if (job == null) return;
 
   navigatorKey.currentState?.push(
-    MaterialPageRoute(builder: (_) => JobDetailScreen(job: job)),
+    MaterialPageRoute(builder: (_) => JobDetailScreen(job: job, source: 'push', campaign: message.data['campaign']?.toString())),
   );
 }
 
@@ -768,7 +768,7 @@ Future<void> _openJobLink(Uri uri) async {
     return;
   }
   navigatorKey.currentState?.push(
-    MaterialPageRoute(builder: (_) => JobDetailScreen(job: job)),
+    MaterialPageRoute(builder: (_) => JobDetailScreen(job: job, source: 'share')),
   );
 }
 
@@ -855,7 +855,8 @@ Future<void> _handleInitialMessage(
         final job = await JobService.fetchJobByIdWithToken(jobId, token);
         if (job != null) {
           navigator.push(
-            MaterialPageRoute(builder: (_) => JobDetailScreen(job: job)),
+            MaterialPageRoute(builder: (_) => JobDetailScreen(job: job, source: 'push',
+                campaign: initialMessage.data['campaign']?.toString())),
           );
         }
       }

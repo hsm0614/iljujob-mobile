@@ -561,7 +561,8 @@ class _HomeMainScreenState extends State<HomeMainScreen>
     await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => JobDetailScreen(job: job, autoApply: autoApply),
+        builder: (_) => JobDetailScreen(job: job, autoApply: autoApply,
+            source: _searchController.text.trim().isEmpty ? 'list' : 'search'),
       ),
     );
     // 상세에서 지원·관심 저장했을 수 있다 — 돌아오면 '지원 완료'·하트를 맞춘다

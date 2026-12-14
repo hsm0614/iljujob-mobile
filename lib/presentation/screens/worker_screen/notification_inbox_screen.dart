@@ -44,7 +44,7 @@ class _NotificationInboxScreenState extends State<NotificationInboxScreen> {
       if (!mounted) return;
       Navigator.push(
         context,
-        MaterialPageRoute(builder: (_) => JobDetailScreen(job: job)),
+        MaterialPageRoute(builder: (_) => JobDetailScreen(job: job, source: 'push')),
       );
     } catch (_) {
       if (!mounted) return;

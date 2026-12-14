@@ -117,7 +117,7 @@ void ariOpenRoute(BuildContext context, String route, Map<String, dynamic> args,
     if (id == null) return;
     () async {
       final job = await JobService.fetchJobByIdWithToken(id, await AuthenticatedHttpClient.accessToken());
-      if (job != null) nav.push(MaterialPageRoute(builder: (_) => JobDetailScreen(job: job)));
+      if (job != null) nav.push(MaterialPageRoute(builder: (_) => JobDetailScreen(job: job, source: 'ari')));
     }();
     return;
   }

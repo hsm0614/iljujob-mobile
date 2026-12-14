@@ -140,6 +140,10 @@ class _PostJobFormState extends State<PostJobForm>
   String _majorCat = '';
   String _location = '', _locationCity = '';
   double _lat = 0, _lng = 0;
+  // 12-14 제품 1508: 근무지 5km 안 30일 활동 알바생(GET /api/job/nearby-workers). few=10명 미만
+  int? _nearby;
+  bool _nearbyFew = false, _fewAsked = false;
+  String _nearbyKey = '';
 
   // 추가 근무지. 한 공고를 여러 지역에 노출한다(예: 스타필드 고양·수원·제주).
   // 주 근무지(_location/_lat/_lng)는 여기 포함하지 않는다 — 서버도 같은 구분이다.
@@ -1152,7 +1156,55 @@ class _PostJobFormState extends State<PostJobForm>
     // 미리보기 화면 → 등록 방식 시트(2화면)를 '확인하고 올리기' 한 화면으로 합쳤다(2026-10).
     // 퍼널 이벤트는 그대로 둘 다 남긴다(preview_view → publish_options_view 연속성).
     _trackPost('job_post_preview_view');
+    if (_nearbyFew && !_fewAsked) {
+      _fewAsked = true;
+      _askFewNearby();
+      return;
+    }
     _showPublishSheet();
+  }
+
+  Future<void> _loadNearby() async {
+    final key = '$_lat,$_lng';
+    if (_lat == 0 || _lng == 0 || key == _nearbyKey) return;
+    _nearbyKey = key;
+    try {
+      final r = await AuthenticatedHttpClient.get(Uri.parse('$baseUrl/api/job/nearby-workers?lat=$_lat&lng=$_lng'));
+      if (r.statusCode != 200 || !mounted || key != _nearbyKey) return;
+      final d = jsonDecode(r.body) as Map<String, dynamic>;
+      setState(() {
+        _nearby = (d['count'] as num?)?.toInt();
+        _nearbyFew = d['few'] == true;
+      });
+    } catch (_) {}
+  }
+
+  /// 근처 알바생이 적을 때 올리기 전에 한 번 — 선택지 셋(결과 약속 문구·반경 넓히기 없음, 제품 12-14)
+  Future<void> _askFewNearby() async {
+    _trackPost('job_post_few_nearby_view', properties: {'count': _nearby});
+    Widget row(String title, String? sub, String v) => AppRow(
+          title: title,
+          subtitle: sub,
+          chevron: true,
+          onTap: () => Navigator.pop(context, v),
+        );
+    final pick = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => AppSheetFrame(
+        title: '이 근처는 알바생이 적어\n지원이 늦을 수 있어요',
+        subtitle: '근처 5km 안 최근 활동 알바생 ${_nearby ?? 0}명',
+        body: Column(mainAxisSize: MainAxisSize.min, children: [
+          row('급여·교통비 다시 보기', null, 'pay'),
+          row('바로 공개', '30km 안 목록 맨 위 최대 3일', 'instant'),
+          row('그래도 올리기', null, 'go'),
+        ]),
+      ),
+    );
+    if (!mounted || pick == null) return;
+    _trackPost('job_post_few_nearby_pick', properties: {'pick': pick, 'count': _nearby});
+    if (pick == 'pay') return _goToStep(4);
+    _showPublishSheet(choice: pick == 'instant' ? 'instant' : null);
   }
 
   /// 전체 화면 미리보기(구직자 상세 모양) — '확인하고 올리기'에서 링크로만 연다
@@ -1285,7 +1337,7 @@ class _PostJobFormState extends State<PostJobForm>
 
   /// 게시 방법 바텀시트(가격 V4 시안 1a·1b·2a·2b). 결제도 이 안에서 한다.
   /// [freeLimitHit] — 서버가 무료 한도로 막아 다시 여는 경우(2a/2b로 연다)
-  Future<void> _showPublishSheet({bool freeLimitHit = false}) async {
+  Future<void> _showPublishSheet({bool freeLimitHit = false, String? choice}) async {
     _trackPost('job_post_publish_options_view');
 
     // 조회를 시트 앞에서 await하면 최대 8초+ 먹통이 된다(C2).
@@ -1311,7 +1363,7 @@ class _PostJobFormState extends State<PostJobForm>
                 const AppSheetHandle(),
                 Expanded(
                   child: _PublishSheet(
-            initialChoice: widget.workSlot?['choice'],
+            initialChoice: choice ?? widget.workSlot?['choice'],
             header: _publishHeader(ctx),
             workStartKst:
                 _isShortTerm && _startDate != null
@@ -2718,6 +2770,19 @@ class _PostJobFormState extends State<PostJobForm>
       if (_lat != 0 && _lng != 0) ...[
         const SizedBox(height: 12),
         JobMapPreview(lat: _lat, lng: _lng, height: 168),
+        Builder(builder: (_) {
+          WidgetsBinding.instance.addPostFrameCallback((_) => _loadNearby());
+          if (_nearby == null) return const SizedBox.shrink();
+          return Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              _nearbyFew
+                  ? '근처 5km 활동 알바생 $_nearby명 · 이 근처는 알바생이 적어 지원이 늦을 수 있어요'
+                  : '근처 5km 활동 알바생 $_nearby명',
+              style: AppTextStyles.body2.copyWith(color: AppColors.textSecondary),
+            ),
+          );
+        }),
       ],
       if (_location.isNotEmpty) ...[
         const SizedBox(height: 20),
