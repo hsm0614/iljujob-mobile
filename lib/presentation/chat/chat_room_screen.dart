@@ -1706,41 +1706,24 @@ class _ChatRoomViewState extends State<ChatRoomView> {
                                         onPressed: ctrl.inputEnabled
                                             ? () async {
                                                 _inputFocusNode.unfocus();
-                                                final photo =
-                                                    await showAppChoiceSheet(
-                                                      context,
-                                                      title: '무엇을 보낼까요?',
-                                                      child: Row(
-                                                        mainAxisAlignment:
-                                                            MainAxisAlignment
-                                                                .spaceAround,
-                                                        children: [
-                                                          const Icon(
-                                                            Icons
-                                                                .image_outlined,
-                                                            color: AppColors
-                                                                .textSecondary,
-                                                          ),
-                                                          if (ctrl.userType ==
-                                                              'client')
-                                                            const Icon(
-                                                              Icons
-                                                                  .phone_outlined,
-                                                              color: AppColors
-                                                                  .textSecondary,
-                                                            ),
-                                                        ],
-                                                      ),
-                                                      confirmLabel: '사진 보내기',
-                                                      cancelLabel:
-                                                          ctrl.userType ==
-                                                              'client'
-                                                          ? '내 번호 보내기'
-                                                          : null,
-                                                    );
-                                                if (!mounted || photo == null)
-                                                  return;
-                                                if (photo) {
+                                                // 12-15 대표 "플러스 누르면 개별로인데 뭔지 모르겠어": 아이콘 줄과 버튼이 따로 놀았다 → 이름 붙은 줄 하나씩
+                                                final pick = await showModalBottomSheet<String>(
+                                                  context: context,
+                                                  builder: (sheet) => AppSheetFrame(
+                                                    title: '무엇을 보낼까요?',
+                                                    bodyPadding: const EdgeInsets.fromLTRB(0, 4, 0, 24),
+                                                    body: Column(
+                                                      mainAxisSize: MainAxisSize.min,
+                                                      children: [
+                                                        AppSheetTile(icon: Icons.image_outlined, title: '사진 보내기', onTap: () => Navigator.pop(sheet, 'photo')),
+                                                        if (ctrl.userType == 'client')
+                                                          AppSheetTile(icon: Icons.phone_outlined, title: '내 번호 보내기', subtitle: '알바생이 바로 전화할 수 있어요', onTap: () => Navigator.pop(sheet, 'phone')),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                );
+                                                if (!mounted || pick == null) return;
+                                                if (pick == 'photo') {
                                                   _pickAndSendImage(ctrl);
                                                 } else {
                                                   _sharePhone(ctrl);
