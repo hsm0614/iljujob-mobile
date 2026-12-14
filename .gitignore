@@ -67,3 +67,7 @@ node_modules
 .claude/
 
 plugins/portone_flutter/**/.gradle/
+
+# 12-15 보안 점검: 키 파일은 공개 저장소에 올리지 않는다
+.codex-outfind-ssh*
+server.key
