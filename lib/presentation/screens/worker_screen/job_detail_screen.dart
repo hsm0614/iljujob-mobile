@@ -75,6 +75,9 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
   int? myUserId;
   bool isBlocked = false;
   double? _distanceMeters;
+  // 리팩 1단계 행동 유도(12-14): 사장님 첫 답 중간값(분, 서버가 답 절반 이상·3건 이상일 때만) · 지원 직후 비슷한 공고
+  int? _ownerReplyMin;
+  List<Job> _similarJobs = const [];
   // 근무지가 여러 곳이면 내 위치에서 가장 가까운 곳 — 목록과 같은 지점(교차 검토 #6)
   JobLocation? _site;
   String? _nearStationName;
@@ -238,6 +241,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
     // 알림 권한은 여기서 묻지 않는다 — 상세 2초 뒤 시트가 지원 버튼을 가렸다(#410).
     // 구직자 홈 첫 진입과 지원 직후(maybeShowFirstApplyPushPrimer)에서 묻는다.
     _loadLocationContext();
+    _loadOwnerReplySpeed();
     _loadNearbyJobs();
     final jobId = int.tryParse(widget.job.id.toString());
     if (jobId != null) {
@@ -564,6 +568,105 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
     });
   }
 
+  Future<void> _loadOwnerReplySpeed() async {
+    try {
+      final r = await http.get(Uri.parse('$baseUrl/api/job/${widget.job.id}'));
+      if (r.statusCode != 200 || !mounted) return;
+      final v = (jsonDecode(r.body) as Map)['owner_reply_minutes'];
+      if (v is num) setState(() => _ownerReplyMin = v.toInt());
+    } catch (_) {}
+  }
+
+  Future<void> _loadSimilarJobs() async {
+    try {
+      final r = await AuthenticatedHttpClient.get(Uri.parse('$baseUrl/api/job/${widget.job.id}/similar'));
+      if (r.statusCode != 200 || !mounted) return;
+      final list = (jsonDecode(r.body) as List).whereType<Map<String, dynamic>>().map(Job.fromJson).toList();
+      setState(() => _similarJobs = list);
+    } catch (_) {}
+  }
+
+  /// '보통 40분 안에' — 하루 넘게 걸리는 가게는 이유가 아니라 보이지 않는다
+  String? get _replyText {
+    final m = _ownerReplyMin;
+    if (m == null || m > 24 * 60) return null;
+    if (m < 60) return '이 사장님은 보통 ${m < 10 ? 10 : (m / 10).ceil() * 10}분 안에 답해요';
+    return '이 사장님은 보통 ${(m / 60).ceil()}시간 안에 답해요';
+  }
+
+  /// 지원 버튼 위 '여기 지원하면' — 있는 정보만, 두 줄 이상일 때만
+  Widget _buildApplyReasons() {
+    if (_isOwner || userType != 'worker' || hasApplied || isClosed) return const SizedBox.shrink();
+    final m = _distanceMeters;
+    final exp = widget.job.expiresAt;
+    final days = exp == null ? null : exp.difference(DateTime.now().toUtc()).inHours / 24;
+    final lines = <(IconData, String)>[
+      if (_replyText case final t?) (Icons.bolt_rounded, t),
+      if (m != null && m <= 10000) (Icons.place_outlined, '지금 위치에서 ${m >= 1000 ? '${(m / 1000).toStringAsFixed(1)}km' : '${m.round()}m'}'),
+      if (days != null && days > 0 && days <= 14) (Icons.hourglass_bottom_rounded, days < 1 ? '오늘 모집 마감' : '모집 ${days.ceil()}일 남음'),
+    ];
+    if (lines.length < 2) return const SizedBox.shrink();
+    // 머리 카드(흰 면) 바로 아래에 이어 붙인다 — 회색 띠 위에 뜨지 않게 흰 면으로 감싼다
+    return Container(
+      color: AppColors.bgCard,
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+        decoration: BoxDecoration(color: AppColors.bgSoft, borderRadius: BorderRadius.circular(AppRadius.md)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('여기 지원하면', style: AppTextStyles.body2.copyWith(fontWeight: FontWeight.w600)),
+            const SizedBox(height: 6),
+            for (final (icon, text) in lines)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: Row(children: [
+                  Icon(icon, size: 18, color: AppColors.textSecondary),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(text, style: AppTextStyles.body1)),
+                ]),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 지원 직후 — 비슷한 공고 최대 2개(서버가 이미 지원한 곳은 뺀다)
+  Widget _buildSimilarAfterApply() {
+    if (!hasApplied || _similarJobs.isEmpty) return const SizedBox.shrink();
+    return Container(
+      color: AppColors.bgCard,
+      padding: const EdgeInsets.only(top: 20, bottom: 8),
+      margin: const EdgeInsets.only(top: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 20),
+            child: Text('비슷한 공고도 같이 넣어 볼까요?', style: AppTextStyles.h3),
+          ),
+          for (final (i, job) in _similarJobs.indexed)
+            JobListTile(
+              pay: formatJobPay(job.pay, job.payType),
+              payType: job.payType,
+              negotiablePay: isNegotiablePayType(job.payType),
+              title: job.title,
+              schedule: job.workingHours,
+              location: (job.company ?? '').trim().isNotEmpty ? job.company!.trim() : job.location.split(RegExp(r'\s+')).take(3).join(' '),
+              category: job.category,
+              divider: i < _similarJobs.length - 1,
+              onTap: () {
+                ScreenAnalyticsService.instance.logEvent('similar_after_apply_tap', params: {'jobId': job.id, 'from_job_id': widget.job.id});
+                Navigator.push(context, MaterialPageRoute(builder: (_) => JobDetailScreen(job: job)));
+              },
+            ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _fetchApplicantCount() async {
     try {
       final response = await http.get(
@@ -826,6 +929,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
         await _fetchApplicantCount();
         if (!mounted) return;
         setState(() => hasApplied = true);
+        _loadSimilarJobs();
 
         // 지원 직후 알림 권한 점검 — 꺼져 있으면 사장님 답장을 놓친다.
         if (mounted) {
@@ -840,7 +944,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
         if (roomId != null) {
           final profile = await profileRequest;
           if (!mounted) return;
-          final choice = await showJobApplyDone(context, incomplete: profile?.next != null);
+          final choice = await showJobApplyDone(context, incomplete: profile?.next != null, replyText: _replyText);
           if (!mounted || choice == null) return;
           if (choice == 'secondary') {
             Navigator.pushNamed(context, '/edit_profile_worker');
@@ -1387,6 +1491,8 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                       baseUrl: baseUrl,
                     ),
                   _buildHeaderCard(postedLabel, postedUtc),
+                  _buildApplyReasons(),
+                  _buildSimilarAfterApply(),
                   const SizedBox(height: 8),
                   _buildJobCoreSection(),
                   if (widget.job.lat != 0 && widget.job.lng != 0) ...[
@@ -2309,11 +2415,11 @@ Future<bool?> showJobApplyConfirm(
   );
 }
 
-Future<String?> showJobApplyDone(BuildContext context, {required bool incomplete}) => showAppSuccess(
+Future<String?> showJobApplyDone(BuildContext context, {required bool incomplete, String? replyText}) => showAppSuccess(
   context,
-  // 윙크 일주이 톡 (12-07 알바생 순간들)
+  // 윙크 일주이 톡 (12-07 알바생 순간들) · 답 예상 한 줄(12-14 리팩 1단계)
   title: '사장님께 전했어요!',
-  message: '답이 오면 바로 알려 드릴게요.',
+  message: replyText == null ? '답이 오면 바로 알려 드릴게요.' : '$replyText.\n답이 오면 바로 알려 드릴게요.',
   mood: IljuiMood.wink,
   motion: IljuiMotion.pop,
   primaryLabel: '사장님에게 메시지 보내기',
