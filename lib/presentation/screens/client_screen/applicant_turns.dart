@@ -276,7 +276,6 @@ class _TurnBoardState extends State<_TurnBoard> {
 
   Widget row(_Person person, {bool divider = false}) {
     final a = person.target.$1;
-    final facts = factLine(a);
     Widget? trailing;
     switch (tab) {
       case _Turn.reply:
@@ -375,8 +374,17 @@ class _TurnBoardState extends State<_TurnBoard> {
                     ),
                   // 사장님이 먼저 보는 사실 한 줄(12-12 이력서): 요일·경력·기간·보건증 — 모든 칸에서
                   ApplicantFactsLine(a.facts),
-                  if (tab == _Turn.decide && facts != null)
-                    Text(facts, style: KitText.meta),
+                  // 알약에 없는 것 한 줄(12-14, 서버 facts.line): 우리 가게 근무·노쇼·취소·거리·시간대. 없으면 안 그린다
+                  if (a.facts?['line'] case final String line)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        line,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: KitText.meta,
+                      ),
+                    ),
                 ],
               ),
             ),
