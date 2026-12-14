@@ -113,7 +113,9 @@ class _JobPreviewDetailScreenState extends State<JobPreviewDetailScreen> {
 
     // ── 품질 점수 + 급여 인사이트 병렬 호출 ──
     // _loadInsights() 에서
-    final results = await Future.wait([
+    final List<Object?> results;
+    try {
+      results = await Future.wait<Object?>([
       JobInsightService.getQualityScore(
         title: widget.title,
         category: widget.category,
@@ -130,6 +132,10 @@ class _JobPreviewDetailScreenState extends State<JobPreviewDetailScreen> {
         hours: hours,
       ),
     ]);
+    } catch (_) {
+      if (mounted) setState(() => _loading = false); // 참고 정보라 실패해도 미리보기는 그대로
+      return;
+    }
     if (mounted) {
       setState(() {
         _quality = results[0] as QualityScore?;

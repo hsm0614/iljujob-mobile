@@ -248,9 +248,9 @@ class _PromotionRequestScreenState extends State<PromotionRequestScreen> {
   }
 
   Future<void> _pickImage() async {
-    final x = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 2400);
-    if (x == null) return;
     try {
+      final x = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 2400);
+      if (x == null) return;
       final png = await adPhotoBanner(await x.readAsBytes());
       if (mounted) setState(() => (_image = png, _error = null));
     } catch (_) {
@@ -326,6 +326,7 @@ class _PromotionRequestScreenState extends State<PromotionRequestScreen> {
   }
 
   Future<void> _submit() async {
+    if (_busy) return;
     final p = _problem(1) ?? _problem(2);
     if (p != null) return setState(() => _error = p);
     setState(() => (_busy = true, _error = null));

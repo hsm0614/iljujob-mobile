@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:iljujob/utils/condition_guard.dart' show minWageOn;
 import 'package:iljujob/widget/app_ui.dart';
@@ -154,6 +155,7 @@ class _EditJobScreenState extends State<EditJobScreen> {
   Future<void> _load() async {
     try {
       final job = await JobService.fetchJobById(jobId);
+      if (!mounted) return;
 
       setState(() {
         _title.text = job.title.toString();
@@ -201,17 +203,27 @@ class _EditJobScreenState extends State<EditJobScreen> {
 
   // ===================== Images =====================
   Future<void> _pickImages() async {
-    final picker = ImagePicker();
-    final pickedList = await picker.pickMultiImage(
-      imageQuality: 85,
-      maxWidth: 1600,
-      maxHeight: 1600,
-    );
-    if (pickedList.isNotEmpty) {
-      setState(() {
-        newImages.addAll(pickedList.map((x) => File(x.path)));
-        if (newImages.length > 10) newImages = newImages.sublist(0, 10);
-      });
+    final List<XFile> pickedList;
+    try {
+      pickedList = await ImagePicker().pickMultiImage(
+        imageQuality: 85,
+        maxWidth: 1600,
+        maxHeight: 1600,
+      );
+    } catch (e) {
+      debugPrint('image pick failed: $e');
+      if (mounted) _showError('사진을 불러오지 못했어요.\n설정에서 사진 접근을 허용했는지 확인해 주세요.');
+      return;
+    }
+    if (!mounted || pickedList.isEmpty) return;
+    // 올라가 있는 사진까지 합쳐서 10장까지
+    final room = 10 - existingImageUrls.length;
+    setState(() {
+      newImages.addAll(pickedList.map((x) => File(x.path)));
+      if (newImages.length > room) newImages = newImages.sublist(0, room < 0 ? 0 : room);
+    });
+    if (existingImageUrls.length + pickedList.length > 10 && mounted) {
+      _showError('사진은 10장까지 올릴 수 있어요.');
     }
   }
 
@@ -452,6 +464,26 @@ class _EditJobScreenState extends State<EditJobScreen> {
 
   bool _saving = false;
 
+  Future<void> _send(Map<String, dynamic> payload) => JobService.updateJobWithImages(
+    id: jobId,
+    data: payload,
+    newImages: newImages,
+    deleteImageUrls: _toDeleteUrls.toList(),
+  );
+
+  // JobService 는 실패를 '공고 수정 실패 (400) | {json}' 문자열 예외로 던진다
+  Map<String, dynamic>? _errorBody(Object e) {
+    final t = '$e';
+    final i = t.indexOf(' | ');
+    if (!t.contains('(400)') && !t.contains('(409)') || i < 0) return null;
+    try {
+      final b = jsonDecode(t.substring(i + 3));
+      return b is Map<String, dynamic> ? b : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> _submit() async {
     if (_saving) return;
     FocusScope.of(context).unfocus();
@@ -481,6 +513,12 @@ class _EditJobScreenState extends State<EditJobScreen> {
       return;
     }
 
+    if (!isShortTerm && selectedWeekdays.isEmpty) {
+      _showError('일하는 요일을 하나 이상 골라 주세요.');
+      _scrollToKey(_scheduleKey);
+      return;
+    }
+
     // 시간 협의 공고는 시각 없이 저장한다. 시각을 고르면 서버가 협의를 해제한다.
     if (!_timeNegotiable && (startTime == null || endTime == null)) {
       _showError('근무 시간을 선택해주세요.');
@@ -503,6 +541,7 @@ class _EditJobScreenState extends State<EditJobScreen> {
       'startDate': isShortTerm ? _Tx.utcToKstYmd(startDateUtc) : null,
       'endDate': isShortTerm ? _Tx.utcToKstYmd(endDateUtc) : null,
       'weekdays': !isShortTerm ? selectedWeekdays.join(',') : null,
+      'job_type': isShortTerm ? 'short' : 'long', // 단기↔1개월 이상 바꿔도 저장 안 되던 것(12-15 검토)
       // 주소를 새로 고른 경우에만 실어 보낸다. 서버는 lat/lng 가 오면 검증 후
       // 갱신하고, 안 오면 기존 좌표를 유지한다(0 을 보내면 400 으로 거절된다).
       'lat': _pickedLat,
@@ -511,12 +550,23 @@ class _EditJobScreenState extends State<EditJobScreen> {
 
     setState(() => _saving = true);
     try {
-      await JobService.updateJobWithImages(
-        id: jobId,
-        data: payload,
-        newImages: newImages,
-        deleteImageUrls: _toDeleteUrls.toList(),
-      );
+      try {
+        await _send(payload);
+      } catch (e) {
+        // 급여 단위가 의심되면 서버가 한 번 되묻는다 — '맞아요'면 확인 표시를 달아 다시 보낸다
+        final body = _errorBody(e);
+        if (body?['code'] != 'PAY_UNIT_SUSPECT' || body?['block'] == true) rethrow;
+        if (!mounted) return;
+        final ok = await showAppSheet(
+          context,
+          title: '금액이 맞나요?',
+          message: '${body?['message'] ?? '급여 금액을 한 번 더 확인해 주세요.'}',
+          confirmLabel: '맞아요',
+          cancelLabel: '다시 볼게요',
+        );
+        if (!ok || !mounted) return;
+        await _send({...payload, 'pay_unit_confirmed': '1'});
+      }
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
@@ -526,7 +576,9 @@ class _EditJobScreenState extends State<EditJobScreen> {
       // 원시 예외 문자열은 사장님에게 의미가 없다. 로그로만 남긴다.
       debugPrint('❌ 공고 수정 실패: $e');
       if (!mounted) return;
-      _showError('공고를 수정하지 못했어요.\n잠시 후 다시 시도해주세요.');
+      // 서버가 이유를 말해 준 경우(일정·급여 규칙)는 그대로 보여 준다
+      final said = _errorBody(e)?['message'];
+      _showError(said is String && said.isNotEmpty ? said : '공고를 수정하지 못했어요.\n잠시 후 다시 시도해주세요.');
     } finally {
       if (mounted) setState(() => _saving = false);
     }

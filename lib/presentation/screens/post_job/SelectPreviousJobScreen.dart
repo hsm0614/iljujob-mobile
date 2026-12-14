@@ -52,7 +52,7 @@ class _SelectPreviousJobScreenState extends State<SelectPreviousJobScreen> {
       }
 
       final res = await http.get(
-        Uri.parse('$baseUrl/api/job/my-jobs?clientId=$clientId'),
+        Uri.parse('$baseUrl/api/job/my-jobs?clientId=$clientId&limit=50'),
       );
 
       if (res.statusCode == 200) {
