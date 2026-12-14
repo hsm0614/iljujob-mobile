@@ -1019,7 +1019,7 @@ class _ChatListScreenState extends State<ChatListScreen>
                 isLoading
                     ? const AppSkeletonList(avatar: true)
                     : chatRooms.isEmpty
-                    ? const _EmptyState()
+                    ? (userType == 'client' ? const _EmptyState.client() : const _EmptyState())
                     : TabBarView(
                       children: [
                         _PrettyListView(
@@ -1044,7 +1044,7 @@ class _ChatListScreenState extends State<ChatListScreen>
                                   : null,
                           emptyState:
                               q.isEmpty
-                                  ? const _EmptyState()
+                                  ? (userType == 'client' ? const _EmptyState.client() : const _EmptyState())
                                   : _EmptyState.search(query: _query),
                         ),
                         _PrettyListView(
@@ -1299,6 +1299,12 @@ class _EmptyState extends StatelessWidget {
     : icon = Icons.chat_bubble_outline,
       title = '지원하면 채팅이 열려요',
       message = '마음에 드는 공고에 지원하면 사장님과 바로 대화를 시작할 수 있어요.';
+
+  // 사장님에게 '지원하면 채팅이 열려요'가 뜨던 것(12-15 디자인 점검)
+  const _EmptyState.client()
+    : icon = Icons.chat_bubble_outline,
+      title = '알바생이 지원하면 채팅이 열려요',
+      message = '공고에 지원이 오면 여기서 바로 대화하고 채용 제안까지 할 수 있어요.';
 
   const _EmptyState.search({required String query})
     : icon = Icons.search_off_rounded,
