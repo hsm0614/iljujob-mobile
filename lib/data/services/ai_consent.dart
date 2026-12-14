@@ -38,6 +38,8 @@ class AiConsent {
 
   /// 기다릴 필요 없는 곳(자동으로 뜨는 답장 추천)용 — 이미 읽어 둔 값만
   static bool get agreedNow => _consent == true;
+  /// '안 쓸래요'라고 답한 사장님 — AI를 켜 둔 채로 시작하지 않는다
+  static bool get declinedNow => _consent == false;
 
   static Future<void> set(bool agree) async {
     _consent = agree;

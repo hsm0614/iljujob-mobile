@@ -813,6 +813,11 @@ class _PostJobFormState extends State<PostJobForm>
     if (_isSubmitting || _submitLock) return;
     _submitLock = true;
     try {
+      // AI 응대가 켜져 있는데 외부 AI 동의 전이면 여기서 한 번 묻는다(Apple 5.1.2(i)). '안 쓸래요'면 끄고 그대로 올린다
+      if (_aiReply['enabled'] == true && _aiMissing.isEmpty && !AiConsent.agreedNow) {
+        if (!await ensureAiConsent(context)) _aiReply = {..._aiReply, 'enabled': false};
+        if (!mounted) return;
+      }
       // 급여 단계에서 '맞아요'를 눌렀으면 서버가 같은 걸 또 묻지 않게 확인 표시를 같이 보낸다
       await _submitOnce(isPaid: isPaid, passType: passType, payUnitConfirmed: _payUnitAckFor == '$_payType:$_pay');
     } finally {
@@ -1344,8 +1349,9 @@ class _PostJobFormState extends State<PostJobForm>
   /// [freeLimitHit] — 서버가 무료 한도로 막아 다시 여는 경우(2a/2b로 연다)
   Future<void> _showPublishSheet({bool freeLimitHit = false, String? choice}) async {
     _trackPost('job_post_publish_options_view');
-    // 12-14 대표 'AI 켜게 유도': 외부 AI에 이미 동의한 사장님은 응대를 켜 둔 채로 연다(30일 공고 125개 중 3개만 켬)
-    if (!_aiTouched && AiConsent.agreedNow && _aiMissing.isEmpty) _aiReply = {..._aiReply, 'enabled': true};
+    // 12-15 대표 'AI는 켜 둔 채로': '안 쓸래요'라고 한 사장님만 빼고 응대를 켜 둔 채로 연다(30일 공고 125개 중 3개만 켬).
+    // 아직 동의 전이면 올릴 때 한 번 묻는다(_submit)
+    if (!_aiTouched && !AiConsent.declinedNow && _aiMissing.isEmpty) _aiReply = {..._aiReply, 'enabled': true};
 
     // 조회를 시트 앞에서 await하면 최대 8초+ 먹통이 된다(C2).
     // 시트를 먼저 띄우고 조회는 시트가 직접 하도록 넘긴다.
@@ -4494,24 +4500,23 @@ class _PublishSheetState extends State<_PublishSheet> {
         ));
         options.add(instant);
       } else {
+        // 12-15 대표: 무료를 다 쓰면 바로 공개 한 번(8,900원)이 주력 — 맨 위·골라 둔 채로, 구독은 아래에 배지 없이
         final many = _many, fast = _fast;
+        options.add(instant);
         if (many != null) {
           options.add(option(
             value: 'sub_many',
             title: many.name,
             price: '월 ${_checkout.priceLabel(many)}',
             lines: const ['무료 게시 횟수 제한 없음 · 12시간 뒤 공개'],
-            badge: widget.workStartKst == null ? '상시 모집이라 추천' : null,
           ));
         }
-        options.add(instant);
         if (fast != null) {
           options.add(option(
             value: 'sub_fast',
             title: fast.name,
             price: '월 ${_checkout.priceLabel(fast)}',
             lines: ['바로 공개 횟수 제한 없음', if (s.fastCompareLine != null) s.fastCompareLine!],
-            badge: _workSoon && soonWord != null ? '$soonWord 근무라 추천' : null,
           ));
         }
       }

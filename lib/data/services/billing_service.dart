@@ -338,7 +338,6 @@ String publishDefaultChoice({
   // 이미 가진 이용권·구독으로 결제 없이 바로 공개할 수 있으면 그것부터
   if (canInstantWithoutPay) return 'instant';
   if (state == '1a') return workSoon ? 'instant' : 'free';
-  // 구독 중이면 두 번째 구독은 못 산다 — 바로 공개 한 번
-  if (hasSubscription) return 'instant';
-  return state == '2b' ? 'sub_fast' : 'sub_many';
+  // 무료를 다 쓰면 바로 공개 한 번(8,900원)이 주력 — 구독은 아래 선택지로만(12-15 대표 "아직은 8,900원 주력")
+  return 'instant';
 }

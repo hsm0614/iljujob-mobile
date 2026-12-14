@@ -76,8 +76,8 @@ void main() {
     expect(pick('1a'), 'free');
     expect(pick('1a', soon: true), 'instant');
     expect(pick('1b', pass: true), 'instant');
-    expect(pick('2a'), 'sub_many');
-    expect(pick('2b', soon: true), 'sub_fast');
+    expect(pick('2a'), 'instant');
+    expect(pick('2b', soon: true), 'instant');
     expect(pick('2b', soon: true, pass: true), 'instant'); // 가진 이용권이 먼저
     expect(pick('2a', sub: true), 'instant'); // 구독 중엔 두 번째 구독 못 산다
   });

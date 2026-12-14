@@ -95,7 +95,13 @@ class _PhoneInterviewPostCardState extends State<PhoneInterviewPostCard> {
   void initState() {
     super.initState();
     PhoneInterviewApi.available().then((v) {
-      if (mounted && v) setState(() => _show = true);
+      if (!mounted || !v) return;
+      // 12-15 대표 'AI는 켜 둔 채로': 시범 사장님은 처음부터 켜 둔다(직접 끈 뒤 다시 열면 그 값 유지)
+      setState(() {
+        _show = true;
+        if (widget.initial == null) _on = true;
+      });
+      if (widget.initial == null) _emit();
     });
   }
 
