@@ -116,8 +116,22 @@ void ariOpenRoute(BuildContext context, String route, Map<String, dynamic> args,
     final id = int.tryParse('${args['id']}');
     if (id == null) return;
     () async {
-      final job = await JobService.fetchJobByIdWithToken(id, await AuthenticatedHttpClient.accessToken());
-      if (job != null) nav.push(MaterialPageRoute(builder: (_) => JobDetailScreen(job: job, source: 'ari')));
+      // 공고가 마감·삭제됐거나 네트워크가 끊겨도 누른 뒤 아무 일 없이 끝나지 않게 알린다
+      Object? err;
+      dynamic job;
+      try {
+        job = await JobService.fetchJobByIdWithToken(id, await AuthenticatedHttpClient.accessToken());
+      } catch (e) {
+        err = e;
+      }
+      if (!nav.mounted) return;
+      if (job != null) {
+        nav.push(MaterialPageRoute(builder: (_) => JobDetailScreen(job: job, source: 'ari')));
+      } else {
+        ScaffoldMessenger.maybeOf(nav.context)?.showSnackBar(
+          SnackBar(content: Text(err == null ? '이 공고를 열 수 없어요. 마감됐거나 내려갔을 수 있어요.' : '공고를 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.')),
+        );
+      }
     }();
     return;
   }
@@ -1074,10 +1088,16 @@ class _AriMemoryListState extends State<_AriMemoryList> {
   }
 
   Future<void> _forget(Map<String, dynamic> m) async {
+    final at = _items!.indexOf(m);
     setState(() => _items!.remove(m));
     try {
       await AriAskService.forget(m['id']);
-    } catch (_) {}
+    } catch (_) {
+      // 지우지 못했는데 지운 것처럼 보이면 아리가 계속 기억한다 — 되돌려 놓고 알린다
+      if (!mounted) return;
+      setState(() => _items!.insert(at < 0 ? 0 : at, m));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('잊게 하지 못했어요. 다시 눌러 주세요.')));
+    }
   }
 
   Widget _group(String title, List<Map<String, dynamic>> list) => Column(

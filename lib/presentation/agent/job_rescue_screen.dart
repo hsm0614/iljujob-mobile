@@ -42,6 +42,7 @@ class _JobRescueScreenState extends State<JobRescueScreen> {
 
   Future<void> _load() async {
     if (!await ensureAiConsent(context)) { if (mounted) Navigator.of(context).maybePop(); return; } // 외부 AI 동의(12-08)
+    if (!mounted) return;
     setState(() => _error = null);
     try {
       final d = await AgentService.jobRescue(widget.jobId);
@@ -73,6 +74,7 @@ class _JobRescueScreenState extends State<JobRescueScreen> {
   }
 
   Future<void> _apply() async {
+    if (_saving) return; // 두 번 눌러도 한 번만
     setState(() => _saving = true);
     try {
       await AgentService.applyJobRescue(

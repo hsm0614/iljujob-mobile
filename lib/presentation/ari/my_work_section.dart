@@ -265,14 +265,17 @@ class _MyWorkSectionState extends State<MyWorkSection> {
     final today = DateTime.now().toUtc().add(const Duration(hours: 9));
     final ymd =
         '${today.year.toString().padLeft(4, '0')}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}';
+    // 밤을 넘기는 근무(전날 시작, 아직 일하는 중)도 '다음 근무'로 잡아야 [퇴근했어요]가 보인다
+    final yesterday = ariYmd(today.subtract(const Duration(days: 1)));
     final rows =
         widget.assignments.where((a) {
             final slot = a['slot'] as Map? ?? const {};
             final record = a['record'] as Map? ?? const {};
+            final working = record['in_at'] != null && record['out_at'] == null;
             return a['status'] == 'active' &&
                 a['answer'] != 'no' &&
                 (a['replaces_id'] == null || a['answer'] == 'yes') &&
-                (slot['work_date']?.toString() ?? '').compareTo(ymd) >= 0 &&
+                (slot['work_date']?.toString() ?? '').compareTo(working ? yesterday : ymd) >= 0 &&
                 record['owner_ok_at'] == null;
           }).toList()
           ..sort((a, b) {

@@ -261,6 +261,7 @@ extension _WorkActions on _WorkTabState {
     final selectedDays = <int>{DateTime.parse('${s['date']}').weekday};
     final pickedDates = <String>{'${s['date']}'};
     final staff = boardRows((await api.request('GET', '/staff'))['staff']);
+    if (!mounted) return false; // 직원 목록을 받는 사이 화면을 나갔으면 그만둔다
     var selectedStaff = s['staff_id'];
     var memo = '';
     var vacant = false;

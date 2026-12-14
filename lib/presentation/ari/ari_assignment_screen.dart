@@ -161,9 +161,12 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
   Future<void> _clockOut() async {
     if (_busy) return;
     setState(() => _busy = true);
-    await showAriClockOut(context, widget.id);
-    await _load();
-    if (mounted) setState(() => _busy = false);
+    try {
+      await showAriClockOut(context, widget.id);
+      await _load();
+    } finally {
+      if (mounted) setState(() => _busy = false); // 중간에 실패해도 버튼이 잠긴 채로 두지 않는다
+    }
   }
 
   Future<void> _askStart() async {

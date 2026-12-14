@@ -1169,9 +1169,16 @@ class _WorkTabState extends State<WorkTab> {
               padding: const EdgeInsets.fromLTRB(16, 14, 12, 6),
               children: [
                 if (shown.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.only(bottom: 10),
-                    child: Text('출퇴근 기록이 없어요', style: KitText.meta),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Text(
+                      clockFilter != null
+                          ? '이 조건에 맞는 기록이 없어요. 위에서 다른 걸 골라 보세요'
+                          : key == 'records'
+                          ? '오늘 출근할 직원이 없어요. 근무표 탭에서 근무를 넣으면 여기서 출근을 확인해요'
+                          : '어제 기록은 없어요',
+                      style: KitText.meta,
+                    ),
                   ),
                 for (var i = 0; i < shown.length; i++)
                   _recordCard(shown[i], key, data, sites, first: i == 0),
@@ -1289,10 +1296,10 @@ class _WorkTabState extends State<WorkTab> {
         ),
       ),
       if (people.isEmpty)
-        const Padding(
-          padding: EdgeInsets.symmetric(vertical: 24),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 24),
           child: Text(
-            '등록된 사람이 없어요',
+            formerStaff ? '지난 근무자가 없어요' : '등록된 사람이 없어요. 아래 [직원 추가]로 넣어 주세요',
             textAlign: TextAlign.center,
             style: KitText.meta,
           ),
