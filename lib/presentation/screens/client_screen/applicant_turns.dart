@@ -374,6 +374,9 @@ class _TurnBoardState extends State<_TurnBoard> {
                     ),
                   // 사장님이 먼저 보는 사실 한 줄(12-12 이력서): 요일·경력·기간·보건증 — 모든 칸에서
                   ApplicantFactsLine(a.facts),
+                  // AI 전화 면접 결과(12-15) — 누르면 답 전체·고치기
+                  for (final e in person.entries)
+                    if (PhoneInterviewLine.has(e.$1.call)) PhoneInterviewLine(e.$1.call!, onChanged: () => widget.onRefresh()),
                   // 알약에 없는 것 한 줄(12-14, 서버 facts.line): 우리 가게 근무·노쇼·취소·거리·시간대. 없으면 안 그린다
                   if (a.facts?['line'] case final String line)
                     Padding(
@@ -414,6 +417,8 @@ class _TurnBoardState extends State<_TurnBoard> {
                 if (applicantFactPills(a.facts).isNotEmpty)
                   ApplicantFactsLine(a.facts),
                 if (facts != null) Text(facts, style: AppTextStyles.body1),
+                for (final e in person.entries)
+                  if (PhoneInterviewLine.has(e.$1.call)) PhoneInterviewLine(e.$1.call!),
                 if (a.aiSummary?.trim().isNotEmpty == true)
                   Text(
                     '아리가 먼저 물어봤어요 · ${a.aiSummary}',

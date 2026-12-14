@@ -67,28 +67,6 @@ DateTime? _parseDateOnlyUtcFromKST(dynamic v) {
   return DateTime.utc(y, mo, d).subtract(const Duration(hours: 9));
 }
 
-/// 레퍼런스 시각에 더 가까운 해석(UTC/KST)을 고르는 보정 파서(둘 다 UTC 반환)
-DateTime? _parseWithReferenceUtc(dynamic raw, {DateTime? refUtc}) {
-  if (raw == null) return null;
-  final s0 = raw.toString().trim();
-  if (s0.isEmpty) return null;
-
-  if (RegExp(r'(?:[zZ]|[+\-]\d{2}:\d{2})$').hasMatch(s0)) {
-    return DateTime.tryParse(s0)?.toUtc();
-  }
-
-  final base = s0.contains('T') ? s0 : s0.replaceFirst(' ', 'T');
-  final utcVer = DateTime.tryParse('${base}Z')?.toUtc();
-  final kstVer = DateTime.tryParse('$base+09:00')?.toUtc();
-
-  if (utcVer != null && kstVer != null && refUtc != null) {
-    final diffUtc = (utcVer.difference(refUtc)).abs();
-    final diffKst = (kstVer.difference(refUtc)).abs();
-    return diffUtc <= diffKst ? utcVer : kstVer;
-  }
-  return kstVer ?? utcVer;
-}
-
 /// ✅ 이미지 URL만 따로 모아서 List<String> 으로 만들어주는 헬퍼
 List<String> _parseImageUrlsFromJson(Map<String, dynamic> json) {
   final List<String> result = [];
@@ -169,8 +147,10 @@ double haversineKm(double lat1, double lng1, double lat2, double lng2) {
   final dLng = rad(lng2 - lng1);
   final a =
       math.sin(dLat / 2) * math.sin(dLat / 2) +
-      math.cos(rad(lat1)) * math.cos(rad(lat2)) *
-          math.sin(dLng / 2) * math.sin(dLng / 2);
+      math.cos(rad(lat1)) *
+          math.cos(rad(lat2)) *
+          math.sin(dLng / 2) *
+          math.sin(dLng / 2);
   return r * 2 * math.asin(math.min(1.0, math.sqrt(a)));
 }
 
@@ -189,8 +169,10 @@ class Job {
   final String category;
   final String? description;
   final String? company;
+
   /// 목록 API의 지원자 수(applications). 없으면 0
   final int applicantCount;
+
   /// 조회수(jobs.view_count). 사장님 '내 공고' 카드용, 없으면 0
   final int viewCount;
 
@@ -224,9 +206,11 @@ class Job {
   final bool isPaid;
   // AI 지원자 응대 켬(유료 공고, jobs.ai_reply_config.enabled)
   final bool aiReplyOn;
+  final bool phoneInterview;
   final bool isUrgent;
   final bool isAgency;
   final String? agencyPhone;
+
   /// 사장님이 켜면 알바생에게 [전화로 지원] — 번호는 지원 API가 지원 기록을 남긴 뒤에만 준다(#270)
   final bool allowPhoneApply;
   final String? agencyEmail;
@@ -289,6 +273,7 @@ class Job {
     required this.isCertifiedCompany,
     this.isPaid = true,
     this.aiReplyOn = false,
+    this.phoneInterview = false,
     this.isUrgent = false,
     this.isAgency = false,
     this.agencyPhone,
@@ -444,6 +429,10 @@ class Job {
               ? true
               : (json['is_paid'] == 1 || json['is_paid'] == true),
       aiReplyOn: _aiReplyOn(json['ai_reply_config']),
+      phoneInterview:
+          json['phone_interview'] == true ||
+          json['phone_interview'] == 1 ||
+          json['phoneInterview'] == true,
       isUrgent: json['is_urgent'] == 1 || json['is_urgent'] == true,
       isAgency:
           json['is_agency'] == 1 ||
@@ -452,7 +441,8 @@ class Job {
           json['isAgency'] == true,
 
       agencyPhone: (json['agency_phone'] ?? json['agencyPhone'])?.toString(),
-      allowPhoneApply: json['allow_phone_apply'] == 1 || json['allow_phone_apply'] == true,
+      allowPhoneApply:
+          json['allow_phone_apply'] == 1 || json['allow_phone_apply'] == true,
       agencyEmail: (json['agency_email'] ?? json['agencyEmail'])?.toString(),
       agencyNote: (json['agency_note'] ?? json['agencyNote'])?.toString(),
       externalApplyEnabled:
@@ -495,7 +485,10 @@ class Job {
               : null,
       requiredCerts: json['required_certs']?.toString(),
       welfare: json['welfare']?.toString(),
-      locationDetail: (json['location_detail']?.toString().trim().isEmpty ?? true) ? null : json['location_detail'].toString().trim(),
+      locationDetail:
+          (json['location_detail']?.toString().trim().isEmpty ?? true)
+              ? null
+              : json['location_detail'].toString().trim(),
       headcount: int.tryParse('${json['headcount'] ?? ''}'),
       breakMinutes: int.tryParse('${json['break_minutes'] ?? ''}'),
       unansweredCount: int.tryParse('${json['unanswered_count'] ?? ''}') ?? 0,
@@ -505,7 +498,12 @@ class Job {
   /// 대표 좌표 + 추가 근무지 전부. 좌표 없는 건 뺀다.
   List<JobLocation> get geoPoints => [
     if (lat != 0.0 && lng != 0.0)
-      JobLocation(address: location, locationCity: locationCity, lat: lat, lng: lng),
+      JobLocation(
+        address: location,
+        locationCity: locationCity,
+        lat: lat,
+        lng: lng,
+      ),
     ...locations.where((l) => l.hasGeo),
   ];
 
@@ -545,7 +543,10 @@ class Job {
   String get regionLabel {
     if (isNationwide) return '전국';
     final cities = <String>[];
-    for (final c in [locationCity, ...locations.map((l) => l.locationCity ?? '')]) {
+    for (final c in [
+      locationCity,
+      ...locations.map((l) => l.locationCity ?? ''),
+    ]) {
       final v = c.trim();
       if (v.isNotEmpty && !cities.contains(v)) cities.add(v);
     }

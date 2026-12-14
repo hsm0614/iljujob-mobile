@@ -134,7 +134,14 @@ class ApplicantModel {
       aiSummary: j['ai_summary']?.toString(),
       facts: j['facts'] is Map<String, dynamic> ? j['facts'] : null,
       proposedAt: DateTime.tryParse('${j['proposed_at'] ?? ''}'),
-      call: j['call_id'] == null ? null : {for (final e in j.entries) if (e.key.startsWith('call_') || e.key == 'worker_name') e.key: e.value},
+      call: switch (j['interview']) {
+        final Map i => {
+            'call_id': i['id'], 'call_status': i['status'], 'call_summary': i['line'],
+            'call_match_n': (i['match'] as List?)?.first, 'call_match_total': (i['match'] as List?)?.last,
+            'call_answers': i['answers'], 'worker_name': j['worker_name'],
+          },
+        _ => null,
+      },
     );
   }
 

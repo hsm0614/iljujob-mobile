@@ -7,6 +7,7 @@ import 'package:iljujob/widget/app_motion.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
 import 'package:iljujob/data/services/chat_service.dart';
+import 'package:iljujob/data/services/client_tracking_service.dart';
 import 'package:iljujob/presentation/chat/chat_room_screen.dart';
 import 'package:iljujob/presentation/screens/client_screen/client_profile_screen.dart';
 import '../../../data/models/job.dart';
@@ -54,10 +55,17 @@ class JobDetailScreen extends StatefulWidget {
 
   /// 어디서 열렸나(12-14 노출 분석 1508): push·list·search·share·ari·other. 서버 job_view_events
   final String source;
+
   /// 푸시로 열렸으면 FCM data의 campaign
   final String? campaign;
 
-  const JobDetailScreen({super.key, required this.job, this.autoApply = false, this.source = 'other', this.campaign});
+  const JobDetailScreen({
+    super.key,
+    required this.job,
+    this.autoApply = false,
+    this.source = 'other',
+    this.campaign,
+  });
 
   /// 비로그인 '지원하기' → 가입 후 돌아올 공고 id (HomeScreen 이 읽고 지운다)
   static const pendingApplyJobKey = 'pending_apply_job_id';
@@ -69,6 +77,10 @@ class JobDetailScreen extends StatefulWidget {
 class _JobDetailScreenState extends State<JobDetailScreen> {
   SuspensionState? _suspension; // /me에서 가져온 정지 상태
   bool hasApplied = false;
+  bool _phoneInterviewEnabled = false;
+  bool _phoneConsent = false;
+  Map<String, dynamic>? _phoneInterview;
+
   /// 지원 처리 중 — 버튼은 처리 중 모양, 두 번 눌러도 요청은 한 번 (12-14 움직임 규칙)
   bool _applying = false;
   bool isBookmarked = false;
@@ -101,7 +113,9 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
       if (id == null) throw Exception('no userId');
 
       // /api/public/suspension 은 서버에 없다(404 → 늘 '정상') — 로그인 정보 API가 정지 상태를 같이 준다
-      final res = await AuthenticatedHttpClient.get(Uri.parse('$baseUrl/api/user/me'));
+      final res = await AuthenticatedHttpClient.get(
+        Uri.parse('$baseUrl/api/user/me'),
+      );
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body) as Map<String, dynamic>;
         setState(() {
@@ -144,7 +158,9 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
   /// 근무 마지막 날이 지나서야 공개되는 공고(내 공고 카드와 같은 기준)
   bool get _publishTooLate {
     final j = widget.job;
-    return j.isScheduled && j.publishAt != null && j.endDate != null &&
+    return j.isScheduled &&
+        j.publishAt != null &&
+        j.endDate != null &&
         !j.publishAt!.isBefore(j.endDate!.add(const Duration(days: 1)));
   }
 
@@ -248,6 +264,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
     // 구직자 홈 첫 진입과 지원 직후(maybeShowFirstApplyPushPrimer)에서 묻는다.
     _loadLocationContext();
     _loadOwnerReplySpeed();
+    _phoneInterviewEnabled = widget.job.phoneInterview;
     _loadNearbyJobs();
     final jobId = int.tryParse(widget.job.id.toString());
     if (jobId != null) {
@@ -339,7 +356,10 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
         desiredAccuracy: LocationAccuracy.low,
         timeLimit: const Duration(seconds: 3),
       );
-      final site = widget.job.geoPoints.length > 1 ? widget.job.nearestFrom(pos.latitude, pos.longitude) : null;
+      final site =
+          widget.job.geoPoints.length > 1
+              ? widget.job.nearestFrom(pos.latitude, pos.longitude)
+              : null;
       final meters = Geolocator.distanceBetween(
         pos.latitude,
         pos.longitude,
@@ -354,7 +374,9 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
       // 2) (선택/강추) 서버에서 “가까운 지하철역” 조회해서 가져오기
       // - 앱에 카카오 로컬 REST 키 박지 말고 서버에서 처리!
       final res = await http.get(
-        Uri.parse('$baseUrl/api/geo/nearby-station?lat=${site?.lat ?? lat}&lng=${site?.lng ?? lng}'),
+        Uri.parse(
+          '$baseUrl/api/geo/nearby-station?lat=${site?.lat ?? lat}&lng=${site?.lng ?? lng}',
+        ),
       );
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body) as Map<String, dynamic>;
@@ -382,7 +404,9 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
       if (prefs.getString('userType') != 'worker') return;
       double lat = prefs.getDouble('currentLatitude') ?? 0;
       double lng = prefs.getDouble('currentLongitude') ?? 0;
-      final raw = prefs.getString('work_location'); // 홈과 같은 키 {"lat","lng","label"}
+      final raw = prefs.getString(
+        'work_location',
+      ); // 홈과 같은 키 {"lat","lng","label"}
       if (raw != null) {
         final d = jsonDecode(raw) as Map<String, dynamic>;
         lat = (d['lat'] as num?)?.toDouble() ?? lat;
@@ -451,8 +475,12 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                   final place =
                       (job.company ?? '').trim().isNotEmpty
                           ? job.company!.trim()
-                          : job.location.split(RegExp(r'\s+')).take(3).join(' ');
-                  final raw = job.imageUrls.isEmpty ? null : job.imageUrls.first;
+                          : job.location
+                              .split(RegExp(r'\s+'))
+                              .take(3)
+                              .join(' ');
+                  final raw =
+                      job.imageUrls.isEmpty ? null : job.imageUrls.first;
                   return JobListTile(
                     pay: formatJobPay(job.pay, job.payType),
                     payType: job.payType,
@@ -578,16 +606,26 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
     try {
       final r = await http.get(Uri.parse('$baseUrl/api/job/${widget.job.id}'));
       if (r.statusCode != 200 || !mounted) return;
-      final v = (jsonDecode(r.body) as Map)['owner_reply_minutes'];
-      if (v is num) setState(() => _ownerReplyMin = v.toInt());
+      final data = jsonDecode(r.body) as Map;
+      final v = data['owner_reply_minutes'];
+      setState(() {
+        if (v is num) _ownerReplyMin = v.toInt();
+        _phoneInterviewEnabled = data['phone_interview'] == true;
+      });
     } catch (_) {}
   }
 
   Future<void> _loadSimilarJobs() async {
     try {
-      final r = await AuthenticatedHttpClient.get(Uri.parse('$baseUrl/api/job/${widget.job.id}/similar'));
+      final r = await AuthenticatedHttpClient.get(
+        Uri.parse('$baseUrl/api/job/${widget.job.id}/similar'),
+      );
       if (r.statusCode != 200 || !mounted) return;
-      final list = (jsonDecode(r.body) as List).whereType<Map<String, dynamic>>().map(Job.fromJson).toList();
+      final list =
+          (jsonDecode(r.body) as List)
+              .whereType<Map<String, dynamic>>()
+              .map(Job.fromJson)
+              .toList();
       setState(() => _similarJobs = list);
     } catch (_) {}
   }
@@ -596,20 +634,33 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
   String? get _replyText {
     final m = _ownerReplyMin;
     if (m == null || m > 24 * 60) return null;
-    if (m < 60) return '이 사장님은 보통 ${m < 10 ? 10 : (m / 10).ceil() * 10}분 안에 답해요';
+    if (m < 60)
+      return '이 사장님은 보통 ${m < 10 ? 10 : (m / 10).ceil() * 10}분 안에 답해요';
     return '이 사장님은 보통 ${(m / 60).ceil()}시간 안에 답해요';
   }
 
   /// 지원 버튼 위 '여기 지원하면' — 있는 정보만, 두 줄 이상일 때만
   Widget _buildApplyReasons() {
-    if (_isOwner || userType != 'worker' || hasApplied || isClosed) return const SizedBox.shrink();
+    if (_isOwner || userType != 'worker' || hasApplied || isClosed)
+      return const SizedBox.shrink();
     final m = _distanceMeters;
     final exp = widget.job.expiresAt;
-    final days = exp == null ? null : exp.difference(DateTime.now().toUtc()).inHours / 24;
+    final days =
+        exp == null
+            ? null
+            : exp.difference(DateTime.now().toUtc()).inHours / 24;
     final lines = <(IconData, String)>[
       if (_replyText case final t?) (Icons.bolt_rounded, t),
-      if (m != null && m <= 10000) (Icons.place_outlined, '지금 위치에서 ${m >= 1000 ? '${(m / 1000).toStringAsFixed(1)}km' : '${m.round()}m'}'),
-      if (days != null && days > 0 && days <= 14) (Icons.hourglass_bottom_rounded, days < 1 ? '오늘 모집 마감' : '모집 ${days.ceil()}일 남음'),
+      if (m != null && m <= 10000)
+        (
+          Icons.place_outlined,
+          '지금 위치에서 ${m >= 1000 ? '${(m / 1000).toStringAsFixed(1)}km' : '${m.round()}m'}',
+        ),
+      if (days != null && days > 0 && days <= 14)
+        (
+          Icons.hourglass_bottom_rounded,
+          days < 1 ? '오늘 모집 마감' : '모집 ${days.ceil()}일 남음',
+        ),
     ];
     if (lines.length < 2) return const SizedBox.shrink();
     // 머리 카드(흰 면) 바로 아래에 이어 붙인다 — 회색 띠 위에 뜨지 않게 흰 면으로 감싼다
@@ -618,20 +669,28 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
       child: Container(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-        decoration: BoxDecoration(color: AppColors.bgSoft, borderRadius: BorderRadius.circular(AppRadius.md)),
+        decoration: BoxDecoration(
+          color: AppColors.bgSoft,
+          borderRadius: BorderRadius.circular(AppRadius.md),
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('여기 지원하면', style: AppTextStyles.body2.copyWith(fontWeight: FontWeight.w600)),
+            Text(
+              '여기 지원하면',
+              style: AppTextStyles.body2.copyWith(fontWeight: FontWeight.w600),
+            ),
             const SizedBox(height: 6),
             for (final (icon, text) in lines)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 3),
-                child: Row(children: [
-                  Icon(icon, size: 18, color: AppColors.textSecondary),
-                  const SizedBox(width: 8),
-                  Expanded(child: Text(text, style: AppTextStyles.body1)),
-                ]),
+                child: Row(
+                  children: [
+                    Icon(icon, size: 18, color: AppColors.textSecondary),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(text, style: AppTextStyles.body1)),
+                  ],
+                ),
               ),
           ],
         ),
@@ -660,12 +719,21 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
               negotiablePay: isNegotiablePayType(job.payType),
               title: job.title,
               schedule: job.workingHours,
-              location: (job.company ?? '').trim().isNotEmpty ? job.company!.trim() : job.location.split(RegExp(r'\s+')).take(3).join(' '),
+              location:
+                  (job.company ?? '').trim().isNotEmpty
+                      ? job.company!.trim()
+                      : job.location.split(RegExp(r'\s+')).take(3).join(' '),
               category: job.category,
               divider: i < _similarJobs.length - 1,
               onTap: () {
-                ScreenAnalyticsService.instance.logEvent('similar_after_apply_tap', params: {'jobId': job.id, 'from_job_id': widget.job.id});
-                Navigator.push(context, MaterialPageRoute(builder: (_) => JobDetailScreen(job: job)));
+                ScreenAnalyticsService.instance.logEvent(
+                  'similar_after_apply_tap',
+                  params: {'jobId': job.id, 'from_job_id': widget.job.id},
+                );
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => JobDetailScreen(job: job)),
+                );
               },
             ),
         ],
@@ -706,10 +774,114 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
         setState(() {
           hasApplied = data['applied'];
         });
+        if (hasApplied) _loadPhoneInterview();
       }
     } catch (e) {
       debugPrint('❌ 지원 여부 확인 실패: $e');
     }
+  }
+
+  Future<Map<String, dynamic>?> _loadPhoneInterview({
+    bool retry = false,
+  }) async {
+    Future<Map<String, dynamic>?> fetch() async {
+      final response = await AuthenticatedHttpClient.get(
+        Uri.parse('$baseUrl/api/phone-interviews/by-job/${widget.job.id}'),
+      );
+      if (response.statusCode != 200) return null;
+      final interview = (jsonDecode(response.body) as Map)['interview'];
+      return interview is Map ? Map<String, dynamic>.from(interview) : null;
+    }
+
+    try {
+      var interview = await fetch();
+      if (interview == null && retry) {
+        await Future.delayed(const Duration(seconds: 1));
+        interview = await fetch();
+      }
+      if (mounted) setState(() => _phoneInterview = interview);
+      return interview;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _showPhoneInterviewWhen() async {
+    final interview = await _loadPhoneInterview(retry: true);
+    if (!mounted || interview == null || interview['status'] != 'queued')
+      return;
+    final id = interview['id'];
+    final scheduledAt = DateTime.tryParse('${interview['scheduledAt'] ?? ''}');
+    final tomorrow =
+        scheduledAt != null &&
+        scheduledAt.difference(DateTime.now()) > const Duration(hours: 1);
+    var sending = false;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder:
+          (sheetContext) => StatefulBuilder(
+            builder: (sheetContext, setSheet) {
+              Future<void> choose(String choice) async {
+                if (sending) return;
+                setSheet(() => sending = true);
+                try {
+                  final response = await AuthenticatedHttpClient.postJson(
+                    Uri.parse('$baseUrl/api/phone-interviews/$id/when'),
+                    body: {'when': choice},
+                  );
+                  if (response.statusCode != 200) {
+                    if (mounted)
+                      _showSnack(
+                        response.statusCode == 409
+                            ? '이미 진행 중이거나 끝난 면접이에요.'
+                            : '시간을 바꾸지 못했어요. 다시 시도해 주세요.',
+                      );
+                    return;
+                  }
+                  ClientTrackingService.instance.track(
+                    'phone_interview_when',
+                    properties: {'choice': choice},
+                  );
+                  if (sheetContext.mounted) Navigator.pop(sheetContext);
+                  _loadPhoneInterview();
+                } catch (_) {
+                  if (mounted) _showSnack('시간을 바꾸지 못했어요. 다시 시도해 주세요.');
+                } finally {
+                  if (sheetContext.mounted) setSheet(() => sending = false);
+                }
+              }
+
+              return AppSheetFrame(
+                title: '아리가 곧 전화해요',
+                body: Text(
+                  tomorrow
+                      ? '내일 아침 9시에 전화해요'
+                      : '070-5235-7982로 2분 전화가 와요. 공고 날짜·경험·사장님 질문을 여쭤봐요.',
+                  style: AppTextStyles.body1,
+                ),
+                bottom: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AppPrimaryButton(
+                      label: '지금 받을게요',
+                      onPressed: sending ? null : () => choose('now'),
+                    ),
+                    const SizedBox(height: 8),
+                    AppGrayButton(
+                      label: '30분 뒤에',
+                      onPressed: sending ? null : () => choose('later'),
+                    ),
+                    AppTextLink(
+                      '채팅으로 할게요',
+                      onPressed: sending ? null : () => choose('chat'),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+    );
   }
 
   Future<void> _fetchClientProfile() async {
@@ -761,10 +933,11 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
       );
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
-        if (mounted) setState(() {
-          viewCount = data['views'] ?? 0;
-          bookmarkCount = data['bookmarks'] ?? 0;
-        });
+        if (mounted)
+          setState(() {
+            viewCount = data['views'] ?? 0;
+            bookmarkCount = data['bookmarks'] ?? 0;
+          });
       } else {
         print('❌ 카운트 불러오기 실패: ${response.body}');
       }
@@ -806,32 +979,50 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
     // 목록에서 바로 누른 지원은 조건을 읽기 전이다 — 급여·일정·장소를 보여주고 한 번 더 묻는다
     // (확인 없이 보내면 조건이 안 맞아 취소·무응답이 늘어난다, 2026-10 평가)
     final job = widget.job;
-    final pay = isNegotiablePayType(job.payType)
-        ? '급여 협의'
-        : '${job.payType} ${formatJobPay(job.pay, job.payType)}';
+    final pay =
+        isNegotiablePayType(job.payType)
+            ? '급여 협의'
+            : '${job.payType} ${formatJobPay(job.pay, job.payType)}';
     final when = [
       _getWorkingPeriodText(job),
       if (job.workingHours.replaceAll('~', '').trim().isNotEmpty)
         job.workingHours,
     ].join(' · ');
+    _phoneConsent = false;
     final ok = await showJobApplyConfirm(
       context,
       pay: job.isSameDayPay ? '$pay · 당일 지급' : pay,
       when: when,
       place: _distanceOrLocationText(),
+      phoneInterview: _phoneInterviewEnabled,
+      onConsentChanged: _setPhoneConsent,
     );
-    if (ok != true || !mounted) return;
+    if (ok != true || !mounted) {
+      _phoneConsent = false;
+      return;
+    }
     await _applyToJob();
+  }
+
+  void _setPhoneConsent(bool checked) {
+    _phoneConsent = checked;
+    if (mounted) setState(() {});
+    ClientTrackingService.instance.track(
+      'phone_interview_consent',
+      properties: {'job_id': widget.job.id, 'checked': checked},
+    );
   }
 
   /// 지원 후 내 프로필 완성도 — 사장님이 보는 항목이라 지금 채울 이유가 가장 크다. 늦으면 건너뛴다
   Future<({int percent, String? next})?> _myProfileCompleteness() async {
     try {
-      final res = await AuthenticatedHttpClient.get(Uri.parse('$baseUrl/api/worker/profile'))
-          .timeout(const Duration(seconds: 3));
+      final res = await AuthenticatedHttpClient.get(
+        Uri.parse('$baseUrl/api/worker/profile'),
+      ).timeout(const Duration(seconds: 3));
       if (res.statusCode != 200) return null;
       final raw = jsonDecode(res.body);
-      final data = raw is Map && raw['data'] is Map ? raw['data'] as Map : raw as Map;
+      final data =
+          raw is Map && raw['data'] is Map ? raw['data'] as Map : raw as Map;
       return profileCompleteness(Map<String, dynamic>.from(data));
     } catch (_) {
       return null;
@@ -895,7 +1086,8 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
         body: {
           'workerId': workerId,
           'jobId': widget.job.id, // int로 직접 전달
-          if (JobDetailScreen.linkSrc[widget.job.id] case final src?) 'channel': src,
+          if (JobDetailScreen.linkSrc[widget.job.id] case final src?)
+            'channel': src,
         },
       );
 
@@ -938,20 +1130,29 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
         setState(() => hasApplied = true);
         _loadSimilarJobs();
 
-        // 지원 직후 알림 권한 점검 — 꺼져 있으면 사장님 답장을 놓친다.
-        if (mounted) {
-          try {
-            await maybeShowFirstApplyPushPrimer(context);
-          } catch (_) {
-            // 권한 API 오류가 이미 성공한 지원을 실패로 보이게 하지 않는다.
-          }
-        }
-
-        final roomId = await startChatRoom(workerId, jobId, clientId);
+        final phoneConsent = _phoneInterviewEnabled && _phoneConsent;
+        final roomId = await startChatRoom(
+          workerId,
+          jobId,
+          clientId,
+          phoneInterviewConsent: phoneConsent,
+        );
         if (roomId != null) {
+          if (phoneConsent) await _showPhoneInterviewWhen();
+          if (mounted) {
+            try {
+              await maybeShowFirstApplyPushPrimer(context);
+            } catch (_) {
+              // 권한 API 오류가 이미 성공한 지원을 실패로 보이게 하지 않는다.
+            }
+          }
           final profile = await profileRequest;
           if (!mounted) return;
-          final choice = await showJobApplyDone(context, incomplete: profile?.next != null, replyText: _replyText);
+          final choice = await showJobApplyDone(
+            context,
+            incomplete: profile?.next != null,
+            replyText: _replyText,
+          );
           if (!mounted || choice == null) return;
           if (choice == 'secondary') {
             Navigator.pushNamed(context, '/edit_profile_worker');
@@ -975,7 +1176,10 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
         _showSnack(
           response.statusCode == 410
               ? '마감된 공고예요. 다른 공고를 찾아봐 주세요.'
-              : response.statusCode >= 400 && response.statusCode < 500 && why != null && why.isNotEmpty
+              : response.statusCode >= 400 &&
+                  response.statusCode < 500 &&
+                  why != null &&
+                  why.isNotEmpty
               ? why
               : Msg.applyFailed,
         );
@@ -1043,12 +1247,24 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
   Future<void> _phoneApply() => _busy(_phoneApplyRun);
 
   Future<void> _phoneApplyRun() async {
-    final s = _suspension ??
-        const SuspensionState(suspendedType: null, suspendedUntil: null, suspendedReason: null);
+    final s =
+        _suspension ??
+        const SuspensionState(
+          suspendedType: null,
+          suspendedUntil: null,
+          suspendedReason: null,
+        );
     if (!guardSuspended(context, s)) return;
     if (!await ensureQuickResume(context) || !mounted) return;
-    final params = {'job_id': widget.job.id, 'category': widget.job.category, 'channel': 'phone'};
-    ScreenAnalyticsService.instance.logEvent('worker_apply_tap', params: params);
+    final params = {
+      'job_id': widget.job.id,
+      'category': widget.job.category,
+      'channel': 'phone',
+    };
+    ScreenAnalyticsService.instance.logEvent(
+      'worker_apply_tap',
+      params: params,
+    );
     final prefs = await SharedPreferences.getInstance();
     final workerId = prefs.getInt('userId');
     if (workerId == null) {
@@ -1058,28 +1274,44 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
     try {
       final res = await AuthenticatedHttpClient.postJson(
         Uri.parse('$baseUrl/api/job/apply'),
-        body: {'workerId': workerId, 'jobId': widget.job.id, 'channel': 'phone'},
+        body: {
+          'workerId': workerId,
+          'jobId': widget.job.id,
+          'channel': 'phone',
+        },
       );
       Map<String, dynamic> data = const {};
       try {
         data = Map<String, dynamic>.from(jsonDecode(res.body) as Map);
       } catch (_) {}
       final phone = (data['phone'] ?? '').toString();
-      if ((res.statusCode == 200 || res.statusCode == 409) && phone.isNotEmpty) {
+      if ((res.statusCode == 200 || res.statusCode == 409) &&
+          phone.isNotEmpty) {
         if (res.statusCode == 200) {
-          ScreenAnalyticsService.instance.logEvent('worker_apply_complete', params: params);
+          ScreenAnalyticsService.instance.logEvent(
+            'worker_apply_complete',
+            params: params,
+          );
           final jobIdInt = int.tryParse(widget.job.id.toString());
-          if (jobIdInt != null) LogService.instance.logEvent(eventType: LogService.apply, jobId: jobIdInt);
+          if (jobIdInt != null)
+            LogService.instance.logEvent(
+              eventType: LogService.apply,
+              jobId: jobIdInt,
+            );
           await _fetchApplicantCount();
           if (mounted) setState(() => hasApplied = true);
         }
         // 묶음 2b: 서버가 전화 지원도 채팅방을 만들어 준다 — 통화 뒤 돌아오면 그 방(아리가 '전화로 지원했어요'를 남겨 둔다)
         final roomId = int.tryParse('${data['roomId'] ?? ''}');
-        if (roomId != null && mounted) _openChat(roomId, workerId, widget.job.clientId);
+        if (roomId != null && mounted)
+          _openChat(roomId, workerId, widget.job.clientId);
         await _callAgencyPhone(phone);
         return;
       }
-      ScreenAnalyticsService.instance.logEvent('worker_apply_fail', params: {...params, 'status': res.statusCode});
+      ScreenAnalyticsService.instance.logEvent(
+        'worker_apply_fail',
+        params: {...params, 'status': res.statusCode},
+      );
       _showSnack(data['message']?.toString() ?? Msg.applyFailed);
     } catch (_) {
       _showSnack(Msg.network);
@@ -1096,16 +1328,105 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
               jobInfo: {
                 'title': widget.job.title,
                 'pay': widget.job.pay,
-                'posted_at': widget.job.postedAtUtc?.toUtc().toIso8601String() ?? '',
-                'publish_at': widget.job.publishAt?.toUtc().toIso8601String() ?? '',
-                'created_at': widget.job.createdAt?.toUtc().toIso8601String() ?? '',
+                'posted_at':
+                    widget.job.postedAtUtc?.toUtc().toIso8601String() ?? '',
+                'publish_at':
+                    widget.job.publishAt?.toUtc().toIso8601String() ?? '',
+                'created_at':
+                    widget.job.createdAt?.toUtc().toIso8601String() ?? '',
                 'client_id': clientId,
                 'worker_id': workerId,
-                'client_company_name': clientProfile?['company_name'] ?? widget.job.company ?? '기업',
+                'client_company_name':
+                    clientProfile?['company_name'] ??
+                    widget.job.company ??
+                    '기업',
                 'client_thumbnail_url': clientProfile?['logo_url'] ?? '',
               },
             ),
       ),
+    );
+  }
+
+  Future<void> _openAppliedChat() async {
+    final workerId = myUserId;
+    final clientId = widget.job.clientId;
+    if (workerId == null || clientId == null) return;
+    final roomId =
+        widget.job.chatRoomId ??
+        await startChatRoom(workerId, widget.job.id, clientId);
+    if (!mounted) return;
+    if (roomId == null) {
+      _showSnack(Msg.chatCreateFailed);
+      return;
+    }
+    _openChat(roomId, workerId, clientId);
+  }
+
+  Widget _buildPhoneInterviewAnswers() {
+    final interview = _phoneInterview;
+    if (!hasApplied ||
+        interview == null ||
+        !['done', 'partial'].contains(interview['status'])) {
+      return const SizedBox.shrink();
+    }
+    const labels = {
+      'date': '근무 날짜·시간',
+      'experience': '경험',
+      'vehicle': '차량·운전',
+      'start': '시작 가능일',
+      'custom': '사장님 질문',
+    };
+    final answers = (interview['answers'] as List?) ?? const [];
+    return AppCard(
+      children: [
+        ExpansionTile(
+          tilePadding: EdgeInsets.zero,
+          childrenPadding: EdgeInsets.zero,
+          title: const Text('사장님께 전해진 내 답', style: AppTextStyles.h3),
+          children: [
+            if ('${interview['line'] ?? ''}'.trim().isNotEmpty)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text('${interview['line']}', style: AppTextStyles.body1),
+              ),
+            for (final item in answers)
+              if (item is Map && '${item['answer'] ?? ''}'.trim().isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(
+                        width: 100,
+                        child: Text(
+                          labels[item['key']] ?? '${item['key']}',
+                          style: AppTextStyles.body2,
+                        ),
+                      ),
+                      Expanded(
+                        child: Text(
+                          '${item['answer']}',
+                          style: AppTextStyles.body1,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            const SizedBox(height: 12),
+            const Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                '다르게 전해졌다면 채팅으로 바로잡아 주세요',
+                style: AppTextStyles.caption,
+              ),
+            ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: AppTextLink('채팅으로', onPressed: _openAppliedChat),
+            ),
+          ],
+        ),
+      ],
     );
   }
 
@@ -1117,8 +1438,10 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
   }
 
   // 전화로 연락해야 하는 공고(대행 · 전화 지원)의 [연락하기] 시트
-  void _logContact(String name) =>
-      ScreenAnalyticsService.instance.logEvent(name, params: {'job_id': widget.job.id.toString()});
+  void _logContact(String name) => ScreenAnalyticsService.instance.logEvent(
+    name,
+    params: {'job_id': widget.job.id.toString()},
+  );
 
   Future<String> _contactScript() async {
     final prefs = await SharedPreferences.getInstance();
@@ -1157,18 +1480,30 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
           return;
         }
         final jobIdInt = int.tryParse(widget.job.id.toString());
-        if (jobIdInt != null) LogService.instance.logEvent(eventType: LogService.call, jobId: jobIdInt);
-        ScreenAnalyticsService.instance.logEvent('agency_call_click', params: {'job_id': widget.job.id.toString()});
+        if (jobIdInt != null)
+          LogService.instance.logEvent(
+            eventType: LogService.call,
+            jobId: jobIdInt,
+          );
+        ScreenAnalyticsService.instance.logEvent(
+          'agency_call_click',
+          params: {'job_id': widget.job.id.toString()},
+        );
         _callAgencyPhone(phone);
       },
-      onSms: phone == null
-          ? null
-          : () async {
-              _logContact('contact_sms');
-              final uri = Uri(scheme: 'sms', path: phone, queryParameters: {'body': script});
-              final ok = await launchUrl(uri).catchError((_) => false);
-              if (!ok) _showSnack('문자 앱을 열 수 없어요');
-            },
+      onSms:
+          phone == null
+              ? null
+              : () async {
+                _logContact('contact_sms');
+                final uri = Uri(
+                  scheme: 'sms',
+                  path: phone,
+                  queryParameters: {'body': script},
+                );
+                final ok = await launchUrl(uri).catchError((_) => false);
+                if (!ok) _showSnack('문자 앱을 열 수 없어요');
+              },
     );
   }
 
@@ -1210,7 +1545,6 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
 
   // 지원 버튼은 공고 본문 요청(isLoading)을 기다리지 않는다 — 쓰는 값이 지원·차단·정지 상태뿐(#410)
   Widget _buildApplyButton() {
-
     // 대행 공고도 앱 지원을 받는다. 예전엔 지원·채팅을 막고 전화/이메일만 보여줬는데
     // 그 경로는 플랫폼 밖이라 결과를 알 수 없었다. 막힘이 새서(AI 검색에 is_agency 누락)
     // 앱으로 들어온 지원 48건은 사장님 답장률 50%로 일반 공고(48.8%)와 같았다 —
@@ -1250,22 +1584,35 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                 const SizedBox(height: 8),
               ],
               // AI 응대가 켜진 공고 — 지원하면 무엇이 일어나는지 미리 (시안)
-              if (widget.job.aiReplyOn && !isButtonDisabled && !hasExternalApply) ...[
-                Text('지원하면 AI가 바로 근무 가능한지 물어봐요',
-                    style: AppTextStyles.body2.copyWith(color: AppColors.textBody)),
+              if (widget.job.aiReplyOn &&
+                  !isButtonDisabled &&
+                  !hasExternalApply) ...[
+                Text(
+                  '지원하면 AI가 바로 근무 가능한지 물어봐요',
+                  style: AppTextStyles.body2.copyWith(
+                    color: AppColors.textBody,
+                  ),
+                ),
                 const SizedBox(height: 8),
               ],
+              if (_phoneInterviewEnabled &&
+                  !isButtonDisabled &&
+                  !hasExternalApply)
+                _phoneConsentRow(_phoneConsent, _setPhoneConsent),
               Row(
                 children: [
                   if (showPhoneApply)
                     Expanded(
                       child: AppGrayButton(
-                          height: 52,
-                          onPressed: (isClosed || isBlocked || _applying || isSuspended)
-                              ? null
-                              : () => _openContactSheet(agencyPhoneApply ? agencyPhone : null),
-                          label: '연락하기',
-                          icon: Icons.call_outlined,
+                        height: 52,
+                        onPressed:
+                            (isClosed || isBlocked || _applying || isSuspended)
+                                ? null
+                                : () => _openContactSheet(
+                                  agencyPhoneApply ? agencyPhone : null,
+                                ),
+                        label: '연락하기',
+                        icon: Icons.call_outlined,
                       ),
                     )
                   else
@@ -1276,7 +1623,9 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                       child: IconButton(
                         style: IconButton.styleFrom(
                           side: const BorderSide(color: AppColors.border),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(AppRadius.md),
+                          ),
                         ),
                         onPressed: _toggleBookmark,
                         tooltip: isBookmarked ? '관심 해제' : '관심 공고 저장',
@@ -1296,15 +1645,15 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                   // 지원하기 버튼
                   Expanded(
                     child: AppPrimaryButton(
-                        loading: _applying,
-                        onPressed:
-                            isButtonDisabled
-                                ? null
-                                : hasExternalApply
-                                ? _openExternalApplyPage
-                                : _applyToJob,
-                        label: (
-                          isClosed
+                      loading: _applying,
+                      onPressed:
+                          isButtonDisabled
+                              ? null
+                              : hasExternalApply
+                              ? _openExternalApplyPage
+                              : _applyToJob,
+                      label:
+                          (isClosed
                               ? '마감된 공고'
                               : hasExternalApply
                               ? ((widget.job.externalApplyLabel
@@ -1474,7 +1823,11 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
         const Text('지원자 만족도', style: TextStyle(fontWeight: FontWeight.w600)),
 
         const SizedBox(height: 6),
-        _buildProgressRow('추천해요', satisfaction['recommend'], AppColors.badgeUrgent),
+        _buildProgressRow(
+          '추천해요',
+          satisfaction['recommend'],
+          AppColors.badgeUrgent,
+        ),
         const SizedBox(height: 6),
         _buildProgressRow('만족해요', satisfaction['okay'], AppColors.textTertiary),
         const SizedBox(height: 6),
@@ -1492,7 +1845,10 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
       children: [
         SizedBox(
           width: 80,
-          child: Text(label, style: const TextStyle(fontSize: AppFontSize.button)),
+          child: Text(
+            label,
+            style: const TextStyle(fontSize: AppFontSize.button),
+          ),
         ),
         Expanded(
           child: LinearProgressIndicator(
@@ -1547,6 +1903,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                       baseUrl: baseUrl,
                     ),
                   _buildHeaderCard(postedLabel, postedUtc),
+                  if (userType == 'worker') _buildPhoneInterviewAnswers(),
                   _buildApplyReasons(),
                   _buildSimilarAfterApply(),
                   const SizedBox(height: 8),
@@ -1611,7 +1968,10 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
         isClosed
             ? const JobSignalBadge(label: '마감')
             : _publishTooLate
-            ? const JobSignalBadge(label: '공개 전에 근무가 끝나요', signal: JobSignal.time)
+            ? const JobSignalBadge(
+              label: '공개 전에 근무가 끝나요',
+              signal: JobSignal.time,
+            )
             : job.isScheduled
             ? const JobSignalBadge(label: '공개 대기')
             : const JobSignalBadge(label: '모집중', signal: JobSignal.trust),
@@ -1679,7 +2039,10 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
           ),
           if (_hourlyLine(job) case final line?) ...[
             const SizedBox(height: 2),
-            Text(line, style: AppTextStyles.body2.copyWith(color: AppColors.textBody)),
+            Text(
+              line,
+              style: AppTextStyles.body2.copyWith(color: AppColors.textBody),
+            ),
           ],
           const SizedBox(height: 18),
           // 핵심 네 줄 — 작업 지시서처럼 라벨·값 장부. 2×2 회색 칸은 값이 '송도…'로 잘렸다(S22 실측 11-15)
@@ -1697,19 +2060,37 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
             const SizedBox(height: 12),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              decoration: BoxDecoration(color: AppColors.primaryLight, borderRadius: BorderRadius.circular(AppRadius.md)),
+              decoration: BoxDecoration(
+                color: AppColors.primaryLight,
+                borderRadius: BorderRadius.circular(AppRadius.md),
+              ),
               child: Row(
                 children: [
-                  const Icon(Icons.chat_bubble_outline_rounded, size: 18, color: AppColors.primaryDark),
+                  const Icon(
+                    Icons.chat_bubble_outline_rounded,
+                    size: 18,
+                    color: AppColors.primaryDark,
+                  ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text.rich(
-                      TextSpan(children: [
-                        const TextSpan(text: '이 사장님은 보통 '),
-                        TextSpan(text: t, style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.primaryDark)),
-                        const TextSpan(text: ' 안에 답장해요'),
-                      ]),
-                      style: AppTextStyles.body2.copyWith(fontSize: AppFontSize.button, color: AppColors.textPrimary),
+                      TextSpan(
+                        children: [
+                          const TextSpan(text: '이 사장님은 보통 '),
+                          TextSpan(
+                            text: t,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.primaryDark,
+                            ),
+                          ),
+                          const TextSpan(text: ' 안에 답장해요'),
+                        ],
+                      ),
+                      style: AppTextStyles.body2.copyWith(
+                        fontSize: AppFontSize.button,
+                        color: AppColors.textPrimary,
+                      ),
                     ),
                   ),
                 ],
@@ -1734,23 +2115,45 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
     );
   }
 
-  Widget _factCell(String label, String value, {String? sub, bool last = false}) => Container(
+  Widget _factCell(
+    String label,
+    String value, {
+    String? sub,
+    bool last = false,
+  }) => Container(
     padding: const EdgeInsets.symmetric(vertical: 11),
     decoration: BoxDecoration(
-      border: last ? null : const Border(bottom: BorderSide(color: AppColors.borderSub)),
+      border:
+          last
+              ? null
+              : const Border(bottom: BorderSide(color: AppColors.borderSub)),
     ),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SizedBox(width: 56, child: Text(label, style: AppTextStyles.body2.copyWith(height: 1.55))),
+        SizedBox(
+          width: 56,
+          child: Text(label, style: AppTextStyles.body2.copyWith(height: 1.55)),
+        ),
         Expanded(
           child: Text.rich(
-            TextSpan(children: [
-              TextSpan(text: value),
-              if (sub != null)
-                TextSpan(text: '  ·  $sub', style: const TextStyle(fontWeight: FontWeight.w400, color: AppColors.textSecondary)),
-            ]),
-            style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w600, height: 1.4),
+            TextSpan(
+              children: [
+                TextSpan(text: value),
+                if (sub != null)
+                  TextSpan(
+                    text: '  ·  $sub',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w400,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+              ],
+            ),
+            style: AppTextStyles.body1.copyWith(
+              fontWeight: FontWeight.w600,
+              height: 1.4,
+            ),
           ),
         ),
       ],
@@ -1774,6 +2177,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
       final m = RegExp(r'^(\d{1,2}):(\d{2})').firstMatch((t ?? '').trim());
       return m == null ? null : int.parse(m[1]!) * 60 + int.parse(m[2]!);
     }
+
     final s = toMin(job.startTime), e = toMin(job.endTime);
     if (pay <= 0 || s == null || e == null) return null;
     var mins = e - s;
@@ -1834,43 +2238,40 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
       color: AppColors.bgCard,
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
       child: InkWell(
-              onTap: _openInterviewPrep,
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 12,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.bgMuted,
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.auto_awesome_rounded,
-                      size: 18,
-                      color: AppColors.primary,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'AI로 면접 준비하기',
-                        style: AppTextStyles.body2.copyWith(
-                          color: AppColors.textPrimary,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    const Icon(
-                      Icons.chevron_right_rounded,
-                      size: 20,
-                      color: AppColors.textTertiary,
-                    ),
-                  ],
+        onTap: _openInterviewPrep,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: AppColors.bgMuted,
+            borderRadius: BorderRadius.circular(AppRadius.md),
+          ),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.auto_awesome_rounded,
+                size: 18,
+                color: AppColors.primary,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'AI로 면접 준비하기',
+                  style: AppTextStyles.body2.copyWith(
+                    color: AppColors.textPrimary,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
-            ),
+              const Icon(
+                Icons.chevron_right_rounded,
+                size: 20,
+                color: AppColors.textTertiary,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -1884,7 +2285,12 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
             Expanded(
               child: AppGrayButton(
                 height: 52,
-                onPressed: () => Navigator.pushNamed(context, '/edit_job', arguments: job.id),
+                onPressed:
+                    () => Navigator.pushNamed(
+                      context,
+                      '/edit_job',
+                      arguments: job.id,
+                    ),
                 label: '공고 수정',
               ),
             ),
@@ -1894,7 +2300,12 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
             flex: 2,
             child: AppPrimaryButton(
               label: applicantCount > 0 ? '지원자 $applicantCount명 보기' : '지원자 보기',
-              onPressed: () => Navigator.pushNamed(context, '/applicants', arguments: job.id),
+              onPressed:
+                  () => Navigator.pushNamed(
+                    context,
+                    '/applicants',
+                    arguments: job.id,
+                  ),
             ),
           ),
         ],
@@ -1912,7 +2323,10 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
           const Spacer(),
           Text(
             '열람 ${_formatCount(viewCount)} · 저장 ${_formatCount(bookmarkCount)} · 지원 $applicantCount',
-            style: AppTextStyles.body2.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.w600),
+            style: AppTextStyles.body2.copyWith(
+              color: AppColors.textPrimary,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ],
       ),
@@ -1920,7 +2334,11 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
   }
 
   static String _breakText(int m) =>
-      m % 60 == 0 ? '${m ~/ 60}시간' : m < 60 ? '$m분' : '${m ~/ 60}시간 ${m % 60}분';
+      m % 60 == 0
+          ? '${m ~/ 60}시간'
+          : m < 60
+          ? '$m분'
+          : '${m ~/ 60}시간 ${m % 60}분';
 
   Widget _buildLocationSection() {
     final lat = _site?.lat ?? double.tryParse(widget.job.lat.toString()) ?? 0;
@@ -1946,7 +2364,8 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
           address.isNotEmpty ? address : '위치: $coordText',
           style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w600),
         ),
-        if (widget.job.locationDetail != null) Text(widget.job.locationDetail!, style: AppTextStyles.body1),
+        if (widget.job.locationDetail != null)
+          Text(widget.job.locationDetail!, style: AppTextStyles.body1),
         const SizedBox(height: 4),
 
         // 거리는 맨 위 요약에 이미 있다 — 여기선 거기 없는 '가까운 역'만 (2026-10 평가: 거리 3번 반복)
@@ -2009,7 +2428,10 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                   ),
                 const Text(
                   '어느 지점인지는 사장님과 대화하면서 정해요.',
-                  style: TextStyle(fontSize: AppFontSize.caption, color: AppColors.textTertiary),
+                  style: TextStyle(
+                    fontSize: AppFontSize.caption,
+                    color: AppColors.textTertiary,
+                  ),
                 ),
               ],
             ),
@@ -2034,7 +2456,8 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
             );
           },
           child: Container(
-            height: _isOwner ? 120 : 200, // 사장님은 자기 근무지 — 지원 현황보다 앞서 크게 보일 이유가 없다
+            height:
+                _isOwner ? 120 : 200, // 사장님은 자기 근무지 — 지원 현황보다 앞서 크게 보일 이유가 없다
             width: double.infinity,
             decoration: BoxDecoration(
               border: Border.all(color: AppColors.textDisabled),
@@ -2065,37 +2488,44 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
         const SizedBox(height: 10),
 
         // 주소가 '울산광역시'처럼 시 단위뿐이면 핀·길찾기가 정확한 출근지처럼 보였다 → 버튼 대신 안내(12-05 디자인 점수)
-        if (address.split(RegExp(r'\s+')).where((e) => e.isNotEmpty).length <= 2)
-          const Text('대략적인 위치예요. 정확한 근무지는 사장님께 채팅으로 물어보세요.', style: AppTextStyles.body2)
+        if (address.split(RegExp(r'\s+')).where((e) => e.isNotEmpty).length <=
+            2)
+          const Text(
+            '대략적인 위치예요. 정확한 근무지는 사장님께 채팅으로 물어보세요.',
+            style: AppTextStyles.body2,
+          )
         else ...[
-        // ✅ 액션 버튼들 (길찾기 / 주소복사)
-        Row(
-          children: [
-            Expanded(
-              child: AppGrayButton(
-                onPressed:
-                    () =>
-                        _openKakaoDirections(lat, lng, name: widget.job.title),
-                label: '길찾기',
-                icon: Icons.directions_outlined,
+          // ✅ 액션 버튼들 (길찾기 / 주소복사)
+          Row(
+            children: [
+              Expanded(
+                child: AppGrayButton(
+                  onPressed:
+                      () => _openKakaoDirections(
+                        lat,
+                        lng,
+                        name: widget.job.title,
+                      ),
+                  label: '길찾기',
+                  icon: Icons.directions_outlined,
+                ),
               ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: AppGrayButton(
-                onPressed: () => _copyAddress(copyText),
-                label: '주소 복사',
-                icon: Icons.copy_rounded,
+              const SizedBox(width: 10),
+              Expanded(
+                child: AppGrayButton(
+                  onPressed: () => _copyAddress(copyText),
+                  label: '주소 복사',
+                  icon: Icons.copy_rounded,
+                ),
               ),
-            ),
-          ],
-        ),
+            ],
+          ),
 
-        const SizedBox(height: 8),
-        const Text(
-          '정확한 위치는 사장님과 대화하면서 한 번 더 확인해보는 게 좋아요',
-          style: AppTextStyles.caption,
-        ),
+          const SizedBox(height: 8),
+          const Text(
+            '정확한 위치는 사장님과 대화하면서 한 번 더 확인해보는 게 좋아요',
+            style: AppTextStyles.caption,
+          ),
         ],
       ],
     );
@@ -2242,8 +2672,13 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
 
             if (((clientProfile?['worked_with_count'] as num?) ?? 0) > 0) ...[
               const SizedBox(height: 12),
-              Text('알바일주에서 ${clientProfile!['worked_with_count']}명과 함께 일했어요',
-                  style: AppTextStyles.body2.copyWith(fontSize: AppFontSize.button, color: AppColors.textPrimary)),
+              Text(
+                '알바일주에서 ${clientProfile!['worked_with_count']}명과 함께 일했어요',
+                style: AppTextStyles.body2.copyWith(
+                  fontSize: AppFontSize.button,
+                  color: AppColors.textPrimary,
+                ),
+              ),
             ],
             // 이 회사의 다른 공고. 예전 '등록한 공고 0 · 채용 확정 0' 타일은 서버가 숫자를 안 줘 늘 0이었다
             if (((clientProfile?['job_count'] as num?) ?? 0) > 1 &&
@@ -2328,7 +2763,8 @@ class _ImagesCarousel extends StatelessWidget {
               fit: BoxFit.cover,
               cacheWidth: 1200,
               frameBuilder: appImageFrame,
-              errorBuilder: (_, __, ___) => const ColoredBox(color: AppColors.bgMuted),
+              errorBuilder:
+                  (_, __, ___) => const ColoredBox(color: AppColors.bgMuted),
             ),
           );
         },
@@ -2424,11 +2860,22 @@ Future<bool?> showJobApplyConfirm(
   required String pay,
   required String when,
   required String place,
+  bool phoneInterview = false,
+  ValueChanged<bool>? onConsentChanged,
 }) {
-  Widget row(String label, String value, {bool last = false, bool money = false}) => Container(
+  var checked = false;
+  Widget row(
+    String label,
+    String value, {
+    bool last = false,
+    bool money = false,
+  }) => Container(
     constraints: const BoxConstraints(minHeight: 46),
     decoration: BoxDecoration(
-      border: last ? null : const Border(bottom: BorderSide(color: AppColors.border)),
+      border:
+          last
+              ? null
+              : const Border(bottom: BorderSide(color: AppColors.border)),
     ),
     child: Row(
       children: [
@@ -2438,12 +2885,13 @@ Future<bool?> showJobApplyConfirm(
             value,
             textAlign: TextAlign.right,
             // 급여 숫자가 가장 무겁다(DESIGN)
-            style: money
-                ? AppTextStyles.h3.copyWith(
-                    fontWeight: FontWeight.w800,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  )
-                : AppTextStyles.body1.copyWith(fontWeight: FontWeight.w600),
+            style:
+                money
+                    ? AppTextStyles.h3.copyWith(
+                      fontWeight: FontWeight.w800,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    )
+                    : AppTextStyles.body1.copyWith(fontWeight: FontWeight.w600),
           ),
         ),
       ],
@@ -2463,19 +2911,62 @@ Future<bool?> showJobApplyConfirm(
             borderRadius: BorderRadius.circular(AppRadius.md),
           ),
           child: Column(
-            children: [row('일정', when), row('급여', pay, money: true), row('장소', place, last: true)],
+            children: [
+              row('일정', when),
+              row('급여', pay, money: true),
+              row('장소', place, last: true),
+            ],
           ),
         ),
+        if (phoneInterview)
+          StatefulBuilder(
+            builder: (context, setSheet) {
+              return _phoneConsentRow(checked, (value) {
+                setSheet(() => checked = value);
+                onConsentChanged?.call(value);
+              });
+            },
+          ),
       ],
     ),
   );
 }
 
-Future<String?> showJobApplyDone(BuildContext context, {required bool incomplete, String? replyText}) => showAppSuccess(
+Widget _phoneConsentRow(bool checked, ValueChanged<bool> onChanged) => Column(
+  crossAxisAlignment: CrossAxisAlignment.start,
+  children: [
+    CheckboxListTile(
+      value: checked,
+      onChanged: (value) => onChanged(value ?? false),
+      contentPadding: EdgeInsets.zero,
+      controlAffinity: ListTileControlAffinity.leading,
+      title: const Text(
+        '이 공고는 아리(AI)가 2분 전화로 먼저 물어봐요 · 녹음 안 함 · 사장님께 요약만',
+        style: AppTextStyles.body2,
+      ),
+    ),
+    const Padding(
+      padding: EdgeInsets.only(left: 40, bottom: 8),
+      child: Text(
+        '체크 안 해도 지원돼요. 그땐 채팅으로 같은 질문을 드려요.',
+        style: AppTextStyles.caption,
+      ),
+    ),
+  ],
+);
+
+Future<String?> showJobApplyDone(
+  BuildContext context, {
+  required bool incomplete,
+  String? replyText,
+}) => showAppSuccess(
   context,
   // 윙크 일주이 톡 (12-07 알바생 순간들) · 답 예상 한 줄(12-14 리팩 1단계)
   title: '사장님께 전했어요!',
-  message: replyText == null ? '답이 오면 바로 알려 드릴게요.' : '$replyText.\n답이 오면 바로 알려 드릴게요.',
+  message:
+      replyText == null
+          ? '답이 오면 바로 알려 드릴게요.'
+          : '$replyText.\n답이 오면 바로 알려 드릴게요.',
   mood: IljuiMood.wink,
   motion: IljuiMotion.pop,
   primaryLabel: '사장님에게 메시지 보내기',
