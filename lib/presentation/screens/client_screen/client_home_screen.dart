@@ -944,7 +944,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
                   ? TextSpan(text: waiting > 0 ? '곧 공개되는 공고 $waiting개' : '지금 모집 중인 공고가 없어요')
                   : TextSpan(children: [
                       const TextSpan(text: '지금 모집 중 '),
-                      TextSpan(text: '$live', style: const TextStyle(color: AppColors.primary)),
+                      TextSpan(text: '$live'), // 개수는 누르는 게 아니라 검정(CTA Blue — 12-15 디자인 점검)
                     ]),
               style: AppTextStyles.h1.copyWith(fontWeight: FontWeight.w700, height: 1.4),
             );
@@ -1039,6 +1039,12 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
         height: 38,
         child: IconButton(
           onPressed: enabled ? onTap : null,
+          tooltip: switch (icon) {
+            Icons.first_page => '첫 쪽',
+            Icons.chevron_left => '이전 쪽',
+            Icons.chevron_right => '다음 쪽',
+            _ => '마지막 쪽',
+          },
           icon: Icon(icon, size: 18),
           splashRadius: 20,
         ),

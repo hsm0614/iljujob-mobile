@@ -85,7 +85,8 @@ ApplyStage applyStageOf({
     if (last.isBefore(DateTime(t.year, t.month, t.day))) return const ApplyStage('근무일 지남', null, AppColors.textTertiary);
   }
   if (clientReplied) {
-    return const ApplyStage('사장님이 답장했어요', '채팅 확인하기', AppColors.primary);
+    // 파랑 뱃지는 누르는 것처럼 보였다(CTA Blue, 12-15 디자인 점검) → '지금 봐야 할 것'은 근무 제안과 같은 주황
+    return const ApplyStage('사장님이 답장했어요', '채팅 확인하기', AppColors.badgeUrgent);
   }
   final since = (now ?? DateTime.now()).difference(appliedAt ?? DateTime.now());
   return since.inHours >= 24 ? ApplyStage.waitingLong : ApplyStage.waiting;

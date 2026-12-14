@@ -2072,10 +2072,11 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
               ),
               child: Row(
                 children: [
+                  // 누를 수 없는 안내라 파랑 대신 중립(CTA Blue — 12-15 디자인 점검). 연파랑 바탕은 강조 박스로 허용
                   const Icon(
                     Icons.chat_bubble_outline_rounded,
                     size: 18,
-                    color: AppColors.primaryDark,
+                    color: AppColors.textSecondary,
                   ),
                   const SizedBox(width: 10),
                   Expanded(
@@ -2087,7 +2088,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                             text: t,
                             style: const TextStyle(
                               fontWeight: FontWeight.w700,
-                              color: AppColors.primaryDark,
+                              color: AppColors.textPrimary,
                             ),
                           ),
                           const TextSpan(text: ' 안에 답장해요'),

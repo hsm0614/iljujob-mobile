@@ -1559,8 +1559,10 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
                                     const TextSpan(text: '  '),
                                     TextSpan(
                                       text: phoneLoading ? '확인 중' : visiblePhone != null ? '복사' : '번호 보기',
-                                      style: const TextStyle(
-                                        color: AppColors.primary, fontWeight: FontWeight.w600,
+                                      // 확인 중엔 못 누른다 — 그동안은 회색(CTA Blue)
+                                      style: TextStyle(
+                                        color: phoneLoading ? AppColors.textTertiary : AppColors.primary,
+                                        fontWeight: FontWeight.w600,
                                       ),
                                     ),
                                   ],

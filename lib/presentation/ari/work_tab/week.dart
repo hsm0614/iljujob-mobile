@@ -90,7 +90,7 @@ extension _WorkWeek on _WorkTabState {
             name,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: KitText.meta.copyWith(fontSize: 10),
+            style: KitText.meta.copyWith(fontSize: 11),
           ),
         ),
         for (var i = 0; i < 7; i++) cell(i),
@@ -166,7 +166,7 @@ extension _WorkWeek on _WorkTabState {
                           '${'월화수목금토일'[i]}${DateTime.parse(dateAt(i)).day}',
                           maxLines: 1,
                           style: AppTextStyles.captionBold.copyWith(
-                            fontSize: 9,
+                            fontSize: 11,
                           ),
                         ),
                       ),

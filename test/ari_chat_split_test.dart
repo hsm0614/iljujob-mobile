@@ -247,12 +247,13 @@ void main() {
       expect(find.text('답해 주세요'), findsOneWidget);
     });
 
-    testWidgets('채팅 위 줄: 사장님 [채용 제안하기] (320pt)', (t) async {
+    testWidgets('채팅 위 줄: 사장님 [채용 제안] 작은 알약 (320pt)', (t) async {
       await t.binding.setSurfaceSize(const Size(320, 568));
       addTearDown(() => t.binding.setSurfaceSize(null));
       await t.pumpWidget(room('client', asking, panel: true));
-      expect(find.text('채용 제안하기'), findsOneWidget);
-      expect(find.text('채용 제안'), findsNothing);
+      // 12-15: 알약은 '채용 제안'으로 줄고, 큰 '채용 제안하기'는 아리 카드·시트에만 있다
+      expect(find.text('채용 제안'), findsOneWidget);
+      expect(find.text('채용 제안하기'), findsNothing);
       expect(t.takeException(), isNull);
     });
   });

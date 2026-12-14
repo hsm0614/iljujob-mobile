@@ -287,14 +287,10 @@ class WorkConfirmationService {
   }
 
   static Future<RoomWork> getByRoom(int chatRoomId) async {
-    var resp = await AuthenticatedHttpClient.get(
-      Uri.parse('$baseUrl/api/work-confirmations/room/$chatRoomId'),
+    // 서버 경로는 /api/work-confirmation(단수)뿐 — 복수형을 먼저 불러 매번 404 뒤 다시 불렀다(72시간 382번, 12-15 Codex)
+    final resp = await AuthenticatedHttpClient.get(
+      Uri.parse('$baseUrl/api/work-confirmation/room/$chatRoomId'),
     );
-    if (resp.statusCode == 404) {
-      resp = await AuthenticatedHttpClient.get(
-        Uri.parse('$baseUrl/api/work-confirmation/room/$chatRoomId'),
-      );
-    }
     if (resp.statusCode == 200) {
       final decoded = jsonDecode(resp.body);
       final map = decoded is Map ? decoded : null;

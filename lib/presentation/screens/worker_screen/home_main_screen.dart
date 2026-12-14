@@ -538,7 +538,8 @@ class _HomeMainScreenState extends State<HomeMainScreen>
 
     final url1 = Uri.parse('$baseUrl/api/bookmark/list?userId=$userId');
     try {
-      var resp = await http.get(url1);
+      // 토큰을 실어 보낸다 — 토큰 없이 userId만으로 부르면 서버가 남의 관심 목록도 내준다(12-15 점검)
+      final resp = await AuthenticatedHttpClient.get(url1);
       if (resp.statusCode == 200) {
         final ids = _parseBookmarksResponse(resp.body);
         if (!mounted) return;
@@ -546,7 +547,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
         return;
       }
       final url2 = Uri.parse('$baseUrl/api/bookmark/list?workerId=$userId');
-      final resp2 = await http.get(url2);
+      final resp2 = await AuthenticatedHttpClient.get(url2);
       if (resp2.statusCode == 200) {
         final ids = _parseBookmarksResponse(resp2.body);
         if (!mounted) return;
@@ -3095,7 +3096,8 @@ class _HomeMainScreenState extends State<HomeMainScreen>
           child: Text.rich(
             TextSpan(children: [
               TextSpan(text: title),
-              if (count != null) TextSpan(text: ' $count', style: const TextStyle(color: AppColors.primary)),
+              // 개수는 누르는 게 아니라 회색(CTA Blue — 12-15 디자인 점검)
+              if (count != null) TextSpan(text: ' $count', style: const TextStyle(color: AppColors.textSecondary)),
             ]),
             style: AppTextStyles.h2,
           ),
@@ -3142,7 +3144,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
             Text.rich(
               TextSpan(children: [
                 const TextSpan(text: '최근 7일 이 근처에 공고 '),
-                TextSpan(text: '$_recentNearbyCount개', style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.w600)),
+                TextSpan(text: '$_recentNearbyCount개', style: const TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.w600)),
                 const TextSpan(text: '가 올라왔다 마감됐어요'),
               ]),
               style: AppTextStyles.body1.copyWith(color: AppColors.textSecondary),

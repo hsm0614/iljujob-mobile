@@ -219,7 +219,7 @@ extension _WorkMonth on _WorkTabState {
                               softWrap: false,
                               overflow: TextOverflow.clip,
                               style: TextStyle(
-                                fontSize: 10,
+                                fontSize: 11,
                                 fontWeight: FontWeight.w500,
                                 color: Color(0xFFB45309),
                                 height: 1.3,
@@ -241,7 +241,7 @@ extension _WorkMonth on _WorkTabState {
                 padding: const EdgeInsets.only(top: 2, left: 2),
                 child: Text(
                   '+${matches.length - 2}',
-                  style: KitText.meta.copyWith(fontSize: 10),
+                  style: KitText.meta.copyWith(fontSize: 11),
                 ),
               ),
           ],

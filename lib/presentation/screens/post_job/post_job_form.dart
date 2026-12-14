@@ -2427,8 +2427,8 @@ class _PostJobFormState extends State<PostJobForm>
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(cat.icon, size: 26, color: on ? AppColors.primaryDark : AppColors.textSecondary),
-            const SizedBox(height: 6),
+            Icon(cat.icon, size: 24, color: on ? AppColors.primaryDark : AppColors.textSecondary),
+            const SizedBox(height: 4),
             Text(
               // 네모 폭에 맞게 '·'에서 줄을 바꾼다
               cat.name.replaceFirst('·', '·\n'),

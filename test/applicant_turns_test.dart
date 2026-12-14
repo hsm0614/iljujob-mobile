@@ -162,9 +162,13 @@ void main() {
       await t.tap(rich('뽑을 사람 2'));
       await t.pumpAndSettle();
       expect(find.text('저녁 알바 외 1개'), findsOneWidget);
+      // 12-12: 목록 줄엔 사실 알약, 거리·지난 출근 글줄은 줄을 눌러 여는 시트로 옮겨 갔다
+      await t.tap(find.byKey(const ValueKey('applicant-3')));
+      await t.pumpAndSettle();
       expect(find.text('1.2km · 지난 출근 3/3'), findsOneWidget);
+      await t.tapAt(const Offset(160, 10)); // 시트 닫기
+      await t.pumpAndSettle();
       expect(find.text('1년'), findsWidgets); // 경력은 사실 알약으로(12-12)
-      expect(find.text('첫 근무'), findsOneWidget);
       final offer = find.descendant(
         of: find.byKey(const ValueKey('applicant-3')),
         matching: find.text('제안'),
@@ -189,6 +193,7 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.textContaining('윤처음', findRichText: true));
       await t.pumpAndSettle();
+      expect(find.text('첫 근무'), findsOneWidget);
       expect(find.text('채용 제안하기'), findsOneWidget);
       expect(find.text('채팅 보기'), findsOneWidget);
       expect(sends, isEmpty);

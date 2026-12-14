@@ -67,7 +67,8 @@ class _ChatListScreenState extends State<ChatListScreen>
     WidgetsBinding.instance.addObserver(this);
     _loadMyIdAndType().then((_) {
       ScreenAnalyticsService.instance.logScreenView(
-        userType == 'client' ? 'client_chat_list' : 'worker_chat_list',
+        // userType은 아래 _loadUserTypeAndFetchChats에서야 채워진다 — 사장님 목록이 알바생 이름으로 쌓였다(12-15 Codex)
+        myType == 'client' ? 'client_chat_list' : 'worker_chat_list',
       );
       _loadUserTypeAndFetchChats();
     });
@@ -311,8 +312,8 @@ class _ChatListScreenState extends State<ChatListScreen>
     final title = (chat['job_title'] ?? '이 채팅방').toString();
     final leaveDescription =
         userType == 'worker'
-            ? '채팅 목록에서 사라지고, 확정되지 않은 지원은 취소됩니다.\n사장님에게 나갔다는 안내가 전달됩니다.'
-            : '내 채팅 목록에서만 사라집니다.\n구직자에게 채팅이 종료됐다는 안내가 전달됩니다.';
+            ? '채팅 목록에서 사라지고, 확정되지 않은 지원은 취소돼요.\n사장님에게 나갔다는 안내가 가요.'
+            : '내 채팅 목록에서만 사라져요.\n알바생에게 채팅이 끝났다는 안내가 가요.';
 
     final confirm = await showAppSheet(
       context,
@@ -457,7 +458,7 @@ class _ChatListScreenState extends State<ChatListScreen>
                 AppSheetTile(
                   icon: Icons.cancel_outlined,
                   title: '지원 취소',
-                  subtitle: '지원 상태가 취소됩니다. 다시 지원이 필요할 수 있어요.',
+                  subtitle: '지원이 취소돼요. 다시 하려면 새로 지원해야 해요.',
                   destructive: true,
                   onTap: () {
                     Navigator.pop(sheetContext);
@@ -1273,7 +1274,7 @@ class _SectionHeader extends StatelessWidget {
             TextSpan(children: [
               TextSpan(text: title),
               if (count != null)
-                TextSpan(text: ' $count', style: const TextStyle(color: AppColors.primary)),
+                TextSpan(text: ' $count', style: const TextStyle(color: AppColors.textSecondary)), // 누르는 게 아니라 회색(CTA Blue)
             ]),
             style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700, color: AppColors.textPrimary),
           ),
@@ -1307,7 +1308,7 @@ class _EmptyState extends StatelessWidget {
   const _EmptyState.unread()
     : icon = Icons.mark_chat_read_outlined,
       title = '안읽은 채팅이 없어요',
-      message = '확인하지 않은 새 메시지가 생기면 여기에 모입니다.';
+      message = '확인하지 않은 새 메시지가 생기면 여기에 모여요.';
 
   const _EmptyState.unreadSearch({required String query})
     : icon = Icons.search_off_rounded,

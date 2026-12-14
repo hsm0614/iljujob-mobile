@@ -171,7 +171,7 @@ void main() {
 
   testWidgets('내 근무엔 한 주 달력 + 크게 보기, 출퇴근 카드는 세 칸 줄', (t) async {
     await show(t, [assignment()]);
-    expect(find.text('크게 보기'), findsOneWidget);
+    expect(find.textContaining('크게 보기', findRichText: true), findsOneWidget);
     expect(find.byTooltip('이전 달'), findsNothing);
     expect(find.text('사장님 확인'), findsOneWidget);
   });

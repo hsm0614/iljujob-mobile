@@ -87,7 +87,8 @@ const _orange = (Color(0xFFFDF1DF), Color(0xFFB45309));
 (String, Color, Color, Color?) _look(String kind) => switch (kind) {
   'ok' => ('확정', _green.$1, _green.$2, null),
   'working' => ('일하는 중', _green.$1, _green.$2, null),
-  'waiting' => ('확인 중', AppColors.primaryLight, AppColors.primaryDark, null),
+  // 상태 칩은 회색·초록·주황만 — 파랑은 누르는 것처럼 보였다(DESIGN 상태 칩, 12-15 디자인 점검)
+  'waiting' => ('확인 중', AppColors.bgMuted, AppColors.textBody, null),
   'missing' => ('퇴근 기록 없음', _orange.$1, _orange.$2, const Color(0xFFFFD9B5)),
   'check' => ('확인 필요', _orange.$1, _orange.$2, const Color(0xFFFFD9B5)),
   'ask' => ('답해 주세요', Colors.white, _orange.$2, _orange.$2),
@@ -597,7 +598,7 @@ class _MyWorkSectionState extends State<MyWorkSection> {
     child: Text(
       fixed ? '고정' : '하루',
       style: TextStyle(
-        fontSize: 10.5,
+        fontSize: 11,
         fontWeight: FontWeight.w700,
         color: fixed ? const Color(0xFF5B3FD9) : AppColors.textSecondary,
       ),
@@ -715,7 +716,7 @@ class _MyWorkSectionState extends State<MyWorkSection> {
                 runSpacing: 4,
                 children: [
                   if (okMin > 0) _pill('확정 ${_hours(okMin)}', _green.$1, _green.$2),
-                  if (waiting > 0) _pill('확인 중 $waiting', AppColors.primaryLight, AppColors.primaryDark),
+                  if (waiting > 0) _pill('확인 중 $waiting', AppColors.bgMuted, AppColors.textBody),
                   if (missing > 0) _pill('빠짐 $missing', _orange.$1, _orange.$2),
                 ],
               ),
@@ -911,7 +912,7 @@ class _MyWorkSectionState extends State<MyWorkSection> {
               };
       final (_, bg, fg, border) = _look(pri);
       chip = Container(
-        height: 16,
+        height: 18,
         constraints: const BoxConstraints(minWidth: 30),
         padding: const EdgeInsets.symmetric(horizontal: 3),
         alignment: Alignment.center,
@@ -920,7 +921,7 @@ class _MyWorkSectionState extends State<MyWorkSection> {
           borderRadius: BorderRadius.circular(5),
           border: border == null ? null : Border.all(color: border),
         ),
-        child: Text(text, maxLines: 1, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: fg, height: 1.1)),
+        child: Text(text, maxLines: 1, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: fg, height: 1.0)),
       );
     }
     final shops = <String, Map>{for (final a in rows) _shop(a): a};

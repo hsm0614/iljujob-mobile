@@ -29,16 +29,11 @@ void main() {
             expect(find.text('공고를 올리고, 지원자와 근무 조건을 정하세요'), findsOneWidget);
             expect(find.text('이렇게 진행돼요'), findsNothing);
           }
-          expect(find.text(hasJobs ? '채용 홍보 신청' : '광고 하기'), findsOneWidget);
+          // 12-14: 공고가 있으면 홈의 '채용 홍보 신청' 링크와 공고·광고 고르기 창이 없어졌다 — [공고 올리기]는 바로 작성, 광고는 작성 첫 화면 아래
+          if (!hasJobs) expect(find.text('광고 하기'), findsOneWidget);
+          expect(find.text('채용 홍보 신청'), findsNothing);
           await t.tap(find.text('공고 올리기').first);
           await t.pumpAndSettle();
-          if (hasJobs) {
-            // 머리 [공고 올리기]는 공고·광고 고르기 창부터(12-09)
-            expect(find.text('무엇을 할까요?'), findsOneWidget);
-            expect(find.text('광고 하기'), findsOneWidget);
-            await t.tap(find.text('공고 올리기').last);
-            await t.pumpAndSettle();
-          }
           expect(find.text('작성 첫 단계'), findsOneWidget);
           expect(find.text('무엇을 올릴까요?'), findsNothing);
           await t.pumpWidget(const SizedBox());
@@ -84,7 +79,7 @@ void main() {
     await t.pumpWidget(MaterialApp(home: Scaffold(body: OwnerJobMapButton(onPressed: () => opened = true))));
     expect(find.bySemanticsLabel('공고 지도'), findsOneWidget);
     expect(find.byTooltip('공고 지도'), findsOneWidget);
-    await t.tap(find.text('지도'));
+    await t.tap(find.textContaining('지도')); // 아이콘이 글줄 안에 들어가(12-15 AppTextLink) 글 전체가 '지도'가 아니다
     expect(opened, isTrue);
   });
 
@@ -126,7 +121,7 @@ void main() {
     for (final incomplete in [false, true]) {
       final result = showJobApplyDone(context, incomplete: incomplete);
       await t.pumpAndSettle();
-      expect(find.text('지원했어요'), findsOneWidget);
+      expect(find.text('사장님께 전했어요!'), findsOneWidget);
       expect(find.text('급여'), findsNothing);
       expect(find.text('내 프로필 채우기'), incomplete ? findsOneWidget : findsNothing);
       await t.tap(find.text('사장님에게 메시지 보내기'));

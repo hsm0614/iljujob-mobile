@@ -833,7 +833,8 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.only(top: 8),
-        child: Text(text, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: color)),
+        // 누를 곳이 없으면(onGoHome 없음 등) 파랗게 두지 않는다(CTA Blue — 12-15 디자인 점검)
+        child: Text(text, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: onTap == null && color == AppColors.primary ? AppColors.textTertiary : color)),
       ),
     );
 

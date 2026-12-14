@@ -153,23 +153,27 @@ class AppTextLink extends StatelessWidget {
             constraints: const BoxConstraints(minHeight: 40),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (icon != null) ...[
-                    Icon(icon, size: 16, color: color),
-                    const SizedBox(width: 4),
-                  ],
-                  Text(
-                    label,
-                    style: TextStyle(
-                      fontFamily: 'NotoSansKR',
-                      fontSize: 14,
-                      fontWeight: gray ? FontWeight.w500 : FontWeight.w600,
-                      color: color,
-                    ),
+              // 한 덩이 글(아이콘은 WidgetSpan) — 폭이 있으면 줄바꿈, 가로 줄 안처럼 폭 제한이 없어도 오류 없이 그린다.
+              // Row+Flexible은 부모 Row 안(77곳 중 다수)에서 '폭 무한' 오류를 낸다(12-15 점검)
+              child: Align(
+                alignment: Alignment.centerLeft,
+                widthFactor: 1,
+                heightFactor: 1,
+                child: Text.rich(
+                  TextSpan(children: [
+                    if (icon != null) ...[
+                      WidgetSpan(alignment: PlaceholderAlignment.middle, child: Icon(icon, size: 16, color: color)),
+                      const WidgetSpan(child: SizedBox(width: 4)),
+                    ],
+                    TextSpan(text: label),
+                  ]),
+                  style: TextStyle(
+                    fontFamily: 'NotoSansKR',
+                    fontSize: 14,
+                    fontWeight: gray ? FontWeight.w500 : FontWeight.w600,
+                    color: color,
                   ),
-                ],
+                ),
               ),
             ),
           ),

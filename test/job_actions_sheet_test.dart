@@ -37,6 +37,8 @@ void main() {
     '근처 알바생에게 긴급 호출': 'urgent-call',
   };
 
+  const _inMore = {'단골 다시 부르기', '공고 살리기', 'AI 응대', '맞춤 인재 추천', '공고 인사이트', '임금 리포트'};
+
   for (final e in values.entries) {
     testWidgets('320pt: ${e.key} → ${e.value}', (tester) async {
       tester.view.physicalSize = const Size(320, 568);
@@ -71,6 +73,12 @@ void main() {
       expect(find.text('7일'), findsOneWidget);
       expect(find.text('2명'), findsOneWidget);
 
+      // 12-14 리팩: 단골·살리기(지원자 있을 때)·AI 응대·추천·인사이트·임금은 '더 보기' 안에 있다
+      if (_inMore.contains(e.key)) {
+        await tester.scrollUntilVisible(find.text('더 보기'), 80, scrollable: find.byType(Scrollable).last);
+        await tester.tap(find.text('더 보기'));
+        await tester.pumpAndSettle();
+      }
       final target = find.text(e.key);
       await tester.scrollUntilVisible(target, 80, scrollable: find.byType(Scrollable).last);
       await tester.tap(target);

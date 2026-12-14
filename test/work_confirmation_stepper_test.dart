@@ -58,7 +58,7 @@ void main() {
     expect(checks(t), 1);
 
     await t.pumpWidget(host(wc('accepted')));
-    await t.pump(const Duration(milliseconds: 200)); // 차오르는 중엔 아직 안 늘었다
+    await t.pump(const Duration(milliseconds: 60)); // (12-14 움직임 280ms로 줄어 200→60) 차오르는 중엔 아직 안 늘었다
     expect(checks(t), 1);
     await t.pumpAndSettle();
     expect(checks(t), 2);

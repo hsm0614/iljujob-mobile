@@ -535,7 +535,8 @@ class _ChatRoomViewState extends State<ChatRoomView> {
         decoration: BoxDecoration(
           color: AppColors.bgCard,
           borderRadius: BorderRadius.circular(AppRadius.lg),
-          border: Border.all(color: AppColors.primary, width: 1.5),
+          // 카드 테두리는 누르는 게 아니라 경계 블루 — 진한 파랑은 안의 버튼만(CTA Blue, 12-15 디자인 점검)
+          border: Border.all(color: AppColors.primaryMid, width: 1.5),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

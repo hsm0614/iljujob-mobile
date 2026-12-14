@@ -825,17 +825,18 @@ class ChatRoomConsentBanner extends StatelessWidget {
       ),
       child: Row(
         children: [
+          // 안내 글은 누르는 게 아니라 중립색(CTA Blue — 12-15 디자인 점검). 누르는 건 오른쪽 [수락]만 파랑
           const Icon(
             Icons.info_outline_rounded,
             size: 18,
-            color: AppColors.primary,
+            color: AppColors.textSecondary,
           ),
           const SizedBox(width: 8),
           const Expanded(
             child: Text(
               '사장님의 대화 요청입니다.\n수락 시 채팅이 시작되고 연락이 가능해요.',
               style: TextStyle(
-                fontSize: AppFontSize.meta, color: AppColors.primaryDark,
+                fontSize: AppFontSize.meta, color: AppColors.textPrimary,
               ),
             ),
           ),
