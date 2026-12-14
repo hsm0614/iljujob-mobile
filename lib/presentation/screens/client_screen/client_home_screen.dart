@@ -398,6 +398,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     final seenToday = (exp['seenToday'] as num?)?.toInt() ?? 0;
     final rescue = job.applicantCount == 0 && ((exp['ageHours'] as num?)?.toInt() ?? 0) >= 6;
     final canRaise = !job.isPaid && !isJobPinned(job);
+    final raiseFirst = rescue && canRaise && ((exp['ageHours'] as num?)?.toInt() ?? 0) >= 24;
     final segs = total.clamp(2, 12);
     final pos = ((rank - 1) / (total - 1) * (segs - 1)).round();
     return box(
@@ -448,13 +449,21 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
         // '안 보여요' 안내를 여기 한 곳으로(12-14 돈 퍼널: 순위 카드·살리기·맨 위로 올리기가 따로 있었고 결제 0)
         if (rescue) ...[
           const SizedBox(height: 8),
-          Text(seenToday > 0 ? '본 사람은 있는데 지원이 없어요' : '아직 지원이 없어요',
+          Text(raiseFirst ? '하루 지났는데 아직 지원이 없어요' : seenToday > 0 ? '본 사람은 있는데 지원이 없어요' : '아직 지원이 없어요',
               style: AppTextStyles.body2.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.w600)),
+          // 12-15 영업 1526: 팔리는 때는 공개 24시간·지원 0명 — 그때는 '맨 위로 올리기'를 링크 셋째가 아니라 맨 앞에
+          // (12-14 생긴 뒤 0건. 24시간 0명 공고 3곳 중 2곳은 72시간 내내 0명). 0명 반환은 raise-instant도 pass_usages로 적용됨
+          if (raiseFirst) ...[
+            const SizedBox(height: 4),
+            Text('8,900원으로 30km 안 목록 맨 위에 3일 올려요. 지원·연락이 0명이면 이용권을 돌려드려요.', style: AppTextStyles.body2),
+            const SizedBox(height: 8),
+            AppHeadPill('맨 위로 올리기', onPressed: () => _raiseWithInstant(job, seenToday)),
+          ],
           Wrap(spacing: 4, children: [
             AppTextLink('고칠 곳 보기', onPressed: () => _openRescue(job, 'fix', seenToday)),
             AppTextLink('맞는 알바생 추천받기', onPressed: () => _openRescue(job, 'talent', seenToday)),
             // 12-14 제품 1509: 공개 중 무료 공고도 바로 공개 이용권으로 맨 위에(서버 raise-instant)
-            if (canRaise) AppTextLink('맨 위로 올리기', onPressed: () => _raiseWithInstant(job, seenToday)),
+            if (canRaise && !raiseFirst) AppTextLink('맨 위로 올리기', onPressed: () => _raiseWithInstant(job, seenToday)),
           ]),
         ],
       ],
@@ -490,7 +499,8 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     final ok = await showAppChoiceSheet(
       context,
       title: '맨 위로 올릴까요?',
-      message: '바로 공개 이용권 1장으로 30km 안 알바생 목록 맨 위에 최대 3일 · 근무일까지 최대 7일 노출돼요.',
+      // 12-15 영업 1526: 가격·0명 반환을 시트에서 바로 보이게
+      message: '바로 공개 이용권 1장(8,900원)으로 30km 안 알바생 목록 맨 위에 최대 3일 · 근무일까지 최대 7일 노출돼요.\n지원·연락이 0명이면 이용권을 돌려드려요.',
       cancelLabel: '취소',
       confirmLabel: '이용권 1장으로 올리기',
     );
