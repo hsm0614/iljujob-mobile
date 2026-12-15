@@ -1283,7 +1283,6 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     // 순위가 4번째 밖이고 공개 6시간이 지나도 지원 0명일 때만 '맨 위로 올리기'(#393). 즉시 게시는 순서를 안 바꿔서 권하지 않는다
     final exp = _exposure[int.tryParse(job.id.toString())];
     final expRank = (exp?['rank'] as num?)?.toInt();
-    final liveFor = DateTime.now().toUtc().difference((job.publishAt ?? job.createdAt ?? DateTime.now()).toUtc());
     final zeroRx = isClosed ? ZeroRx.none : prescribe(job, rank: expRank);
     final zeroLine = zeroDiagnosis(job, rank: expRank);
     final chips = <Widget>[
