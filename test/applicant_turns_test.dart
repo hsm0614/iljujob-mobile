@@ -84,6 +84,9 @@ void main() {
     expect(emptyButtonLabel(noJobs: false, action: InstantAction.raise), '맨 위로 올리기');
     expect(emptyButtonLabel(noJobs: false, action: null), isNull);
     expect(emptyButtonLabel(noJobs: true), '공고 올리기');
+    // 읽는 중·실패(null)는 '공고 없음'이 아니다 → 버튼 없음
+    expect(emptyButtonLabel(noJobs: null), isNull);
+    expect(emptyButtonLabel(noJobs: null, action: InstantAction.raise), isNull);
     expect(emptyBody(noJobs: false, action: InstantAction.publishNow), contains('지금 공개'));
     expect(emptyBody(noJobs: false, action: InstantAction.raise), contains('맨 위로'));
     expect(emptyBody(noJobs: false, action: null), isNot(contains('공개하면')));

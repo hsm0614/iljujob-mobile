@@ -101,8 +101,11 @@ int? pickEmptyJobId(List<JobApplicantGroup> groups, int? selectedId) {
 }
 
 /// 빈 화면 주 버튼 말. 공고 없음 → 공고 올리기, 아직 못 읽음/쓸 일 없음(action null) → 버튼 없음.
-String? emptyButtonLabel({required bool noJobs, InstantAction? action}) =>
-    noJobs
+/// noJobs: null = 목록을 아직 못 읽음(읽는 중·실패) → 모르면 버튼 없음.
+String? emptyButtonLabel({required bool? noJobs, InstantAction? action}) =>
+    noJobs == null
+        ? null
+        : noJobs
         ? '공고 올리기'
         : switch (action) {
           InstantAction.publishNow => '지금 공개',
@@ -111,8 +114,9 @@ String? emptyButtonLabel({required bool noJobs, InstantAction? action}) =>
         };
 
 /// 빈 화면 설명 — 버튼이 하는 일과 같은 말만 쓴다.
-String emptyBody({required bool noJobs, InstantAction? action}) {
+String emptyBody({required bool? noJobs, InstantAction? action}) {
   const ask = '전에 함께 일한 분께 먼저 물어볼 수도 있어요.';
+  if (noJobs == null) return '';
   if (noJobs) return '공고를 올리면 지원자가 여기 보여요.';
   return switch (action) {
     InstantAction.publishNow => '지금 공개하면 바로 보여요.\n$ask',

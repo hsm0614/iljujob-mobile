@@ -472,8 +472,10 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
         _selectingJob = null;
       });
       _emptyJobAsked = null; // 새로고침마다 대상 공고를 다시 읽는다(실패 후 재시도 포함)
+      _ownerJobs = null;
+      _jobsFailed = false;
       _jobChoices().then((all) {
-        if (mounted) setState(() => _ownerJobs = all);
+        if (mounted) setState(() => _ownerJobs = _jobsFailed ? null : all);
       });
       _reportCount();
       _openAriFromHome(loaded: true);
@@ -973,6 +975,7 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
   Future<List<JobApplicantGroup>> _jobChoices() async {
     final byId = {for (final g in _groups) g.jobId: g};
     var page = 1;
+    _jobsFailed = false;
     try {
       while (true) {
         final response = await AuthenticatedHttpClient.get(
@@ -996,6 +999,7 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
         page++;
       }
     } catch (_) {
+      _jobsFailed = true;
       if (mounted) _toast('공고 목록 일부를 불러오지 못했어요.');
     }
     return byId.values.toList();
@@ -1235,10 +1239,11 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
   Job? _emptyJob;
   int? _emptyJobAsked;
 
-  List<JobApplicantGroup> _ownerJobs = []; // 내 공고 전체(지원자 0명 공고 포함)
+  List<JobApplicantGroup>? _ownerJobs; // null = 아직 모름(읽는 중·실패)
+  bool _jobsFailed = false; // 내 공고 전체(지원자 0명 공고 포함)
 
   Job? _emptyTarget() {
-    final id = pickEmptyJobId(_ownerJobs, _jobId);
+    final id = pickEmptyJobId(_ownerJobs ?? _groups, _jobId);
     if (id == null) return null;
     if (_emptyJobAsked != id) {
       _emptyJobAsked = id;
@@ -1255,7 +1260,8 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
     return job == null ? null : pickInstantAction(job);
   }
 
-  bool get _noJobs => _ownerJobs.isEmpty && _groups.isEmpty;
+  bool? get _noJobs =>
+      _groups.isNotEmpty ? false : (_ownerJobs == null ? null : _ownerJobs!.isEmpty);
 
   Future<void> _emptyAction() async {
     final job = _emptyTarget();
@@ -1283,7 +1289,7 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
     publishLabel: emptyButtonLabel(noJobs: _noJobs, action: _emptyPick()),
     emptyText: emptyBody(noJobs: _noJobs, action: _emptyPick()),
     onPublish: _emptyAction,
-    showRegulars: !_noJobs,
+    showRegulars: _noJobs == false,
     onChat: (e) => _goToChat(e.$1, e.$2),
     onOffer: _offer,
     onMenu: _menu,
