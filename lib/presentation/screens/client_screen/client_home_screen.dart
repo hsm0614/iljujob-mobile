@@ -20,7 +20,6 @@ import 'package:iljujob/widget/recommended_workers_sheet.dart';
 import 'package:iljujob/presentation/screens/worker_screen/job_insight_sheet.dart';
 import 'package:iljujob/presentation/screens/client_screen/wage_report_screen.dart';
 import 'package:iljujob/widget/app_ui.dart';
-import 'package:iljujob/widget/whats_new_card.dart';
 import 'package:iljujob/widget/job_share_sheet.dart';
 import 'package:iljujob/widget/app_motion.dart';
 import 'package:iljujob/widget/job_list_tile.dart';
@@ -32,6 +31,7 @@ import 'package:iljujob/presentation/widgets/albailju_common.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:iljujob/presentation/screens/client_screen/job_actions_sheet.dart';
 import 'package:iljujob/presentation/screens/client_screen/instant_pass_flow.dart';
+import 'package:iljujob/presentation/screens/client_screen/zero_applicant_sheet.dart';
 import '../../../data/services/client_tracking_service.dart';
 import 'package:iljujob/main.dart'; // sendFcmTokenUnified
 import 'package:iljujob/data/services/screen_analytics_service.dart';
@@ -208,6 +208,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
 
     _loadMyJobs();
     _loadSummaryData();
+    _loadInstantLeft();
   }
 
   @override
@@ -493,6 +494,30 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     }
   }
 
+  int _instantLeft = 0; // 쓰지 않은 바로 공개 이용권(-1 무제한)
+
+  Future<void> _loadInstantLeft() async {
+    try {
+      final r = await AuthenticatedHttpClient.get(Uri.parse('$baseUrl/api/pass/remain'));
+      if (r.statusCode == 200 && mounted) {
+        setState(() => _instantLeft = (jsonDecode(r.body)['instant'] as num? ?? 0).toInt());
+      }
+    } catch (_) {}
+  }
+
+  int? _rankOf(Job job) => (_exposure[int.tryParse(job.id.toString())]?['rank'] as num?)?.toInt();
+
+  Future<void> _openZeroSheet(Job job, String source) => showZeroApplicantSheet(
+        context,
+        job,
+        rank: _rankOf(job),
+        source: source,
+        onApplied: () {
+          if (mounted) _loadMyJobs();
+        },
+        onUseUrgent: _raiseToTop,
+      );
+
   /// 지금 공개·맨 위로 올리기 — 결제·적용은 instant_pass_flow.dart 한 곳. 성공하면 목록을 다시 읽는다
   Future<void> _runInstant(Job job, String source) async {
     final rank = (_exposure[int.tryParse(job.id.toString())]?['rank'] as num?)?.toInt();
@@ -523,6 +548,8 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     } catch (_) {}
     if (!mounted) return;
     final canRaise = !job.isUrgent && !isJobPinned(job) && urgentOwned != 0;
+    final zeroRx = prescribe(job, rank: rank);
+    var openZero = false;
     final fmt = NumberFormat('#,###');
     Widget ladder(String n, String label, {bool me = false}) => Container(
           margin: const EdgeInsets.only(bottom: 6),
@@ -609,7 +636,17 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
               ],
             ],
         ),
-        bottom: canRaise
+        bottom: zeroRx != ZeroRx.none
+            ? AppSheetFrame.actions(
+              cancelLabel: '괜찮아요',
+              onCancel: () => Navigator.pop(ctx, false),
+              confirmLabel: zeroRx == ZeroRx.raise ? '맨 위로 올리기' : '조건 고치기',
+              onConfirm: () {
+                openZero = true;
+                Navigator.pop(ctx, false);
+              },
+            )
+            : canRaise
             ? AppSheetFrame.actions(
               cancelLabel: '괜찮아요',
               onCancel: () => Navigator.pop(ctx, false),
@@ -619,7 +656,11 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
             : null,
       ),
     );
-    if (go == true) await _raiseToTop(job);
+    if (openZero && mounted) {
+      await _openZeroSheet(job, 'rank_sheet');
+    } else if (go == true) {
+      await _raiseToTop(job);
+    }
   }
 
   // 기존 공고를 긴급 호출로(서버 upgrade-urgent: 이용권 1장 → 3일 고정). 이용권이 없으면(402) 긴급 탭에서 사고 돌아와 바로 적용
@@ -757,7 +798,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
 
     final go = await showAppSheet(
       context,
-      title: '맞춤 인재 추천은 구독하면 쓸 수 있어요',
+      title: '추천받기는 구독(월 9,900원부터)에서 돼요',
       message: '공고 조건에 맞는 인재를 추천해요. 구독하면 이용할 수 있어요.',
       cancelLabel: '닫기',
       confirmLabel: '구독하기',
@@ -787,26 +828,6 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     widget.onOpenApplicants!.call();
   }
 
-  /// '새로 생겼어요'(#576) — 문구는 marketing/cmo/ai-manager-marketing-brief.md §6-2. 퍼뜨리기는 앱 출시 뒤에
-  Widget _buildWhatsNew() {
-    final zero = myJobs.where((j) => _isLive(j) && j.applicantCount == 0).firstOrNull;
-    final zeroId = int.tryParse('${zero?.id}');
-    return WhatsNewCard(
-      prefsKey: 'whats_new_2026_12_owner',
-      rows: [
-        ('전단·메모 사진 한 장이면 공고 칸이 다 채워져요', '공고 올리기에서 사진 찍기', () => Navigator.pushNamed(context, '/post_job')),
-        (
-          '지원 0명인 공고, 어디를 고치면 되는지 바로 알려 드려요',
-          zero == null ? '아리에서 보기' : "'${zero.title}' 공고 보기",
-          () => zeroId == null
-              ? Navigator.pushNamed(context, '/ai-manager')
-              : Navigator.pushNamed(context, '/job-rescue', arguments: zeroId),
-        ),
-        ('근로계약서, 휴대폰으로 보내고 서명까지', '전날 출근 확인, 답 없으면 대타 후보까지', () => widget.onOpenApplicants?.call()),
-      ],
-    );
-  }
-
   /// 시안 2번 '할 일' — 줄 목록 (위쪽 회색 알림 띠였던 것)
   Widget _buildTodoSection() {
     // 12-14 리팩: 지원 0명 공고(하루 지난 것)는 '공고 살리기'로 — 공고 36%가 지원 0명
@@ -823,17 +844,21 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
             .firstOrNull
         : null;
     final rows = <(String, String?, String?, VoidCallback)>[
+      if (unansweredCount > 0)
+        ('답장 기다리는 지원자', null, '$unansweredCount명', () => widget.onOpenApplicants?.call()),
       if (late.isNotEmpty)
         ('공개 전에 근무가 끝나요${late.length > 1 ? ' · ${late.length}개' : ''}',
             '${md(late.first.startDate ?? late.first.endDate!)} 근무인데 ${md(late.first.publishAt!)} 공개 · ${late.first.title}',
             '고치기',
             () => Navigator.pushNamed(context, '/edit_job', arguments: {'id': late.first.id, 'focus': 'schedule'})),
-      if (unansweredCount > 0)
-        ('답장 기다리는 지원자', null, '$unansweredCount명', () => widget.onOpenApplicants?.call()),
+      if (_homeToday && zero != null && zeroId != null)
+        if (_instantLeft != 0)
+          ('바로 공개 이용권 ${_instantLeft > 0 ? '$_instantLeft장이' : '이'} 남아 있어요', zero.title, '이 공고에 쓰기',
+              () => _runInstant(zero, 'today_leftover'))
+        else
+          ('지원 0명 공고', zero.title, '살펴보기', () => _openZeroSheet(zero, 'today')),
       if (aiOff != null)
         ('지원자 첫 응대를 AI에게 맡기기', '${aiOff.title} · 1월 14일까지 무료', '켜기', () => _turnOnAiReply(aiOff)),
-      if (_homeToday && zero != null && zeroId != null)
-        ('지원 0명 공고', zero.title, '고칠 곳 보기', () => Navigator.pushNamed(context, '/job-rescue', arguments: zeroId)),
       if (!_homeToday && !isSafeCompany)
         ('안심기업 인증 받기', '공고에 인증 표시가 붙어요', null, () => Navigator.pushNamed(context, '/edit_profile')),
     ];
@@ -1259,8 +1284,8 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     final exp = _exposure[int.tryParse(job.id.toString())];
     final expRank = (exp?['rank'] as num?)?.toInt();
     final liveFor = DateTime.now().toUtc().difference((job.publishAt ?? job.createdAt ?? DateTime.now()).toUtc());
-    final suggestTop = !isClosed && !reserved && !job.isUrgent && !pinned && job.applicantCount == 0 &&
-        expRank != null && expRank > 3 && liveFor.inHours >= 6;
+    final zeroRx = isClosed ? ZeroRx.none : prescribe(job, rank: expRank);
+    final zeroLine = zeroDiagnosis(job, rank: expRank);
     final chips = <Widget>[
       if (isClosed)
         const JobSignalBadge(label: '마감')
@@ -1294,11 +1319,11 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
             ? ('지금 공개', () => _runInstant(job, 'home_card'))
             : job.applicantCount > 0
             ? ('지원자 보기', openApplicants)
-            : suggestTop
-            ? ('고치기', () => _openRescue(job, 'card', (exp?['seenToday'] as num?)?.toInt() ?? 0))
+            : zeroRx != ZeroRx.none
+            ? (zeroRx == ZeroRx.raise ? '맨 위로 올리기' : '조건 고치기', () => _openZeroSheet(job, 'home_card'))
             : job.isUrgent
             ? ('긴급 호출', () => _openUrgentCall(job))
-            : ('추천받기', () => _openRecommendedWorkersByJobId(job.id.toString()));
+            : ('추천받기 · 구독', () => _openRecommendedWorkersByJobId(job.id.toString()));
 
     final status =
         isClosed
@@ -1410,6 +1435,15 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
                         ]),
                         style: AppTextStyles.body2.copyWith(fontSize: AppFontSize.button),
                       ),
+                      if (zeroLine != null) ...[
+                        const SizedBox(height: 2),
+                        Text(zeroLine, style: AppTextStyles.body2),
+                      ],
+                      if (publishTooLate)
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: AppTextLink('지금 공개 8,900원', onPressed: () => _runInstant(job, 'home_card_late')),
+                        ),
                       if (!isClosed && !publishTooLate) ...[
                         const SizedBox(height: 10),
                         _exposureBox(job, reserved: reserved),
@@ -1695,7 +1729,6 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
           slivers: [
             SliverToBoxAdapter(child: _buildFixFirst()),
             if (_homeToday) SliverToBoxAdapter(child: _buildTodoSection()),
-            if (!_homeToday) SliverToBoxAdapter(child: _buildWhatsNew()),
             if (!_homeToday && adEntryOn.value) SliverToBoxAdapter(child: Align(
               alignment: Alignment.centerRight,
               child: Padding(
@@ -1714,7 +1747,6 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
               if (!_homeToday) SliverToBoxAdapter(child: _buildTodoSection()),
               // 12-14 리팩: 새 소식·홍보·안심기업은 공고 아래로(맨 위는 '오늘 할 일')
               if (_homeToday) ...[
-                SliverToBoxAdapter(child: _buildWhatsNew()),
                 SliverToBoxAdapter(child: _buildMinorLinks()),
               ],
               // 원더 배너 — 시안 2번 자리(모집 중 공고·할 일 다음). 10/29엔 맨 위였다
