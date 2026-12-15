@@ -108,6 +108,7 @@ class BillingSubscription {
 
 class BillingSummary {
   const BillingSummary({
+    this.phoneOffer,
     this.instantPasses = 0,
     this.instant7Passes = 0,
     this.urgentPasses = 0,
@@ -119,6 +120,7 @@ class BillingSummary {
     this.fromLegacy = false,
   });
 
+  final String? phoneOffer;
   final int instantPasses;
 
   /// 옛 바로 공개 7일권(판매 끝, 가진 것만 쓴다)
@@ -180,6 +182,7 @@ class BillingSummary {
     ];
     int? toInt(Object? v) => v is num ? v.toInt() : int.tryParse('$v');
     return BillingSummary(
+      phoneOffer: const ['v1_a', 'v1_b'].contains(j['phoneOffer']) ? j['phoneOffer'] as String : null,
       instantPasses: toInt(passes['instant']) ?? 0,
       instant7Passes: toInt(passes['instant7']) ?? 0,
       urgentPasses: toInt(passes['urgent']) ?? 0,

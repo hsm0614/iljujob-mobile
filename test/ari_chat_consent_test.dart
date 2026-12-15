@@ -42,9 +42,15 @@ void main() {
     await t.pumpWidget(const MaterialApp(home: AriChatScreen()));
     await t.pump();
     await t.pump(const Duration(milliseconds: 100));
-    expect(find.textContaining('무엇을 도와드릴까요?'), findsOneWidget);
+    expect(find.text('오늘은 뭘 도와드릴까요?'), findsOneWidget);
     expect(find.text('AI'), findsOneWidget); // 챗봇인 걸 알 수 있게(12-08 대표)
-    expect(find.text('오늘 누가 와?'), findsOneWidget);
+    expect(find.text('어제 퇴근 안 찍은 사람 있어?'), findsOneWidget);
+    await t.tap(find.byTooltip('시킬 수 있는 일'));
+    await t.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsNothing);
+    await t.tap(find.text('지난번 공고 다시 올려 줘'));
+    await t.pumpAndSettle();
+    expect(t.widget<TextField>(find.byType(TextField)).controller!.text, '지난번 공고 다시 올려 줘');
     await t.tap(find.byTooltip('지난 대화'));
     await t.pumpAndSettle();
     expect(find.textContaining('90일'), findsOneWidget);

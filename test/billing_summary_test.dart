@@ -11,6 +11,13 @@ import 'package:iljujob/data/services/billing_service.dart';
 import 'package:iljujob/presentation/screens/plan_checkout.dart';
 
 void main() {
+  test('전화 면접 구독 비교는 알려진 문구 두 개만 적용한다', () {
+    for (final arm in ['v1_a', 'v1_b']) {
+      expect(BillingSummary.fromJson({'phoneOffer': arm}).phoneOffer, arm);
+    }
+    expect(BillingSummary.fromJson({}).phoneOffer, isNull);
+    expect(BillingSummary.fromJson({'phoneOffer': 'unknown'}).phoneOffer, isNull);
+  });
   final summaryJson = {
     'ok': true,
     'passes': {'instant': 2, 'urgent': 1, 'urgentSaleEnded': true},
@@ -27,6 +34,23 @@ void main() {
       ],
     },
   };
+
+  for (final arm in ['v1_a', 'v1_b']) {
+    testWidgets('구독 상품은 그대로, 전화 안내는 B에서만 표시 ($arm)', (t) async {
+      SharedPreferences.setMockInitialValues({'accessToken': 't', 'userId': 1});
+      final client = MockClient((req) async => http.Response(
+        jsonEncode(req.url.path.endsWith('/billing/summary') ? {...summaryJson, 'phoneOffer': arm} : {'active': false}),
+        200, headers: {'content-type': 'application/json; charset=utf-8'},
+      ));
+      await http.runWithClient(() async {
+        await t.pumpWidget(const MaterialApp(home: PlanHubScreen()));
+        await t.pumpAndSettle();
+        await t.scrollUntilVisible(find.text('급하게 구하는 사장님'), 200);
+        expect(find.textContaining('바로 공개 횟수 제한 없음'), findsWidgets);
+        expect(find.textContaining('AI 전화 면접 월 30통'), arm == 'v1_b' ? findsOneWidget : findsNothing);
+      }, () => client);
+    });
+  }
 
   testWidgets('결제 화면에서 복원과 문의 메일을 구분한다', (t) async {
     SharedPreferences.setMockInitialValues({'accessToken': 't', 'userId': 1});

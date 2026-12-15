@@ -221,7 +221,7 @@ class _AriChatScreenState extends State<AriChatScreen> {
   static const _wait = Duration(hours: 6);
 
   List<String> get _starters =>
-      widget.worker ? const ['다음 근무 언제야?', '이번 달 몇 시간 일했어?', '내 지원 어떻게 됐어?'] : const ['오늘 누가 와?', '구인 공고 올려 줘', '이번 달 급여 보여 줘'];
+      widget.worker ? const ['이번 주말 근처 일자리 찾아 줘', '다음 근무 언제야?', '이번 달 몇 시간 일했어?'] : const ['어제 퇴근 안 찍은 사람 있어?', '오늘 답장할 지원자 있어?', '주말 알바 공고 같이 쓰자'];
 
   /// 입력칸 위 추천 말 — 아리가 챙길 일 먼저, 빈 대화면 자주 하는 말도
   List<String> get _chips {
@@ -293,6 +293,8 @@ class _AriChatScreenState extends State<AriChatScreen> {
   }
 
   void _newTalk() => setState(() {
+    _toolsOpen = false;
+    _ctrl.clear();
     _picked = null;
     _fresh = true;
     _usageNote = null;
@@ -308,6 +310,7 @@ class _AriChatScreenState extends State<AriChatScreen> {
       _picked = null;
       _fresh = false;
       _asked.add(text);
+      _toolsOpen = false;
       _msgs.add(mine);
       _busy = true;
       _ctrl.clear();
@@ -337,7 +340,10 @@ class _AriChatScreenState extends State<AriChatScreen> {
     } catch (e) {
       if (mounted && turn == _turn) setState(() => _msgs.add({'role': 'ari', 'text': '$e', 'local': true}));
     } finally {
-      if (mounted && turn == _turn) setState(() => _busy = false);
+      if (mounted && turn == _turn) {
+        setState(() => _busy = false);
+        _followReply();
+      }
     }
   }
 
@@ -359,7 +365,11 @@ class _AriChatScreenState extends State<AriChatScreen> {
     _typing = null;
   });
 
-  // 마지막 물음이 화면 맨 위로 오게(마지막 묻고 답하기가 최소 한 화면 높이라 끝으로 내리면 된다)
+  // 앞 내용을 읽으러 올라간 동안에는 스크롤 위치를 유지한다.
+  void _followReply() {
+    if (_scroll.hasClients && _scroll.position.extentAfter < 90) _toEnd();
+  }
+
   void _toEnd({bool jump = false}) => WidgetsBinding.instance.addPostFrameCallback((_) {
     if (!_scroll.hasClients) return;
     final end = _scroll.position.maxScrollExtent;
@@ -422,22 +432,19 @@ class _AriChatScreenState extends State<AriChatScreen> {
         ),
   );
 
-  /// [+] 시킬 수 있는 일(12-11 "할 수 있는 일을 더") — 고르면 입력칸에 들어가 고쳐서 보낼 수 있다
-  Future<void> _menu() async {
-    final pick = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      builder: (_) => AppSheetFrame(
-        title: '이런 일을 시킬 수 있어요',
-        subtitle: '누르면 아래 칸에 적혀요. 고쳐서 보내도 돼요',
-        body: _AriMenu(worker: widget.worker),
-      ),
-    );
-    if (pick == null || !mounted) return;
-    _ctrl.value = TextEditingValue(text: pick, selection: TextSelection.collapsed(offset: pick.length));
-    _focus.requestFocus();
+  bool _toolsOpen = false;
+
+  void _menu() {
+    _focus.unfocus();
+    setState(() => _toolsOpen = !_toolsOpen);
   }
 
+  void _pickTool(String pick) {
+    setState(() => _toolsOpen = false);
+    final value = (_ctrl.text.isEmpty ? pick : '${_ctrl.text} $pick').characters.take(300).toString();
+    _ctrl.value = TextEditingValue(text: value, selection: TextSelection.collapsed(offset: value.length));
+    _focus.requestFocus();
+  }
   static const _big = AppFontSize.title;
   static final _say = AppTextStyles.body1.copyWith(fontSize: _big, height: 1.65, letterSpacing: -0.3);
 
@@ -472,6 +479,7 @@ class _AriChatScreenState extends State<AriChatScreen> {
         _AriText('${m['text']}', style: style, typing: typing, onDone: () {
           if (!typing) return;
           setState(() => _typing = null);
+          _followReply();
           _goGuide();
         }),
         if (!typing) ...[
@@ -515,19 +523,33 @@ class _AriChatScreenState extends State<AriChatScreen> {
   /// 빈 대화의 첫 화면 — 챙길 일이 있으면 아리가 먼저 말하고, 없으면 인사
   Widget _hello() {
     if (_todos.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Iljui(size: 64, mood: IljuiMood.happy),
-            const SizedBox(height: 14),
-            Text(
-              widget.worker ? '무엇을 도와드릴까요?' : '사장님,\n무엇을 도와드릴까요?',
-              textAlign: TextAlign.center,
-              style: AppTextStyles.h1.copyWith(fontWeight: FontWeight.w700, height: 1.4),
-            ),
-          ],
-        ),
+      final compact = MediaQuery.viewInsetsOf(context).bottom > 0 || _toolsOpen;
+      return CustomScrollView(
+        slivers: [
+          SliverFillRemaining(hasScrollBody: false, child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Column(children: [
+              const Spacer(),
+              if (!compact) const Iljui(size: 54, mood: IljuiMood.happy),
+              const SizedBox(height: 12),
+              Text('오늘은 뭘 도와드릴까요?', textAlign: TextAlign.center, style: AppTextStyles.h3),
+              const SizedBox(height: 8),
+              Text(widget.worker ? '일자리부터 출퇴근까지, 편하게 물어보세요.' : '가게 일, 편하게 물어보세요.', textAlign: TextAlign.center, style: AppTextStyles.body2),
+              const Spacer(),
+              if (!compact)
+                for (final q in _chips.take(3))
+                  InkWell(onTap: () => _send(q), child: Container(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.borderSub))),
+                    child: Row(children: [
+                      Expanded(child: Text(q, style: AppTextStyles.body1)),
+                      const Icon(Icons.north_east_rounded, size: 18, color: AppColors.textSecondary),
+                    ]),
+                  )),
+              const SizedBox(height: 12),
+            ]),
+          )),
+        ],
       );
     }
     final hi = widget.worker ? '' : '사장님, ';
@@ -541,33 +563,22 @@ class _AriChatScreenState extends State<AriChatScreen> {
     );
   }
 
-  Widget _talk(List<Map<String, dynamic>> msgs, double height) {
-    final lastMe = msgs.lastIndexWhere((m) => m['role'] == 'me');
+  Widget _talk(List<Map<String, dynamic>> msgs) {
     final at = _at(msgs.first);
-    Widget one(int i) => msgs[i]['role'] == 'me' ? _mine(msgs[i]) : _answer(msgs[i], last: i == msgs.length - 1);
-    final tail = [
-      for (var i = lastMe < 0 ? 0 : lastMe; i < msgs.length; i++) one(i),
-      if (_busy) const _Thinking(),
-      Align(alignment: Alignment.centerLeft, child: _Face(run: _busy)),
-    ];
-    // ponytail: 대화 한 덩이(보통 수십 줄)라 한 번에 그린다 — 길어져 느려지면 ListView.builder로
     return SingleChildScrollView(
       controller: _scroll,
-      padding: const EdgeInsets.symmetric(horizontal: 22),
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (at != null && const {null, 'ask', 'new'}.contains(msgs.first['source'])) _time(at),
-          for (var i = 0; i < lastMe; i++) one(i),
-          ConstrainedBox(
-            constraints: BoxConstraints(minHeight: lastMe < 0 ? 0 : height),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: tail),
-          ),
+          for (final m in msgs)
+            if (m['role'] == 'me') _mine(m) else _answer(m, last: identical(m, msgs.last)),
+          if (_busy) const Row(children: [_Face(run: true), SizedBox(width: 8), Expanded(child: _Thinking())]),
         ],
       ),
     );
   }
-
   Widget _usageLine(Map<String, dynamic> n) {
     final route = n['route'] as String?;
     return InkWell(
@@ -601,7 +612,7 @@ class _AriChatScreenState extends State<AriChatScreen> {
         child: Builder(
           builder: (context) {
             void close(VoidCallback then) {
-              Scaffold.of(context).closeEndDrawer();
+              Scaffold.of(context).closeDrawer();
               then();
             }
 
@@ -652,11 +663,16 @@ class _AriChatScreenState extends State<AriChatScreen> {
         border: Border.all(color: AppColors.border),
         boxShadow: AppShadows.card,
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
+      child: Row(
         children: [
-          TextField(
+          IconButton(
+            tooltip: '시킬 수 있는 일',
+            onPressed: _menu,
+            icon: Icon(_toolsOpen ? Icons.close_rounded : Icons.add_rounded, color: AppColors.textSecondary),
+          ),
+          Expanded(child: TextField(
             controller: _ctrl,
+            onTap: () { if (_toolsOpen) setState(() => _toolsOpen = false); },
             focusNode: _focus,
             maxLength: 300,
             minLines: 1,
@@ -675,15 +691,7 @@ class _AriChatScreenState extends State<AriChatScreen> {
               enabledBorder: InputBorder.none,
               focusedBorder: InputBorder.none,
             ),
-          ),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              IconButton(
-                tooltip: '시킬 수 있는 일',
-                onPressed: _menu,
-                icon: const Icon(Icons.add_rounded, size: 26, color: AppColors.textSecondary),
-              ),
+          )),
               ValueListenableBuilder(
                 valueListenable: _ctrl,
                 builder: (_, v, __) {
@@ -701,8 +709,6 @@ class _AriChatScreenState extends State<AriChatScreen> {
                   );
                 },
               ),
-            ],
-          ),
         ],
       ),
     );
@@ -710,17 +716,21 @@ class _AriChatScreenState extends State<AriChatScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final shown = _shown, chips = _busy || _typing != null ? const <String>[] : _chips;
+    final shown = _shown;
+    final chips = _busy || _typing != null || _toolsOpen || MediaQuery.viewInsetsOf(context).bottom > 0 ||
+        (shown.isEmpty && _todos.isEmpty) ? const <String>[] : _chips.take(2).toList();
     return Scaffold(
       backgroundColor: AppColors.bgCard,
-      endDrawer: _drawer(),
+      drawer: widget.half ? null : _drawer(),
       appBar: AppBar(
         backgroundColor: AppColors.bgCard,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         centerTitle: true,
         automaticallyImplyLeading: !widget.half,
-        leading: widget.half ? IconButton(tooltip: '닫기', icon: const Icon(Icons.keyboard_arrow_down_rounded, color: AppColors.textPrimary), onPressed: () => Navigator.pop(context)) : null,
+        leading: widget.half ? IconButton(tooltip: '닫기', icon: const Icon(Icons.keyboard_arrow_down_rounded, color: AppColors.textPrimary), onPressed: () => Navigator.pop(context)) : Builder(
+          builder: (context) => IconButton(tooltip: '지난 대화', icon: const Icon(Icons.menu_rounded), onPressed: () => Scaffold.of(context).openDrawer()),
+        ),
         title: const Row(
           mainAxisSize: MainAxisSize.min,
           children: [Text('아리', style: AppTextStyles.h3), SizedBox(width: 6), _AiBadge()],
@@ -731,14 +741,8 @@ class _AriChatScreenState extends State<AriChatScreen> {
               onPressed: () => Navigator.pop(context, ('full', <String, dynamic>{})),
               child: Text('크게 보기', style: AppTextStyles.btnSm.copyWith(color: AppColors.primaryDark)),
             ),
-          if (!widget.half) Builder(
-            builder:
-                (context) => IconButton(
-                  tooltip: '지난 대화',
-                  icon: const Icon(Icons.menu_rounded, color: AppColors.textPrimary),
-                  onPressed: () => Scaffold.of(context).openEndDrawer(),
-                ),
-          ),
+          if (!widget.half) IconButton(tooltip: '새 대화', icon: const Icon(Icons.edit_square), onPressed: _busy || _typing != null ? null : _newTalk),
+          if (!widget.half) IconButton(tooltip: '닫기', icon: const Icon(Icons.close_rounded), onPressed: () => Navigator.maybePop(context)),
         ],
       ),
       body: Listener(
@@ -753,7 +757,7 @@ class _AriChatScreenState extends State<AriChatScreen> {
                       ? const Center(child: Iljui(size: 48, mood: IljuiMood.normal, animate: true))
                       : shown.isEmpty
                       ? _hello()
-                      : LayoutBuilder(builder: (_, box) => _talk(shown, box.maxHeight)),
+                      : _talk(shown),
             ),
             if (_usageNote != null) _usageLine(_usageNote!),
             if (!_loading && chips.isNotEmpty)
@@ -774,6 +778,14 @@ class _AriChatScreenState extends State<AriChatScreen> {
                 ),
               ),
             _composer(),
+            if (_toolsOpen && MediaQuery.viewInsetsOf(context).bottom == 0)
+              SizedBox(
+                height: MediaQuery.sizeOf(context).height * 0.28,
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(horizontal: 22),
+                  child: _AriMenu(worker: widget.worker, onPick: _pickTool),
+                ),
+              ),
           ],
         ),
       )),
@@ -946,7 +958,8 @@ class _AriFeedbackState extends State<_AriFeedback> {
 /// [+] 시킬 수 있는 일 — 서버 도구(lib/ariTools.js·ariMoreTools.js)가 알아듣는 말
 class _AriMenu extends StatelessWidget {
   final bool worker;
-  const _AriMenu({required this.worker});
+  final ValueChanged<String> onPick;
+  const _AriMenu({required this.worker, required this.onPick});
 
   static const _owner = {
     '공고': ['내일 홀 2명 10시부터 4시까지 구해 줘', '지난번 공고 다시 올려 줘', '공고에 왜 지원이 안 오는지 봐 줘', '전에 일한 분들 또 불러 줘'],
@@ -972,7 +985,7 @@ class _AriMenu extends StatelessWidget {
         ),
         for (final t in e.value)
           InkWell(
-            onTap: () => Navigator.pop(context, t),
+            onTap: () => onPick(t),
             child: Padding(padding: const EdgeInsets.symmetric(vertical: 11), child: Text(t, style: AppTextStyles.body1)),
           ),
       ],

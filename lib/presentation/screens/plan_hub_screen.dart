@@ -124,6 +124,14 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
         'subStatus': s.subscription == null ? 'none' : '${s.subscription!.version ?? ''}:${s.subscription!.plan ?? ''}',
       };
       ClientTrackingService.instance.track('plan_hub_view', properties: props);
+      if (!widget.passOnly && s.subscription == null && s.phoneOffer != null && s.subscriptionFor('fast') != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || _summary != s) return;
+          ClientTrackingService.instance.track('phone_offer_view', properties: {
+            'state': s.phoneOffer, 'plan': 'fast', 'source': _source,
+          });
+        });
+      }
       // 운영 대시보드 '구독 페이지 조회'가 이 이름을 본다
       ClientTrackingService.instance.track('subscription_page_view', properties: {'source': _source});
     }
@@ -351,6 +359,7 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
         _ProductRow(
           title: fast.name,
           sub: [
+            if (!subscribed && s.phoneOffer == 'v1_b') '아리가 지원자에게 대신 전화해요 · AI 전화 면접 월 30통',
             ['바로 공개 횟수 제한 없음', if (s.fastCompareLine != null) s.fastCompareLine!].join(' · '),
             if (subscribed && can('fast') && ext != null) ext,
           ].join('\n'),
