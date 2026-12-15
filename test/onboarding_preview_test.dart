@@ -2,17 +2,44 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:iljujob/data/models/job.dart';
 import 'package:iljujob/presentation/screens/onboarding_screen.dart';
 
-Job _job(String id, {DateTime? start, String status = 'open', String category = '카페', double lat = 37.5, double lng = 127.0}) => Job(
-      id: id, title: 't$id', location: '', locationCity: '', pay: '12000', payType: '시급',
-      startTime: '09:00', endTime: '18:00', category: category, lat: lat, lng: lng,
-      status: status, isSameDayPay: false, isCertifiedCompany: false, startDate: start,
-    );
+Job _job(
+  String id, {
+  DateTime? start,
+  DateTime? publish,
+  DateTime? expires,
+  String status = 'open',
+  String category = '카페',
+  double lat = 37.5,
+  double lng = 127.0,
+}) => Job(
+  id: id,
+  title: 't$id',
+  location: '',
+  locationCity: '',
+  pay: '12000',
+  payType: '시급',
+  startTime: '09:00',
+  endTime: '18:00',
+  category: category,
+  lat: lat,
+  lng: lng,
+  status: status,
+  isSameDayPay: false,
+  isCertifiedCompany: false,
+  startDate: start,
+  publishAt: publish,
+  expiresAt: expires,
+);
 
 void main() {
   final now = DateTime.utc(2026, 12, 16, 1); // KST 10:00
 
   test('위치 없으면 전국 기준, 오늘 시작 수와 최신 2개', () {
-    final jobs = [_job('1', start: DateTime.utc(2026, 12, 15, 15)), _job('2'), _job('3', status: 'closed')];
+    final jobs = [
+      _job('1', start: DateTime.utc(2026, 12, 15, 15)),
+      _job('2'),
+      _job('3', status: 'closed'),
+    ];
     final p = onboardingPreview(jobs, now);
     expect(p.total, 2);
     expect(p.today, 1);
@@ -20,15 +47,58 @@ void main() {
   });
 
   test('위치 있으면 10km 안만 세고 가까운 순', () {
-    final jobs = [_job('1', lat: 37.55), _job('2', lat: 37.501), _job('3', lat: 38.5)];
+    final jobs = [
+      _job('1', lat: 37.55),
+      _job('2', lat: 37.501),
+      _job('3', lat: 38.5),
+    ];
     final p = onboardingPreview(jobs, now, lat: 37.5, lng: 127.0);
     expect(p.total, 2);
     expect(p.top.first.id, '2');
   });
 
   test('가까운 건설일용보다 조금 먼 카페 공고가 먼저', () {
-    final jobs = [_job('1', category: '건설·일용', lat: 37.501), _job('2', lat: 37.52)];
+    final jobs = [
+      _job('1', category: '건설·일용', lat: 37.501),
+      _job('2', lat: 37.52),
+    ];
     final p = onboardingPreview(jobs, now, lat: 37.5, lng: 127.0);
     expect(p.top.first.id, '2');
+  });
+
+  test('publishAt 최신순 정확히 두 개(섞어 넣어도)', () {
+    DateTime h(int n) => DateTime.utc(2026, 12, 15, n);
+    final jobs = [
+      _job('a', publish: h(1)),
+      _job('b', publish: h(9)),
+      _job('c', publish: h(5)),
+      _job('d', publish: h(7)),
+    ];
+    expect(
+      [for (final j in onboardingPreview(jobs, now).top) j.id],
+      ['b', 'd'],
+    );
+  });
+
+  test('마감·예약·삭제·만료 공고는 센 것에서 뺀다', () {
+    final jobs = [
+      _job('ok'),
+      _job('x1', status: 'deleted'),
+      _job('x2', status: 'closed'),
+      _job('x3', expires: DateTime.utc(2026, 12, 16, 0)),
+      _job('x4', publish: DateTime.utc(2026, 12, 17)),
+    ];
+    final p = onboardingPreview(jobs, now);
+    expect(p.total, 1);
+    expect(p.top.single.id, 'ok');
+  });
+
+  test('오늘은 KST 자정 경계: 12-15 23:59 KST와 12-17 00:00 KST는 오늘 아님', () {
+    final jobs = [
+      _job('prev', start: DateTime.utc(2026, 12, 14, 15)), // KST 12-15 00:00
+      _job('today', start: DateTime.utc(2026, 12, 15, 15)), // KST 12-16 00:00
+      _job('next', start: DateTime.utc(2026, 12, 16, 15)), // KST 12-17 00:00
+    ];
+    expect(onboardingPreview(jobs, now).today, 1);
   });
 }

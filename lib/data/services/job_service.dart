@@ -105,6 +105,8 @@ class JobService {
     String? scope,
     String? sido,
     String? sigungu,
+    // false면 토큰 없이 순수 GET — 로그인 전 화면이 401로 세션을 지우지 않게(첫 화면 미리보기)
+    bool authenticated = true,
   }) async {
     final String base =
         (clientId != null)
@@ -145,10 +147,10 @@ class JobService {
     final sw = Stopwatch()..start();
     http.Response response;
     try {
-      response = await AuthenticatedHttpClient.get(
-        uri,
-        headers: headers,
-      ).timeout(const Duration(seconds: 8));
+      response = await (authenticated
+              ? AuthenticatedHttpClient.get(uri, headers: headers)
+              : http.get(uri, headers: headers))
+          .timeout(Duration(seconds: authenticated ? 8 : 6));
     } on TimeoutException {
       throw Exception('공고 불러오기 타임아웃');
     } catch (e) {
