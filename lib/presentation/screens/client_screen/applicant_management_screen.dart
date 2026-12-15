@@ -1261,7 +1261,7 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
   }
 
   bool? get _noJobs =>
-      _groups.isNotEmpty ? false : (_ownerJobs == null ? null : _ownerJobs!.isEmpty);
+      _groups.isNotEmpty ? false : _ownerJobs?.isEmpty;
 
   Future<void> _emptyAction() async {
     final job = _emptyTarget();
