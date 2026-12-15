@@ -311,6 +311,9 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     ScreenAnalyticsService.instance.logScreenView('chat_room');
     _urgentCallStatus = widget.jobInfo['direct_message_status']?.toString();
     KeyboardMode.setAdjustResize();
+    _inputFocusNode.addListener(() {
+      if (_inputFocusNode.hasFocus && _plusOpen && mounted) setState(() => _plusOpen = false);
+    });
 
     // 컨트롤러에 UI 콜백 주입
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -480,6 +483,53 @@ class _ChatRoomViewState extends State<ChatRoomView> {
 
   // 아리 코치(12-15 대표 '계속 유도·아리를 띄우던가' — 시안 A): 사장님 대화 맨 아래에서 아리가 다음 할 일을 먼저 꺼낸다
   bool _coachHidden = false;
+  bool _plusOpen = false; // + 판(사장님)
+
+  Widget _plusPanel(ChatRoomController ctrl) {
+    final pick = coachPick(ctrl.workConfirmations, isClient: true, checkedIn: ctrl.checkedIn);
+    final phone = PhoneInterviewApi.cached == true;
+    void go(String a, VoidCallback f) {
+      ScreenAnalyticsService.instance.logEvent('chat_plus_tap', params: {'room_id': ctrl.chatRoomId, 'action': a});
+      setState(() => _plusOpen = false);
+      f();
+    }
+    Widget item(String label, IconData icon, VoidCallback onTap, {bool blue = false}) => InkWell(
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      onTap: onTap,
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Container(
+          width: 54, height: 54,
+          decoration: BoxDecoration(color: blue ? AppColors.primaryLight : AppColors.bgMuted, borderRadius: BorderRadius.circular(18)),
+          child: Icon(icon, color: blue ? AppColors.primary : AppColors.textPrimary),
+        ),
+        const SizedBox(height: 7),
+        Text(label, textAlign: TextAlign.center, style: AppTextStyles.caption.copyWith(color: AppColors.textPrimary)),
+      ]),
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 18, 8, 10),
+      child: GridView.count(
+        crossAxisCount: 4,
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        mainAxisSpacing: 14,
+        childAspectRatio: 0.82,
+        children: [
+          item('사진', Icons.image_outlined, () => go('photo', () => _pickAndSendImage(ctrl))),
+          item('내 번호', Icons.phone_outlined, () => go('phone', () => _sharePhone(ctrl))),
+          if (ctrl.status == 'active' && !ctrl.isCompleted)
+            item('근무 제안', Icons.event_available_outlined, () => go('propose', () => _showProposeSheet(ctrl, via: 'plus')), blue: true),
+          if (phone && ctrl.status == 'active')
+            item('아리 전화로\n물어보기', Icons.phone_in_talk_outlined, () => go('ari_call', () async {
+              final msg = await PhoneInterviewApi.callRoom(ctrl.chatRoomId);
+              if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+            }), blue: true),
+          if (pick.step == 'contract' && pick.target != null)
+            item('계약서', Icons.description_outlined, () => go('contract', () => showSendContractSheet(context, pick.target!, onDone: ctrl.fetchWorkConfirmations))),
+        ],
+      ),
+    );
+  }
   bool _phoneChecked = false;
   Set<String>? _coachGone; // 닫은 카드 'roomId_step' (SharedPreferences coach_hidden_{roomId}_{step})
 
@@ -1861,35 +1911,16 @@ class _ChatRoomViewState extends State<ChatRoomView> {
                                           minWidth: 44,
                                           minHeight: 44,
                                         ),
-                                        icon: const Icon(Icons.add_rounded),
+                                        icon: AnimatedRotation(turns: _plusOpen ? 0.125 : 0, duration: const Duration(milliseconds: 180), child: const Icon(Icons.add_rounded)),
                                         color: ctrl.inputEnabled
                                             ? AppColors.textSecondary
                                             : AppColors.textDisabled,
                                         onPressed: ctrl.inputEnabled
                                             ? () async {
                                                 _inputFocusNode.unfocus();
-                                                // 12-15 대표 "플러스 누르면 개별로인데 뭔지 모르겠어": 아이콘 줄과 버튼이 따로 놀았다 → 이름 붙은 줄 하나씩
-                                                final pick = await showModalBottomSheet<String>(
-                                                  context: context,
-                                                  builder: (sheet) => AppSheetFrame(
-                                                    title: '무엇을 보낼까요?',
-                                                    bodyPadding: const EdgeInsets.fromLTRB(0, 4, 0, 24),
-                                                    body: Column(
-                                                      mainAxisSize: MainAxisSize.min,
-                                                      children: [
-                                                        AppSheetTile(icon: Icons.image_outlined, title: '사진 보내기', onTap: () => Navigator.pop(sheet, 'photo')),
-                                                        if (ctrl.userType == 'client')
-                                                          AppSheetTile(icon: Icons.phone_outlined, title: '내 번호 보내기', subtitle: '알바생이 바로 전화할 수 있어요', onTap: () => Navigator.pop(sheet, 'phone')),
-                                                      ],
-                                                    ),
-                                                  ),
-                                                );
-                                                if (!mounted || pick == null) return;
-                                                if (pick == 'photo') {
-                                                  _pickAndSendImage(ctrl);
-                                                } else {
-                                                  _sharePhone(ctrl);
-                                                }
+                                                // 12-16 대표 '바텀시트 별로': 사장님은 입력칸 아래 판(카톡처럼), 알바생은 사진 하나라 바로 사진첩
+                                                if (ctrl.userType != 'client') return _pickAndSendImage(ctrl);
+                                                setState(() => _plusOpen = !_plusOpen);
                                               }
                                             : null,
                                       ),
@@ -1960,6 +1991,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
                                       ),
                                     ],
                                   ),
+                                  if (_plusOpen && ctrl.isClient) _plusPanel(ctrl),
                               ],
                             ),
                           ),

@@ -33,10 +33,15 @@ void main() {
         value: chat, child: ChatRoomView(jobInfo: chat.jobInfo),
       )));
       await t.pumpAndSettle();
-      await t.tap(find.byTooltip('첨부하기'));
-      await t.pumpAndSettle();
-      expect(find.text('사진 보내기'), findsOneWidget);
-      expect(find.text('내 번호 보내기'), role == 'client' ? findsOneWidget : findsNothing);
+      expect(find.byTooltip('첨부하기'), findsOneWidget);
+      // 12-16: 사장님은 입력칸 아래 판(바텀시트 아님), 알바생은 바로 사진첩이라 여기서 누르지 않는다
+      if (role == 'client') {
+        await t.tap(find.byTooltip('첨부하기'));
+        await t.pumpAndSettle();
+        expect(find.text('사진'), findsOneWidget);
+        expect(find.text('내 번호'), findsOneWidget);
+        expect(find.byType(BottomSheet), findsNothing);
+      }
       expect(t.takeException(), isNull);
     });
   }
