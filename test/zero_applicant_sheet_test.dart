@@ -72,5 +72,7 @@ void main() {
     expect(pickZeroTarget(jobs, rankOf)?.id.toString(), '2');
     expect(pickZeroTarget(jobs, rankOf, forPass: true)?.id.toString(), '4');
     expect(pickZeroTarget([reserved], rankOf), isNull);
+    // 순위를 모르면 이용권 줄은 숨긴다
+    expect(pickZeroTarget([ok], (_) => null, forPass: true), isNull);
   });
 }

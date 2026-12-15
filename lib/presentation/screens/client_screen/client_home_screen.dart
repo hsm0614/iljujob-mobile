@@ -336,6 +336,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
           _loadedOnce = true;
         });
         _loadInstantLeft();
+        _loadSubscription();
         _loadExposure();
       } else {
         _toast('공고 목록을 불러오지 못했어요.');
@@ -485,7 +486,8 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
 
   int? _rankOf(Job job) => (_exposure[int.tryParse(job.id.toString())]?['rank'] as num?)?.toInt();
 
-  Future<void> _openZeroSheet(Job job, String source) => showZeroApplicantSheet(
+  Future<void> _openZeroSheet(Job job, String source) async {
+    await showZeroApplicantSheet(
         context,
         job,
         rank: _rankOf(job),
@@ -498,12 +500,17 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
         },
         onUseUrgent: _raiseToTop,
       );
+    if (mounted) _loadInstantLeft(); // 닫힌 뒤에는 성공이든 아니든 잔액을 다시 읽는다
+  }
 
   /// 지금 공개·맨 위로 올리기 — 결제·적용은 instant_pass_flow.dart 한 곳. 성공하면 목록을 다시 읽는다
   Future<void> _runInstant(Job job, String source) async {
     final rank = (_exposure[int.tryParse(job.id.toString())]?['rank'] as num?)?.toInt();
     final ok = await runInstantPass(context, job, source: source, rank: rank);
-    if (mounted) _loadInstantLeft();
+    if (mounted) {
+      _loadInstantLeft();
+      _loadSubscription();
+    }
     if (ok && mounted) _loadMyJobs();
   }
 
@@ -777,7 +784,8 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
       confirmLabel: '구독하기',
     );
     if (go && mounted) {
-      Navigator.pushNamed(context, '/subscribe', arguments: 'home_talent_gate');
+      await Navigator.pushNamed(context, '/subscribe', arguments: 'home_talent_gate');
+      if (mounted) _loadSubscription();
     }
   }
 
@@ -1258,8 +1266,6 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     final chips = <Widget>[
       if (isClosed)
         const JobSignalBadge(label: '마감')
-      else if (publishTooLate)
-        const JobSignalBadge(label: '공개 전에 근무가 끝나요', signal: JobSignal.time)
       else if (reserved)
         const JobSignalBadge(label: '공개 대기')
       else

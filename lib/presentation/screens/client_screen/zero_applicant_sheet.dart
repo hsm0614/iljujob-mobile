@@ -48,12 +48,12 @@ String? zeroDiagnosis(Job job, {int? rank}) => switch (prescribe(job, rank: rank
   ZeroRx.editConditions => '아직 지원이 없어요 · 조건을 살펴보세요',
 };
 
-/// 홈 '오늘 할 일'에 올릴 공고 하나. [forPass]면 남은 바로 공개 이용권을 실제로 쓸 수 있는 공고만(1위·고정·유료·예약 제외)
+/// 홈 '오늘 할 일'에 올릴 공고 하나. [forPass]면 남은 바로 공개 이용권을 실제로 쓸 수 있는 공고만(순위 모름·1위·고정·유료·예약 제외)
 Job? pickZeroTarget(List<Job> jobs, int? Function(Job) rankOf, {bool forPass = false}) {
   for (final j in jobs) {
     final r = rankOf(j);
     if (prescribe(j, rank: r) == ZeroRx.none) continue;
-    if (forPass && (j.isPaid || pickInstantAction(j, rank: r) != InstantAction.raise)) continue;
+    if (forPass && (r == null || j.isPaid || pickInstantAction(j, rank: r) != InstantAction.raise)) continue;
     return j;
   }
   return null;
