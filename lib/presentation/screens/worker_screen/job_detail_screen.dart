@@ -1902,13 +1902,13 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                 padding: const EdgeInsets.only(bottom: 24),
                 children: [
                   // 섹션은 화면 끝까지 흰 면, 사이는 8px 회색 띠 (리디자인 2026-10)
-                  // 사진은 맨 위 (공고 상세 시안, 2026-11 — 설명 아래 묻혀 있었다)
+                  // 급여·날짜·시간·동네가 첫 화면에 — 사진이 위면 상세 조회자 10.5%만 지원했다(12-15)
+                  _buildHeaderCard(postedLabel, postedUtc),
                   if (widget.job.imageUrls.isNotEmpty)
                     _ImagesCarousel(
                       imageUrls: widget.job.imageUrls,
                       baseUrl: baseUrl,
                     ),
-                  _buildHeaderCard(postedLabel, postedUtc),
                   if (userType == 'worker') _buildPhoneInterviewAnswers(),
                   _buildApplyReasons(),
                   _buildSimilarAfterApply(),
