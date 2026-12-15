@@ -209,12 +209,14 @@ class _HomeMainScreenState extends State<HomeMainScreen>
     _loadPartnerAdActive();
     _loadAvailableTodayStatus();
     _loadWorkerProfileBrief();
+    _loadJobAlertsState();
     // _initGps(공고 로드 뒤)보다 먼저 — 첫 홈엔 '새로 생겼어요'를 빼고 근처 공고부터(#443)
-    SharedPreferences.getInstance().then((p) {
+    SharedPreferences.getInstance().then((p) async {
+      final guestFirst = await _isGuestFirstVisit(p);
       if (!mounted) return;
       setState(() {
         if (p.getBool('worker_first_home_nearby') ?? false) _firstHomeNearby = true;
-        if (_isGuestFirstVisit(p)) _firstHomeNearby = true;
+        if (guestFirst) _firstHomeNearby = true;
         _firstHomeRead = true;
       });
     });
@@ -323,7 +325,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
     try {
       final prefs = await SharedPreferences.getInstance();
       final workerId = prefs.getInt('userId');
-      if (workerId == null) return;
+      if (workerId == null || await _isGuestPrefs(prefs)) return;
       final res = await http.get(
         Uri.parse('$baseUrl/api/worker/profile?id=$workerId'),
       );
@@ -340,6 +342,8 @@ class _HomeMainScreenState extends State<HomeMainScreen>
           _workerGender =
               (gender is String && gender.trim().isNotEmpty) ? gender : null;
         });
+        // 공고가 먼저 와 있었다면 희망 업종 가산이 빠진 채 정렬됐다 — 한 번 다시 정렬
+        if (_desiredWorks.isNotEmpty && allJobs.isNotEmpty) _applyFilters();
       }
     } catch (e) {
       debugPrint('_loadWorkerProfileBrief 오류: $e');
@@ -379,8 +383,12 @@ class _HomeMainScreenState extends State<HomeMainScreen>
   }
 
   static const _kGuestFirstHomeKey = 'guest_first_home_done';
-  bool _isGuestFirstVisit(SharedPreferences p) =>
-      p.getInt('userId') == null && !(p.getBool(_kGuestFirstHomeKey) ?? false);
+  /// 비회원 = 사용자 번호가 없거나 토큰이 비었음(_loadBookmarks와 같은 기준)
+  Future<bool> _isGuestPrefs(SharedPreferences p) async =>
+      p.getInt('userId') == null || (await AuthenticatedHttpClient.accessToken()).isEmpty;
+
+  Future<bool> _isGuestFirstVisit(SharedPreferences p) async =>
+      !(p.getBool(_kGuestFirstHomeKey) ?? false) && await _isGuestPrefs(p);
 
   Future<void> _initGps() async {
     final prefs = await SharedPreferences.getInstance();
@@ -388,7 +396,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
       _firstHomeNearby = true;
       selectedDistance = 30; // 30km로 받아 와서 _loadJobs에서 5→10→30 중 고른다
       await prefs.remove('worker_first_home_nearby');
-    } else if (_isGuestFirstVisit(prefs)) {
+    } else if (await _isGuestFirstVisit(prefs)) {
       // 비회원 첫 방문도 같은 반경 고르기 — 한 번만
       _firstHomeNearby = true;
       selectedDistance = 30;
@@ -848,10 +856,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
 
       // 첫 홈: 5km 고정이면 신규 82%가 '공고가 없어요'를 봤다(12-01) → 공고 3개 이상 나오는 가장 작은 반경
       if (_firstHomeNearby && hasLocation && !_firstHomeNearbyLogged) {
-        selectedDistance = pickFirstHomeRadiusKm(validJobs
-            .where((j) => !j.isNationwide && isSoonJob(j, nowUtc))
-            .map((j) => j.distanceKmFrom(currentLatitude, currentLongitude))
-            .whereType<double>());
+        selectedDistance = pickFirstHomeRadius(validJobs, currentLatitude, currentLongitude, nowUtc);
       }
 
       List<Job> filtered = validJobs;
@@ -1851,21 +1856,31 @@ class _HomeMainScreenState extends State<HomeMainScreen>
 
   /// 빈 화면에서 유일하게 재방문 이유를 만드는 액션.
   /// 새 테이블 없이 기존 notification_settings(match_alert·push_consent)를 켠다.
-  bool _jobAlertsOn = false; // 이번 화면에서 켰으면 회색 버튼을 숨긴다
+  bool? _jobAlertsOn; // null = 아직 모름(버튼 숨김). 저장된 알림 설정을 읽어 정한다
+
+  Future<void> _loadJobAlertsState() async {
+    final st = await NotificationService.fetchSettings();
+    if (st == null || !mounted) return;
+    setState(() => _jobAlertsOn = st['match_alert'] == 1 && st['push_consent'] == 1);
+  }
 
   Future<void> _enableJobAlerts() async {
     ScreenAnalyticsService.instance.logEvent('worker_empty_alert_optin');
-    if (!await isPushAllowed()) await requestPushPermission(source: 'worker_empty_alert');
+    final pushOk = await isPushAllowed() || await requestPushPermission(source: 'worker_empty_alert');
     final ok = await NotificationService.updateSettings({
       'matchAlert': true,
       'pushConsent': true,
     });
     if (!mounted) return;
-    if (ok) setState(() => _jobAlertsOn = true);
+    if (ok && pushOk) setState(() => _jobAlertsOn = true);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          ok ? '새 공고가 올라오면 알려드릴게요.' : '알림 설정에 실패했어요. 잠시 후 다시 시도해주세요.',
+          !ok
+              ? '알림 설정에 실패했어요. 잠시 후 다시 시도해주세요.'
+              : pushOk
+              ? '새 공고가 올라오면 알려드릴게요.'
+              : '휴대폰 설정에서 알림을 켜 주세요.',
         ),
       ),
     );
@@ -1955,7 +1970,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
     ].whereType<String>().join(' ');
     // 빈 화면에서 할 일은 하나 (급구식). 원인에 따라 그 하나를 고른다
     // 내 주변이면 반경 5→10→30, 30km면(또는 지역 보기) 전국
-    final double? widenTo = _isNearScope && selectedDistance < 30 ? (selectedDistance < 10 ? 10 : 30) : null;
+    final double? widenTo = _nextWidenKm();
     final (String title, String message, String action, VoidCallback onAction) =
         hasQuery
             ? (
@@ -1980,14 +1995,14 @@ class _HomeMainScreenState extends State<HomeMainScreen>
               _scope == 'region' && regionName.isNotEmpty
                   ? '$regionName엔 아직 공고가 없어요'
                   : '이 근처엔 아직 공고가 없어요',
-              '전국 공고에서 찾아보세요.',
+              widenTo == null ? '전국 공고에서 찾아보세요.' : '반경을 넓혀 찾아보세요.',
               widenTo == null ? '전국 공고 보기' : '반경 ${widenTo.toStringAsFixed(0)}km로 넓혀 보기',
               () => _widenFromEmpty(widenTo),
             )
             : (
               '지금 올라온 공고가 없어요',
               '새 공고가 올라오면 알려드릴게요.',
-              '새 공고 알림 받기',
+              '새 공고·혜택 알림 받기',
               _enableJobAlerts,
             );
     final empty = AppEmptyState(
@@ -1997,7 +2012,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
       actionLabel: action,
       onAction: onAction,
     );
-    if (hasQuery || _isGuest || _jobAlertsOn || (noLocation && _isNearScope) || _scope == 'nationwide') return empty;
+    if (hasQuery || _isGuest || _jobAlertsOn != false || (noLocation && _isNearScope) || _scope == 'nationwide') return empty;
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
@@ -2013,6 +2028,9 @@ class _HomeMainScreenState extends State<HomeMainScreen>
     padding: const EdgeInsets.symmetric(horizontal: 32),
     child: AppGrayButton(label: '새 공고·혜택 알림 받기', onPressed: _enableJobAlerts),
   );
+
+  /// 5→10→30→전국(null)
+  double? _nextWidenKm() => _isNearScope && selectedDistance < 30 ? (selectedDistance < 10 ? 10 : 30) : null;
 
   void _widenFromEmpty(double? to) {
     ScreenAnalyticsService.instance.logEvent(
@@ -2548,11 +2566,10 @@ class _HomeMainScreenState extends State<HomeMainScreen>
   /// 회색 칩: 업종·내가 고른 일, 그리고 자리가 남으면(신호 배지 포함 2개) 첫 지원 가능
   List<String> _cardTags(Job job, int badgeCount) {
     final leaf = _leafCategory(job.category);
-    final tags = [
-      if (leaf.isNotEmpty) leaf,
-      if (matchesDesiredWork(job.category, _desiredWorks)) '내가 고른 일',
-    ];
-    if (tags.length + badgeCount < 2 && job.applicantCount == 0 && job.viewCount < 30 && job.status != 'closed') {
+    // 한 카드 칩은 신호 배지 포함 2개 — 넘치면 '첫 지원 가능', '내가 고른 일' 순으로 뺀다(업종은 유지)
+    final tags = [if (leaf.isNotEmpty) leaf];
+    if (tags.length + badgeCount < 2 && matchesDesiredWork(job.category, _desiredWorks)) tags.add('내가 고른 일');
+    if (tags.length + badgeCount < 2 && job.status == 'active' && job.applicantCount == 0 && job.viewCount < 30) {
       tags.add('첫 지원 가능');
     }
     return tags;
@@ -3188,21 +3205,9 @@ class _HomeMainScreenState extends State<HomeMainScreen>
   Widget _nearEmptyBody() {
     _logEmptyOnce('no_nearby_jobs', false);
     final place = _myRegionLabel?.split(' ').last ?? '내 주변';
-    final wider = (selectedDistance * 2).clamp(5, 30).toDouble();
-    Widget chip(String label, VoidCallback onTap, {IconData? icon}) => Padding(
-      padding: const EdgeInsets.only(right: 8, bottom: 8),
-      child: ActionChip(
-        avatar: icon == null ? null : Icon(icon, size: 16, color: AppColors.primary),
-        label: Text(label),
-        onPressed: onTap,
-        labelStyle: AppTextStyles.body2.copyWith(fontSize: AppFontSize.button, color: AppColors.textPrimary),
-        backgroundColor: AppColors.bgCard,
-        side: const BorderSide(color: AppColors.border),
-        shape: const StadiumBorder(),
-      ),
-    );
+    final widenTo = _nextWidenKm();
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -3219,28 +3224,15 @@ class _HomeMainScreenState extends State<HomeMainScreen>
               style: AppTextStyles.body1.copyWith(color: AppColors.textSecondary),
             ),
           ],
-          if (!_isGuest) ...[
-            const SizedBox(height: 20),
-            const PushOffBanner(
-              hero: true,
-              message: '가까운 공고가 생기면 알려드릴게요. 알림을 켜 주세요.',
-              source: 'worker_home_empty',
-            ),
-          ],
-          const SizedBox(height: 16),
-          Wrap(
-            children: [
-              if (wider > selectedDistance)
-                chip('반경 ${wider.toStringAsFixed(0)}km로 넓히기', () {
-                  setState(() {
-                    _firstHomeNearby = false;
-                    selectedDistance = wider;
-                  });
-                  _loadJobs();
-                }, icon: Icons.radar_rounded),
-              chip('전국 공고', () => _setScope('nationwide')),
-            ],
+          const SizedBox(height: 20),
+          AppPrimaryButton(
+            label: widenTo == null ? '전국 공고 보기' : '반경 ${widenTo.toStringAsFixed(0)}km로 넓혀 보기',
+            onPressed: () => _widenFromEmpty(widenTo),
           ),
+          if (!_isGuest && _jobAlertsOn == false) ...[
+            const SizedBox(height: 8),
+            _buildEmptyAlertButton(),
+          ],
         ],
       ),
     );
@@ -3295,6 +3287,13 @@ double pickFirstHomeRadiusKm(Iterable<double> jobKms) {
   }
   return 30;
 }
+
+/// 첫 홈 반경: 곧 할 일(전국 제외)만 센다.
+double pickFirstHomeRadius(Iterable<Job> validJobs, double lat, double lng, DateTime nowUtc) =>
+    pickFirstHomeRadiusKm(validJobs
+        .where((j) => !j.isNationwide && isSoonJob(j, nowUtc))
+        .map((j) => j.distanceKmFrom(lat, lng))
+        .whereType<double>());
 
 /// 시작일이 없거나(상시) 7일 안에 시작하고 아직 안 끝난 공고. 첫 홈 반경 고르기도 이것만 센다.
 bool isSoonJob(Job j, DateTime nowUtc) {

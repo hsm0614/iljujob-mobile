@@ -121,7 +121,7 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
             children: [
               _toggle(
                 '앱 푸시',
-                subtitle: '근처 새 공고 알림도 여기서 와요',
+                subtitle: _isClient ? null : '근처 새 공고 알림도 여기서 와요',
                 value: pushConsent,
                 onChanged: (v) => setState(() => pushConsent = v),
               ),

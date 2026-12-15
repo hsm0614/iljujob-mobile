@@ -65,5 +65,8 @@ void main() {
     double km(Job j) => j.distanceKmFrom(37.5665, 126.978)!;
     expect(pickFirstHomeRadiusKm(jobs.map(km)), 5);
     expect(pickFirstHomeRadiusKm(jobs.where((j) => isSoonJob(j, now)).map(km)), 10);
+    expect(pickFirstHomeRadius(jobs, 37.5665, 126.978, now), 10);
+    // 곧 할 일이 10km 안에 1개뿐이면 기존 3개 규칙대로 30
+    expect(pickFirstHomeRadius(jobs.take(4), 37.5665, 126.978, now), 30);
   });
 }
