@@ -136,7 +136,16 @@ void main() {
     await t.pumpAndSettle();
     final sheet = find.text('이용권 1장은 그대로 남아 있어요').evaluate().isNotEmpty;
     final noPassText =
-        find.text('이용권이 없어요. 남은 이용권을 다시 확인해 주세요.').evaluate().isNotEmpty;
+        find
+            .byWidgetPredicate(
+              (w) =>
+                  w is Text &&
+                  (w.data ?? '')
+                      .replaceAll(RegExp(r'[\s\u200b\u2060\u00a0]'), '')
+                      .contains('남은이용권을다시확인'),
+            )
+            .evaluate()
+            .isNotEmpty;
     if (sheet) {
       await t.tap(find.text('나중에 쓸게요'));
       await t.pumpAndSettle();
