@@ -1414,8 +1414,6 @@ class _WorkerMapViewState extends State<WorkerMapView> {
                     if (idx != null) _loadWorkers(_jobs[idx]);
                   }),
               onBroadcast: _sendBroadcast,
-              // '/pass_store'는 없는 경로였다(눌러도 아무 일 없음) → 이용권 구매
-              onBuyPass: () => Navigator.pushNamed(context, '/purchase-pass'),
             ),
           ),
       ],
@@ -1735,7 +1733,7 @@ class _MapJobSheet extends StatelessWidget {
   final bool canBroadcast, broadcasting;
   final double bottomPad;
   final String? quota;
-  final VoidCallback onOpenDetail, onUrgentCall, onBroadcast, onBuyPass;
+  final VoidCallback onOpenDetail, onUrgentCall, onBroadcast;
 
   const _MapJobSheet({
     super.key,
@@ -1748,7 +1746,6 @@ class _MapJobSheet extends StatelessWidget {
     required this.onOpenDetail,
     required this.onUrgentCall,
     required this.onBroadcast,
-    required this.onBuyPass,
   });
 
   @override
@@ -1782,22 +1779,8 @@ class _MapJobSheet extends StatelessWidget {
         onPressed: onBroadcast,
       );
     } else {
-      action = GestureDetector(
-        onTap: onBuyPass,
-        behavior: HitTestBehavior.opaque,
-        child: const Text.rich(
-          TextSpan(
-            style: AppTextStyles.body2,
-            children: [
-              TextSpan(text: '긴급 공고나 구독이면 근처 알바생에게 바로 알릴 수 있어요 · '),
-              TextSpan(
-                text: '이용권 보기 >',
-                style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.w600),
-              ),
-            ],
-          ),
-        ),
-      );
+      // 현행 판매 상품에 직접 연락 제공이 없어 결제로 보내지 않는다(V4 directMonthly 0)
+      action = const Text('긴급 공고일 때 근처 알바생에게 바로 알릴 수 있어요', style: AppTextStyles.body2);
     }
 
     return Container(

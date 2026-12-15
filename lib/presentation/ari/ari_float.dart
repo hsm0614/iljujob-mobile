@@ -8,6 +8,7 @@ import '../../config/app_theme.dart';
 import '../../data/services/ai_consent.dart';
 import '../../data/services/ari_ask_service.dart';
 import '../../data/services/client_tracking_service.dart';
+import '../../data/services/screen_analytics_service.dart';
 import '../../widget/app_ui.dart';
 import 'ari_ask_sheet.dart';
 import 'ari_guide.dart';
@@ -125,9 +126,13 @@ class _AriFloatState extends State<AriFloat> {
     _log('ari_float_bubble', {'kind': todos.first['kind']});
   }
 
-  /// 쓰이는지 보려고 남긴다(12-13 대표 "사람들이 쓰냐가 문제") — 사장님만(client_events)
+  /// 쓰이는지 보려고 남긴다(12-13 대표 "사람들이 쓰냐가 문제") — 사장님은 client_events, 알바생은 화면 분석
   void _log(String e, [Map<String, dynamic>? p]) {
-    if (!widget.worker) ClientTrackingService.instance.track(e, properties: p);
+    if (widget.worker) {
+      ScreenAnalyticsService.instance.logEvent(e, params: p);
+    } else {
+      ClientTrackingService.instance.track(e, properties: p);
+    }
   }
 
   void _later() {
