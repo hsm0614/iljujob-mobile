@@ -1,4 +1,5 @@
 import 'package:iljujob/data/services/ad_request_service.dart';
+import 'package:iljujob/presentation/screens/client_screen/applicant_management_screen.dart' show openApplicantsForJob;
 import 'package:iljujob/presentation/screens/post_job/promotion_request_screen.dart';
 import 'dart:convert';
 import 'dart:async' show unawaited;
@@ -660,6 +661,11 @@ Future<void> _handleNotificationData(Map<String, String> data) async {
     await _openRepostNudge(navigatorKey.currentState, data);
   } else if (type == 'job_closed' && data['role'] == 'client') {
     await _openRepostNudge(navigatorKey.currentState, data);
+  } else if (type == 'phone_interview_done' && data['jobId'] != null) {
+    // AI 전화 면접 끝 → 답은 지원자 줄에 있다(12-15 전체 오픈). 옛 앱은 chatRoomId 로 채팅방을 연다
+    // 지원자 탭(0)에서 그 공고를 고른 채로 — 탭이 공고 목록을 읽은 뒤 고른다(663dcd5)
+    openApplicantsForJob.value = int.tryParse('${data['jobId']}');
+    navigatorKey.currentState?.pushNamedAndRemoveUntil('/client_main', (_) => false, arguments: {'initialTabIndex': 0});
   } else if (type == 'zero_applicant_care') {
     navigatorKey.currentState?.pushNamed('/post_job');
   } else if (type == 'web_sub_expiring') {

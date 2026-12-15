@@ -269,8 +269,6 @@ class PhoneInterviewLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final status = raw['call_status']?.toString();
     final summary = (raw['call_summary'] ?? '').toString().trim();
-    final n = int.tryParse('${raw['call_match_n'] ?? ''}');
-    final total = int.tryParse('${raw['call_match_total'] ?? ''}') ?? 0;
     final head = switch (status) {
       'done' => '전화 면접',
       'partial' => '전화 면접 일부',
@@ -289,15 +287,8 @@ class PhoneInterviewLine extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Text(head, style: AppTextStyles.body2.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.w600)),
-                if (hasResult && total > 0 && n != null) ...[
-                  const SizedBox(width: 6),
-                  JobSignalBadge(label: '조건 $total개 중 $n개 맞음', signal: n == total ? JobSignal.trust : JobSignal.time),
-                ],
-              ],
-            ),
+            // 점수처럼 보이는 '조건 n개 중 m개 맞음' 뱃지는 뺐다(12-15 전체 오픈, 직업안정법 — 고르는 건 사장님)
+            Text(head, style: AppTextStyles.body2.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.w600)),
             if (hasResult) Text(summary, style: AppTextStyles.body2, maxLines: 2, overflow: TextOverflow.ellipsis),
           ],
         ),
