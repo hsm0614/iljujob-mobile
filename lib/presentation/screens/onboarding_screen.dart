@@ -1,4 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../../data/models/job.dart';
+import '../../data/services/job_service.dart';
+import '../../data/services/screen_analytics_service.dart';
+import '../../utils/pay_display.dart';
+import 'worker_screen/job_detail_screen.dart';
 import 'package:iljujob/widget/app_kit.dart';
 import '../../widget/dev_account_switch.dart';
 import 'package:iljujob/config/app_theme.dart';
@@ -8,8 +15,48 @@ import 'signup_client_screen/signup_client_choice_screen.dart';
 
 // 시안 BQvB3zzVYLBcMNbGP6Kznk 1번: 역할 두 줄이 주인공, '공고 먼저 보기'는 아래 글자 링크.
 // 예전엔 '공고 먼저 보기'가 가장 큰 파란 버튼이라 가입보다 먼저 눈에 들어왔다.
-class OnboardingScreen extends StatelessWidget {
+class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key});
+
+  @override
+  State<OnboardingScreen> createState() => _OnboardingScreenState();
+}
+
+class _OnboardingScreenState extends State<OnboardingScreen> {
+  ({int total, int today, List<Job> top, bool near})? _preview;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPreview();
+  }
+
+  // 권한은 묻지 않는다 — 이미 허용된 기기만 마지막 위치를 쓰고, 아니면 전국 기준
+  Future<void> _loadPreview() async {
+    try {
+      double? lat, lng;
+      final perm = await Geolocator.checkPermission();
+      if (perm == LocationPermission.always || perm == LocationPermission.whileInUse) {
+        final pos = await Geolocator.getLastKnownPosition();
+        lat = pos?.latitude;
+        lng = pos?.longitude;
+      }
+      final jobs = await JobService.fetchJobs(lat: lat, lng: lng, radiusKm: 10)
+          .timeout(const Duration(seconds: 6));
+      final p = onboardingPreview(jobs, DateTime.now().toUtc(), lat: lat, lng: lng);
+      if (!mounted || p.total == 0) return;
+      ScreenAnalyticsService.instance.logEvent('onboarding_preview_view', params: {'total': p.total, 'today': p.today});
+      setState(() => _preview = (total: p.total, today: p.today, top: p.top, near: lat != null && lng != null));
+    } catch (_) {} // 실패하면 카드를 그리지 않는다
+  }
+
+  Future<void> _tapJob(Job j) async {
+    ScreenAnalyticsService.instance.logEvent('onboarding_preview_tap', params: {'job_id': j.id});
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(JobDetailScreen.pendingApplyJobKey, j.id);
+    if (!mounted) return;
+    Navigator.pushNamed(context, '/signup-choice');
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -40,7 +87,11 @@ class OnboardingScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 Text('하루부터 장기까지, 내게 맞는 일자리', style: AppTextStyles.body1.copyWith(color: AppColors.textBody)),
-                SizedBox(height: size.height * 0.06),
+                SizedBox(height: size.height * 0.03),
+                if (_preview != null) ...[
+                  _PreviewCard(preview: _preview!, onTap: _tapJob),
+                  SizedBox(height: size.height * 0.03),
+                ],
                 Text(
                   '어떻게 쓰실 건가요?',
                   style: AppTextStyles.body1.copyWith(color: AppColors.textBody, fontWeight: FontWeight.w600),
@@ -134,4 +185,95 @@ class _RoleRow extends StatelessWidget {
       ),
     );
   }
+}
+
+class _PreviewCard extends StatelessWidget {
+  const _PreviewCard({required this.preview, required this.onTap});
+  final ({int total, int today, List<Job> top, bool near}) preview;
+  final void Function(Job) onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+      decoration: BoxDecoration(
+        color: AppColors.bgSoft,
+        borderRadius: BorderRadius.circular(AppRadius.xl),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '지금 ${preview.near ? '근처' : '새'} 공고 ${preview.total}개 · 오늘 시작 ${preview.today}개',
+            style: AppTextStyles.body2.copyWith(color: AppColors.textBody),
+          ),
+          for (final j in preview.top)
+            InkWell(
+              onTap: () => onTap(j),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Row(
+                  children: [
+                    const Icon(Icons.work_outline_rounded, size: 20, color: AppColors.textTertiary),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(formatJobPay(j.pay, j.payType, includeType: true), style: AppTextStyles.h3),
+                          Text(
+                            '${j.title} · ${j.workingHours}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTextStyles.body2.copyWith(color: AppColors.textBody),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+const _fieldWords = ['건설', '현장', '공장', '생산', '단순노무'];
+
+/// 첫 화면 미리보기: 모집 중 공고 수·오늘 시작 수·보여줄 2개.
+/// 위치가 있으면 10km 안(전국 공고 제외)만 세고 가까운 순, 없으면 전국·최신순.
+/// 건설·현장류는 평균 지원 0.5명이라 첫인상에서 뒤로 미룬다.
+({int total, int today, List<Job> top}) onboardingPreview(List<Job> jobs, DateTime nowUtc, {double? lat, double? lng}) {
+  final kst = nowUtc.add(const Duration(hours: 9));
+  final today = DateTime.utc(kst.year, kst.month, kst.day).subtract(const Duration(hours: 9)); // pickSoonNearbyJobs와 같은 KST 자정
+  final tomorrow = today.add(const Duration(days: 1));
+  final hasLoc = lat != null && lng != null;
+  final picks = <(Job, double?)>[];
+  for (final j in jobs) {
+    if (j.status == 'closed' || j.status == 'deleted') continue;
+    if (j.expiresAt != null && !j.expiresAt!.isAfter(nowUtc)) continue; // isExpired
+    if (j.publishAt != null && j.publishAt!.isAfter(nowUtc)) continue; // isFutureScheduled
+    double? km;
+    if (hasLoc) {
+      if (j.isNationwide) continue;
+      km = j.distanceKmFrom(lat, lng);
+      if (km == null || km > 10) continue;
+    }
+    picks.add((j, km));
+  }
+  bool field(Job j) => _fieldWords.any(j.category.contains);
+  int byNew(Job a, Job b) => (b.postedAtUtc ?? DateTime(0)).compareTo(a.postedAtUtc ?? DateTime(0));
+  picks.sort((a, b) {
+    final f = (field(a.$1) ? 1 : 0) - (field(b.$1) ? 1 : 0);
+    if (f != 0) return f;
+    return hasLoc ? a.$2!.compareTo(b.$2!) : byNew(a.$1, b.$1);
+  });
+  final todayCount = picks.where((p) {
+    final s = p.$1.startDate;
+    return s != null && !s.isBefore(today) && s.isBefore(tomorrow);
+  }).length;
+  return (total: picks.length, today: todayCount, top: [for (final p in picks.take(2)) p.$1]);
 }
