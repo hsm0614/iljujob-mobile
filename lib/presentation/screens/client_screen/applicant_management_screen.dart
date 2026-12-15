@@ -413,10 +413,12 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
     final id = openApplicantsForJob.value;
     if (id == null || !mounted) return;
     if (!loaded && _loading) return;
-    openApplicantsForJob.value = null;
     // 지원자가 없는 공고도 전체 공고 목록에 있으면 그 공고를 고른 채로 둔다
     final known = _groups.where((g) => g.jobId == id).firstOrNull ??
         _ownerJobs?.where((g) => g.jobId == id).firstOrNull;
+    // 전체 공고 목록을 아직 읽는 중이면 요청을 남겨 두고, 목록이 오면 다시 부른다
+    if (known == null && _ownerJobs == null && !_jobsFailed) return;
+    openApplicantsForJob.value = null;
     setState(() {
       _jobsView = false;
       if (known != null && !_groups.any((g) => g.jobId == id)) _groups.add(known);
@@ -481,6 +483,7 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
       _jobsFailed = false;
       _jobChoices().then((all) {
         if (mounted) setState(() => _ownerJobs = _jobsFailed ? null : all);
+        if (mounted) _focusJob(loaded: true);
       });
       _reportCount();
       _openAriFromHome(loaded: true);
