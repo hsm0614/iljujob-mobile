@@ -4531,7 +4531,7 @@ class _PublishSheetState extends State<_PublishSheet> {
                   price,
                   style: AppTextStyles.body1.copyWith(
                     fontWeight: FontWeight.w700,
-                    color: money ? AppColors.badgeSameDay : AppColors.textPrimary,
+                    color: AppColors.textPrimary, // 내는 돈은 검정 — 초록은 '받는 돈' 색(12-15 디자인 점검)
                   ),
                 ),
               ],

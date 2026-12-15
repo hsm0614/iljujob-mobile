@@ -592,7 +592,7 @@ class _MyWorkSectionState extends State<MyWorkSection> {
   Widget _tag(bool fixed) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
     decoration: BoxDecoration(
-      color: fixed ? const Color(0xFFF1ECFF) : const Color(0xFFF2F3F6),
+      color: const Color(0xFFF2F3F6), // 보라는 금지 색(12-15 디자인 점검) — 고정은 글자 진하기로만 구분
       borderRadius: BorderRadius.circular(5),
     ),
     child: Text(
@@ -600,7 +600,7 @@ class _MyWorkSectionState extends State<MyWorkSection> {
       style: TextStyle(
         fontSize: 11,
         fontWeight: FontWeight.w700,
-        color: fixed ? const Color(0xFF5B3FD9) : AppColors.textSecondary,
+        color: fixed ? AppColors.textPrimary : AppColors.textSecondary,
       ),
     ),
   );

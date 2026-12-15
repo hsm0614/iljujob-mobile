@@ -332,7 +332,8 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
         _ProductRow(
           title: many.name,
           // 근무 칸: 무료 3명, 4명부터 구독(12-08 근무 칸 가격)
-          sub: ['무료 게시 횟수 제한 없음 · 12시간 뒤 공개', '근무 관리 직원 4명부터', if (subscribed && can('many') && ext != null) ext].join('\n'),
+          // '근무 관리 직원 4명부터'는 근무 칸 유료(WORK_TAB_PAYWALL)가 꺼진 동안 빼 둔다 — 지금은 누구나 무료(12-15 점검)
+          sub: ['무료 게시 횟수 제한 없음 · 12시간 뒤 공개', if (subscribed && can('many') && ext != null) ext].join('\n'),
           price: '월 ${_checkout.priceLabel(many)}',
           selected: _pick == 'many',
           onTap: can('many') ? () => setState(() => _pick = 'many') : null,
@@ -342,7 +343,6 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
           title: fast.name,
           sub: [
             ['바로 공개 횟수 제한 없음', if (s.fastCompareLine != null) s.fastCompareLine!].join(' · '),
-            '근무 관리 직원 4명부터 · 여러 현장',
             if (subscribed && can('fast') && ext != null) ext,
           ].join('\n'),
           price: '월 ${_checkout.priceLabel(fast)}',
@@ -377,7 +377,7 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
         label: '결제 문의 메일 보내기',
         onTap: () => launchUrl(Uri(
           scheme: 'mailto',
-          path: 'support@albailju.co.kr',
+          path: 'hsm@albailju.co.kr', // 웹·서버·FAQ는 모두 hsm@ — support@는 받는 곳이 없었다(12-15 점검)
           queryParameters: {'subject': '[알바일주] 결제 내역 문의', 'body': '문의 내용을 입력해주세요.'},
         )),
       ),
@@ -470,7 +470,7 @@ class _ProductRow extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
-                    color: priceIsMoney ? AppColors.badgeSameDay : AppColors.textBody,
+                    color: priceIsMoney ? AppColors.textPrimary : AppColors.textBody, // 내는 돈은 검정 — 초록은 '받는 돈' 색(12-15 디자인 점검)
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
