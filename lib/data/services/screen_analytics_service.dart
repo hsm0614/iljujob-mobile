@@ -12,6 +12,7 @@ import 'package:uuid/uuid.dart';
 import '../../config/api_headers.dart';
 import '../../config/constants.dart';
 import 'authenticated_http_client.dart';
+import 'install_tracker.dart';
 
 class ScreenAnalyticsService {
   ScreenAnalyticsService._();
@@ -33,9 +34,11 @@ class ScreenAnalyticsService {
       final prefs = await SharedPreferences.getInstance();
       final token = await AuthenticatedHttpClient.accessToken();
       final userType = prefs.getString('userType') ?? 'unknown';
-      if (token.isEmpty) return;
+      final guest = token.isEmpty;
+      final installId = guest ? await InstallTracker.existingId() : null;
+      if (guest && installId == null) return;
 
-      final key = '$userType:$screenName';
+      final key = guest ? 'guest:$screenName' : '$userType:$screenName';
       final now = DateTime.now();
       final last = _lastSentAt[key];
       if (last != null && now.difference(last) < _dedupeWindow) return;
@@ -43,11 +46,11 @@ class ScreenAnalyticsService {
 
       await http
           .post(
-            Uri.parse('$baseUrl/api/tracking/screen-view'),
-            headers: authHeaders(token),
+            Uri.parse('$baseUrl/api/tracking/${guest ? 'guest-screen' : 'screen-view'}'),
+            headers: guest ? {'Content-Type': 'application/json'} : authHeaders(token),
             body: jsonEncode({
               'screen_name': screenName,
-              'user_type': userType,
+              if (guest) 'install_id': installId else 'user_type': userType,
               'platform': _platform,
             }),
           )
