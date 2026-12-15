@@ -9,6 +9,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:iljujob/config/app_theme.dart';
 import 'package:iljujob/data/models/job.dart';
 import 'package:iljujob/presentation/screens/worker_screen/job_detail_screen.dart';
+import 'package:iljujob/widget/app_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 // 공고 상세 첫 화면: 급여·날짜·시간·동네가 사진보다 위, 휴대폰 첫 화면 안에 보인다.
@@ -55,16 +56,23 @@ void main() {
             await t.pump(const Duration(milliseconds: 200));
           }
           final view = Offset.zero & size;
-          for (final text in ['90,000원', '서울 강남구 역삼동']) {
-            final f = find.textContaining(text);
-            expect(f, findsWidgets, reason: text);
-            expect(view.contains(t.getRect(f.first).center), isTrue, reason: '$text 첫 화면 밖');
+          Rect inView(Finder f, String what) {
+            expect(f, findsWidgets, reason: what);
+            final r = t.getRect(f.first);
+            expect(view.contains(r.topLeft) && view.contains(r.bottomRight), isTrue, reason: '$what 첫 화면 밖 $r');
+            return r;
           }
-          expect(find.text('09:00 ~ 18:00'), findsWidgets);
+          final pay = inView(find.textContaining('90,000원'), '급여');
+          inView(find.text('근무일'), '근무일');
+          inView(find.text('09:00 ~ 18:00'), '시간');
+          final loc = inView(find.textContaining('서울 강남구 역삼동'), '위치');
+          final apply = find.byType(AppPrimaryButton);
+          inView(apply, '지원 버튼');
+          expect(apply.hitTestable(), findsOneWidget);
           final img = find.byType(PageView);
-          if (img.evaluate().isNotEmpty) {
-            expect(t.getTopLeft(img.first).dy, greaterThan(t.getTopLeft(find.textContaining('90,000원').first).dy));
-          }
+          expect(img, findsOneWidget);
+          expect(t.getTopLeft(img).dy, greaterThanOrEqualTo(loc.bottom));
+          expect(loc.top, greaterThan(pay.top));
         }, () => client),
       );
     });
