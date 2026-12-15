@@ -41,7 +41,7 @@ class OnboardingScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  '채팅·근로계약·출퇴근 기록까지, 알바일주 하나로',
+                  'AI 아리와 공고부터 정산까지, 알바일주 하나로',
                   style: AppTextStyles.body1.copyWith(
                     color: AppColors.textBody,
                   ),
@@ -77,7 +77,7 @@ class OnboardingScreen extends StatelessWidget {
                           ),
                           iconBg: AppColors.bgMuted,
                           title: '사람 구하기',
-                          subtitle: '공고 올리고 채팅·계약\n출근 기록·정산까지',
+                          subtitle: 'AI 공고 쓰기·채팅\n출근 기록·정산까지',
                           onTap:
                               () => Navigator.push(
                                 context,
