@@ -170,6 +170,46 @@ class _PhoneInterviewPostCardState extends State<PhoneInterviewPostCard> {
   }
 }
 
+/// 지원자 탭 공고 머리 아래 — 전화가 꺼진 공고에 지원자가 왔을 때 그 자리에서 켜기(12-16 퍼널, 사용성 관문 2·3)
+class PhoneInterviewOfferRow extends StatelessWidget {
+  const PhoneInterviewOfferRow({super.key, required this.jobId, required this.onChanged});
+  final int jobId;
+  final VoidCallback onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: Material(
+        color: AppColors.primaryLight,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          onTap: () async {
+            ClientTrackingService.instance.track('phone_interview_offer_tap', properties: {'job_id': jobId, 'where': 'applicants'});
+            if (await showPhoneInterviewSheet(context, jobId)) onChanged();
+          },
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+            child: Row(
+              children: [
+                const Icon(Icons.phone_in_talk_rounded, size: 18, color: AppColors.primary),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text('아리가 2분 전화로 날짜·경험을 먼저 물어볼까요?',
+                      style: AppTextStyles.body2.copyWith(color: AppColors.textPrimary)),
+                ),
+                Text('켜기', style: AppTextStyles.body2.copyWith(color: AppColors.primary, fontWeight: FontWeight.w700)),
+                const Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.primary),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// ② 이미 올린 공고 — 공고 ⋯ 메뉴에서. 저장하면 true
 Future<bool> showPhoneInterviewSheet(BuildContext context, int jobId) async {
   final data = await PhoneInterviewApi.job(jobId);

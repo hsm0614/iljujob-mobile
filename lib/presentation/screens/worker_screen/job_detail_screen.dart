@@ -2948,14 +2948,14 @@ Widget _phoneConsentRow(bool checked, ValueChanged<bool> onChanged) => Column(
       contentPadding: EdgeInsets.zero,
       controlAffinity: ListTileControlAffinity.leading,
       title: const Text(
-        '이 공고는 아리(AI)가 2분 전화로 먼저 물어봐요 · 녹음 안 함 · 사장님께 요약만',
+        '이 공고는 아리(AI)가 2분 전화로 먼저 물어봐요 · 녹음 안 함 · 내 답은 이 공고 사장님께만 전해요',
         style: AppTextStyles.body2,
       ),
     ),
     const Padding(
       padding: EdgeInsets.only(left: 40, bottom: 8),
       child: Text(
-        '체크 안 해도 지원돼요. 그땐 채팅으로 같은 질문을 드려요.',
+        '체크 안 해도 지원돼요. 그땐 채팅방에서 전화로 할지 채팅으로 할지 여쭤볼게요.',
         style: AppTextStyles.caption,
       ),
     ),

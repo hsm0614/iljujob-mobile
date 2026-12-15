@@ -231,6 +231,9 @@ class JobApplicantGroup {
   final int? pay;
   final String? weekdays;
   final String? jobType;
+  /// AI 전화 면접(12-16 퍼널): 이 공고가 켜져 있나 · 이 사장님이 켤 수 있나 — 꺼져 있으면 머리 아래 [켜기] 줄
+  final bool phoneInterviewOn;
+  final bool phoneInterviewAvailable;
 
   JobApplicantGroup({
     required this.jobId,
@@ -246,6 +249,8 @@ class JobApplicantGroup {
     this.pay,
     this.weekdays,
     this.jobType,
+    this.phoneInterviewOn = false,
+    this.phoneInterviewAvailable = false,
   });
 
   factory JobApplicantGroup.fromJson(Map<String, dynamic> j) {
@@ -272,6 +277,8 @@ class JobApplicantGroup {
       pay: int.tryParse('${j['pay'] ?? ''}'.split('.').first),
       weekdays: j['weekdays']?.toString(),
       jobType: j['job_type']?.toString(),
+      phoneInterviewOn: j['phone_interview_on'] == true || j['phone_interview_on'] == 1,
+      phoneInterviewAvailable: j['phone_interview_available'] == true || j['phone_interview_available'] == 1,
     );
   }
 
@@ -1391,7 +1398,7 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
       '${group.activeApplicants.length}명 지원',
     ].join(' · ');
 
-    return Padding(
+    final header = Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 8, 8),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1440,6 +1447,14 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
             ),
         ],
       ),
+    );
+    // 필요한 순간 그 자리(사용성 관문 2): 지원자가 왔는데 전화가 꺼진 공고 → 한 줄로 켜기
+    if (closed || group.phoneInterviewOn || !group.phoneInterviewAvailable || group.activeApplicants.isEmpty) {
+      return header;
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [header, PhoneInterviewOfferRow(jobId: group.jobId, onChanged: _fetch)],
     );
   }
 
