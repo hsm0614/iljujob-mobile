@@ -55,13 +55,16 @@ class _VerifyFailure implements Exception {
 }
 
 class PlanCheckout {
-  PlanCheckout({required this.source, this.onRecovered});
+  PlanCheckout({required this.source, this.onRecovered, this.onPassRecovered});
 
   /// 어디서 결제했나 — payment_attempt_* 의 source
   final String source;
 
   /// 이번에 시작하지 않은 거래(지난번 검증 실패·복원)를 지급했을 때
   final VoidCallback? onRecovered;
+
+  /// 위와 같은데 되살린 것이 바로 공개 이용권(단건)일 때만 한 번 더 부른다
+  final VoidCallback? onPassRecovered;
 
   // 앱에 하나뿐인 iOS 거래 수신기와 그 상태
   static StreamSubscription<List<PurchaseDetails>>? _globalSub;
@@ -104,9 +107,10 @@ class PlanCheckout {
     if (w != null && !w.isCompleted) w.complete(CheckoutResult.cancel);
   }
 
-  static void _notifyRecovered() {
+  static void _notifyRecovered({bool pass = false}) {
     for (final o in List.of(_observers)) {
       o.onRecovered?.call();
+      if (pass) o.onPassRecovered?.call();
     }
   }
 
@@ -130,6 +134,7 @@ class PlanCheckout {
       if (list.isEmpty) return;
       final keep = <String>[];
       var recovered = false;
+      var passRecovered = false;
       for (final raw in list) {
         try {
           final e = jsonDecode(raw) as Map<String, dynamic>;
@@ -137,6 +142,7 @@ class PlanCheckout {
           if (at == null || DateTime.now().toUtc().difference(at) > const Duration(days: 3)) continue;
           await _verify(e['path'] as String, Map<String, dynamic>.from(e['body'] as Map));
           recovered = true;
+          if (e['path'] == '/api/pass/verify') passRecovered = true;
         } on _VerifyFailure catch (f) {
           if (!f.permanent) keep.add(raw);
         } catch (_) {
@@ -144,7 +150,7 @@ class PlanCheckout {
         }
       }
       await prefs.setStringList(_pendingKey, keep);
-      if (recovered) _notifyRecovered();
+      if (recovered) _notifyRecovered(pass: passRecovered);
     } finally {
       _retrying = false;
     }
@@ -352,7 +358,7 @@ class PlanCheckout {
         if (mine) {
           owner._resolve(CheckoutResult.success);
         } else {
-          _notifyRecovered();
+          _notifyRecovered(pass: isPass);
         }
       } catch (e) {
         _handled.remove(key);

@@ -52,7 +52,13 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
     source: widget.source ?? 'plan_hub',
     onRecovered: () {
       _refresh();
-      _toast(widget.passOnly ? '이용권 1장은 그대로 남아 있어요' : '결제를 다시 확인해 지급했어요.');
+      if (mounted) setState(() => _pendingConfirm = false);
+      _toast('결제를 다시 확인해 지급했어요.');
+    },
+    onPassRecovered: () {
+      if (!widget.passOnly || !mounted) return;
+      ScaffoldMessenger.of(context).hideCurrentSnackBar(); // 바로 위 일반 안내를 이 말로 바꾼다
+      _toast('이용권 1장은 그대로 남아 있어요');
     },
   );
   BillingSummary? _summary;
@@ -60,6 +66,7 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
   ({String name, String value})? _lastPaid; // 최근 결제 한 줄, 없으면 줄 숨김
   bool _loading = true;
   bool _paying = false;
+  bool _pendingConfirm = false; // 결제는 됐는데 확인이 늦어지는 중 — 풀릴 때까지 다시 결제하지 않는다
   bool _bought = false;
   bool _viewTracked = false;
   late String _pick = widget.passOnly ? 'pass' : widget.initialPick ?? 'pass';
@@ -122,12 +129,15 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
 
   Future<void> _buy() async {
     final p = _picked;
-    if (p == null || _paying) return;
+    if (p == null || _paying || _pendingConfirm) return;
     setState(() => _paying = true);
     final r = await _checkout.buy(context, p);
     if (!mounted) return;
     if (r != CheckoutResult.success) {
-      setState(() => _paying = false);
+      setState(() {
+        _paying = false;
+        if (r == CheckoutResult.pending) _pendingConfirm = true;
+      });
       // 서버가 다른 구독을 늘려 준 경우(conflict) 등 — 지금 상태를 다시 읽는다
       if (r == CheckoutResult.fail) _refresh();
       return;
@@ -403,9 +413,11 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
         Text(note, style: AppTextStyles.body2, textAlign: TextAlign.center),
         const SizedBox(height: 8),
         AppPrimaryButton(
-          label: extend ? '$price 결제하고 30일 연장' : p.isSubscription ? '월 $price 구독하기' : '$price 결제하기',
+          label: _pendingConfirm
+              ? '결제 확인 중이에요'
+              : extend ? '$price 결제하고 30일 연장' : p.isSubscription ? '월 $price 구독하기' : '$price 결제하기',
           loading: _paying,
-          onPressed: _buy,
+          onPressed: _pendingConfirm ? null : _buy,
         ),
       ]),
     );

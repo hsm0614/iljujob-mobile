@@ -63,26 +63,48 @@ class InstantPassDeps {
   final Future<Job> Function(String jobId) fetchJob;
 
   /// 적용 API 결과 상태 코드(200 성공 · 402 이용권 없음 · 409 이미 적용 · 0 통신 오류)
-  final Future<int> Function(InstantAction action, int jobId, String passType, bool paidJob) apply;
+  final Future<int> Function(
+    InstantAction action,
+    int jobId,
+    String passType,
+    bool paidJob,
+  )
+  apply;
 
   /// 가진 바로 공개 이용권 장수(-1 무제한). 모르면 null
   final Future<int?> Function() fetchBalance;
-  final Future<bool?> Function(BuildContext context, String source) openPurchase;
+  final Future<bool?> Function(BuildContext context, String source)
+  openPurchase;
 
   /// 적용 전 확인. 쓸 passType('instant'/'instant_7d')을 돌려주고, 취소면 null
-  final Future<String?> Function(BuildContext context, InstantAction action, Job job) confirm;
+  final Future<String?> Function(
+    BuildContext context,
+    InstantAction action,
+    Job job,
+  )
+  confirm;
 }
 
 Future<Job> _fetchJob(String id) => JobService.fetchJobById(id);
 
-Future<int> _apply(InstantAction action, int jobId, String passType, bool paidJob) async {
+Future<int> _apply(
+  InstantAction action,
+  int jobId,
+  String passType,
+  bool paidJob,
+) async {
   try {
     if (action == InstantAction.publishNow) {
       // 유료로 올린 예약 공고는 이용권 없이 공개된다
-      await JobService.publishNow(jobId, passType: paidJob ? 'instant' : passType);
+      await JobService.publishNow(
+        jobId,
+        passType: paidJob ? 'instant' : passType,
+      );
       return 200;
     }
-    return (await AuthenticatedHttpClient.postJson(Uri.parse('$baseUrl/api/job/$jobId/raise-instant'))).statusCode;
+    return (await AuthenticatedHttpClient.postJson(
+      Uri.parse('$baseUrl/api/job/$jobId/raise-instant'),
+    )).statusCode;
   } on NoPassException {
     return 402;
   } catch (e) {
@@ -94,7 +116,9 @@ Future<int> _apply(InstantAction action, int jobId, String passType, bool paidJo
 
 Future<int?> _fetchBalance() async {
   try {
-    final r = await AuthenticatedHttpClient.get(Uri.parse('$baseUrl/api/pass/remain'));
+    final r = await AuthenticatedHttpClient.get(
+      Uri.parse('$baseUrl/api/pass/remain'),
+    );
     if (r.statusCode != 200) return null;
     return (jsonDecode(r.body)['instant'] as num?)?.toInt();
   } catch (_) {
@@ -102,15 +126,26 @@ Future<int?> _fetchBalance() async {
   }
 }
 
-Future<bool?> _openPurchase(BuildContext context, String source) => Navigator.push<bool>(
-  context,
-  // 지금 공개·맨 위로 올리기는 구독이 아니라 이용권만 쓴다 — 구독은 팔지 않는다
-  MaterialPageRoute(
-    builder: (_) => PlanHubScreen(source: source, initialPick: 'pass', popOnSuccess: true, passOnly: true),
-  ),
-);
+Future<bool?> _openPurchase(BuildContext context, String source) =>
+    Navigator.push<bool>(
+      context,
+      // 지금 공개·맨 위로 올리기는 구독이 아니라 이용권만 쓴다 — 구독은 팔지 않는다
+      MaterialPageRoute(
+        builder:
+            (_) => PlanHubScreen(
+              source: source,
+              initialPick: 'pass',
+              popOnSuccess: true,
+              passOnly: true,
+            ),
+      ),
+    );
 
-Future<String?> _confirm(BuildContext context, InstantAction action, Job job) async {
+Future<String?> _confirm(
+  BuildContext context,
+  InstantAction action,
+  Job job,
+) async {
   if (action == InstantAction.publishNow) {
     if (job.isPaid) return 'instant'; // 유료 예약 공고는 이용권 없이 공개
     return _confirmPublishNow(context);
@@ -119,7 +154,10 @@ Future<String?> _confirm(BuildContext context, InstantAction action, Job job) as
     context,
     title: '맨 위로 올릴까요?',
     message: '30km 안 알바생 목록 맨 위에 최대 3일 · 근무일까지 최대 7일 노출돼요.\n$kPassRefundLine',
-    child: Text('바로 공개 이용권 1장(8,900원)을 써요', style: AppTextStyles.body2.copyWith(color: AppColors.textTertiary)),
+    child: Text(
+      '바로 공개 이용권 1장(8,900원)을 써요',
+      style: AppTextStyles.body2.copyWith(color: AppColors.textTertiary),
+    ),
     cancelLabel: '취소',
     confirmLabel: '맨 위로 올리기',
   );
@@ -128,7 +166,9 @@ Future<String?> _confirm(BuildContext context, InstantAction action, Job job) as
 
 // 적용된 뒤의 공고 모습: 예약이 풀렸거나(지금 공개) 맨 위 고정이 붙었으면(맨 위로) 이미 된 것
 bool _alreadyApplied(InstantAction action, Job again) =>
-    action == InstantAction.publishNow ? !isJobReserved(again) : isJobPinned(again);
+    action == InstantAction.publishNow
+        ? !isJobReserved(again)
+        : isJobPinned(again);
 
 /// 성공하면 true. 이용권이 없으면 결제 화면(바로 공개 1회만)을 거쳐 산 뒤 공고를 다시 읽어 적용한다.
 Future<bool> runInstantPass(
@@ -141,8 +181,14 @@ Future<bool> runInstantPass(
   final jobId = int.tryParse(job.id.toString());
   if (jobId == null) return false;
   final first = pickInstantAction(job, rank: rank);
-  ClientTrackingService.instance
-      .track('instant_flow_start', properties: {'job_id': job.id, 'source': source, 'action': first?.name ?? 'none'});
+  ClientTrackingService.instance.track(
+    'instant_flow_start',
+    properties: {
+      'job_id': job.id,
+      'source': source,
+      'action': first?.name ?? 'none',
+    },
+  );
 
   // ② 눌렀을 때의 공고를 다시 읽는다(목록 값은 낡았을 수 있다)
   final Job fresh;
@@ -169,24 +215,50 @@ Future<bool> runInstantPass(
     // 결제 화면은 산 뒤에야 닫힌다 — 이미 낸 돈이니 여기서부터는 구매 화면으로 다시 가지 않는다
     return _applyOwnedPass(context, job, source, rank, deps);
   }
-  return _explainFailure(context, job, source, action, code, deps, afterPurchase: false);
+  return _explainFailure(
+    context,
+    job,
+    source,
+    action,
+    code,
+    deps,
+    rank: rank,
+    afterPurchase: false,
+  );
 }
 
 /// 산 이용권(또는 지금 가진 이용권)을 같은 공고에 쓴다. 공고를 다시 읽어 지금 상태에 맞는 쪽으로 적용한다.
-Future<bool> _applyOwnedPass(BuildContext context, Job job, String source, int? rank, InstantPassDeps deps) async {
+Future<bool> _applyOwnedPass(
+  BuildContext context,
+  Job job,
+  String source,
+  int? rank,
+  InstantPassDeps deps,
+) async {
   final jobId = int.parse(job.id.toString());
   var code = 0;
   InstantAction? action;
   try {
     final again = await deps.fetchJob(job.id.toString());
     action = pickInstantAction(again, rank: rank);
-    if (action != null) code = await deps.apply(action, jobId, 'instant', again.isPaid);
+    if (action != null) {
+      code = await deps.apply(action, jobId, 'instant', again.isPaid);
+    }
     if (action == null) code = 409;
   } catch (_) {
     code = 0;
   }
   if (code == 200 && action != null) return _done(context, job, source, action);
-  return _explainFailure(context, job, source, action, code, deps, afterPurchase: true);
+  return _explainFailure(
+    context,
+    job,
+    source,
+    action,
+    code,
+    deps,
+    rank: rank,
+    afterPurchase: true,
+  );
 }
 
 /// 적용이 안 됐을 때: 공고를 다시 읽어 사실 이미 됐으면 성공, 아니면 원인에 맞는 말.
@@ -197,6 +269,7 @@ Future<bool> _explainFailure(
   InstantAction? action,
   int code,
   InstantPassDeps deps, {
+  int? rank,
   required bool afterPurchase,
 }) async {
   Job? again;
@@ -207,8 +280,10 @@ Future<bool> _explainFailure(
     return _done(context, job, source, action);
   }
   if (afterPurchase || code != 402) {
-    ClientTrackingService.instance
-        .track('instant_flow_failed', properties: {'job_id': job.id, 'source': source, 'code': code});
+    ClientTrackingService.instance.track(
+      'instant_flow_failed',
+      properties: {'job_id': job.id, 'source': source, 'code': code},
+    );
   }
   final String why = switch (code) {
     0 => '연결이 불안정해요. 다시 시도해 주세요.',
@@ -230,19 +305,32 @@ Future<bool> _explainFailure(
   final retry = await showAppSheet(
     context,
     title: '이용권 1장은 그대로 남아 있어요',
-    message: code == 0 ? why : '결제하는 동안 공고 상태가 바뀌어 바로 쓰지 못했어요.',
+    message: switch (code) {
+      0 => why,
+      409 || 402 => '공고 상태가 바뀌었어요.',
+      _ => '잠시 뒤 다시 시도해 주세요. 이용권은 그대로 있어요.',
+    },
     cancelLabel: '나중에 쓸게요',
     confirmLabel: '이 공고에 쓰기',
   );
-  if (retry && context.mounted) return _applyOwnedPass(context, job, source, null, deps);
+  if (retry && context.mounted) {
+    return _applyOwnedPass(context, job, source, rank, deps);
+  }
   return false;
 }
 
 bool _done(BuildContext context, Job job, String source, InstantAction action) {
-  ClientTrackingService.instance
-      .track('instant_flow_applied', properties: {'job_id': job.id, 'source': source, 'action': action.name});
+  ClientTrackingService.instance.track(
+    'instant_flow_applied',
+    properties: {'job_id': job.id, 'source': source, 'action': action.name},
+  );
   if (context.mounted) {
-    _toast(context, action == InstantAction.publishNow ? '지금 공개했어요' : '맨 위로 올렸어요. 3일 동안 위쪽에 보여요.');
+    _toast(
+      context,
+      action == InstantAction.publishNow
+          ? '지금 공개했어요'
+          : '맨 위로 올렸어요. 3일 동안 위쪽에 보여요.',
+    );
   }
   return true;
 }
@@ -337,7 +425,9 @@ Future<String?> _confirmPublishNow(BuildContext context) async {
             )
             : Text(
               v3Available || isUnlimited ? '구독 혜택으로 공개해요' : '바로 공개 이용권 1장을 써요',
-              style: AppTextStyles.body2.copyWith(color: AppColors.textTertiary),
+              style: AppTextStyles.body2.copyWith(
+                color: AppColors.textTertiary,
+              ),
             ),
   );
   return ok ? pick : null;
