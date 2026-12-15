@@ -131,13 +131,23 @@ void main() {
   testWidgets('390x844: 미리보기와 역할 카드 둘이 한 화면에 들어온다', (t) async {
     await pumpAt(t, 390, 844);
     expect(t.takeException(), isNull);
-    expect(find.textContaining('지금 근처 공고 12개'), findsOneWidget);
+    const screen = Rect.fromLTWH(0, 0, 390, 844);
+    final header = find.textContaining('지금 근처 공고 12개');
+    expect(header, findsOneWidget);
+    final card =
+        find.ancestor(of: header, matching: find.byType(Container)).first;
+    expect(screen.contains(t.getRect(card).topLeft), isTrue);
+    expect(screen.contains(t.getRect(card).bottomRight), isTrue);
     for (final title in ['일자리를 찾아요', '사람을 구해요']) {
       final row =
           find
               .ancestor(of: find.text(title), matching: find.byType(InkWell))
               .first;
-      expect(t.getRect(row).bottom, lessThanOrEqualTo(844));
+      final r = t.getRect(row);
+      expect(r.left, greaterThanOrEqualTo(0));
+      expect(r.top, greaterThanOrEqualTo(0));
+      expect(r.right, lessThanOrEqualTo(390));
+      expect(r.bottom, lessThanOrEqualTo(844));
     }
     expect(
       t.getRect(find.text('사람을 구해요')).bottom,
