@@ -328,6 +328,15 @@ class _SignupChoiceScreenState extends State<SignupChoiceScreen> {
                   style: _primaryBtnStyle(bg: Colors.black, fg: Colors.white),
                 ),
               ],
+              // 12-16 대표 승인: 회색 링크였던 '가입 없이 공고 먼저 볼게요'를 버튼으로(못 보던 입구 · 심사 5.1.1 비회원 둘러보기)
+              const SizedBox(height: 10),
+              AppGrayButton(
+                label: '내 근처 공고 먼저 보기',
+                onPressed: _loading ? null : () {
+                  ScreenAnalyticsService.instance.logEvent('guest_browse_tap', params: {'where': 'signup_choice'});
+                  Navigator.push(context, MaterialPageRoute(builder: (_) => const HomeMainScreen()));
+                },
+              ),
               const SizedBox(height: 4),
               Center(child: AppTextLink('휴대폰 번호로 시작하기', onPressed: _loading ? null : _goPhoneSignup)),
               // 앱스토어 심사용(12-04 Guideline 2.1(a)) — 아이디·비밀번호는 서버에만
@@ -336,14 +345,6 @@ class _SignupChoiceScreenState extends State<SignupChoiceScreen> {
                   final data = await showReviewLoginSheet(context, path: 'api/worker/social/login');
                   if (data != null) await _saveAndGoHome(data);
                 }),
-              ),
-              // 첫 화면에서 옮겨 옴(12-15) — 비회원도 공고는 볼 수 있어야 한다(심사 5.1.1)
-              const SizedBox(height: 8),
-              Center(
-                child: AppTextLink('가입 없이 공고 먼저 볼게요', gray: true, onPressed: _loading ? null : () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const HomeMainScreen()),
-                )),
               ),
             ],
           ),
