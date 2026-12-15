@@ -998,12 +998,15 @@ class _PostJobFormState extends State<PostJobForm>
       // 12-14 리팩 행동 유도: 알림이 꺼져 있으면 '지원 오면 알려 드릴게요'가 거짓이 된다 — 켜기 버튼을 앞에
       final pushOff = userType == 'client' && !await isPushAllowed();
       // 무료 예약 공고: 공개 시각·근무 시작을 키·값 줄로, 근무보다 늦으면 일정 고치기를 앞에(12-15 O3)
+      final timeNeg = _isShortTerm && _startDate != null && (_timeNegotiable || _startTime == null);
       final workStartKst =
-          _isShortTerm && _startDate != null
-              ? DateTime.utc(_startDate!.year, _startDate!.month, _startDate!.day,
-                  _timeNegotiable ? 0 : (_startTime?.hour ?? 0), _timeNegotiable ? 0 : (_startTime?.minute ?? 0))
+          _isShortTerm && _startDate != null && !timeNeg
+              ? DateTime.utc(_startDate!.year, _startDate!.month, _startDate!.day, _startTime!.hour, _startTime!.minute)
               : null;
-      final freeAtKst = freePublishAt(nowKst);
+      // 서버가 정한 공개 시각(UTC)을 KST 벽시계로 — 없으면 12시간 뒤
+      final srvPub = DateTime.tryParse('${result['publish_at'] ?? ''}');
+      final freeAtKst = srvPub != null ? srvPub.toUtc().add(const Duration(hours: 9)) : freePublishAt(nowKst);
+      final busy = ValueNotifier<bool>(false);
       final publishLate = isDelayed && workStartKst != null && freeAtKst.isAfter(workStartKst);
       final canPublishNow = isDelayed && jobId != null && userType == 'client';
       if (!mounted) return;
@@ -1074,9 +1077,11 @@ class _PostJobFormState extends State<PostJobForm>
                   ),
                   if (isDelayed) ...[
                     const SizedBox(height: 14),
-                    _doneKv('무료 공개', etaStr),
+                    _doneKv('무료 공개', kstWhenLabel(freeAtKst, nowKst), warn: publishLate),
                     if (workStartKst != null)
-                      _doneKv('근무 시작', kstWhenLabel(workStartKst, nowKst), warn: publishLate),
+                      _doneKv('근무 시작', kstWhenLabel(workStartKst, nowKst))
+                    else if (timeNeg)
+                      _doneKv('근무 시작', '시간 협의'),
                     if (publishLate)
                       Padding(
                         padding: const EdgeInsets.only(top: 6),
@@ -1129,24 +1134,37 @@ class _PostJobFormState extends State<PostJobForm>
                   ),
                   if (canPublishNow) ...[
                     const SizedBox(height: 8),
-                    AppGrayButton(
+                    ValueListenableBuilder<bool>(
+                      valueListenable: busy,
+                      builder: (_, b, __) => AppGrayButton(
                       label: publishLate ? '지금 공개 · 8,900원' : '기다리지 않고 지금 공개 · 8,900원',
                       height: 52,
-                      onPressed: () async {
-                        ClientTrackingService.instance.track('post_done_publish_now_tap', properties: {'job_id': jobId});
-                        final job = await JobService.fetchJobByIdWithToken(
-                          jobId,
-                          await AuthenticatedHttpClient.accessToken(),
-                        );
-                        if (job == null || !sheetCtx.mounted) return;
-                        final applied = await runInstantPass(sheetCtx, job, source: 'post_done');
-                        if (applied && mounted && sheetCtx.mounted) {
-                          widget.onSubmitComplete?.call();
-                          Navigator.pop(sheetCtx);
-                          Navigator.pushNamedAndRemoveUntil(context, '/client_main', (_) => false);
+                      onPressed: b ? null : () async {
+                        busy.value = true;
+                        try {
+                          ClientTrackingService.instance.track('post_done_publish_now_tap', properties: {'job_id': jobId});
+                          final job = await JobService.fetchJobByIdWithToken(
+                            jobId,
+                            await AuthenticatedHttpClient.accessToken(),
+                          );
+                          if (!sheetCtx.mounted) return;
+                          if (job == null) {
+                            ScaffoldMessenger.of(sheetCtx)
+                              ..hideCurrentSnackBar()
+                              ..showSnackBar(const SnackBar(content: Text('공고를 불러오지 못했어요. 다시 눌러 주세요')));
+                            return;
+                          }
+                          final applied = await runInstantPass(sheetCtx, job, source: 'post_done');
+                          if (applied && mounted && sheetCtx.mounted) {
+                            widget.onSubmitComplete?.call();
+                            Navigator.pop(sheetCtx);
+                            Navigator.pushNamedAndRemoveUntil(context, '/client_main', (_) => false);
+                          }
+                        } finally {
+                          busy.value = false;
                         }
                       },
-                    ),
+                    )),
                     const SizedBox(height: 6),
                     Text(kPassRefundLine, textAlign: TextAlign.center, style: AppTextStyles.caption),
                   ],
@@ -4607,7 +4625,7 @@ class _PublishSheetState extends State<_PublishSheet> {
       final late = widget.workStartKst == null ? null : freeAt.difference(widget.workStartKst!);
       final instant = option(
         value: 'instant',
-        title: exhausted ? '바로 공개 한 번' : '바로 공개',
+        title: '지금 공개',
         lines: const ['지금 바로 공개 · 최대 3일 맨 위 · 근무일까지(최대 7일) 노출'],
         price: _passCountFailed
             ? '확인 실패'
@@ -4661,7 +4679,7 @@ class _PublishSheetState extends State<_PublishSheet> {
       if (!_passCountFailed && _sevenDayPassCount > 0) {
         options.add(option(
           value: 'instant_7d',
-          title: '바로 공개 7일권',
+          title: '바로 공개 이용권 7일권',
           price: '$_sevenDayPassCount장 보유',
           money: false,
           lines: const ['일주일 동안 목록에 보여요'],
