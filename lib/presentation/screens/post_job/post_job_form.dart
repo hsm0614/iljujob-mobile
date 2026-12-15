@@ -1140,7 +1140,7 @@ class _PostJobFormState extends State<PostJobForm>
                         );
                         if (job == null || !sheetCtx.mounted) return;
                         final applied = await runInstantPass(sheetCtx, job, source: 'post_done');
-                        if (applied && sheetCtx.mounted) {
+                        if (applied && mounted && sheetCtx.mounted) {
                           widget.onSubmitComplete?.call();
                           Navigator.pop(sheetCtx);
                           Navigator.pushNamedAndRemoveUntil(context, '/client_main', (_) => false);
