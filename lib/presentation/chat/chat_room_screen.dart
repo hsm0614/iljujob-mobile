@@ -1015,7 +1015,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     final go = await showAppSheet(
       context,
       title: '노쇼 처리됐어요',
-      message: '즉시게시 이용권 1개가 자동 환급됩니다.',
+      message: '바로 공개 이용권 1개가 자동 환급됩니다.',
       cancelLabel: '나중에 하기',
       confirmLabel: '대체 알바생 찾기',
     );

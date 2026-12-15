@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:iljujob/presentation/screens/client_screen/instant_pass_flow.dart' show kPassRefundLine;
 import 'package:flutter/services.dart';
 import 'package:iljujob/widget/app_ui.dart';
 import 'package:iljujob/widget/app_kit.dart';
@@ -4398,7 +4399,7 @@ class _PublishSheetState extends State<_PublishSheet> {
       ? '매월 자동 결제 · 언제든 App Store에서 해지할 수 있어요'
       : '30일 이용 · 자동으로 다시 결제되지 않아요';
 
-  static const _refundNote = '지원·연락이 0명이면 이용권을 그대로 돌려드려요';
+  static const _refundNote = kPassRefundLine;
 
   /// 하단 버튼 — 버튼 글자는 행동, 무엇이 나가는지는 버튼 위 한 줄(note).
   ({String label, String? note, VoidCallback? onTap, bool loading}) get _cta {

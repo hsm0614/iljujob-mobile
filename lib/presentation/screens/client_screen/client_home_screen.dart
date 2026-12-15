@@ -15,7 +15,6 @@ import '../../../data/services/authenticated_http_client.dart';
 import '../../../data/services/ari_service.dart';
 import '../../../data/services/ai_consent.dart';
 import '../../phone_interview/phone_interview.dart';
-import '../../../data/services/commerce_catalog_service.dart';
 import '../../../data/services/ai_api.dart';
 import 'package:iljujob/widget/recommended_workers_sheet.dart';
 import 'package:iljujob/presentation/screens/worker_screen/job_insight_sheet.dart';
@@ -31,8 +30,8 @@ import 'package:iljujob/widget/marketing_consent_sheet.dart';
 import 'package:iljujob/utils/pay_display.dart';
 import 'package:iljujob/presentation/widgets/albailju_common.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
-import 'package:iljujob/presentation/screens/plan_hub_screen.dart';
 import 'package:iljujob/presentation/screens/client_screen/job_actions_sheet.dart';
+import 'package:iljujob/presentation/screens/client_screen/instant_pass_flow.dart';
 import '../../../data/services/client_tracking_service.dart';
 import 'package:iljujob/main.dart'; // sendFcmTokenUnified
 import 'package:iljujob/data/services/screen_analytics_service.dart';
@@ -455,15 +454,15 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
           // (12-14 생긴 뒤 0건. 24시간 0명 공고 3곳 중 2곳은 72시간 내내 0명). 0명 반환은 raise-instant도 pass_usages로 적용됨
           if (raiseFirst) ...[
             const SizedBox(height: 4),
-            Text('8,900원으로 30km 안 목록 맨 위에 3일 올려요. 지원·연락이 0명이면 이용권을 돌려드려요.', style: AppTextStyles.body2),
+            Text('8,900원으로 30km 안 목록 맨 위에 3일 올려요. $kPassRefundLine.', style: AppTextStyles.body2),
             const SizedBox(height: 8),
-            AppHeadPill('맨 위로 올리기', onPressed: () => _raiseWithInstant(job, seenToday)),
+            AppHeadPill('맨 위로 올리기', onPressed: () => _runInstant(job, 'home_exposure_raise')),
           ],
           Wrap(spacing: 4, children: [
             AppTextLink('고칠 곳 보기', onPressed: () => _openRescue(job, 'fix', seenToday)),
             AppTextLink('맞는 알바생 추천받기', onPressed: () => _openRescue(job, 'talent', seenToday)),
             // 12-14 제품 1509: 공개 중 무료 공고도 바로 공개 이용권으로 맨 위에(서버 raise-instant)
-            if (canRaise && !raiseFirst) AppTextLink('맨 위로 올리기', onPressed: () => _raiseWithInstant(job, seenToday)),
+            if (canRaise && !raiseFirst) AppTextLink('맨 위로 올리기', onPressed: () => _runInstant(job, 'home_exposure_link')),
           ]),
         ],
       ],
@@ -494,48 +493,11 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     }
   }
 
-  Future<void> _raiseWithInstant(Job job, int seenToday) async {
-    ClientTrackingService.instance.track('raise_instant_tap', properties: {'job_id': job.id, 'seen_today': seenToday});
-    final ok = await showAppChoiceSheet(
-      context,
-      title: '맨 위로 올릴까요?',
-      // 12-15 영업 1526: 가격·0명 반환을 시트에서 바로 보이게
-      message: '바로 공개 이용권 1장(8,900원)으로 30km 안 알바생 목록 맨 위에 최대 3일 · 근무일까지 최대 7일 노출돼요.\n지원·연락이 0명이면 이용권을 돌려드려요.',
-      cancelLabel: '취소',
-      confirmLabel: '이용권 1장으로 올리기',
-    );
-    if (ok != true || !mounted) return;
-    Future<int> call() async =>
-        (await AuthenticatedHttpClient.postJson(Uri.parse('$baseUrl/api/job/${job.id}/raise-instant'))).statusCode;
-    int code;
-    try {
-      code = await call();
-    } catch (_) {
-      if (mounted) _toast('올리지 못했어요. 인터넷 연결을 확인해 주세요.');
-      return;
-    }
-    if (code == 402 && mounted) {
-      // 이용권이 없으면 그 자리에서 사고 돌아와 바로 올린다(바로 공개와 같은 길)
-      final bought = await Navigator.push<bool>(
-        context,
-        MaterialPageRoute(builder: (_) => const PlanHubScreen(source: 'home_raise_instant', initialPick: 'pass', popOnSuccess: true)),
-      );
-      if (bought != true || !mounted) return;
-      try {
-        code = await call();
-      } catch (_) {
-        if (mounted) _toast('올리지 못했어요. 인터넷 연결을 확인해 주세요.');
-        return;
-      }
-    }
-    if (!mounted) return;
-    if (code == 200) {
-      ClientTrackingService.instance.track('raise_instant_done', properties: {'job_id': job.id});
-      _toast('맨 위로 올렸어요. 최대 3일 동안 맨 위에 보여요.');
-      _loadMyJobs();
-    } else {
-      _toast(code == 409 ? '이미 바로 공개된 공고예요.' : '올리지 못했어요. 다시 시도해 주세요.');
-    }
+  /// 지금 공개·맨 위로 올리기 — 결제·적용은 instant_pass_flow.dart 한 곳. 끝나면(실패해도) 목록을 다시 읽는다
+  Future<void> _runInstant(Job job, String source) async {
+    final rank = (_exposure[int.tryParse(job.id.toString())]?['rank'] as num?)?.toInt();
+    await runInstantPass(context, job, source: source, rank: rank);
+    if (mounted) _loadMyJobs();
   }
 
   void _openRescue(Job job, String pick, int seenToday) {
@@ -1139,7 +1101,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
             : reserved && !job.isPaid
             ? ('지금 바로 공개 · 이용권 1개 사용', 'publish-now')
             : reserved
-            ? ('예약 공고 바로 공개', 'publish-now')
+            ? ('지금 공개', 'publish-now')
             : job.isUrgent
             ? ('근처 알바생에게 긴급 호출', 'urgent-call')
             : null;
@@ -1193,7 +1155,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
         }
         break;
       case 'publish-now':
-        await _upgradeToInstant(job);
+        await _runInstant(job, 'home_menu');
         break;
       case 'repost':
         _repost(job);
@@ -1281,142 +1243,6 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     }
   }
 
-  Future<void> _upgradeToInstant(Job job) async {
-    final jobId = int.tryParse(job.id.toString());
-    if (jobId == null) return;
-
-    // 유료 예약 공고는 이용권 차감 없이 바로 즉시게시
-    if (job.isPaid) {
-      try {
-        await JobService.publishNow(jobId);
-        _toast('공고를 바로 공개했어요.');
-        _loadMyJobs();
-      } catch (_) {
-        _toast('바로 공개하지 못했어요. 다시 시도해 주세요.');
-      }
-      return;
-    }
-
-    // v3는 결제기간 제공량, 구버전은 기존 지급 이용권을 따로 사용한다.
-    final SubscriptionStatus sub;
-    try {
-      sub = await AiApi(baseUrl).fetchMySubscription();
-    } catch (_) {
-      _toast('이용권 정보를 불러오지 못했어요. 다시 시도해 주세요.');
-      return;
-    }
-    if (!mounted) return;
-    final isUnlimited =
-        sub.active &&
-        sub.plan == 'pro' &&
-        (sub.entitlementVersion == 'v3' ||
-            sub.entitlementVersion == null ||
-            sub.entitlementVersion == 'legacy_v1');
-    final v3Available =
-        sub.active &&
-        sub.entitlementVersion == 'v3' &&
-        (sub.instantRemaining == -1 || (sub.instantRemaining ?? 0) > 0);
-    var sevenDayAvailable = false;
-    try {
-      final catalog = await const CommerceCatalogService().fetchProducts();
-      if (catalog.any((p) => p.id == 'instant7_1')) {
-        final balance = await AuthenticatedHttpClient.get(Uri.parse('$baseUrl/api/pass/remain'));
-        if (balance.statusCode == 200) {
-          sevenDayAvailable = (jsonDecode(balance.body)['instant7'] as num? ?? 0) > 0;
-        }
-      }
-    } catch (_) {}
-    if (!mounted) return;
-
-    // 무료 공고 → 즉시게시 확인 바텀시트(12-02 대표 승인 시안 6). 돌려주는 값은 그대로 'instant' / 'instant_7d'.
-    // 7일권이 있을 때만 무엇을 쓸지 고르는 카드, 없으면 버튼만.
-    var pick = 'instant';
-    Widget passCard(String value, String label, StateSetter set) => AppSelectCard(
-      selected: pick == value,
-      onTap: () => set(() => pick = value),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        child: Row(
-          children: [
-            Icon(
-              pick == value ? Icons.radio_button_checked_rounded : Icons.radio_button_unchecked_rounded,
-              size: 22,
-              color: pick == value ? AppColors.primary : AppColors.textDisabled,
-            ),
-            const SizedBox(width: 12),
-            Expanded(child: Text(label, style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w600))),
-          ],
-        ),
-      ),
-    );
-    final ok = await showAppSheet(
-      context,
-      title: '즉시게시로 전환할까요?',
-      message: '12시간 기다리지 않고 지금 바로 공개해요.',
-      cancelLabel: '취소',
-      confirmLabel: '바로 공개',
-      child: sevenDayAvailable
-          ? StatefulBuilder(
-            builder: (_, set) => Column(
-              children: [
-                passCard('instant', v3Available || isUnlimited ? '구독 혜택으로 공개하기' : '즉시게시 이용권 1개 쓰기', set),
-                const SizedBox(height: 8),
-                passCard('instant_7d', '보유한 7일권 1개 쓰기', set),
-              ],
-            ),
-          )
-          : null,
-    );
-    final String? selectedPassType = ok ? pick : null;
-
-    if (selectedPassType == null || !mounted) return;
-
-    try {
-      await JobService.publishNow(jobId, passType: selectedPassType);
-      _toast('공고를 바로 공개했어요.');
-      _loadMyJobs();
-    } on NoPassException {
-      if (!mounted) return;
-      showModalBottomSheet(
-        context: context,
-        isScrollControlled: true,
-        builder:
-            (ctx) => AppSheetFrame(
-              title: '이용권이 없어요',
-              closeButton: false,
-              body: Text(
-                '바로 공개 이용권을 사면 이 공고를 지금 공개해요.',
-                style: AppTextStyles.body1.copyWith(color: AppColors.textSecondary),
-              ),
-              bodyPadding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-              bottom: AppPrimaryButton(
-                label: '이용권·구독 보기',
-                onPressed: () async {
-                  Navigator.pop(ctx);
-                  // 내 이용권·구독에서 사면 true로 돌아온다 → 이 공고를 바로 공개
-                  final purchased = await Navigator.push<bool>(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => const PlanHubScreen(source: 'home_publish_now', initialPick: 'pass', popOnSuccess: true),
-                    ),
-                  );
-                  if (!mounted || purchased != true) return;
-                  try {
-                    await JobService.publishNow(jobId);
-                    _toast('선택한 공고가 바로 공개됐어요.');
-                    _loadMyJobs();
-                  } catch (_) {
-                    _toast('결제는 됐지만 이 공고는 아직 예약 상태예요. 공고에서 바로 공개를 다시 눌러 주세요.');
-                  }
-                },
-              ),
-            ),
-      );
-    } catch (_) {
-      _toast('바로 공개하지 못했어요. 다시 시도해 주세요.');
-    }
-  }
-
   // 급구 '내 일감' 카드 뼈대 (2026-10): 상태 칩 → 근무일·시간(가장 큼) → 제목·급여(회색) → 지원·조회 두 칸 → 상태별 행동 한 줄.
   // 버튼 6개(큰 파란 띠 + 둥근 버튼 3개)였던 것 → 카드 자체가 지원자 목록 입구, 나머지는 ⋯ 안으로.
   // 공고 카드 — 홈 시안 2번 모양(큰 카드·회색 숫자 칸·버튼 하나)을 모든 공고에 (대표 11-01).
@@ -1465,7 +1291,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
             : publishTooLate
             ? ('일정 고치기', () => Navigator.pushNamed(context, '/edit_job', arguments: {'id': job.id, 'focus': 'schedule'}))
             : reserved && !job.isPaid
-            ? ('바로 공개', () => _upgradeToInstant(job))
+            ? ('지금 공개', () => _runInstant(job, 'home_card'))
             : job.applicantCount > 0
             ? ('지원자 보기', openApplicants)
             : suggestTop

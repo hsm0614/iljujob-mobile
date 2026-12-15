@@ -19,6 +19,7 @@ import '../../widget/app_motion.dart';
 import '../../widget/app_toss.dart';
 import '../../widget/app_ui.dart';
 import '../widgets/albailju_common.dart';
+import 'client_screen/instant_pass_flow.dart' show kPassRefundLine;
 import 'plan_checkout.dart';
 
 class PlanHubScreen extends StatefulWidget {
@@ -27,6 +28,7 @@ class PlanHubScreen extends StatefulWidget {
     this.source,
     this.initialPick,
     this.popOnSuccess = false,
+    this.passOnly = false,
   });
 
   /// 어디서 들어왔나 — plan_hub_view·payment_attempt_* 의 source
@@ -37,6 +39,9 @@ class PlanHubScreen extends StatefulWidget {
 
   /// 산 뒤 이 화면을 true로 닫는다(산 걸로 바로 이어 할 일이 있는 입구)
   final bool popOnSuccess;
+
+  /// 바로 공개 1회만 판다(구독 줄·구독 안내 숨김). 지금 공개·맨 위로 올리기는 구독이 아니라 이용권만 쓴다
+  final bool passOnly;
 
   @override
   State<PlanHubScreen> createState() => _PlanHubScreenState();
@@ -57,7 +62,7 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
   bool _paying = false;
   bool _bought = false;
   bool _viewTracked = false;
-  late String _pick = widget.initialPick ?? 'pass';
+  late String _pick = widget.passOnly ? 'pass' : widget.initialPick ?? 'pass';
 
   String get _source => widget.source ?? 'unknown';
 
@@ -198,7 +203,7 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(0, 4, 0, 24),
                   children: [
-                    _subscriptionCard(s),
+                    if (!widget.passOnly || s.subscription != null) _subscriptionCard(s),
                     _passesCard(s),
                     _productsCard(s),
                     TossCard(title: '함께 쓰는 기능', children: [
@@ -308,27 +313,15 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
     final ext = _extendLine(s);
     final many = s.subscriptionFor('many');
     final fast = s.subscriptionFor('fast');
-    final free =
-        s.freeUnlimited
-            ? '구독 · 제한 없음'
-            : s.freeLimit == null || s.freeUsed == null
-            ? '월 3건'
-            : '이번 달 ${s.freeUsed}/${s.freeLimit}건';
     return TossCard(title: '상품', children: [
       _ProductRow(
-        title: '무료',
-        sub: '월 3건 · 12시간 뒤 공개 · 3일 노출',
-        price: free,
-        priceIsMoney: false,
-      ),
-      _ProductRow(
         title: '바로 공개 1회',
-        sub: '지금 바로 공개 · 최대 3일 맨 위 · 근무일까지(최대 7일) 노출\n지원·연락이 0명이면 이용권을 돌려드려요',
+        sub: '지금 바로 공개 · 최대 3일 맨 위 · 근무일까지(최대 7일) 노출\n$kPassRefundLine',
         price: _checkout.priceLabel(s.pass),
         selected: _pick == 'pass',
         onTap: () => setState(() => _pick = 'pass'),
       ),
-      if (many != null)
+      if (many != null && !widget.passOnly)
         _ProductRow(
           title: many.name,
           // 근무 칸: 무료 3명, 4명부터 구독(12-08 근무 칸 가격)
@@ -338,7 +331,7 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
           selected: _pick == 'many',
           onTap: can('many') ? () => setState(() => _pick = 'many') : null,
         ),
-      if (fast != null)
+      if (fast != null && !widget.passOnly)
         _ProductRow(
           title: fast.name,
           sub: [
@@ -349,7 +342,7 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
           selected: _pick == 'fast',
           onTap: can('fast') ? () => setState(() => _pick = 'fast') : null,
         ),
-      if (subscribed && (many != null || fast != null))
+      if (!widget.passOnly && subscribed && (many != null || fast != null))
         const Padding(
           padding: EdgeInsets.fromLTRB(20, 2, 20, 10),
           child: Text('다른 구독은 지금 구독이 끝난 뒤 바꿀 수 있어요', style: AppTextStyles.body2),
@@ -399,7 +392,7 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
         extend
             ? '$price · ${_extendLine(s)}'
             : !p.isSubscription
-            ? '지원·연락이 0명이면 이용권을 그대로 돌려드려요'
+            ? kPassRefundLine
             : Platform.isIOS
             ? '매월 $price 자동 결제 · 언제든 App Store에서 해지할 수 있어요'
             : '$price · 30일 이용 · 자동으로 다시 결제되지 않아요';
@@ -425,14 +418,12 @@ class _ProductRow extends StatelessWidget {
     required this.price,
     this.selected = false,
     this.onTap,
-    this.priceIsMoney = true,
   });
   final String title;
   final String sub;
   final String price;
   final bool selected;
   final VoidCallback? onTap;
-  final bool priceIsMoney;
 
   @override
   Widget build(BuildContext context) {
@@ -441,7 +432,7 @@ class _ProductRow extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
       // 살 수 없는 상품(구독 중의 다른 구독)은 옅게
       child: Opacity(
-        opacity: onTap == null && priceIsMoney ? 0.45 : 1,
+        opacity: onTap == null ? 0.45 : 1,
         child: AnimatedContainer(
         duration: AppMotion.fast,
         decoration: BoxDecoration(
@@ -470,7 +461,7 @@ class _ProductRow extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
-                    color: priceIsMoney ? AppColors.textPrimary : AppColors.textBody, // 내는 돈은 검정 — 초록은 '받는 돈' 색(12-15 디자인 점검)
+                    color: AppColors.textPrimary, // 내는 돈은 검정 — 초록은 '받는 돈' 색(12-15 디자인 점검)
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),

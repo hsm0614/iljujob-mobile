@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:iljujob/presentation/screens/client_screen/instant_pass_flow.dart' show kPassRefundLine;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../config/app_theme.dart';
 
@@ -48,7 +49,7 @@ class _FaqScreenState extends State<FaqScreen> {
     (
       '사장님',
       '공고 올리는 데 비용이 드나요?',
-      '일반 게시는 무료이고 등록 12시간 뒤 노출돼요. 바로 노출하려면 바로 공개(8,900원)를 쓰면 돼요. 지원·연락이 0명이면 돌려드려요.',
+      '일반 게시는 무료이고 등록 12시간 뒤 노출돼요. 바로 노출하려면 바로 공개 이용권(8,900원)을 쓰면 돼요. $kPassRefundLine.',
     ),
     (
       '사장님',

@@ -44,6 +44,24 @@ void main() {
     }, () => client);
   });
 
+  testWidgets('passOnly: 바로 공개 1회만 — 무료·구독 줄 없음, 환급 문구 하나', (t) async {
+    SharedPreferences.setMockInitialValues({'accessToken': 't', 'userId': 1});
+    final client = MockClient((req) async => http.Response(
+      jsonEncode(req.url.path.endsWith('/billing/summary') ? summaryJson : {'active': false}),
+      200, headers: {'content-type': 'application/json; charset=utf-8'},
+    ));
+    await http.runWithClient(() async {
+      await t.pumpWidget(const MaterialApp(home: PlanHubScreen(passOnly: true, initialPick: 'fast')));
+      await t.pumpAndSettle();
+      expect(find.text('바로 공개 1회'), findsOneWidget);
+      expect(find.text('무료'), findsNothing);
+      expect(find.text('많이 올리는 사장님'), findsNothing);
+      expect(find.text('급하게 구하는 사장님'), findsNothing);
+      expect(find.text('구독하지 않았어요'), findsNothing);
+      expect(find.textContaining('공고가 끝날 때까지 지원·채팅이 한 번도 없으면'), findsWidgets);
+    }, () => client);
+  });
+
   test('요약 응답 — 판매 상품·무료 소진·44,500 비교 줄', () {
     final s = BillingSummary.fromJson(summaryJson);
     expect(s.instantPasses, 2);
