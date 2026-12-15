@@ -209,6 +209,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     _loadMyJobs();
     _loadSummaryData();
     _loadInstantLeft();
+    _loadSubscription();
   }
 
   @override
@@ -334,6 +335,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
           totalCount = data['pagination']['totalCount'] ?? 0;
           _loadedOnce = true;
         });
+        _loadInstantLeft();
         _loadExposure();
       } else {
         _toast('공고 목록을 불러오지 못했어요.');
@@ -378,27 +380,13 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
           ),
         );
     if (reserved) {
-      if (job.isPaid) return const SizedBox.shrink(); // 예약 게시(유료) — 사장님이 고른 시각
-      return box([
-        Text.rich(
-          const TextSpan(children: [
-            TextSpan(text: '아직 알바생에게 '),
-            TextSpan(text: '안 보여요', style: TextStyle(fontWeight: FontWeight.w700)),
-          ]),
-          style: AppTextStyles.body2.copyWith(color: AppColors.textPrimary, fontSize: AppFontSize.button),
-        ),
-        const SizedBox(height: 4),
-        const Text('지금 공개하면 주변 공고 중 맨 위(최신)부터 보여요', style: AppTextStyles.body2),
-      ]);
+      return const SizedBox.shrink(); // 공개 대기 회색 안내는 없앴다 — 근무보다 늦은 공고만 카드에서 주황 한 줄
     }
     final rank = (exp?['rank'] as num?)?.toInt();
     final total = (exp?['total'] as num?)?.toInt();
     final nearby = (exp?['nearbyWorkers'] as num?)?.toInt() ?? 0;
     if (exp == null || rank == null || total == null || total < 2) return const SizedBox.shrink();
     final seenToday = (exp['seenToday'] as num?)?.toInt() ?? 0;
-    final rescue = job.applicantCount == 0 && ((exp['ageHours'] as num?)?.toInt() ?? 0) >= 6;
-    final canRaise = !job.isPaid && !isJobPinned(job);
-    final raiseFirst = rescue && canRaise && ((exp['ageHours'] as num?)?.toInt() ?? 0) >= 24;
     final segs = total.clamp(2, 12);
     final pos = ((rank - 1) / (total - 1) * (segs - 1)).round();
     return box(
@@ -445,27 +433,6 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
           )
         else
           Text('30km 안 활동 알바생 ${NumberFormat('#,###').format(nearby)}명 · 위에 있는 공고부터 먼저 봐요', style: AppTextStyles.body2),
-        // 12-14 리팩: 공개 6시간 넘게 봤는데 지원 0명 → 고칠 곳으로(기다리는 시간을 할 일로)
-        // '안 보여요' 안내를 여기 한 곳으로(12-14 돈 퍼널: 순위 카드·살리기·맨 위로 올리기가 따로 있었고 결제 0)
-        if (rescue) ...[
-          const SizedBox(height: 8),
-          Text(raiseFirst ? '하루 지났는데 아직 지원이 없어요' : seenToday > 0 ? '본 사람은 있는데 지원이 없어요' : '아직 지원이 없어요',
-              style: AppTextStyles.body2.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.w600)),
-          // 12-15 영업 1526: 팔리는 때는 공개 24시간·지원 0명 — 그때는 '맨 위로 올리기'를 링크 셋째가 아니라 맨 앞에
-          // (12-14 생긴 뒤 0건. 24시간 0명 공고 3곳 중 2곳은 72시간 내내 0명). 0명 반환은 raise-instant도 pass_usages로 적용됨
-          if (raiseFirst) ...[
-            const SizedBox(height: 4),
-            Text('8,900원으로 30km 안 목록 맨 위에 3일 올려요. $kPassRefundLine.', style: AppTextStyles.body2),
-            const SizedBox(height: 8),
-            AppHeadPill('맨 위로 올리기', onPressed: () => _runInstant(job, 'home_exposure_raise')),
-          ],
-          Wrap(spacing: 4, children: [
-            AppTextLink('고칠 곳 보기', onPressed: () => _openRescue(job, 'fix', seenToday)),
-            AppTextLink('맞는 알바생 추천받기', onPressed: () => _openRescue(job, 'talent', seenToday)),
-            // 12-14 제품 1509: 공개 중 무료 공고도 바로 공개 이용권으로 맨 위에(서버 raise-instant)
-            if (canRaise && !raiseFirst) AppTextLink('맨 위로 올리기', onPressed: () => _runInstant(job, 'home_exposure_link')),
-          ]),
-        ],
       ],
       onTap: () => _openExposureSheet(job, exp),
     );
@@ -494,13 +461,24 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     }
   }
 
+  bool? _freeOwner; // null = 아직 모름 → '추천받기'만
+
+  Future<void> _loadSubscription() async {
+    try {
+      final sub = await AiApi(baseUrl).fetchMySubscription();
+      final free = !(sub.active && sub.plan != null && sub.plan!.toLowerCase() != 'free');
+      if (mounted) setState(() => _freeOwner = free);
+    } catch (_) {}
+  }
+
   int _instantLeft = 0; // 쓰지 않은 바로 공개 이용권(-1 무제한)
 
   Future<void> _loadInstantLeft() async {
     try {
       final r = await AuthenticatedHttpClient.get(Uri.parse('$baseUrl/api/pass/remain'));
       if (r.statusCode == 200 && mounted) {
-        setState(() => _instantLeft = (jsonDecode(r.body)['instant'] as num? ?? 0).toInt());
+        final n = (jsonDecode(r.body)['instant'] as num? ?? 0).toInt();
+        setState(() => _instantLeft = n);
       }
     } catch (_) {}
   }
@@ -513,7 +491,10 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
         rank: _rankOf(job),
         source: source,
         onApplied: () {
-          if (mounted) _loadMyJobs();
+          if (mounted) {
+            _loadMyJobs();
+            _loadInstantLeft();
+          }
         },
         onUseUrgent: _raiseToTop,
       );
@@ -522,16 +503,8 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
   Future<void> _runInstant(Job job, String source) async {
     final rank = (_exposure[int.tryParse(job.id.toString())]?['rank'] as num?)?.toInt();
     final ok = await runInstantPass(context, job, source: source, rank: rank);
+    if (mounted) _loadInstantLeft();
     if (ok && mounted) _loadMyJobs();
-  }
-
-  void _openRescue(Job job, String pick, int seenToday) {
-    ClientTrackingService.instance.track('exposure_rescue_tap', properties: {'job_id': job.id, 'seen_today': seenToday, 'pick': pick});
-    if (pick == 'talent') {
-      _openRecommendedWorkersByJobId(job.id.toString());
-    } else {
-      Navigator.pushNamed(context, '/job-rescue', arguments: int.tryParse(job.id.toString()));
-    }
   }
 
   // 노출 상자를 누르면(시안 ②) — 내 위치·숫자·긴급 호출이 해 주는 일. 바로 공개(유료)는 첫 3일 맨 위 고정(jobPostPolicy PAID_PIN_HOURS, 12-12)
@@ -799,7 +772,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     final go = await showAppSheet(
       context,
       title: '추천받기는 구독(월 9,900원부터)에서 돼요',
-      message: '공고 조건에 맞는 인재를 추천해요. 구독하면 이용할 수 있어요.',
+      message: '많이 올리는 사장님 9,900원 · 급하게 구하는 사장님 39,900원',
       cancelLabel: '닫기',
       confirmLabel: '구독하기',
     );
@@ -831,10 +804,8 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
   /// 시안 2번 '할 일' — 줄 목록 (위쪽 회색 알림 띠였던 것)
   Widget _buildTodoSection() {
     // 12-14 리팩: 지원 0명 공고(하루 지난 것)는 '공고 살리기'로 — 공고 36%가 지원 0명
-    final now = DateTime.now().toUtc();
-    final zero = myJobs.where((j) => _isLive(j) && j.applicantCount == 0 && j.createdAt != null &&
-        now.difference(j.createdAt!).inHours >= 24).firstOrNull;
-    final zeroId = int.tryParse('${zero?.id}');
+    final zero = pickZeroTarget(myJobs, _rankOf);
+    final passTarget = _instantLeft > 0 ? pickZeroTarget(myJobs, _rankOf, forPass: true) : null;
     final late = _homeToday ? myJobs.where((j) => _isLive(j) && _publishTooLate(j)).toList() : const <Job>[];
     String md(DateTime d) => '${_toLocal(d).month}/${_toLocal(d).day}';
     // 12-14 대표 'AI 켜게 유도': 모집 중인데 AI 응대가 꺼진 공고(지원자 있는 것 먼저) — 무료 기간에만
@@ -851,12 +822,11 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
             '${md(late.first.startDate ?? late.first.endDate!)} 근무인데 ${md(late.first.publishAt!)} 공개 · ${late.first.title}',
             '고치기',
             () => Navigator.pushNamed(context, '/edit_job', arguments: {'id': late.first.id, 'focus': 'schedule'})),
-      if (_homeToday && zero != null && zeroId != null)
-        if (_instantLeft != 0)
-          ('바로 공개 이용권 ${_instantLeft > 0 ? '$_instantLeft장이' : '이'} 남아 있어요', zero.title, '이 공고에 쓰기',
-              () => _runInstant(zero, 'today_leftover'))
-        else
-          ('지원 0명 공고', zero.title, '살펴보기', () => _openZeroSheet(zero, 'today')),
+      if (_homeToday && passTarget != null)
+        ('바로 공개 이용권 $_instantLeft장이 남아 있어요', passTarget.title, '이 공고에 쓰기',
+            () => _runInstant(passTarget, 'today_leftover'))
+      else if (_homeToday && zero != null)
+        ('지원 0명 공고', zero.title, '살펴보기', () => _openZeroSheet(zero, 'today')),
       if (aiOff != null)
         ('지원자 첫 응대를 AI에게 맡기기', '${aiOff.title} · 1월 14일까지 무료', '켜기', () => _turnOnAiReply(aiOff)),
       if (!_homeToday && !isSafeCompany)
@@ -1322,7 +1292,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
             ? (zeroRx == ZeroRx.raise ? '맨 위로 올리기' : '조건 고치기', () => _openZeroSheet(job, 'home_card'))
             : job.isUrgent
             ? ('긴급 호출', () => _openUrgentCall(job))
-            : ('추천받기 · 구독', () => _openRecommendedWorkersByJobId(job.id.toString()));
+            : (_freeOwner == true ? '추천받기 · 구독' : '추천받기', () => _openRecommendedWorkersByJobId(job.id.toString()));
 
     final status =
         isClosed
@@ -1439,10 +1409,13 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
                         Text(zeroLine, style: AppTextStyles.body2),
                       ],
                       if (publishTooLate)
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: AppTextLink('지금 공개 8,900원', onPressed: () => _runInstant(job, 'home_card_late')),
-                        ),
+                        Row(children: [
+                          const Expanded(
+                            child: Text('공개 전에 근무가 끝나요',
+                                style: TextStyle(color: AppColors.badgeUrgent, fontSize: AppFontSize.button, fontWeight: FontWeight.w600)),
+                          ),
+                          AppTextLink('지금 공개 8,900원', onPressed: () => _runInstant(job, 'home_card_late')),
+                        ]),
                       if (!isClosed && !publishTooLate) ...[
                         const SizedBox(height: 10),
                         _exposureBox(job, reserved: reserved),

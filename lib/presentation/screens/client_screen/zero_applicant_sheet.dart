@@ -31,16 +31,33 @@ ZeroRx prescribe(Job job, {int? rank}) {
   if (since == null || DateTime.now().toUtc().difference(since).inHours < 6) {
     return ZeroRx.none;
   }
-  if (job.viewCount >= kZeroViewThreshold || rank == 1) return ZeroRx.editConditions;
+  // 이미 유료로 올린 공고는 다시 올릴 수 없다(고정이 끝나도) — 조건만 권한다
+  if (job.isPaid || job.viewCount >= kZeroViewThreshold || rank == 1) return ZeroRx.editConditions;
   return ZeroRx.raise;
 }
+
+/// 조건 고치기를 권하는데 '많이 봤다'가 아닌 경우(이미 1위·유료 공고)
+bool _editWithoutViews(Job job, int? rank) => job.viewCount < kZeroViewThreshold;
 
 /// 카드 급여 아래 회색 한 줄. 권할 일이 없으면 null
 String? zeroDiagnosis(Job job, {int? rank}) => switch (prescribe(job, rank: rank)) {
   ZeroRx.none => null,
   ZeroRx.raise => '본 사람이 적어요${rank != null ? ' · 근처 $rank번째' : ''}',
-  ZeroRx.editConditions => '${job.viewCount}명이 보고 지나갔어요',
+  ZeroRx.editConditions when !_editWithoutViews(job, rank) => '${job.viewCount}명이 보고 지나갔어요',
+  ZeroRx.editConditions when rank == 1 => '이미 맨 위에 있어요 · 조건을 살펴보세요',
+  ZeroRx.editConditions => '아직 지원이 없어요 · 조건을 살펴보세요',
 };
+
+/// 홈 '오늘 할 일'에 올릴 공고 하나. [forPass]면 남은 바로 공개 이용권을 실제로 쓸 수 있는 공고만(1위·고정·유료·예약 제외)
+Job? pickZeroTarget(List<Job> jobs, int? Function(Job) rankOf, {bool forPass = false}) {
+  for (final j in jobs) {
+    final r = rankOf(j);
+    if (prescribe(j, rank: r) == ZeroRx.none) continue;
+    if (forPass && (j.isPaid || pickInstantAction(j, rank: r) != InstantAction.raise)) continue;
+    return j;
+  }
+  return null;
+}
 
 Future<Map<String, int>> _passRemain() async {
   try {
@@ -92,6 +109,8 @@ Future<void> showZeroApplicantSheet(
   );
 
   final isRaise = rx == ZeroRx.raise;
+  final atTop = rank == 1 && job.viewCount < kZeroViewThreshold;
+  final canForceRaise = !isRaise && rank != 1 && !job.isPaid && !urgentOnly;
   final primaryLabel = isRaise
       ? (urgentOnly ? '가진 긴급 호출 이용권 쓰기' : '맨 위로 올리기 · $price')
       : '시간·급여 고치기';
@@ -100,12 +119,16 @@ Future<void> showZeroApplicantSheet(
     context: context,
     isScrollControlled: true,
     builder: (ctx) => AppSheetFrame(
-      title: isRaise ? '아직 본 사람이 적어요' : '많이 봤는데 지원이 없어요',
       body: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(job.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTextStyles.body2),
+          Text(job.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTextStyles.caption),
+          const SizedBox(height: 4),
+          Text(
+            isRaise ? '아직 본 사람이 적어요' : atTop ? '이미 맨 위에 있어요' : job.viewCount < kZeroViewThreshold ? '아직 지원이 없어요' : '많이 봤는데 지원이 없어요',
+            style: AppTextStyles.h3,
+          ),
           const SizedBox(height: 16),
           Row(children: [
             stat('${job.viewCount}명', '공고 본 사람'),
@@ -116,41 +139,44 @@ Future<void> showZeroApplicantSheet(
           Text(
             isRaise
                 ? '목록 위쪽으로 올리면 더 많은 알바생이 봐요.'
-                : '보고 지나갔다면 시간이나 급여가 맞지 않을 수 있어요.',
+                : atTop
+                ? '조건을 살펴보세요. 시간이나 급여가 맞지 않을 수 있어요.'
+                : '시간이나 급여가 맞지 않을 수 있어요.',
             style: AppTextStyles.body2.copyWith(color: AppColors.textBody),
           ),
-          if (!isRaise && rank != 1 && !urgentOnly) ...[
-            const SizedBox(height: 8),
-            AppTextLink('그래도 맨 위로 올리기 · $price', onPressed: () {
+          const SizedBox(height: 16),
+          AppPrimaryButton(
+            label: primaryLabel,
+            onPressed: () {
               Navigator.pop(ctx);
-              raise();
-            }),
-          ],
+              if (!isRaise) {
+                fix();
+              } else if (urgentOnly) {
+                onUseUrgent(job);
+              } else {
+                raise();
+              }
+            },
+          ),
+          if (isRaise)
+            Center(
+              child: AppTextLink('시간·급여 고치기', gray: true, onPressed: () {
+                Navigator.pop(ctx);
+                fix();
+              }),
+            ),
+          if (canForceRaise)
+            Center(
+              child: AppTextLink('그래도 맨 위로 올리기 · $price', gray: true, onPressed: () {
+                Navigator.pop(ctx);
+                raise();
+              }),
+            ),
           if (isRaise && !urgentOnly) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
             Text(kPassRefundLine, style: AppTextStyles.caption),
           ],
         ],
-      ),
-      bottom: AppSheetFrame.actions(
-        cancelLabel: isRaise ? '시간·급여 고치기' : null,
-        onCancel: isRaise
-            ? () {
-                Navigator.pop(ctx);
-                fix();
-              }
-            : null,
-        confirmLabel: primaryLabel,
-        onConfirm: () {
-          Navigator.pop(ctx);
-          if (!isRaise) {
-            fix();
-          } else if (urgentOnly) {
-            onUseUrgent(job);
-          } else {
-            raise();
-          }
-        },
       ),
     ),
   );
