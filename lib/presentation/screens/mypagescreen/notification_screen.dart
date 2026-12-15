@@ -117,10 +117,11 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
           ),
           const SizedBox(height: 8),
           AppMenuSection(
-            title: '혜택·이벤트 소식',
+            title: '새 공고 추천·혜택 소식',
             children: [
               _toggle(
                 '앱 푸시',
+                subtitle: '근처 새 공고 알림도 여기서 와요',
                 value: pushConsent,
                 onChanged: (v) => setState(() => pushConsent = v),
               ),

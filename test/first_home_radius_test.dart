@@ -46,4 +46,24 @@ void main() {
       '1',
     ]);
   });
+
+  test('첫 홈 반경은 곧 할 일만 센다: 5km 안 3개가 다음 달 시작이면 10', () {
+    Job job(int id, double dLat, {String? start}) => Job.fromJson({
+      'id': id, 'title': 't$id', 'pay': '100000', 'pay_type': '일급', 'location': '서울',
+      'lat': 37.5665 + dLat, 'lng': 126.978,
+      if (start != null) 'start_date': start,
+    });
+    final now = DateTime.utc(2026, 12, 5, 3);
+    final jobs = [
+      job(1, 0.01, start: '2027-01-10'),
+      job(2, 0.02, start: '2027-01-10'),
+      job(3, 0.03, start: '2027-01-10'),
+      job(4, 0.055, start: '2026-12-06'), // 6km 내일
+      job(5, 0.06, start: '2026-12-06'),
+      job(6, 0.07, start: '2026-12-06'),
+    ];
+    double km(Job j) => j.distanceKmFrom(37.5665, 126.978)!;
+    expect(pickFirstHomeRadiusKm(jobs.map(km)), 5);
+    expect(pickFirstHomeRadiusKm(jobs.where((j) => isSoonJob(j, now)).map(km)), 10);
+  });
 }

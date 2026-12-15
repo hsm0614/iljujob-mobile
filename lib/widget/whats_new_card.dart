@@ -25,7 +25,9 @@ class _WhatsNewCardState extends State<WhatsNewCard> {
   void initState() {
     super.initState();
     SharedPreferences.getInstance().then((p) {
-      if (!mounted || p.getBool(widget.prefsKey) == true) return;
+      // 한 번 그려지면 _seen을 남겨 다음 실행엔 안 뜬다(30일 1,113명에게 4,477번, 누른 사람 16명)
+      if (!mounted || p.getBool(widget.prefsKey) == true || p.getBool('${widget.prefsKey}_seen') == true) return;
+      p.setBool('${widget.prefsKey}_seen', true);
       setState(() => _show = true);
       ScreenAnalyticsService.instance.logEvent('whats_new_view', params: {'card': widget.prefsKey});
     });
