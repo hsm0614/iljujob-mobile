@@ -106,6 +106,13 @@ Future<bool> openSheetShownToday() async =>
 Future<void> markOpenSheetShown() async =>
     (await SharedPreferences.getInstance()).setString(_kOpenSheetDay, _today());
 
+/// 12-15 애플 반려(5.1.1(iv)): iOS에서 OS 팝업을 아직 안 띄웠으면 안내 뒤 반드시 OS 팝업으로 간다 —
+/// 버튼은 '계속' 하나, '나중에' 없음. 이미 거절돼 설정으로 보내는 경우와 안드로이드는 그대로.
+Future<bool> _mustProceedToOsPrompt() async =>
+    Platform.isIOS &&
+    (await FirebaseMessaging.instance.getNotificationSettings()).authorizationStatus ==
+        AuthorizationStatus.notDetermined;
+
 /// 띄웠으면 true
 Future<bool> maybeShowPushPrimer(
   BuildContext context, {
@@ -119,14 +126,16 @@ Future<bool> maybeShowPushPrimer(
   await markPushPrimerShown(prefs);
   if (!context.mounted) return false;
 
+  final must = await _mustProceedToOsPrompt();
+  if (!context.mounted) return false;
   final want = await showAppSheet(
     context,
     title: title,
     message: message,
-    cancelLabel: '나중에',
-    confirmLabel: '알림 받기',
+    cancelLabel: must ? null : '나중에',
+    confirmLabel: must ? '계속' : '알림 받기',
   );
-  if (want == true) {
+  if (want == true || must) {
     await requestPushPermission(source: source);
   } else {
     ScreenAnalyticsService.instance.logEvent(
@@ -155,14 +164,16 @@ Future<void> maybeShowFirstApplyPushPrimer(BuildContext context) async {
   await markPushPrimerShown(prefs);
   if (!context.mounted) return;
 
+  final must = await _mustProceedToOsPrompt();
+  if (!context.mounted) return;
   final want = await showAppSheet(
     context,
     title: '사장님 답장이 오면 알려드릴까요?',
     message: '알림이 꺼져 있어도 채팅에서 답장을 확인할 수 있어요.',
-    cancelLabel: '나중에',
-    confirmLabel: '답장 알림 받기',
+    cancelLabel: must ? null : '나중에',
+    confirmLabel: must ? '계속' : '답장 알림 받기',
   );
-  if (want == true) {
+  if (want == true || must) {
     await requestPushPermission(source: 'first_apply_reply');
   } else {
     ScreenAnalyticsService.instance.logEvent(
