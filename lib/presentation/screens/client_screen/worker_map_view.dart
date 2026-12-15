@@ -845,7 +845,7 @@ class _WorkerMapViewState extends State<WorkerMapView> {
     final job = _selectedJob;
     if (job == null || _clientId == null || _directSending) return;
     if (!_canDirectMessageSelected) {
-      _showSnack('구독 중이거나 긴급호출 공고일 때만 메시지를 보낼 수 있어요.', isError: true);
+      _showSnack('현재 이 공고에서는 먼저 연락할 수 없어요.', isError: true);
       return;
     }
     final messageText = await _showPushMessageSheet(
@@ -1341,9 +1341,6 @@ class _WorkerMapViewState extends State<WorkerMapView> {
                 shape: const StadiumBorder(side: BorderSide(color: AppColors.border)),
                 child: InkWell(
                   customBorder: const StadiumBorder(),
-                  onTap: _mapBlock[_selectedJob!.id] == 'NEEDS_ENTITLEMENT'
-                      ? () => Navigator.pushNamed(context, '/subscription/manage')
-                      : null,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
                     child: Text.rich(
@@ -1361,10 +1358,7 @@ class _WorkerMapViewState extends State<WorkerMapView> {
                           text: '근처 알바생 $_workerCount명',
                           style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.textPrimary),
                         ),
-                        ...[
-                          const TextSpan(text: ' · 구독하면 누군지 보고 연락할 수 있어요 '),
-                          const TextSpan(text: '>', style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.w700)),
-                        ],
+                        const TextSpan(text: ' · 현재 이 공고에서는 알바생 정보를 확인하거나 먼저 연락할 수 없어요'),
                       ]),
                       style: AppTextStyles.body2.copyWith(color: AppColors.textSecondary),
                     ),
@@ -1780,7 +1774,7 @@ class _MapJobSheet extends StatelessWidget {
       );
     } else {
       // 현행 판매 상품에 직접 연락 제공이 없어 결제로 보내지 않는다(V4 directMonthly 0)
-      action = const Text('긴급 공고일 때 근처 알바생에게 바로 알릴 수 있어요', style: AppTextStyles.body2);
+      action = const Text('현재 이 공고에서는 근처 알바생에게 알림을 보낼 수 없어요.', style: AppTextStyles.body2);
     }
 
     return Container(
