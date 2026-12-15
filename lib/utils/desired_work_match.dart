@@ -23,3 +23,14 @@ bool matchesDesiredWork(String category, Iterable<String> desired) {
   }
   return false;
 }
+
+/// 한 카드 칩은 신호 배지 포함 2개. 넘치면 '첫 지원 가능' → '내가 고른 일' → 업종 순으로 뺀다.
+/// [tags]는 업종·내가 고른 일·첫 지원 가능 순서.
+List<String> capCardChips({required int badgeCount, required List<String> tags}) {
+  final out = [...tags];
+  final room = (2 - badgeCount).clamp(0, 2);
+  while (out.length > room) {
+    out.removeLast();
+  }
+  return out;
+}

@@ -1860,8 +1860,10 @@ class _HomeMainScreenState extends State<HomeMainScreen>
 
   Future<void> _loadJobAlertsState() async {
     final st = await NotificationService.fetchSettings();
-    if (st == null || !mounted) return;
-    setState(() => _jobAlertsOn = st['match_alert'] == 1 && st['push_consent'] == 1);
+    // 서버 설정이 켜져 있어도 OS 알림 권한이 꺼져 있으면 '꺼짐' — 회색 버튼이 다시 켜는 길이다
+    final on = st != null && st['match_alert'] == 1 && st['push_consent'] == 1 && await isPushAllowed();
+    if (!mounted) return;
+    setState(() => _jobAlertsOn = on); // 불러오기 실패도 꺼짐으로 본다
   }
 
   Future<void> _enableJobAlerts() async {
@@ -2009,7 +2011,8 @@ class _HomeMainScreenState extends State<HomeMainScreen>
       icon: hasQuery ? Icons.search_off_rounded : Icons.work_outline_rounded,
       title: title,
       message: message,
-      actionLabel: action,
+      // 전국 빈 화면의 파란 버튼은 알림 켜기 — 이미 켜져 있으면(또는 아직 모르면) 없앤다
+      actionLabel: !hasQuery && _scope == 'nationwide' && _jobAlertsOn != false ? null : action,
       onAction: onAction,
     );
     if (hasQuery || _isGuest || _jobAlertsOn != false || (noLocation && _isNearScope) || _scope == 'nationwide') return empty;
@@ -2566,13 +2569,11 @@ class _HomeMainScreenState extends State<HomeMainScreen>
   /// 회색 칩: 업종·내가 고른 일, 그리고 자리가 남으면(신호 배지 포함 2개) 첫 지원 가능
   List<String> _cardTags(Job job, int badgeCount) {
     final leaf = _leafCategory(job.category);
-    // 한 카드 칩은 신호 배지 포함 2개 — 넘치면 '첫 지원 가능', '내가 고른 일' 순으로 뺀다(업종은 유지)
-    final tags = [if (leaf.isNotEmpty) leaf];
-    if (tags.length + badgeCount < 2 && matchesDesiredWork(job.category, _desiredWorks)) tags.add('내가 고른 일');
-    if (tags.length + badgeCount < 2 && job.status == 'active' && job.applicantCount == 0 && job.viewCount < 30) {
-      tags.add('첫 지원 가능');
-    }
-    return tags;
+    return capCardChips(badgeCount: badgeCount, tags: [
+      if (leaf.isNotEmpty) leaf,
+      if (matchesDesiredWork(job.category, _desiredWorks)) '내가 고른 일',
+      if (job.status == 'active' && job.applicantCount == 0 && job.viewCount < 30) '첫 지원 가능',
+    ]);
   }
 
   Widget _buildJobCard(Job job, {bool last = false}) {
