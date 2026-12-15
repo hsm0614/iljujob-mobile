@@ -374,6 +374,22 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
   bool _jobsView = false;
   int? _jobId;
   final _answered = <_MessageKey>{};
+  Set<String> _folded = {}; // 접어 둔 답장(SharedPreferences applicant_folded_v1)
+
+  Future<void> _loadFolded() async {
+    final p = await SharedPreferences.getInstance();
+    final v = p.getStringList('applicant_folded_v1') ?? const [];
+    if (mounted && v.isNotEmpty) setState(() => _folded = v.toSet());
+  }
+
+  Future<void> _setFolded(_Entry e, bool fold) async {
+    final k = _foldKey(e);
+    setState(() => fold ? _folded.add(k) : _folded.remove(k));
+    widget.onTurnCount?.call(_Turns(_groups, answered: _answered, folded: _folded).mine);
+    final list = _folded.toList();
+    final p = await SharedPreferences.getInstance();
+    await p.setStringList('applicant_folded_v1', list.length > 300 ? list.sublist(list.length - 300) : list);
+  }
   final _proposalTimes = <int, Future<DateTime?>>{};
   int _fetchGeneration = 0;
   final Map<int, String> _visiblePhones = {};
@@ -382,6 +398,7 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
   @override
   void initState() {
     super.initState();
+    _loadFolded();
     ScreenAnalyticsService.instance.logScreenView(
       'client_applicant_management',
     );
@@ -985,7 +1002,7 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
       _groups.where((g) => g.jobId == _jobId).firstOrNull;
 
   void _reportCount() =>
-      widget.onTurnCount?.call(_Turns(_groups, answered: _answered).mine);
+      widget.onTurnCount?.call(_Turns(_groups, answered: _answered, folded: _folded).mine);
 
   Future<List<JobApplicantGroup>> _jobChoices() async {
     final byId = {for (final g in _groups) g.jobId: g};
@@ -1305,6 +1322,7 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
     turns: _Turns(
       _selectedJob == null ? _groups : [_selectedJob!],
       answered: _answered,
+      folded: _folded,
       single: _selectedJob != null,
     ),
     onRefresh: _fetch,
@@ -1319,6 +1337,7 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
     onOffer: _offer,
     onMenu: _menu,
     proposalTime: _proposalTime,
+    onFold: _setFolded,
   );
 
   // ─── 공고 카드 ───────────────────────────────────────────────────

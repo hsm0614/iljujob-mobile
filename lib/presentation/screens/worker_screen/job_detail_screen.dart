@@ -78,7 +78,6 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
   SuspensionState? _suspension; // /me에서 가져온 정지 상태
   bool hasApplied = false;
   bool _phoneInterviewEnabled = false;
-  bool _phoneConsent = false;
   Map<String, dynamic>? _phoneInterview;
 
   /// 지원 처리 중 — 버튼은 처리 중 모양, 두 번 눌러도 요청은 한 번 (12-14 움직임 규칙)
@@ -991,29 +990,15 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
       if (job.workingHours.replaceAll('~', '').trim().isNotEmpty)
         job.workingHours,
     ].join(' · ');
-    _phoneConsent = false;
     final ok = await showJobApplyConfirm(
       context,
       pay: job.isSameDayPay ? '$pay · 당일 지급' : pay,
       when: when,
       place: _distanceOrLocationText(),
       phoneInterview: _phoneInterviewEnabled,
-      onConsentChanged: _setPhoneConsent,
     );
-    if (ok != true || !mounted) {
-      _phoneConsent = false;
-      return;
-    }
+    if (ok != true || !mounted) return;
     await _applyToJob();
-  }
-
-  void _setPhoneConsent(bool checked) {
-    _phoneConsent = checked;
-    if (mounted) setState(() {});
-    ClientTrackingService.instance.track(
-      'phone_interview_consent',
-      properties: {'job_id': widget.job.id, 'checked': checked},
-    );
   }
 
   /// 지원 후 내 프로필 완성도 — 사장님이 보는 항목이라 지금 채울 이유가 가장 크다. 늦으면 건너뛴다
@@ -1133,7 +1118,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
         setState(() => hasApplied = true);
         _loadSimilarJobs();
 
-        final phoneConsent = _phoneInterviewEnabled && _phoneConsent;
+        final phoneConsent = _phoneInterviewEnabled; // 12-16 대표: 체크칸 없이 안내 → 지원하면 대상, 동의는 통화 첫마디·[채팅으로]로 끈다
         final roomId = await startChatRoom(
           workerId,
           jobId,
@@ -1601,7 +1586,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
               if (_phoneInterviewEnabled &&
                   !isButtonDisabled &&
                   !hasExternalApply)
-                _phoneConsentRow(_phoneConsent, _setPhoneConsent),
+                _phoneNotice,
               Row(
                 children: [
                   if (showPhoneApply)
@@ -2868,9 +2853,7 @@ Future<bool?> showJobApplyConfirm(
   required String when,
   required String place,
   bool phoneInterview = false,
-  ValueChanged<bool>? onConsentChanged,
 }) {
-  var checked = false;
   Widget row(
     String label,
     String value, {
@@ -2925,41 +2908,27 @@ Future<bool?> showJobApplyConfirm(
             ],
           ),
         ),
-        if (phoneInterview)
-          StatefulBuilder(
-            builder: (context, setSheet) {
-              return _phoneConsentRow(checked, (value) {
-                setSheet(() => checked = value);
-                onConsentChanged?.call(value);
-              });
-            },
-          ),
+        if (phoneInterview) _phoneNotice,
       ],
     ),
   );
 }
 
-Widget _phoneConsentRow(bool checked, ValueChanged<bool> onChanged) => Column(
-  crossAxisAlignment: CrossAxisAlignment.start,
-  children: [
-    CheckboxListTile(
-      value: checked,
-      onChanged: (value) => onChanged(value ?? false),
-      contentPadding: EdgeInsets.zero,
-      controlAffinity: ListTileControlAffinity.leading,
-      title: const Text(
-        '이 공고는 아리(AI)가 2분 전화로 먼저 물어봐요 · 녹음 안 함 · 내 답은 이 공고 사장님께만 전해요',
-        style: AppTextStyles.body2,
+const _phoneNotice = Padding(
+  padding: EdgeInsets.only(top: 12, bottom: 8),
+  child: Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Icon(Icons.phone_in_talk_rounded, size: 18, color: AppColors.primary),
+      SizedBox(width: 8),
+      Expanded(
+        child: Text(
+          '지원하면 아리(AI)가 2분 전화로 날짜·경험을 먼저 여쭤봐요. 녹음 안 하고, 답은 이 공고 사장님께만 전해요. 전화가 싫으면 바로 뜨는 안내에서 [채팅으로]를 누르세요.',
+          style: AppTextStyles.body2,
+        ),
       ),
-    ),
-    const Padding(
-      padding: EdgeInsets.only(left: 40, bottom: 8),
-      child: Text(
-        '체크 안 해도 지원돼요. 그땐 채팅방에서 전화로 할지 채팅으로 할지 여쭤볼게요.',
-        style: AppTextStyles.caption,
-      ),
-    ),
-  ],
+    ],
+  ),
 );
 
 Future<String?> showJobApplyDone(

@@ -41,6 +41,8 @@ import 'message_list.dart';
 import 'chat_room_helpers.dart';
 import 'work_confirmation_card.dart';
 import '../ari/ari_assignment_screen.dart';
+import '../phone_interview/phone_interview.dart';
+import '../../data/services/client_tracking_service.dart';
 import '../ari/ari_hiring_screens.dart' show showAriClosingSheet;
 import '../../utils/pay_display.dart' show formatJobPay;
 import '../../data/services/work_confirmation_service.dart';
@@ -478,7 +480,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
 
   // 아리 코치(12-15 대표 '계속 유도·아리를 띄우던가' — 시안 A): 사장님 대화 맨 아래에서 아리가 다음 할 일을 먼저 꺼낸다
   bool _coachHidden = false;
-  bool _justProposed = false;
+  bool _phoneChecked = false;
   Set<String>? _coachGone; // 닫은 카드 'roomId_step' (SharedPreferences coach_hidden_{roomId}_{step})
 
   Future<void> _loadCoachGone(int roomId) async {
@@ -528,18 +530,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     }
     if (_coachHidden) return null;
     if (open != null) {
-      // 방금 제안을 보냈다 — 기다리는 동안 근무지 안내를 미리
-      if (step != 'waiting' || !_justProposed) return null;
-      final place = '${j['location'] ?? ''}'.trim();
-      return _coachCard(
-        '보냈어요. $name이 수락하면 바로 알려 드릴게요. 기다리는 동안 근무지 안내를 미리 보내 둘까요?',
-        primary: ('안내 글 써 줘', () {
-          tap('guide');
-          _fillInput(['근무지는 ${place.isEmpty ? '○○' : place}이에요.', if (start.isNotEmpty) '$start까지 와 주세요!'].join(' '));
-          setState(() => _coachHidden = true);
-        }),
-        secondary: ('나중에', () => hide('later')),
-      );
+      return null; // 제안 보낸 뒤 '안내 글 써 줘' 카드는 뺐다(12-16 대표 '굳이 필요없을듯')
     }
     if (ctrl.isConfirmed || ctrl.hasAcceptedWork || ctrl.hasPendingWorkConfirmation) return null;
     final date = DateTime.tryParse('${j['start_date'] ?? ''}'.trim());
@@ -549,6 +540,11 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     final quick = date != null && time.isNotEmpty && !longJob && !DateUtils.dateOnly(date).isBefore(DateUtils.dateOnly(DateTime.now()));
     final pay = formatJobPay('${j['pay'] ?? ''}', '${j['pay_type'] ?? ''}', includeType: true);
     final dayText = date == null ? null : DateFormat('M월 d일(E)', 'ko_KR').format(date);
+    if (PhoneInterviewApi.cached == null && !_phoneChecked) {
+      _phoneChecked = true; // 한 번만 묻는다 — 실패해 null로 남아도 다시 그리며 또 부르지 않게
+      PhoneInterviewApi.available().then((_) { if (mounted) setState(() {}); });
+    }
+    final phoneAsk = PhoneInterviewApi.cached == true && j['phone_interview'] != true;
     return _coachCard(
       quick
           ? '$name과 일정이 맞으면 바로 제안해요. 수락하면 확정되고, 근무 전날 알림까지 제가 챙겨요.'
@@ -558,7 +554,13 @@ class _ChatRoomViewState extends State<ChatRoomView> {
           ? ('이대로 제안 보내기', () { tap('send'); _quickHire(ctrl, workerName, direct: true); })
           : ('조건 정해서 제안하기', () { tap('sheet'); _showProposeSheet(ctrl, via: 'ari_coach'); }),
       secondary: quick ? ('고치기', () { tap('edit'); _showProposeSheet(ctrl, via: 'ari_coach_edit'); }) : null,
-      ask: ('먼저 물어볼래요', () {
+      // 12-16 대표 '면접 타이밍은 제안 전에': 전화가 꺼진 공고면 이 지원자만 아리가 전화로 먼저 물어본다(켜진 공고는 지원하면 저절로)
+      ask: phoneAsk ? ('아리가 전화로 물어보기', () async {
+        hide('phone');
+        ClientTrackingService.instance.track('phone_interview_offer_tap', properties: {'room_id': ctrl.chatRoomId, 'where': 'chat_coach'});
+        final msg = await PhoneInterviewApi.callRoom(ctrl.chatRoomId);
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+      }) : ('먼저 물어볼래요', () {
         hide('ask');
         _fillInput(quick && start.isNotEmpty ? '혹시 ${dayText!} $start부터 가능하세요?' : '언제부터 일할 수 있으세요?');
       }),
@@ -667,7 +669,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
       _proposing = false;
     }
     ScreenAnalyticsService.instance.logEvent('chat_confirm_done', params: {'room_id': ctrl.chatRoomId, 'via': direct ? 'ari_coach' : 'quick'});
-    if (mounted) setState(() => _justProposed = true);
+    if (mounted) setState(() {});
     await ctrl.fetchWorkConfirmations();
     ctrl.onShowSnackbar?.call('보냈어요. 알바생이 [할게요]를 누르면 확정되고 알려 드려요.');
   }
@@ -704,7 +706,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
         jobType: jobSource['job_type']?.toString(),
         onPropose: (_) {
               ScreenAnalyticsService.instance.logEvent('chat_confirm_done', params: {'room_id': ctrl.chatRoomId, 'via': via});
-              if (mounted) setState(() => _justProposed = true);
+              if (mounted) setState(() {});
               ctrl.fetchWorkConfirmations();
               ctrl.onShowSnackbar?.call('보냈어요. 알바생이 [할게요]를 누르면 알려 드려요.');
             },

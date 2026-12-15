@@ -210,7 +210,12 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     _loadSummaryData();
     _loadInstantLeft();
     _loadSubscription();
+    PhoneInterviewApi.available().then((v) {
+      if (mounted && v) setState(() => _phoneAvail = true);
+    });
   }
+
+  bool _phoneAvail = false; // 아리 전화 면접을 켤 수 있는 사장님인가(홈 '오늘 할 일' 줄)
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -826,6 +831,12 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
               ..sort((a, b) => b.applicantCount.compareTo(a.applicantCount)))
             .firstOrNull
         : null;
+    // 12-16 대표 '홈에서 AI 전화 유도': 모집 중인데 전화가 꺼진 공고(지원자 있는 것 먼저) — 있으면 AI 응대 줄 대신
+    final phoneOff = _phoneAvail
+        ? (myJobs.where((j) => _isLive(j) && !isJobReserved(j) && !j.phoneInterview).toList()
+              ..sort((a, b) => b.applicantCount.compareTo(a.applicantCount)))
+            .firstOrNull
+        : null;
     final rows = <(String, String?, String?, VoidCallback)>[
       if (unansweredCount > 0)
         ('답장 기다리는 지원자', null, '$unansweredCount명', () => widget.onOpenApplicants?.call()),
@@ -839,7 +850,13 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
             () => _runInstant(passTarget, 'today_leftover'))
       else if (_homeToday && zero != null)
         ('지원 0명 공고', zero.title, '살펴보기', () => _openZeroSheet(zero, 'today')),
-      if (aiOff != null)
+      if (phoneOff != null)
+        ('지원자 확인 전화를 아리에게 맡기기', '${phoneOff.title} · 처음 3통 무료', '켜기', () async {
+          ClientTrackingService.instance.track('phone_interview_offer_tap', properties: {'job_id': phoneOff.id, 'where': 'home'});
+          final id = int.tryParse(phoneOff.id.toString());
+          if (id != null && await showPhoneInterviewSheet(context, id) && mounted) _loadMyJobs();
+        })
+      else if (aiOff != null)
         ('지원자 첫 응대를 AI에게 맡기기', '${aiOff.title} · 1월 14일까지 무료', '켜기', () => _turnOnAiReply(aiOff)),
       if (!_homeToday && !isSafeCompany)
         ('안심기업 인증 받기', '공고에 인증 표시가 붙어요', null, () => Navigator.pushNamed(context, '/edit_profile')),

@@ -27,6 +27,20 @@ class PhoneInterviewApi {
     return _available ?? false;
   }
 
+  /// 이미 읽었으면 그 값(채팅 안내 카드처럼 기다릴 수 없는 곳), 아직이면 null
+  static bool? get cached => _available;
+
+  /// 이 지원자 한 명만 지금 아리 전화(공고 전화가 꺼져 있어도) — 12-16 대표 '면접은 제안 전에'. 서버 문구를 돌려준다
+  static Future<String> callRoom(int roomId) async {
+    try {
+      final r = await AuthenticatedHttpClient.postJson(_u('/room/$roomId/call'), body: const {});
+      final m = jsonDecode(r.body) as Map<String, dynamic>;
+      return m['message']?.toString() ?? (r.statusCode == 200 ? '아리가 곧 전화할게요.' : '지금은 걸 수 없어요.');
+    } catch (_) {
+      return '전화를 예약하지 못했어요. 인터넷 연결을 확인해 주세요.';
+    }
+  }
+
   static Future<Map<String, dynamic>?> job(int jobId) async {
     final r = await AuthenticatedHttpClient.get(_u('/job/$jobId'));
     return r.statusCode == 200 ? jsonDecode(r.body) as Map<String, dynamic> : null;

@@ -432,7 +432,8 @@ class Job {
       phoneInterview:
           json['phone_interview'] == true ||
           json['phone_interview'] == 1 ||
-          json['phoneInterview'] == true,
+          json['phoneInterview'] == true ||
+          _phoneCallOn(json['ai_reply_config']), // 사장님 내 공고 목록엔 설정만 온다(홈 '아리 전화' 줄)
       isUrgent: json['is_urgent'] == 1 || json['is_urgent'] == true,
       isAgency:
           json['is_agency'] == 1 ||
@@ -662,6 +663,15 @@ class Job {
       'headcount': headcount,
       'break_minutes': breakMinutes,
     };
+  }
+}
+
+bool _phoneCallOn(dynamic raw) {
+  try {
+    final m = raw is String ? jsonDecode(raw) : raw;
+    return m is Map && m['call'] == true;
+  } catch (_) {
+    return false;
   }
 }
 

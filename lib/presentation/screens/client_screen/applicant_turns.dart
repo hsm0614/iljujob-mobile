@@ -2,6 +2,8 @@ part of 'applicant_management_screen.dart';
 
 typedef _Entry = (ApplicantModel, JobApplicantGroup);
 typedef _MessageKey = (int, int, DateTime?, String?);
+/// 일부러 안 읽고 접어 둔 답장(12-16 대표). 그 사람이 새 메시지를 보내면 키가 바뀌어 다시 '답장할 사람'으로 올라온다
+String _foldKey(_Entry e) => '${e.$2.jobId}:${e.$1.workerId}:${e.$1.lastSentAt?.toIso8601String()}';
 _MessageKey _messageKey(_Entry e) => (
   e.$2.jobId,
   e.$1.workerId,
@@ -41,6 +43,7 @@ class _Person {
 class _Turns {
   final people = <int, List<_Entry>>{};
   final sections = {for (final t in _Turn.values) t: <_Person>[]};
+  final foldedReply = <_Person>[]; // 접어 둔 답장 — 숫자·배지에 안 센다
   final confirmed = <int>{}, worked = <int>{};
   int get mine =>
       sections[_Turn.reply]!.length + sections[_Turn.decide]!.length;
@@ -49,6 +52,7 @@ class _Turns {
   _Turns(
     List<JobApplicantGroup> groups, {
     Set<_MessageKey> answered = const {},
+    Set<String> folded = const {},
     this.single = false,
   }) {
     for (final group in groups) {
@@ -75,6 +79,10 @@ class _Turns {
                 )
                 .firstOrNull;
         if (target == null) continue;
+        if (turn == _Turn.reply && folded.contains(_foldKey(target))) {
+          foldedReply.add(_Person(entries, target));
+          break;
+        }
         sections[turn]!.add(_Person(entries, target));
         break;
       }
@@ -139,6 +147,7 @@ class _TurnBoard extends StatefulWidget {
   final bool showRegulars;
   final String emptyText;
   final ValueChanged<_Entry> onChat, onMenu;
+  final void Function(_Entry, bool fold)? onFold;
   final ValueChanged<_Person> onOffer;
   final Future<DateTime?> Function(ApplicantModel) proposalTime;
   const _TurnBoard({
@@ -154,6 +163,7 @@ class _TurnBoard extends StatefulWidget {
     required this.onMenu,
     required this.onOffer,
     required this.proposalTime,
+    this.onFold,
   });
   @override
   State<_TurnBoard> createState() => _TurnBoardState();
@@ -163,6 +173,7 @@ class _TurnBoard extends StatefulWidget {
 // 탭 셋(답장할·뽑을·제안 보낸) + 한 사람 한 줄. 줄을 누르면 답장=채팅, 뽑을 사람=정보 시트
 class _TurnBoardState extends State<_TurnBoard> {
   _Turn? picked;
+  bool showFolded = false;
 
   _Turn get tab =>
       picked ??
@@ -241,6 +252,29 @@ class _TurnBoardState extends State<_TurnBoard> {
                         row(rows[i], divider: i > 0),
                     ],
                   ),
+                  if (tab == _Turn.reply && data.foldedReply.isNotEmpty) ...[
+                    InkWell(
+                      onTap: () => setState(() => showFolded = !showFolded),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
+                        child: Row(
+                          children: [
+                            Text('접어 둔 ${data.foldedReply.length}명', style: AppTextStyles.body2),
+                            Icon(showFolded ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+                                size: 20, color: AppColors.textSecondary),
+                          ],
+                        ),
+                      ),
+                    ),
+                    if (showFolded)
+                      AppCard(
+                        padding: const EdgeInsets.fromLTRB(16, 2, 12, 2),
+                        children: [
+                          for (var i = 0; i < data.foldedReply.length; i++)
+                            row(data.foldedReply[i], divider: i > 0, folded: true),
+                        ],
+                      ),
+                  ],
                 ],
                 if (widget.onWork != null)
                 AppCard(
@@ -326,7 +360,7 @@ class _TurnBoardState extends State<_TurnBoard> {
     return parts.isEmpty ? null : parts.join(' · ');
   }
 
-  Widget row(_Person person, {bool divider = false}) {
+  Widget row(_Person person, {bool divider = false, bool folded = false}) {
     final a = person.target.$1;
     Widget? trailing;
     switch (tab) {
@@ -335,12 +369,27 @@ class _TurnBoardState extends State<_TurnBoard> {
             a.lastSentAt == null
                 ? null
                 : max(0, DateTime.now().difference(a.lastSentAt!).inMinutes);
-        if (minutes != null) {
-          trailing = AppStatusChip(
-            minutes >= 60 ? '${minutes ~/ 60}시간째' : '$minutes분째',
-            tone: minutes >= 30 ? AppTone.orange : AppTone.gray,
-          );
-        }
+        final chip = minutes == null || folded
+            ? null
+            : AppStatusChip(
+                minutes >= 60 ? '${minutes ~/ 60}시간째' : '$minutes분째',
+                tone: minutes >= 30 ? AppTone.orange : AppTone.gray,
+              );
+        trailing = Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            if (chip != null) chip,
+            if (widget.onFold != null)
+              InkWell(
+                onTap: () => widget.onFold!(person.target, !folded),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 8, 0, 4),
+                  child: Text(folded ? '펴기' : '접기', style: KitText.meta),
+                ),
+              ),
+          ],
+        );
       case _Turn.decide:
         trailing = SizedBox(
           width: 64,
