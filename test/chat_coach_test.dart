@@ -24,10 +24,10 @@ void main() {
   });
 
   group('coachPick', () {
-    final now = DateTime(2026, 12, 15, 10);
-    WorkConfirmation wc(int id, String date, String status, {String? contract}) => WorkConfirmation(
+    final now = DateTime.parse('2026-12-15T10:00:00+09:00');
+    WorkConfirmation wc(int id, String date, String status, {String? contract, String st = '09:00', String en = '18:00'}) => WorkConfirmation(
           id: id, chatRoomId: 1, jobId: 1, workerId: 2, clientId: 3, workDate: date,
-          startTime: '09:00', endTime: '18:00', hourlyWage: 10000, status: status, contractStatus: contract,
+          startTime: st, endTime: en, hourlyWage: 10000, status: status, contractStatus: contract,
         );
     ({WorkConfirmation? target, String? step}) pick(List<WorkConfirmation> l, {bool ci = false}) =>
         coachPick(l, isClient: true, checkedIn: ci, now: now);
@@ -54,6 +54,16 @@ void main() {
     test('arrived via isArrived', () {
       expect(pick([wc(1, '2026-12-15', 'checked_in', contract: 'signed')]).step, isNull);
       expect(pick([wc(1, '2026-12-15', 'accepted', contract: 'signed')], ci: true).step, isNull);
+    });
+    test('filters by work end, not start date', () {
+      // (a) past-date arrived job does not beat today's job
+      expect(pick([wc(1, '2026-12-14', 'checked_in', contract: 'signed'), wc(2, '2026-12-15', 'accepted', st: '12:00')]).target!.id, 2);
+      // (b) ended earlier today -> skipped
+      expect(pick([wc(1, '2026-12-15', 'accepted', st: '05:00', en: '08:00')]).step, 'propose');
+      // (c) overnight started yesterday, ends today 06:00..11:00 -> kept
+      final r = pick([wc(1, '2026-12-14', 'accepted', st: '22:00', en: '11:00')]);
+      expect(r.target!.id, 1);
+      expect(r.step, 'contract');
     });
   });
 }

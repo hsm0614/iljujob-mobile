@@ -658,7 +658,7 @@ bool isArrived(WorkConfirmation c, {bool checkedIn = false, DateTime? now}) =>
   const live = ['accepted', 'scheduled', 'day_before_confirmed', 'day_of_confirmed', 'checked_in'];
   final cs = all.where((c) =>
       (c.status == 'proposed' ? !c.isExpiredProposal : live.contains(c.status)) &&
-      (c.status == 'checked_in' || !isWorkDatePast(c.workDate, now: now))).toList()
+      !workShiftEnded(c.workDate, startTime: c.startTime, endTime: c.endTime, now: now)).toList()
     ..sort((a, b) => a.workDate.compareTo(b.workDate));
   final confirmed = cs.where((c) => c.status != 'proposed').toList();
   final WorkConfirmation? target = confirmed.where((c) => c.status == 'checked_in' ||
