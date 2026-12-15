@@ -994,7 +994,10 @@ class _PostJobFormState extends State<PostJobForm>
       final isDelayed = !serverPaid && result['status'] == 'reserved';
       // 공개 시각은 올리기 화면과 같은 계산으로 — 'now+12시간'을 '오늘 HH:MM'으로 써서 저녁에 올리면 날짜가 틀렸다
       final nowKst = kstNow();
-      final etaStr = kstWhenLabel(freePublishAt(nowKst), nowKst);
+      // 공개 시각은 한 번만 — 서버가 정한 값(UTC→KST), 없으면 12시간 뒤. 시트 위 문구·줄·늦음 판정이 모두 이 값을 쓴다
+      final srvPub = DateTime.tryParse('${result['publish_at'] ?? ''}');
+      final freeAtKst = srvPub != null ? srvPub.toUtc().add(const Duration(hours: 9)) : freePublishAt(nowKst);
+      final etaStr = kstWhenLabel(freeAtKst, nowKst);
       // 12-14 리팩 행동 유도: 알림이 꺼져 있으면 '지원 오면 알려 드릴게요'가 거짓이 된다 — 켜기 버튼을 앞에
       final pushOff = userType == 'client' && !await isPushAllowed();
       // 무료 예약 공고: 공개 시각·근무 시작을 키·값 줄로, 근무보다 늦으면 일정 고치기를 앞에(12-15 O3)
@@ -1003,10 +1006,8 @@ class _PostJobFormState extends State<PostJobForm>
           _isShortTerm && _startDate != null && !timeNeg
               ? DateTime.utc(_startDate!.year, _startDate!.month, _startDate!.day, _startTime!.hour, _startTime!.minute)
               : null;
-      // 서버가 정한 공개 시각(UTC)을 KST 벽시계로 — 없으면 12시간 뒤
-      final srvPub = DateTime.tryParse('${result['publish_at'] ?? ''}');
-      final freeAtKst = srvPub != null ? srvPub.toUtc().add(const Duration(hours: 9)) : freePublishAt(nowKst);
       final busy = ValueNotifier<bool>(false);
+      final failMsg = ValueNotifier<String?>(null);
       final publishLate = isDelayed && workStartKst != null && freeAtKst.isAfter(workStartKst);
       final canPublishNow = isDelayed && jobId != null && userType == 'client';
       if (!mounted) return;
@@ -1141,17 +1142,19 @@ class _PostJobFormState extends State<PostJobForm>
                       height: 52,
                       onPressed: b ? null : () async {
                         busy.value = true;
+                        failMsg.value = null;
                         try {
                           ClientTrackingService.instance.track('post_done_publish_now_tap', properties: {'job_id': jobId});
-                          final job = await JobService.fetchJobByIdWithToken(
-                            jobId,
-                            await AuthenticatedHttpClient.accessToken(),
-                          );
+                          Job? job;
+                          try {
+                            job = await JobService.fetchJobByIdWithToken(
+                              jobId,
+                              await AuthenticatedHttpClient.accessToken(),
+                            );
+                          } catch (_) {}
                           if (!sheetCtx.mounted) return;
                           if (job == null) {
-                            ScaffoldMessenger.of(sheetCtx)
-                              ..hideCurrentSnackBar()
-                              ..showSnackBar(const SnackBar(content: Text('공고를 불러오지 못했어요. 다시 눌러 주세요')));
+                            failMsg.value = '공고를 불러오지 못했어요. 다시 눌러 주세요';
                             return;
                           }
                           final applied = await runInstantPass(sheetCtx, job, source: 'post_done');
@@ -1165,6 +1168,15 @@ class _PostJobFormState extends State<PostJobForm>
                         }
                       },
                     )),
+                    ValueListenableBuilder<String?>(
+                      valueListenable: failMsg,
+                      builder: (_, m, __) => m == null
+                          ? const SizedBox.shrink()
+                          : Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Text(m, textAlign: TextAlign.center, style: AppTextStyles.body2.copyWith(color: AppColors.error)),
+                            ),
+                    ),
                     const SizedBox(height: 6),
                     Text(kPassRefundLine, textAlign: TextAlign.center, style: AppTextStyles.caption),
                   ],
