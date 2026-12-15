@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:iljujob/presentation/screens/client_screen/instant_pass_flow.dart' show kPassRefundLine;
+import 'package:iljujob/presentation/screens/client_screen/instant_pass_flow.dart' show kPassRefundLine, runInstantPass;
 import 'package:flutter/services.dart';
 import 'package:iljujob/widget/app_ui.dart';
 import 'package:iljujob/widget/app_kit.dart';
@@ -997,6 +997,15 @@ class _PostJobFormState extends State<PostJobForm>
       final etaStr = kstWhenLabel(freePublishAt(nowKst), nowKst);
       // 12-14 리팩 행동 유도: 알림이 꺼져 있으면 '지원 오면 알려 드릴게요'가 거짓이 된다 — 켜기 버튼을 앞에
       final pushOff = userType == 'client' && !await isPushAllowed();
+      // 무료 예약 공고: 공개 시각·근무 시작을 키·값 줄로, 근무보다 늦으면 일정 고치기를 앞에(12-15 O3)
+      final workStartKst =
+          _isShortTerm && _startDate != null
+              ? DateTime.utc(_startDate!.year, _startDate!.month, _startDate!.day,
+                  _timeNegotiable ? 0 : (_startTime?.hour ?? 0), _timeNegotiable ? 0 : (_startTime?.minute ?? 0))
+              : null;
+      final freeAtKst = freePublishAt(nowKst);
+      final publishLate = isDelayed && workStartKst != null && freeAtKst.isAfter(workStartKst);
+      final canPublishNow = isDelayed && jobId != null && userType == 'client';
       if (!mounted) return;
       await showModalBottomSheet(
         context: context,
@@ -1063,6 +1072,18 @@ class _PostJobFormState extends State<PostJobForm>
                     textAlign: TextAlign.center,
                     style: AppTextStyles.body1.copyWith(color: AppColors.textSecondary),
                   ),
+                  if (isDelayed) ...[
+                    const SizedBox(height: 14),
+                    _doneKv('무료 공개', etaStr),
+                    if (workStartKst != null)
+                      _doneKv('근무 시작', kstWhenLabel(workStartKst, nowKst), warn: publishLate),
+                    if (publishLate)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text('무료 공개가 근무 시작보다 늦어요',
+                            style: AppTextStyles.body2.copyWith(color: AppColors.pending)),
+                      ),
+                  ],
                   // 첫 지원까지 중앙값 약 22시간(12-14 Codex 퍼널) — 기다릴 시간을 미리 말해 '왜 안 와?' 이탈을 줄인다
                   if (!isUrgent) ...[
                     const SizedBox(height: 12),
@@ -1093,6 +1114,9 @@ class _PostJobFormState extends State<PostJobForm>
                           );
                         } else if (userType == 'client') {
                           Navigator.pushNamedAndRemoveUntil(context, '/client_main', (_) => false);
+                          if (publishLate && canPublishNow) {
+                            Navigator.pushNamed(context, '/edit_job', arguments: {'id': jobId, 'focus': 'schedule'});
+                          }
                         } else {
                           Navigator.pushNamedAndRemoveUntil(context, '/home', (_) => false);
                         }
@@ -1100,9 +1124,32 @@ class _PostJobFormState extends State<PostJobForm>
                       style: ElevatedButton.styleFrom(
                         backgroundColor: isUrgent ? AppColors.urgentCall : AppColors.primary,
                       ),
-                      child: Text(isUrgent ? '긴급 호출 발송하기' : '내 공고 보러가기'),
+                      child: Text(isUrgent ? '긴급 호출 발송하기' : publishLate && canPublishNow ? '근무 일정 고치기' : isDelayed && canPublishNow ? '확인' : '내 공고 보러가기'),
                     ),
                   ),
+                  if (canPublishNow) ...[
+                    const SizedBox(height: 8),
+                    AppGrayButton(
+                      label: publishLate ? '지금 공개 · 8,900원' : '기다리지 않고 지금 공개 · 8,900원',
+                      height: 52,
+                      onPressed: () async {
+                        ClientTrackingService.instance.track('post_done_publish_now_tap', properties: {'job_id': jobId});
+                        final job = await JobService.fetchJobByIdWithToken(
+                          jobId,
+                          await AuthenticatedHttpClient.accessToken(),
+                        );
+                        if (job == null || !sheetCtx.mounted) return;
+                        final applied = await runInstantPass(sheetCtx, job, source: 'post_done');
+                        if (applied && sheetCtx.mounted) {
+                          widget.onSubmitComplete?.call();
+                          Navigator.pop(sheetCtx);
+                          Navigator.pushNamedAndRemoveUntil(context, '/client_main', (_) => false);
+                        }
+                      },
+                    ),
+                    const SizedBox(height: 6),
+                    Text(kPassRefundLine, textAlign: TextAlign.center, style: AppTextStyles.caption),
+                  ],
                   if (pushOff) ...[
                     const SizedBox(height: 8),
                     AppGrayButton(
@@ -1401,6 +1448,17 @@ class _PostJobFormState extends State<PostJobForm>
       ],
     );
   }
+
+  Widget _doneKv(String k, String v, {bool warn = false}) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 3),
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(k, style: AppTextStyles.body2),
+        Text(v, style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700, color: warn ? AppColors.pending : AppColors.textPrimary)),
+      ],
+    ),
+  );
 
   /// 게시 방법 바텀시트(가격 V4 시안 1a·1b·2a·2b). 결제도 이 안에서 한다.
   /// [freeLimitHit] — 서버가 무료 한도로 막아 다시 여는 경우(2a/2b로 연다)
@@ -4649,17 +4707,9 @@ class _PublishSheetState extends State<_PublishSheet> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (widget.header != null) ...[
-                    Text('이렇게 올라가요', style: AppTextStyles.h1.copyWith(fontWeight: FontWeight.w700, height: 1.4)),
-                    const SizedBox(height: 12),
-                    widget.header!,
-                    const SizedBox(height: 28),
-                  ],
                   Text(
                     exhausted ? '이번 달 무료 ${s?.freeLimit ?? 3}건을 다 썼어요' : '어떻게 올릴까요?',
-                    style: widget.header != null
-                        ? AppTextStyles.h3
-                        : AppTextStyles.h1.copyWith(fontWeight: FontWeight.w700, height: 1.4),
+                    style: AppTextStyles.h1.copyWith(fontWeight: FontWeight.w700, height: 1.4),
                   ),
                   if (widget.workLabel != null || exhausted) ...[
                     const SizedBox(height: 4),
@@ -4736,6 +4786,13 @@ class _PublishSheetState extends State<_PublishSheet> {
                         ],
                       ),
                     ],
+                  ],
+                  // 12-15 대표: 공개 방법을 고른 뒤에 미리보기 — 돈 드는 선택이 먼저 보이게
+                  if (widget.header != null) ...[
+                    const SizedBox(height: 28),
+                    Text('이렇게 올라가요', style: AppTextStyles.h3),
+                    const SizedBox(height: 12),
+                    widget.header!,
                   ],
                   if (widget.nationwideHint) ...[
                     const SizedBox(height: 12),
