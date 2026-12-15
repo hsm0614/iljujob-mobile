@@ -132,8 +132,8 @@ List<String> subscriptionBenefitLabels(
     final selected = product.first;
     return [
       selected.unlimitedInstant
-          ? '즉시게시 무제한'
-          : '즉시게시 ${selected.instantCredits}회/결제기간',
+          ? '바로 공개 무제한'
+          : '바로 공개 ${selected.instantCredits}회/결제기간',
       '먼저 연락 ${selected.directMonthly}명/결제기간 · 공고당 ${selected.directPerJob}명',
       '지도 알림 ${selected.pushMonthly}회/결제기간 · 공고당 ${selected.pushPerJob}회',
       selected.aiJobMonthly < 0
@@ -155,7 +155,7 @@ List<String> subscriptionBenefitLabels(
           }[plan];
   if (values == null) return const [];
   return [
-    '즉시게시 ${values.instant}',
+    '바로 공개 ${values.instant}',
     '긴급호출 ${values.urgent}회/월 (반경 5km, 최대 ${values.max}명)',
     'AI 기능 무제한 (맞춤인재·인사이트·임금리포트)',
     if (plan == 'pro') '우선 CS 지원',

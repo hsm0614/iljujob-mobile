@@ -1,4 +1,5 @@
 // 지금 공개·맨 위로 올리기 결제→적용: 공고 상태로 무엇을 할지 고르는 규칙.
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iljujob/data/models/job.dart';
 import 'package:iljujob/presentation/screens/client_screen/instant_pass_flow.dart';
@@ -82,4 +83,130 @@ void main() {
     '환급 문구는 하나',
     () => expect(kPassRefundLine, '공고가 끝날 때까지 지원·채팅이 한 번도 없으면 이용권으로 돌려 드려요'),
   );
+
+  // ── runInstantPass: 결제→적용 행동 ──
+  Future<({bool ok, List<String> calls, bool leftoverSheet})> run(
+    WidgetTester t, {
+    required Job start,
+    required List<Job> reads,
+    required List<int> codes,
+    bool buy = true,
+    int? balance = 1,
+  }) async {
+    final calls = <String>[];
+    var r = 0, c = 0;
+    final deps = InstantPassDeps(
+      fetchJob: (id) async {
+        calls.add('fetch:$id');
+        return reads[(r++).clamp(0, reads.length - 1)];
+      },
+      apply: (a, id, type, paid) async {
+        calls.add('apply:${a.name}:$id:$type:$paid');
+        return codes[(c++).clamp(0, codes.length - 1)];
+      },
+      fetchBalance: () async => balance,
+      openPurchase: (_, __) async {
+        calls.add('purchase');
+        return buy;
+      },
+      confirm: (_, a, j) async => 'instant',
+    );
+    late BuildContext ctx;
+    await t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (c) {
+              ctx = c;
+              return const SizedBox();
+            },
+          ),
+        ),
+      ),
+    );
+    var ok = false;
+    final f = runInstantPass(
+      ctx,
+      start,
+      source: 'test',
+      rank: 5,
+      deps: deps,
+    ).then((v) => ok = v);
+    await t.pumpAndSettle();
+    final sheet = find.text('이용권 1장은 그대로 남아 있어요').evaluate().isNotEmpty;
+    if (sheet) {
+      await t.tap(find.text('나중에 쓸게요'));
+      await t.pumpAndSettle();
+    }
+    await f;
+    return (ok: ok, calls: calls, leftoverSheet: sheet);
+  }
+
+  testWidgets('402 → 구매 → 같은 공고 다시 읽기 → 적용 정확히 한 번(결제 중 공개돼 맨 위로)', (t) async {
+    final res = await run(
+      t,
+      start: reservedJob(),
+      reads: [reservedJob(), liveJob()],
+      codes: [402, 200],
+    );
+    expect(res.ok, isTrue);
+    expect(res.calls, [
+      'fetch:77',
+      'apply:publishNow:77:instant:true',
+      'purchase',
+      'fetch:77',
+      'apply:raise:77:instant:true',
+    ]);
+    expect(
+      res.calls.where((e) => e.startsWith('apply')).length,
+      2,
+    ); // 첫 시도(402) + 산 뒤 한 번
+  });
+
+  testWidgets('409인데 다시 읽으니 이미 올라가 있음 → 성공', (t) async {
+    final pinned = _job(
+      publishAt: DateTime.now().subtract(const Duration(hours: 30)),
+      pinnedUntil: DateTime.now().add(const Duration(days: 3)),
+    );
+    final res = await run(
+      t,
+      start: liveJob(),
+      reads: [liveJob(), pinned],
+      codes: [409],
+    );
+    expect(res.ok, isTrue);
+    expect(res.calls.contains('purchase'), isFalse);
+  });
+
+  testWidgets('통신 오류 → 결제 화면으로 가지 않는다', (t) async {
+    final res = await run(t, start: liveJob(), reads: [liveJob()], codes: [0]);
+    expect(res.ok, isFalse);
+    expect(res.calls.contains('purchase'), isFalse);
+    expect(find.text('연결이 불안정해요. 다시 시도해 주세요.'), findsOneWidget);
+  });
+
+  testWidgets('유료 예약 공고 → 이용권 없이 지금 공개', (t) async {
+    final res = await run(
+      t,
+      start: reservedJob(),
+      reads: [reservedJob()],
+      codes: [200],
+    );
+    expect(res.ok, isTrue);
+    expect(res.calls.last, 'apply:publishNow:77:instant:true');
+    expect(res.calls.contains('purchase'), isFalse);
+  });
+
+  testWidgets('산 뒤 적용 실패 → 잔액 있으면 남았다고 안내, 다시 구매 화면으로 가지 않는다', (t) async {
+    final res = await run(
+      t,
+      start: liveJob(),
+      reads: [liveJob()],
+      codes: [402, 0],
+      buy: true,
+    );
+    expect(res.calls.where((e) => e == 'purchase').length, 1);
+    expect(res.leftoverSheet, isTrue);
+    expect(res.ok, isFalse);
+  });
 }

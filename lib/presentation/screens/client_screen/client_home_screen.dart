@@ -493,11 +493,11 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     }
   }
 
-  /// 지금 공개·맨 위로 올리기 — 결제·적용은 instant_pass_flow.dart 한 곳. 끝나면(실패해도) 목록을 다시 읽는다
+  /// 지금 공개·맨 위로 올리기 — 결제·적용은 instant_pass_flow.dart 한 곳. 성공하면 목록을 다시 읽는다
   Future<void> _runInstant(Job job, String source) async {
     final rank = (_exposure[int.tryParse(job.id.toString())]?['rank'] as num?)?.toInt();
-    await runInstantPass(context, job, source: source, rank: rank);
-    if (mounted) _loadMyJobs();
+    final ok = await runInstantPass(context, job, source: source, rank: rank);
+    if (ok && mounted) _loadMyJobs();
   }
 
   void _openRescue(Job job, String pick, int seenToday) {
@@ -1099,7 +1099,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
         isClosed
             ? ('같은 조건으로 다시 올리기', 'repost')
             : reserved && !job.isPaid
-            ? ('지금 바로 공개 · 이용권 1개 사용', 'publish-now')
+            ? ('지금 공개', 'publish-now')
             : reserved
             ? ('지금 공개', 'publish-now')
             : job.isUrgent

@@ -52,7 +52,7 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
     source: widget.source ?? 'plan_hub',
     onRecovered: () {
       _refresh();
-      _toast('결제를 다시 확인해 지급했어요.');
+      _toast(widget.passOnly ? '이용권 1장은 그대로 남아 있어요' : '결제를 다시 확인해 지급했어요.');
     },
   );
   BillingSummary? _summary;
@@ -126,19 +126,21 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
     setState(() => _paying = true);
     final r = await _checkout.buy(context, p);
     if (!mounted) return;
-    setState(() => _paying = false);
     if (r != CheckoutResult.success) {
+      setState(() => _paying = false);
       // 서버가 다른 구독을 늘려 준 경우(conflict) 등 — 지금 상태를 다시 읽는다
       if (r == CheckoutResult.fail) _refresh();
       return;
     }
     _bought = true;
-    await _refresh();
-    if (!mounted) return;
+    // 이용권을 쓰러 돌아가는 입구는 닫힐 때까지 _paying을 풀지 않는다 — 새로고침 사이에 다시 결제되지 않게
     if (widget.popOnSuccess) {
       Navigator.pop(context, true);
       return;
     }
+    setState(() => _paying = false);
+    await _refresh();
+    if (!mounted) return;
     final s = _summary;
     final go = await showAppSuccess(
       context,
@@ -192,7 +194,7 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
     return Scaffold(
       backgroundColor: AppColors.bgPage,
       appBar: AlbailjuAppBar(
-        title: '내 이용권·구독',
+        title: widget.passOnly ? '바로 공개 이용권' : '내 이용권·구독',
         actions: [IconButton(tooltip: '새로고침', onPressed: _refresh, icon: const Icon(Icons.refresh_rounded))],
       ),
       body:
@@ -203,7 +205,7 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(0, 4, 0, 24),
                   children: [
-                    if (!widget.passOnly || s.subscription != null) _subscriptionCard(s),
+                    if (!widget.passOnly) _subscriptionCard(s),
                     _passesCard(s),
                     _productsCard(s),
                     TossCard(title: '함께 쓰는 기능', children: [
@@ -354,7 +356,7 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
     final sub = s.subscription;
     final storeSub = Platform.isIOS && (sub?.provider == 'app_store' || sub?.provider == null);
     return TossCard(children: [
-      if (sub != null)
+      if (sub != null && !widget.passOnly)
         storeSub
             ? TossRow(icon: AppColorIcon.appStore, label: '구독 해지', trailing: tossValue('App Store에서 해지'), onTap: _openStoreSubscriptions)
             : TossRow(

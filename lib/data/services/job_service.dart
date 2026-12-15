@@ -611,7 +611,7 @@ class JobService {
       throw const NoPassException();
     }
     if (resp.statusCode != 200) {
-      throw Exception('바로 공개 실패: ${resp.body}');
+      throw Exception('바로 공개 실패 HTTP ${resp.statusCode}: ${resp.body}');
     }
   }
 

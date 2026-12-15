@@ -30,11 +30,11 @@ void main() {
   });
 
   test('관리 화면은 기존 프로 권리와 신규 프로 권리를 구분한다', () {
-    expect(subscriptionBenefitLabels('pro', 'legacy_v1').first, '즉시게시 무제한');
+    expect(subscriptionBenefitLabels('pro', 'legacy_v1').first, '바로 공개 무제한');
     expect(subscriptionBenefitLabels('pro', 'legacy_v1')[1], contains('5회'));
-    expect(subscriptionBenefitLabels('pro', 'v2').first, '즉시게시 10회/월');
+    expect(subscriptionBenefitLabels('pro', 'v2').first, '바로 공개 10회/월');
     expect(subscriptionBenefitLabels('pro', 'v2')[1], contains('2회'));
-    expect(subscriptionBenefitLabels('pro', 'v3').first, '즉시게시 무제한');
+    expect(subscriptionBenefitLabels('pro', 'v3').first, '바로 공개 무제한');
     expect(
       subscriptionBenefitLabels('pro', 'v3').join(' '),
       contains('먼저 연락 50명'),
