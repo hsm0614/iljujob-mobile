@@ -93,17 +93,19 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Future<void> _tapJob(Job j) async {
     if (_busy) return;
     _busy = true;
-    ScreenAnalyticsService.instance.logEvent(
-      'onboarding_preview_tap',
-      params: {'job_id': j.id},
-    );
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(JobDetailScreen.pendingApplyJobKey, j.id);
-    } catch (_) {} // 저장 실패해도 가입으로는 보낸다
-    if (!mounted) return;
-    await Navigator.pushNamed(context, '/signup-choice');
-    _busy = false;
+      final a = ScreenAnalyticsService.instance;
+      a.logScreenView('onboarding_preview_tap'); // 비회원은 이 경로만 남는다
+      a.logEvent('onboarding_preview_tap', params: {'job_id': j.id});
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(JobDetailScreen.pendingApplyJobKey, j.id);
+      } catch (_) {} // 저장 실패해도 가입으로는 보낸다
+      if (!mounted) return;
+      await Navigator.pushNamed(context, '/signup-choice');
+    } finally {
+      _busy = false;
+    }
   }
 
   @override
