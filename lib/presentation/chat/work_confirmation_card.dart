@@ -648,6 +648,35 @@ bool isArrived(WorkConfirmation c, {bool checkedIn = false, DateTime? now}) =>
           'accepted', 'scheduled', 'day_before_confirmed', 'day_of_confirmed',
         ].contains(c.status));
 
+/// 채팅 안내(아리 코치)가 볼 근무 하나와 그 단계(12-15). 지난 근무·거절·만료 제외 →
+/// 진행 중(오늘 시간대) → 오늘 확정 → 다가오는 확정 순, 확정이 없으면 답 기다리는 제안.
+/// 계약서는 서명 대기·서명 완료만 '보냄'(void는 다시 보낼 수 있다).
+({WorkConfirmation? target, String? step}) coachPick(
+  List<WorkConfirmation> all, {
+  required bool isClient, bool checkedIn = false, DateTime? now,
+}) {
+  const live = ['accepted', 'scheduled', 'day_before_confirmed', 'day_of_confirmed', 'checked_in'];
+  final cs = all.where((c) =>
+      (c.status == 'proposed' ? !c.isExpiredProposal : live.contains(c.status)) &&
+      (c.status == 'checked_in' || !isWorkDatePast(c.workDate, now: now))).toList()
+    ..sort((a, b) => a.workDate.compareTo(b.workDate));
+  final confirmed = cs.where((c) => c.status != 'proposed').toList();
+  final WorkConfirmation? target = confirmed.where((c) => c.status == 'checked_in' ||
+          inShiftWindow(c.workDate, startTime: c.startTime, endTime: c.endTime, now: now)).firstOrNull ??
+      confirmed.where((c) => isWorkDateToday(c.workDate, now: now)).firstOrNull ??
+      confirmed.firstOrNull ??
+      cs.firstOrNull;
+  final step = chatCoachStep(
+    isClient: isClient,
+    hasProposal: target != null,
+    accepted: target != null && target.status != 'proposed',
+    contractSent: const ['client_signed', 'signed'].contains(target?.contractStatus),
+    workToday: target != null && isWorkDateToday(target.workDate, now: now),
+    checkedIn: target != null && isArrived(target, checkedIn: checkedIn, now: now),
+  );
+  return (target: target, step: step);
+}
+
 /// 근무 카드 꼬리표 — 바로 알아듣는 말(12-06 대표). 이름은 내 활동과 같은 workStatusLabel 한 곳,
 /// 지난 제안·거절됨·출근함(GPS)만 카드가 더 안다. 제안은 사장님에게 '답 기다리는 중'
 String workPlainLabel(

@@ -672,7 +672,7 @@ class _WorkerActions extends StatelessWidget {
         label: '다시 요청', onTap: onCheckin, loading: checkinLoading, primary: true,
       );
     } else if (canCheckin) {
-      line = '근무지에 도착하면 출근 확인을 눌러 주세요';
+      line = '도착하면 [출근 확인]만 누르면 돼요';
       action = (
         label: '출근 확인', onTap: onCheckin, loading: checkinLoading, primary: true,
       );
@@ -704,9 +704,7 @@ class _WorkerActions extends StatelessWidget {
     } else if (_hireConfirmed) {
       line = nextWork == null
           ? '확정됐어요 · 근무일에 알림이 가요'
-          : isWorkDateToday(nextWork!.workDate)
-              ? '도착하면 [출근했어요]만 누르면 돼요'
-              : upcomingWorkLine(nextWork!);
+          : upcomingWorkLine(nextWork!);
       icon = Icons.event_available_rounded;
     } else {
       line = '사장님이 근무 제안을 보내면 여기서 [할게요]로 확정해요';

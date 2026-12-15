@@ -45,7 +45,7 @@ import '../ari/ari_hiring_screens.dart' show showAriClosingSheet;
 import '../../utils/pay_display.dart' show formatJobPay;
 import '../../data/services/work_confirmation_service.dart';
 import '../../data/services/ari_service.dart';
-import '../../utils/chat_stage.dart' show chatCoachStep, inShiftWindow, isPoliteKo, isWorkDateToday, isWorkDatePast;
+import '../../utils/chat_stage.dart' show inShiftWindow, isPoliteKo, isWorkDateToday, isWorkDatePast;
 import '../screens/worker_calendar_screen.dart';
 import '../screens/worker_screen/home_screen.dart';
 
@@ -496,40 +496,40 @@ class _ChatRoomViewState extends State<ChatRoomView> {
   }
 
   Widget? _ariCoach(ChatRoomController ctrl, String? workerName) {
-    if (!ctrl.isClient || ctrl.status != 'active' || _coachHidden || ctrl.isCompleted || ctrl.isLoadingJobInfo) return null;
+    if (!ctrl.isClient || ctrl.status != 'active' || ctrl.isCompleted || ctrl.isLoadingJobInfo) return null;
     final j = ctrl.jobSource;
     if (const {'closed', 'deleted', 'expired'}.contains('${j['job_status'] ?? j['status'] ?? ''}')) return null;
     final name = (workerName ?? '').trim().isEmpty ? '이 지원자' : '${workerName!.trim()}님';
-    final open = ctrl.openWorkConfirmation;
+    final pick = coachPick(ctrl.workConfirmations, isClient: true, checkedIn: ctrl.checkedIn);
+    final open = pick.target;
     void tap(String a) => ScreenAnalyticsService.instance.logEvent('ari_coach_tap', params: {'room_id': ctrl.chatRoomId, 'action': a});
     void hide(String a) { tap(a); setState(() => _coachHidden = true); }
     final start = formatTimeRange(j['start_time'], j['end_time']).split('~').first.trim();
+    final step = pick.step;
+    if (step == 'contract' || step == 'workday') {
+      if (_coachGone == null) { _loadCoachGone(ctrl.chatRoomId); return null; }
+      if (_coachGone!.contains('${ctrl.chatRoomId}_$step')) return null;
+      void close(String a) { tap(a); _hideCoachStep(ctrl.chatRoomId, step!); }
+      return step == 'contract'
+          ? _coachCard(
+              '$name이 수락했어요. 근로계약서도 보내 둘까요? 알바생이 본인인증하고 서명하면 끝나요. 서명한 계약서는 양쪽이 언제든 다시 볼 수 있어요.',
+              primary: ('계약서 보내기', () {
+                tap('contract');
+                showSendContractSheet(context, open!, onDone: ctrl.fetchWorkConfirmations);
+              }),
+              secondary: ('나중에', () => close('later_contract')),
+              secondaryFirst: true,
+            )
+          : _coachCard(
+              '오늘 근무예요. $name이 도착해서 [출근 확인]을 누르면 여기로 알려 드려요.',
+              primary: ('알겠어요', () => close('workday_ok')),
+              grayPrimary: true,
+            );
+    }
+    if (_coachHidden) return null;
     if (open != null) {
-      final step = chatCoachStep(
-        isClient: true, hasProposal: true, accepted: open.status != 'proposed',
-        contractSent: open.contractStatus != null, workToday: isWorkDateToday(open.workDate),
-        checkedIn: open.status == 'checked_in',
-      );
-      if (step == 'contract' || step == 'workday') {
-        if (_coachGone == null) { _loadCoachGone(ctrl.chatRoomId); return null; }
-        if (_coachGone!.contains('${ctrl.chatRoomId}_$step')) return null;
-        void close(String a) { tap(a); _hideCoachStep(ctrl.chatRoomId, step!); }
-        return step == 'contract'
-            ? _coachCard(
-                '$name이 수락했어요. 근로계약서도 보내 둘까요? 알바생이 본인인증하고 서명하면 끝나요. 서명한 계약서는 양쪽이 언제든 다시 볼 수 있어요.',
-                primary: ('계약서 보내기', () {
-                  tap('contract');
-                  showSendContractSheet(context, open, onDone: ctrl.fetchWorkConfirmations);
-                }),
-                secondary: ('나중에', () => close('later_contract')),
-              )
-            : _coachCard(
-                '오늘 근무예요. $name이 도착해서 [출근했어요]를 누르면 여기로 알려 드려요.',
-                primary: ('알겠어요', () => close('workday_ok')),
-              );
-      }
       // 방금 제안을 보냈다 — 기다리는 동안 근무지 안내를 미리
-      if (!_justProposed || open.status != 'proposed') return null;
+      if (step != 'waiting' || !_justProposed) return null;
       final place = '${j['location'] ?? ''}'.trim();
       return _coachCard(
         '보냈어요. $name이 수락하면 바로 알려 드릴게요. 기다리는 동안 근무지 안내를 미리 보내 둘까요?',
@@ -565,7 +565,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     );
   }
 
-  Widget _coachCard(String text, {String? summary, required (String, VoidCallback) primary, (String, VoidCallback)? secondary, (String, VoidCallback)? ask}) {
+  Widget _coachCard(String text, {String? summary, required (String, VoidCallback) primary, (String, VoidCallback)? secondary, (String, VoidCallback)? ask, bool secondaryFirst = false, bool grayPrimary = false}) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 10, 8, 6),
       child: Container(
@@ -592,8 +592,17 @@ class _ChatRoomViewState extends State<ChatRoomView> {
             ],
             const SizedBox(height: 12),
             Row(children: [
-              Expanded(flex: 2, child: AppPrimaryButton(label: primary.$1, height: 44, onPressed: primary.$2)),
-              if (secondary != null) ...[
+              if (secondary != null && secondaryFirst) ...[
+                Expanded(child: AppGrayButton(label: secondary.$1, height: 44, onPressed: secondary.$2)),
+                const SizedBox(width: 8),
+              ],
+              Expanded(
+                flex: 2,
+                child: grayPrimary
+                    ? AppGrayButton(label: primary.$1, height: 44, onPressed: primary.$2)
+                    : AppPrimaryButton(label: primary.$1, height: 44, onPressed: primary.$2),
+              ),
+              if (secondary != null && !secondaryFirst) ...[
                 const SizedBox(width: 8),
                 Expanded(child: AppGrayButton(label: secondary.$1, height: 44, onPressed: secondary.$2)),
               ],
