@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../data/services/job_service.dart';
+import '../../../data/services/screen_analytics_service.dart';
 import 'job_detail_screen.dart';
 import 'package:socket_io_client/socket_io_client.dart' as IO;
 import 'home_main_screen.dart';
@@ -98,15 +99,41 @@ class _HomeScreenState extends State<HomeScreen> {
     final prefs = await SharedPreferences.getInstance();
     final id = prefs.getString(JobDetailScreen.pendingApplyJobKey);
     if (id == null) return;
-    await prefs.remove(JobDetailScreen.pendingApplyJobKey);
     try {
       final job = await JobService.fetchJobById(id);
       if (!mounted) return;
+      // 마감·삭제 공고는 자동 지원 없이 상세의 마감 표시만 보인다
+      final auto = job.status != 'closed' && job.status != 'deleted';
+      ScreenAnalyticsService.instance.logEvent('pending_apply_opened',
+          params: {'job_id': id, 'auto': auto});
       Navigator.push(
         context,
-        MaterialPageRoute(builder: (_) => JobDetailScreen(job: job)),
+        MaterialPageRoute(
+          builder: (_) => JobDetailScreen(
+              job: job, autoApply: auto, source: 'pending_apply'),
+        ),
       );
-    } catch (_) {}
+      await prefs.remove(JobDetailScreen.pendingApplyJobKey); // push 뒤에 지운다
+    } catch (_) {
+      await prefs.remove(JobDetailScreen.pendingApplyJobKey);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: const Text('보던 공고를 열지 못했어요'),
+        action: SnackBarAction(
+          label: '다시 열기',
+          onPressed: () async {
+            try {
+              final job = await JobService.fetchJobById(id);
+              if (!mounted) return;
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => JobDetailScreen(job: job)),
+              );
+            } catch (_) {}
+          },
+        ),
+      ));
+    }
   }
 
   @override
