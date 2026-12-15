@@ -78,6 +78,19 @@ const jobs = [
 ];
 
 void main() {
+  test('빈 화면 대상 공고: 고른 공고 > 모집 중·지원 0명 중 가장 최근', () {
+    JobApplicantGroup g(int id, String st, {int n = 0}) => JobApplicantGroup(
+      jobId: id,
+      jobTitle: 't$id',
+      jobStatus: st,
+      applicants: [],
+    );
+    final groups = [g(3, 'active'), g(7, 'closed'), g(5, 'active')];
+    expect(pickEmptyJobId(groups, null), 5);
+    expect(pickEmptyJobId(groups, 3), 3);
+    expect(pickEmptyJobId([g(7, 'closed')], null), isNull);
+  });
+
   Future<void> run(
     WidgetTester t,
     Future<void> Function(
@@ -229,7 +242,7 @@ void main() {
       await t.tap(emptyJob);
       await t.pumpAndSettle();
       expect(find.text('이 공고엔 아직 지원자가 없어요'), findsOneWidget);
-      expect(find.text('바로 공개로 바꾸기'), findsOneWidget);
+      expect(find.text('바로 공개로 바꾸기'), findsNothing); // 옛 문구는 없어졌다
       expect(find.text('전에 일한 분께 묻기'), findsOneWidget);
     });
   });

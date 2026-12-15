@@ -26,6 +26,9 @@ import '../../../utils/pay_display.dart';
 import '../../../utils/store_review.dart';
 import '../../../data/services/work_confirmation_service.dart';
 import '../worker_screen/job_insight_sheet.dart';
+import '../../../data/models/job.dart';
+import '../../../data/services/job_service.dart';
+import 'instant_pass_flow.dart';
 
 part 'applicant_turns.dart';
 
@@ -1224,6 +1227,47 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
     });
   }
 
+  // 빈 화면 버튼: 대상 공고를 한 번 읽어 와 pickInstantAction으로 말을 정한다
+  Job? _emptyJob;
+  int? _emptyJobAsked;
+
+  Job? _emptyTarget() {
+    final id = pickEmptyJobId(_groups, _jobId);
+    if (id == null) return null;
+    if (_emptyJobAsked != id) {
+      _emptyJobAsked = id;
+      _emptyJob = null;
+      JobService.fetchJobById('$id').then((j) {
+        if (mounted && _emptyJobAsked == id) setState(() => _emptyJob = j);
+      }).catchError((_) {});
+    }
+    return _emptyJob?.id == '$id' ? _emptyJob : null;
+  }
+
+  String? _emptyLabel() {
+    if (pickEmptyJobId(_groups, _jobId) == null) return '공고 올리기';
+    final job = _emptyTarget();
+    if (job == null) return null;
+    return switch (pickInstantAction(job)) {
+      InstantAction.publishNow => '지금 공개',
+      InstantAction.raise => '맨 위로 올리기',
+      null => null,
+    };
+  }
+
+  Future<void> _emptyAction() async {
+    final job = _emptyTarget();
+    if (job == null) {
+      Navigator.pushNamed(context, '/post_job');
+      return;
+    }
+    final done = await runInstantPass(context, job, source: 'applicants_empty');
+    if (done && mounted) {
+      _emptyJobAsked = null;
+      _fetch();
+    }
+  }
+
   Widget _peopleView() => _TurnBoard(
     turns: _Turns(
       _selectedJob == null ? _groups : [_selectedJob!],
@@ -1234,12 +1278,9 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
     // 근무 칸은 시범 가게만 — 아닌데 누르면 안내만 뜨고 막혔다
     onWork: AriService.attendanceTab.value ? widget.onGoWork : null,
     onRegulars: _regulars,
-    onPublish:
-        () => Navigator.pushNamed(
-          context,
-          '/purchase-pass',
-          arguments: 'applicants_publish_now',
-        ),
+    publishLabel: _emptyLabel(),
+    onPublish: _emptyAction,
+    showRegulars: _groups.isNotEmpty,
     onChat: (e) => _goToChat(e.$1, e.$2),
     onOffer: _offer,
     onMenu: _menu,

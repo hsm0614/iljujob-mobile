@@ -90,11 +90,25 @@ class _Turns {
   }
 }
 
+/// 지원자 빈 화면 버튼의 대상 공고: 하나 보는 중이면 그 공고, 모든 공고면 모집 중·지원 0명 중 가장 최근(id 큰 것).
+int? pickEmptyJobId(List<JobApplicantGroup> groups, int? selectedId) {
+  if (selectedId != null) return selectedId;
+  final ids = [
+    for (final g in groups)
+      if (g.jobStatus == 'active' && g.activeApplicants.isEmpty) g.jobId,
+  ];
+  return ids.isEmpty ? null : ids.reduce(max);
+}
+
 class _TurnBoard extends StatefulWidget {
   final _Turns turns;
   final Future<void> Function() onRefresh;
   final VoidCallback? onWork;
-  final VoidCallback onRegulars, onPublish;
+  final VoidCallback onRegulars;
+  // 빈 화면 단일 버튼: label이 null이면 버튼 없음(쓸 수 있는 일이 없는 공고)
+  final String? publishLabel;
+  final VoidCallback? onPublish;
+  final bool showRegulars;
   final ValueChanged<_Entry> onChat, onMenu;
   final ValueChanged<_Person> onOffer;
   final Future<DateTime?> Function(ApplicantModel) proposalTime;
@@ -103,7 +117,9 @@ class _TurnBoard extends StatefulWidget {
     required this.onRefresh,
     this.onWork,
     required this.onRegulars,
-    required this.onPublish,
+    this.publishLabel,
+    this.onPublish,
+    this.showRegulars = true,
     required this.onChat,
     required this.onMenu,
     required this.onOffer,
@@ -159,16 +175,19 @@ class _TurnBoardState extends State<_TurnBoard> {
                         style: AppTextStyles.body2,
                       ),
                       const SizedBox(height: 12),
-                      AppPrimaryButton(
-                        label: '바로 공개로 바꾸기',
-                        onPressed: widget.onPublish,
-                        height: 46,
-                      ),
-                      const SizedBox(height: 8),
-                      AppGrayButton(
-                        label: '전에 일한 분께 묻기',
-                        onPressed: widget.onRegulars,
-                      ),
+                      if (widget.publishLabel != null) ...[
+                        AppPrimaryButton(
+                          label: widget.publishLabel!,
+                          onPressed: widget.onPublish,
+                          height: 46,
+                        ),
+                        const SizedBox(height: 8),
+                      ],
+                      if (widget.showRegulars)
+                        AppGrayButton(
+                          label: '전에 일한 분께 묻기',
+                          onPressed: widget.onRegulars,
+                        ),
                     ],
                   )
                 else ...[
