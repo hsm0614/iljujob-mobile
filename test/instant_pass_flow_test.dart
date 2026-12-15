@@ -153,7 +153,7 @@ void main() {
                   w is Text &&
                   (w.data ?? '')
                       .replaceAll(RegExp(r'[\s\u200b\u2060\u00a0]'), '')
-                      .contains('남은이용권을다시확인'),
+                      .contains('이용권이없어요'),
             )
             .evaluate()
             .isNotEmpty;
@@ -241,7 +241,7 @@ void main() {
       codes: [402, 402],
     );
     expect(res.leftoverSheet, isTrue);
-    expect(res.noPassText, isTrue);
+    expect(res.noPassText, isFalse); // 잔액을 확인했으니 '이용권이 없어요'라고 하지 않는다
     expect(res.calls.where((e) => e == 'purchase').length, 1);
   });
 
@@ -291,22 +291,39 @@ void main() {
     expect(pickEmptyJobId(g, null), 9);
   });
 
-  test('결제 확인 중: 같은 상품만 30분 동안 막는다', () {
+  test('결제 확인 중: 24시간 안전 만료', () {
     final at = DateTime(2026, 12, 15, 10);
-    expect(isPendingPurchaseLive('pass', 'pass', at, at.add(const Duration(minutes: 5))), isTrue);
-    expect(isPendingPurchaseLive('pass', 'sub_fast', at, at.add(const Duration(minutes: 5))), isFalse);
-    expect(isPendingPurchaseLive('pass', 'pass', at, at.add(const Duration(minutes: 31))), isFalse);
+    expect(isPendingPurchaseLive(at, at.add(const Duration(hours: 23))), isTrue);
+    expect(isPendingPurchaseLive(at, at.add(const Duration(hours: 25))), isFalse);
+    expect(isPendingPurchaseLive(null, at), isFalse);
   });
 
-  test('PlanCheckout.isPending: 상태가 화면 밖에 남아 있다', () async {
+  test('PlanCheckout.isPending: 상품마다 따로, 화면 밖에 남는다', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
     SharedPreferences.setMockInitialValues({});
-    expect(PlanCheckout.isPending('pass'), isFalse);
-    PlanCheckout.pending.value = (id: 'pass', at: DateTime.now().toUtc());
+    PlanCheckout.pending.value = const {};
+    final now = DateTime.now().toUtc();
+    PlanCheckout.pending.value = {'pass': now, 'sub_fast': now};
     expect(PlanCheckout.isPending('pass'), isTrue);
-    await PlanCheckout.clearPending('other');
-    expect(PlanCheckout.isPending('pass'), isTrue);
-    await PlanCheckout.clearPending('pass');
+    expect(PlanCheckout.isPending('sub_fast'), isTrue);
+    expect(PlanCheckout.isPending('sub_many'), isFalse);
+    await PlanCheckout.clearPending('pass'); // 한 상품만 푼다
     expect(PlanCheckout.isPending('pass'), isFalse);
+    expect(PlanCheckout.isPending('sub_fast'), isTrue);
+    await PlanCheckout.clearPending('sub_fast');
+    expect(PlanCheckout.pending.value, isEmpty);
+  });
+
+  testWidgets('이용권이 있어도 순위를 새로 읽지 못하면 올리지 않는다(옛 순위로 대신하지 않음)', (t) async {
+    final res = await run(
+      t,
+      start: liveJob(),
+      reads: [liveJob()],
+      codes: [200],
+      ranks: [null],
+    );
+    expect(res.ok, isFalse);
+    expect(res.calls.where((e) => e.startsWith('apply')), isEmpty);
+    expect(find.text('순위를 확인하지 못했어요. 잠시 뒤 다시 눌러 주세요'), findsOneWidget);
   });
 }

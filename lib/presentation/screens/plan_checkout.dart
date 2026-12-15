@@ -26,13 +26,12 @@ import 'potrone_screen.dart';
 enum CheckoutResult { success, cancel, fail, pending }
 
 const _pendingKey = 'pending_portone_payments';
-const _pendingProductKey = 'pending_purchase_product'; // {id, at} — 결제 확인 중인 상품. 화면을 닫아도 남는다
-const pendingPurchaseTtl = Duration(minutes: 30);
+const _pendingProductKey = 'pending_purchase_products'; // {상품 id: 시각} — 결제 확인 중인 상품들. 화면을 닫아도 남는다
+const pendingPurchaseTtl = Duration(hours: 24); // 안전 만료(서버 확인이 끝나면 그 전에 풀린다)
 const pendingPurchaseLabel = '결제 확인 중이에요';
 
 /// 결제는 됐는데 서버 확인이 늦어지는 상품. 같은 상품은 확정될 때까지 다시 사지 못한다.
-bool isPendingPurchaseLive(String? productId, String? id, DateTime? at, DateTime now) =>
-    productId != null && id == productId && at != null && now.difference(at) < pendingPurchaseTtl;
+bool isPendingPurchaseLive(DateTime? at, DateTime now) => at != null && now.difference(at) < pendingPurchaseTtl;
 const notPaidYetMessage = "결제 확인이 늦어지고 있어요. 잠시 뒤 '내 이용권·구독'에서 다시 확인해 주세요";
 
 /// 이용권(소모성) 상품 — 옛 앱에서 산 묶음·7일권·긴급도 거래가 남아 있으면 검증·지급한다
@@ -81,39 +80,45 @@ class PlanCheckout {
   /// 지금 결제창을 띄워 결과를 기다리는 쪽
   static PlanCheckout? _active;
 
-  /// 결제 확인 중인 상품(앱 전체 공유). 화면이 바뀌어도 유지되고 SharedPreferences에도 남는다.
-  static final ValueNotifier<({String id, DateTime at})?> pending = ValueNotifier(null);
+  /// 결제 확인 중인 상품별 시각(앱 전체 공유). 화면이 바뀌어도 유지되고 SharedPreferences에도 남는다.
+  /// 상품마다 따로라 한 상품의 대기가 다른 상품의 것을 덮거나 지우지 않는다.
+  static final ValueNotifier<Map<String, DateTime>> pending = ValueNotifier(const {});
 
-  /// 이 상품이 지금 결제 확인 중인가(30분 지나면 풀린다)
-  static bool isPending(String productId) {
-    final v = pending.value;
-    return isPendingPurchaseLive(productId, v?.id, v?.at, DateTime.now());
-  }
+  /// 이 상품이 지금 결제 확인 중인가(24시간 지나면 풀린다)
+  static bool isPending(String productId) => isPendingPurchaseLive(pending.value[productId], DateTime.now().toUtc());
 
   static Future<void> loadPending() async {
     try {
-      final raw = (await SharedPreferences.getInstance()).getString(_pendingProductKey);
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_pendingProductKey);
       if (raw == null) return;
-      final m = jsonDecode(raw) as Map;
-      final at = DateTime.tryParse('${m['at']}');
-      if (at == null || DateTime.now().toUtc().difference(at.toUtc()) >= pendingPurchaseTtl) {
-        return clearPending();
-      }
-      pending.value = (id: '${m['id']}', at: at.toUtc());
+      final now = DateTime.now().toUtc();
+      final m = <String, DateTime>{};
+      (jsonDecode(raw) as Map).forEach((k, v) {
+        final at = DateTime.tryParse('$v')?.toUtc();
+        if (at != null && isPendingPurchaseLive(at, now)) m['$k'] = at;
+      });
+      pending.value = m;
     } catch (_) {}
   }
 
-  static Future<void> _setPending(String productId) async {
-    final at = DateTime.now().toUtc();
-    pending.value = (id: productId, at: at);
+  static Future<void> _savePendingMap(Map<String, DateTime> m) async {
+    pending.value = m;
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_pendingProductKey, jsonEncode({'id': productId, 'at': at.toIso8601String()}));
+    if (m.isEmpty) {
+      await prefs.remove(_pendingProductKey);
+    } else {
+      await prefs.setString(_pendingProductKey, jsonEncode({for (final e in m.entries) e.key: e.value.toIso8601String()}));
+    }
   }
 
-  static Future<void> clearPending([String? productId]) async {
-    if (productId != null && pending.value?.id != productId) return;
-    pending.value = null;
-    await (await SharedPreferences.getInstance()).remove(_pendingProductKey);
+  static Future<void> _setPending(String productId) =>
+      _savePendingMap({...pending.value, productId: DateTime.now().toUtc()});
+
+  /// 이 상품의 대기만 푼다
+  static Future<void> clearPending(String productId) {
+    if (!pending.value.containsKey(productId)) return Future.value();
+    return _savePendingMap({...pending.value}..remove(productId));
   }
 
   Completer<CheckoutResult>? _waiting;
@@ -157,10 +162,10 @@ class PlanCheckout {
   }
 
   // ─── 늦은 PortOne 결제(아직 paid 아님) — 기기에 남겨 두고 다시 확인 ───
-  static Future<void> _savePending(Map<String, dynamic> body, String path) async {
+  static Future<void> _savePending(Map<String, dynamic> body, String path, String productId) async {
     final prefs = await SharedPreferences.getInstance();
     final list = prefs.getStringList(_pendingKey) ?? [];
-    list.add(jsonEncode({'path': path, 'body': body, 'at': DateTime.now().toUtc().toIso8601String()}));
+    list.add(jsonEncode({'path': path, 'body': body, 'pid': productId, 'at': DateTime.now().toUtc().toIso8601String()}));
     await prefs.setStringList(_pendingKey, list);
   }
 
@@ -177,22 +182,40 @@ class PlanCheckout {
       final keep = <String>[];
       var recovered = false;
       var passRecovered = false;
+      final settled = <String>{}; // 지급됐거나 서버가 거절했거나 3일이 지나 끝난 상품
+      final stillWaiting = <String>{};
       for (final raw in list) {
+        String? pid;
         try {
           final e = jsonDecode(raw) as Map<String, dynamic>;
+          pid = e['pid'] as String?;
           final at = DateTime.tryParse('${e['at']}');
-          if (at == null || DateTime.now().toUtc().difference(at) > const Duration(days: 3)) continue;
+          if (at == null || DateTime.now().toUtc().difference(at) > const Duration(days: 3)) {
+            if (pid != null) settled.add(pid);
+            continue;
+          }
           await _verify(e['path'] as String, Map<String, dynamic>.from(e['body'] as Map));
           recovered = true;
+          if (pid != null) settled.add(pid);
           if (e['path'] == '/api/pass/verify') passRecovered = true;
         } on _VerifyFailure catch (f) {
-          if (!f.permanent) keep.add(raw);
+          if (!f.permanent) {
+            keep.add(raw);
+            if (pid != null) stillWaiting.add(pid);
+          } else if (pid != null) {
+            settled.add(pid);
+          }
         } catch (_) {
           keep.add(raw);
+          if (pid != null) stillWaiting.add(pid);
         }
       }
       await prefs.setStringList(_pendingKey, keep);
-      if (keep.isEmpty) await clearPending(); // 지급됐거나 서버가 거절했거나 3일이 지났다 — 더는 기다리는 결제가 없다
+      // 그 상품의 기록이 모두 끝났을 때만 그 상품의 대기를 푼다
+      for (final pid in settled.difference(stillWaiting)) {
+        await clearPending(pid);
+      }
+      if (keep.isEmpty && settled.isEmpty && list.isNotEmpty) await _savePendingMap(const {}); // 상품 표시 없는 옛 기록
       if (recovered) _notifyRecovered(pass: passRecovered);
     } finally {
       _retrying = false;
@@ -469,14 +492,14 @@ class PlanCheckout {
       }
       if (e.notPaidYet) {
         // 아직 paid가 아니다 — 기억해 두고 시트·'내 이용권·구독'을 열 때 다시 확인. 공고는 유료로 올리지 않는다
-        await _savePending(body, path);
+        await _savePending(body, path, p.id);
         return CheckoutResult.pending;
       }
       _failMessage = '결제는 됐는데 지급하지 못했어요. 고객센터로 알려 주시면 바로 확인할게요.\n($e)';
       return CheckoutResult.fail;
     } catch (_) {
       // 결제는 끝났는데 검증 요청이 닿지 않았다(네트워크) — 같은 방법으로 나중에 다시 확인
-      await _savePending(body, path);
+      await _savePending(body, path, p.id);
       return CheckoutResult.pending;
     }
   }

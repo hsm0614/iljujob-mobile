@@ -102,7 +102,8 @@ class _HomeScreenState extends State<HomeScreen> {
     if (id == null) return;
     final opened = await _tryOpenPendingJob(id);
     if (opened == null) return; // 화면이 먼저 닫혔다 — 상세를 열지 못했으니 기록을 남겨 다음에 다시 연다
-    await prefs.remove(JobDetailScreen.pendingApplyJobKey); // 상세를 열었거나 공고를 읽지 못했을 때만 지운다
+    if (opened) await prefs.remove(JobDetailScreen.pendingApplyJobKey); // 상세를 연 뒤에만 지운다
+    // 읽기 실패는 일시적일 수 있다 — 기록을 남기고 '다시 열기'를 준다
     if (!opened) _showPendingOpenFailed(id);
   }
 
@@ -136,7 +137,12 @@ class _HomeScreenState extends State<HomeScreen> {
       action: SnackBarAction(
         label: '다시 열기',
         onPressed: () async {
-          if (await _tryOpenPendingJob(id) == false) _showPendingOpenFailed(id);
+          final r = await _tryOpenPendingJob(id);
+          if (r == true) {
+            await (await SharedPreferences.getInstance()).remove(JobDetailScreen.pendingApplyJobKey);
+          } else if (r == false) {
+            _showPendingOpenFailed(id);
+          }
         },
       ),
     ));

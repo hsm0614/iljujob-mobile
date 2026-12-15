@@ -414,9 +414,13 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
     if (id == null || !mounted) return;
     if (!loaded && _loading) return;
     openApplicantsForJob.value = null;
+    // 지원자가 없는 공고도 전체 공고 목록에 있으면 그 공고를 고른 채로 둔다
+    final known = _groups.where((g) => g.jobId == id).firstOrNull ??
+        _ownerJobs?.where((g) => g.jobId == id).firstOrNull;
     setState(() {
       _jobsView = false;
-      _jobId = _groups.any((g) => g.jobId == id) ? id : null;
+      if (known != null && !_groups.any((g) => g.jobId == id)) _groups.add(known);
+      _jobId = known?.jobId;
       _currentPage = 1;
     });
   }
@@ -465,6 +469,7 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
             for (final a in g.applicants) _messageKey((a, g)),
         });
         _proposalTimes.clear();
+        // 고른 공고는 지원자가 없어도 위에서 다시 넣었다 — 없을 때만(바로 위 selected가 없던 경우) 푼다
         if (!groups.any((g) => g.jobId == _jobId)) _jobId = null;
         _loading = false;
         _currentPage = 1;

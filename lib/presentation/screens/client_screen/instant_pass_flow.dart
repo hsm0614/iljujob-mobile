@@ -41,7 +41,7 @@ String _idleMessage(Job job, int? rank) {
   if (!_isOpen(job)) return '이미 마감된 공고예요';
   if (isJobPinned(job)) return '이미 맨 위에 고정된 공고예요';
   if (rank == 1) return '이미 맨 위에 있는 공고예요';
-  if (rank == null) return '지금 순위를 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요';
+  if (rank == null) return '순위를 확인하지 못했어요. 잠시 뒤 다시 눌러 주세요';
   return '지금은 쓸 수 없는 공고예요';
 }
 
@@ -242,8 +242,8 @@ Future<bool> runInstantPass(
     return false;
   }
   if (!context.mounted) return false;
-  // 순위는 누른 순간 다시 읽는다(목록 값이 낡았거나 아예 없을 수 있다). 읽지 못하면 넘겨받은 값을 쓴다
-  rank = await deps.fetchRank(jobId) ?? rank;
+  // 순위는 누른 순간 다시 읽는다(목록 값은 낡았을 수 있다). 읽지 못하면 옛 값을 쓰지 않고 맨 위로 올리지 않는다
+  rank = await deps.fetchRank(jobId);
   if (!context.mounted) return false;
   final action = pickInstantAction(fresh, rank: rank);
   if (action == null) {
@@ -302,7 +302,7 @@ Future<bool> _applyOwnedPass(
         context,
         nowRank == 1 || isJobPinned(again)
             ? '이미 맨 위에 있어요. 이용권은 그대로 있어요'
-            : '지금 순위를 확인하지 못했어요. 이용권은 그대로 있어요',
+            : '순위를 확인하지 못했어요. 잠시 뒤 다시 눌러 주세요. 이용권은 그대로 있어요',
       );
       return false;
     }
@@ -372,7 +372,7 @@ Future<bool> _explainFailure(
     title: code == 402 ? '이용권 확인이 늦어지고 있어요' : '이용권 1장은 그대로 남아 있어요',
     message: switch (code) {
       0 => why,
-      402 => '이용권이 없어요. 남은 이용권을 다시 확인해 주세요.',
+      402 => '이용권 확인이 늦어지고 있어요. 잠시 뒤 다시 시도해 주세요. 이용권은 그대로 있어요.',
       409 => '공고 상태가 바뀌었어요.',
       _ => '잠시 뒤 다시 시도해 주세요. 이용권은 그대로 있어요.',
     },
