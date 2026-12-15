@@ -204,7 +204,6 @@ Future<bool> _explainFailure(
     again = await deps.fetchJob(job.id.toString());
   } catch (_) {}
   if (action != null && again != null && _alreadyApplied(action, again)) {
-    // ignore: use_build_context_synchronously
     return _done(context, job, source, action);
   }
   if (afterPurchase || code != 402) {
