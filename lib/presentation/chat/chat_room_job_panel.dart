@@ -704,10 +704,12 @@ class _WorkerActions extends StatelessWidget {
     } else if (_hireConfirmed) {
       line = nextWork == null
           ? '확정됐어요 · 근무일에 알림이 가요'
-          : upcomingWorkLine(nextWork!);
+          : isWorkDateToday(nextWork!.workDate)
+              ? '도착하면 [출근했어요]만 누르면 돼요'
+              : upcomingWorkLine(nextWork!);
       icon = Icons.event_available_rounded;
     } else {
-      line = '채팅으로 근무 조건을 맞춰 보세요';
+      line = '사장님이 근무 제안을 보내면 여기서 [할게요]로 확정해요';
     }
     // 옛 [캘린더에 추가](/chat/confirm-work, work_sessions)는 없앴다(묶음 2a) — 캘린더는 근무 카드의 [캘린더에 추가]
 

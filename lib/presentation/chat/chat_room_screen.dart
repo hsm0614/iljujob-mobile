@@ -45,7 +45,7 @@ import '../ari/ari_hiring_screens.dart' show showAriClosingSheet;
 import '../../utils/pay_display.dart' show formatJobPay;
 import '../../data/services/work_confirmation_service.dart';
 import '../../data/services/ari_service.dart';
-import '../../utils/chat_stage.dart' show inShiftWindow, isPoliteKo, isWorkDateToday, isWorkDatePast;
+import '../../utils/chat_stage.dart' show chatCoachStep, inShiftWindow, isPoliteKo, isWorkDateToday, isWorkDatePast;
 import '../screens/worker_calendar_screen.dart';
 import '../screens/worker_screen/home_screen.dart';
 
@@ -479,6 +479,21 @@ class _ChatRoomViewState extends State<ChatRoomView> {
   // 아리 코치(12-15 대표 '계속 유도·아리를 띄우던가' — 시안 A): 사장님 대화 맨 아래에서 아리가 다음 할 일을 먼저 꺼낸다
   bool _coachHidden = false;
   bool _justProposed = false;
+  Set<String>? _coachGone; // 닫은 카드 'roomId_step' (SharedPreferences coach_hidden_{roomId}_{step})
+
+  Future<void> _loadCoachGone(int roomId) async {
+    final prefs = await SharedPreferences.getInstance();
+    final gone = {
+      for (final k in prefs.getKeys())
+        if (k.startsWith('coach_hidden_$roomId' '_')) k.substring('coach_hidden_'.length),
+    };
+    if (mounted) setState(() => _coachGone = gone);
+  }
+
+  Future<void> _hideCoachStep(int roomId, String step) async {
+    setState(() => _coachGone = {...?_coachGone, '${roomId}_$step'});
+    (await SharedPreferences.getInstance()).setBool('coach_hidden_${roomId}_$step', true);
+  }
 
   Widget? _ariCoach(ChatRoomController ctrl, String? workerName) {
     if (!ctrl.isClient || ctrl.status != 'active' || _coachHidden || ctrl.isCompleted || ctrl.isLoadingJobInfo) return null;
@@ -490,6 +505,29 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     void hide(String a) { tap(a); setState(() => _coachHidden = true); }
     final start = formatTimeRange(j['start_time'], j['end_time']).split('~').first.trim();
     if (open != null) {
+      final step = chatCoachStep(
+        isClient: true, hasProposal: true, accepted: open.status != 'proposed',
+        contractSent: open.contractStatus != null, workToday: isWorkDateToday(open.workDate),
+        checkedIn: open.status == 'checked_in',
+      );
+      if (step == 'contract' || step == 'workday') {
+        if (_coachGone == null) { _loadCoachGone(ctrl.chatRoomId); return null; }
+        if (_coachGone!.contains('${ctrl.chatRoomId}_$step')) return null;
+        void close(String a) { tap(a); _hideCoachStep(ctrl.chatRoomId, step!); }
+        return step == 'contract'
+            ? _coachCard(
+                '$name이 수락했어요. 근로계약서도 보내 둘까요? 알바생이 본인인증하고 서명하면 끝나요. 서명한 계약서는 양쪽이 언제든 다시 볼 수 있어요.',
+                primary: ('계약서 보내기', () {
+                  tap('contract');
+                  showSendContractSheet(context, open, onDone: ctrl.fetchWorkConfirmations);
+                }),
+                secondary: ('나중에', () => close('later_contract')),
+              )
+            : _coachCard(
+                '오늘 근무예요. $name이 도착해서 [출근했어요]를 누르면 여기로 알려 드려요.',
+                primary: ('알겠어요', () => close('workday_ok')),
+              );
+      }
       // 방금 제안을 보냈다 — 기다리는 동안 근무지 안내를 미리
       if (!_justProposed || open.status != 'proposed') return null;
       final place = '${j['location'] ?? ''}'.trim();

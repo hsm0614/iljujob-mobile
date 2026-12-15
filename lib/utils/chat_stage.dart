@@ -122,3 +122,20 @@ ChatStage? chatStageOf({
 
 /// 존댓말로 끝나나(…요·…니다·…까, 뒤 문장부호·이모티콘 무시) — AI 빠른 답장 칩 거르기
 bool isPoliteKo(String s) => RegExp(r'(요|니다|니까|까)[^가-힣]*$').hasMatch(s.trim());
+
+/// 채팅에서 다음에 안내할 한 걸음(12-15 퍼널: 제안 6 → 수락 5 → 출근 1). 사장님은 카드, 알바생은 상태 줄.
+/// 'propose' | 'waiting' | 'contract' | 'workday' | null
+String? chatCoachStep({
+  required bool isClient,
+  required bool hasProposal,
+  required bool accepted,
+  required bool contractSent,
+  required bool workToday,
+  required bool checkedIn,
+}) {
+  if (!hasProposal) return 'propose';
+  if (checkedIn) return null;
+  if (!accepted) return isClient ? 'waiting' : null;
+  if (isClient && !contractSent) return 'contract';
+  return workToday ? 'workday' : null;
+}
