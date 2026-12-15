@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iljujob/data/models/job.dart';
 import 'package:iljujob/presentation/screens/onboarding_screen.dart';
@@ -93,12 +94,59 @@ void main() {
     expect(p.top.single.id, 'ok');
   });
 
-  test('오늘은 KST 자정 경계: 12-15 23:59 KST와 12-17 00:00 KST는 오늘 아님', () {
-    final jobs = [
-      _job('prev', start: DateTime.utc(2026, 12, 14, 15)), // KST 12-15 00:00
-      _job('today', start: DateTime.utc(2026, 12, 15, 15)), // KST 12-16 00:00
-      _job('next', start: DateTime.utc(2026, 12, 16, 15)), // KST 12-17 00:00
+  test('오늘은 KST 자정 경계: 어제·내일 시작은 오늘이 아니다', () {
+    final starts = {
+      'prev': DateTime.utc(2026, 12, 14, 15), // KST 12-15 00:00
+      'today': DateTime.utc(2026, 12, 15, 15), // KST 12-16 00:00
+      'next': DateTime.utc(2026, 12, 16, 15), // KST 12-17 00:00
+    };
+    final counted = [
+      for (final e in starts.entries)
+        if (onboardingPreview([_job(e.key, start: e.value)], now).today == 1)
+          e.key,
     ];
-    expect(onboardingPreview(jobs, now).today, 1);
+    expect(counted, ['today']);
+  });
+
+  Future<void> pumpAt(WidgetTester t, double w, double h) async {
+    t.view.physicalSize = Size(w, h);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final top = [_job('1'), _job('2')];
+    await t.pumpWidget(
+      MaterialApp(
+        home: OnboardingScreen(
+          previewForTest: (
+            total: 12,
+            today: 3,
+            top: top,
+            near: true,
+            capped: false,
+          ),
+        ),
+      ),
+    );
+  }
+
+  testWidgets('390x844: 미리보기와 역할 카드 둘이 한 화면에 들어온다', (t) async {
+    await pumpAt(t, 390, 844);
+    expect(t.takeException(), isNull);
+    for (final title in ['일자리를 찾아요', '사람을 구해요']) {
+      expect(t.getRect(find.text(title)).bottom, lessThanOrEqualTo(844));
+    }
+    expect(
+      t.getRect(find.text('사람을 구해요')).bottom,
+      lessThan(t.getRect(find.text('가입 없이 공고 먼저 볼게요')).top),
+    );
+  });
+
+  testWidgets('320x568: 넘치지 않고 스크롤로 역할 카드에 닿는다', (t) async {
+    await pumpAt(t, 320, 568);
+    await t.scrollUntilVisible(
+      find.text('사람을 구해요'),
+      100,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(t.takeException(), isNull);
   });
 }

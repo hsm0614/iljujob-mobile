@@ -17,7 +17,12 @@ import 'signup_client_screen/signup_client_choice_screen.dart';
 // 시안 BQvB3zzVYLBcMNbGP6Kznk 1번: 역할 두 줄이 주인공, '공고 먼저 보기'는 아래 글자 링크.
 // 예전엔 '공고 먼저 보기'가 가장 큰 파란 버튼이라 가입보다 먼저 눈에 들어왔다.
 class OnboardingScreen extends StatefulWidget {
-  const OnboardingScreen({super.key});
+  const OnboardingScreen({super.key, this.previewForTest});
+
+  /// 테스트용: 넘기면 네트워크·위치 없이 이 미리보기를 바로 그린다.
+  @visibleForTesting
+  final ({int total, int today, List<Job> top, bool near, bool capped})?
+  previewForTest;
 
   @override
   State<OnboardingScreen> createState() => _OnboardingScreenState();
@@ -30,6 +35,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   @override
   void initState() {
     super.initState();
+    if (widget.previewForTest != null) {
+      _preview = widget.previewForTest;
+      return;
+    }
     _loadPreview();
   }
 
@@ -293,7 +302,7 @@ class _PreviewCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '지금 ${preview.near ? '근처' : '새'} 공고 ${preview.total}${preview.capped ? '개 넘게' : '개'} · 오늘 시작 ${preview.today}개',
+            '지금 ${preview.near ? '근처' : '새'} 공고 ${preview.total}${preview.capped ? '개 이상' : '개'} · 오늘 시작 ${preview.today}${preview.capped ? '개 이상' : '개'}',
             style: AppTextStyles.body2.copyWith(color: AppColors.textBody),
           ),
           for (final j in preview.top)
