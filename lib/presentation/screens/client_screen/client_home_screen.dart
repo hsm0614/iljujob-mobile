@@ -500,7 +500,11 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
         },
         onUseUrgent: _raiseToTop,
       );
-    if (mounted) _loadInstantLeft(); // 닫힌 뒤에는 성공이든 아니든 잔액을 다시 읽는다
+    // 시트 안의 결제까지 끝난 뒤(성공·실패·취소 모두) 잔액·구독을 다시 읽는다
+    if (mounted) {
+      _loadInstantLeft();
+      _loadSubscription();
+    }
   }
 
   /// 지금 공개·맨 위로 올리기 — 결제·적용은 instant_pass_flow.dart 한 곳. 성공하면 목록을 다시 읽는다

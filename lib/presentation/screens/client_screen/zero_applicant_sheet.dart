@@ -115,7 +115,8 @@ Future<void> showZeroApplicantSheet(
       ? (urgentOnly ? '가진 긴급 호출 이용권 쓰기' : '맨 위로 올리기 · $price')
       : '시간·급여 고치기';
 
-  await showModalBottomSheet<void>(
+  // 시트는 고른 일만 돌려주고, 그 일(결제 포함)이 끝날 때까지 이 함수가 기다린다 — 호출한 쪽이 끝난 뒤 잔액을 다시 읽는다
+  final act = await showModalBottomSheet<Future<void> Function()>(
     context: context,
     isScrollControlled: true,
     builder: (ctx) => AppSheetFrame(
@@ -147,30 +148,18 @@ Future<void> showZeroApplicantSheet(
           const SizedBox(height: 16),
           AppPrimaryButton(
             label: primaryLabel,
-            onPressed: () {
-              Navigator.pop(ctx);
-              if (!isRaise) {
-                fix();
-              } else if (urgentOnly) {
-                onUseUrgent(job);
-              } else {
-                raise();
-              }
-            },
+            onPressed: () => Navigator.pop<Future<void> Function()>(
+              ctx,
+              !isRaise ? () async => fix() : urgentOnly ? () => onUseUrgent(job) : raise,
+            ),
           ),
           if (isRaise)
             Center(
-              child: AppTextLink('시간·급여 고치기', gray: true, onPressed: () {
-                Navigator.pop(ctx);
-                fix();
-              }),
+              child: AppTextLink('시간·급여 고치기', gray: true, onPressed: () => Navigator.pop<Future<void> Function()>(ctx, () async => fix())),
             ),
           if (canForceRaise)
             Center(
-              child: AppTextLink('그래도 맨 위로 올리기 · $price', gray: true, onPressed: () {
-                Navigator.pop(ctx);
-                raise();
-              }),
+              child: AppTextLink('그래도 맨 위로 올리기 · $price', gray: true, onPressed: () => Navigator.pop<Future<void> Function()>(ctx, raise)),
             ),
           if (isRaise && !urgentOnly) ...[
             const SizedBox(height: 8),
@@ -180,4 +169,5 @@ Future<void> showZeroApplicantSheet(
       ),
     ),
   );
+  if (act != null && context.mounted) await act();
 }
