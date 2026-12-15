@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:iljujob/config/app_theme.dart';
 import 'package:iljujob/presentation/screens/client_screen/applicant_management_screen.dart';
+import 'package:iljujob/presentation/screens/client_screen/instant_pass_flow.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const jobs = [
@@ -78,6 +79,17 @@ const jobs = [
 ];
 
 void main() {
+  test('빈 화면 버튼 말: 예약·공개 중·쓸 일 없음·공고 없음', () {
+    expect(emptyButtonLabel(noJobs: false, action: InstantAction.publishNow), '지금 공개');
+    expect(emptyButtonLabel(noJobs: false, action: InstantAction.raise), '맨 위로 올리기');
+    expect(emptyButtonLabel(noJobs: false, action: null), isNull);
+    expect(emptyButtonLabel(noJobs: true), '공고 올리기');
+    expect(emptyBody(noJobs: false, action: InstantAction.publishNow), contains('지금 공개'));
+    expect(emptyBody(noJobs: false, action: InstantAction.raise), contains('맨 위로'));
+    expect(emptyBody(noJobs: false, action: null), isNot(contains('공개하면')));
+    expect(emptyBody(noJobs: true), contains('공고를 올리면'));
+  });
+
   test('빈 화면 대상 공고: 고른 공고 > 모집 중·지원 0명 중 가장 최근', () {
     JobApplicantGroup g(int id, String st, {int n = 0}) => JobApplicantGroup(
       jobId: id,

@@ -471,6 +471,10 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
         _selectedByJob.clear();
         _selectingJob = null;
       });
+      _emptyJobAsked = null; // 새로고침마다 대상 공고를 다시 읽는다(실패 후 재시도 포함)
+      _jobChoices().then((all) {
+        if (mounted) setState(() => _ownerJobs = all);
+      });
       _reportCount();
       _openAriFromHome(loaded: true);
       _focusJob(loaded: true);
@@ -1231,8 +1235,10 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
   Job? _emptyJob;
   int? _emptyJobAsked;
 
+  List<JobApplicantGroup> _ownerJobs = []; // 내 공고 전체(지원자 0명 공고 포함)
+
   Job? _emptyTarget() {
-    final id = pickEmptyJobId(_groups, _jobId);
+    final id = pickEmptyJobId(_ownerJobs, _jobId);
     if (id == null) return null;
     if (_emptyJobAsked != id) {
       _emptyJobAsked = id;
@@ -1244,16 +1250,12 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
     return _emptyJob?.id == '$id' ? _emptyJob : null;
   }
 
-  String? _emptyLabel() {
-    if (pickEmptyJobId(_groups, _jobId) == null) return '공고 올리기';
+  InstantAction? _emptyPick() {
     final job = _emptyTarget();
-    if (job == null) return null;
-    return switch (pickInstantAction(job)) {
-      InstantAction.publishNow => '지금 공개',
-      InstantAction.raise => '맨 위로 올리기',
-      null => null,
-    };
+    return job == null ? null : pickInstantAction(job);
   }
+
+  bool get _noJobs => _ownerJobs.isEmpty && _groups.isEmpty;
 
   Future<void> _emptyAction() async {
     final job = _emptyTarget();
@@ -1278,9 +1280,10 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
     // 근무 칸은 시범 가게만 — 아닌데 누르면 안내만 뜨고 막혔다
     onWork: AriService.attendanceTab.value ? widget.onGoWork : null,
     onRegulars: _regulars,
-    publishLabel: _emptyLabel(),
+    publishLabel: emptyButtonLabel(noJobs: _noJobs, action: _emptyPick()),
+    emptyText: emptyBody(noJobs: _noJobs, action: _emptyPick()),
     onPublish: _emptyAction,
-    showRegulars: _groups.isNotEmpty,
+    showRegulars: !_noJobs,
     onChat: (e) => _goToChat(e.$1, e.$2),
     onOffer: _offer,
     onMenu: _menu,

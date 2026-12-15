@@ -100,6 +100,27 @@ int? pickEmptyJobId(List<JobApplicantGroup> groups, int? selectedId) {
   return ids.isEmpty ? null : ids.reduce(max);
 }
 
+/// 빈 화면 주 버튼 말. 공고 없음 → 공고 올리기, 아직 못 읽음/쓸 일 없음(action null) → 버튼 없음.
+String? emptyButtonLabel({required bool noJobs, InstantAction? action}) =>
+    noJobs
+        ? '공고 올리기'
+        : switch (action) {
+          InstantAction.publishNow => '지금 공개',
+          InstantAction.raise => '맨 위로 올리기',
+          null => null,
+        };
+
+/// 빈 화면 설명 — 버튼이 하는 일과 같은 말만 쓴다.
+String emptyBody({required bool noJobs, InstantAction? action}) {
+  const ask = '전에 함께 일한 분께 먼저 물어볼 수도 있어요.';
+  if (noJobs) return '공고를 올리면 지원자가 여기 보여요.';
+  return switch (action) {
+    InstantAction.publishNow => '지금 공개하면 바로 보여요.\n$ask',
+    InstantAction.raise => '맨 위로 올리면 더 많이 봐요.\n$ask',
+    null => ask,
+  };
+}
+
 class _TurnBoard extends StatefulWidget {
   final _Turns turns;
   final Future<void> Function() onRefresh;
@@ -109,6 +130,7 @@ class _TurnBoard extends StatefulWidget {
   final String? publishLabel;
   final VoidCallback? onPublish;
   final bool showRegulars;
+  final String emptyText;
   final ValueChanged<_Entry> onChat, onMenu;
   final ValueChanged<_Person> onOffer;
   final Future<DateTime?> Function(ApplicantModel) proposalTime;
@@ -120,6 +142,7 @@ class _TurnBoard extends StatefulWidget {
     this.publishLabel,
     this.onPublish,
     this.showRegulars = true,
+    this.emptyText = '',
     required this.onChat,
     required this.onMenu,
     required this.onOffer,
@@ -170,8 +193,8 @@ class _TurnBoardState extends State<_TurnBoard> {
                   AppCard(
                     title: data.single ? '이 공고엔 아직 지원자가 없어요' : '아직 지원자가 없어요',
                     children: [
-                      const Text(
-                        '바로 공개하면 지금부터 보여요.\n전에 함께 일한 분께 먼저 물어볼 수도 있어요.',
+                      Text(
+                        widget.emptyText,
                         style: AppTextStyles.body2,
                       ),
                       const SizedBox(height: 12),
