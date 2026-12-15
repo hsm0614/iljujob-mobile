@@ -53,7 +53,7 @@ final _reNonDigit = RegExp(r'[^0-9]');
 final _reWhitespace = RegExp(r'\s+');
 
 class _HomeMainScreenState extends State<HomeMainScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final AnimationController _shimmerCtrl = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 1300), // 빛줄기 주기라 토큰 대신 그대로
@@ -203,6 +203,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     ScreenAnalyticsService.instance.logScreenView('worker_home');
     // 알림 권한은 첫 공고 상세 뒤에 묻는다(widget/push_permission.dart).
     _loadGenderHintDismissed();
@@ -243,6 +244,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _shimmerCtrl.dispose();
     _debounce?.cancel();
     _scrollController.dispose();
@@ -1858,10 +1860,20 @@ class _HomeMainScreenState extends State<HomeMainScreen>
   /// 새 테이블 없이 기존 notification_settings(match_alert·push_consent)를 켠다.
   bool? _jobAlertsOn; // null = 아직 모름(버튼 숨김). 저장된 알림 설정을 읽어 정한다
 
-  Future<void> _loadJobAlertsState() async {
-    final st = await NotificationService.fetchSettings();
+  bool _serverAlertsOn = false; // 마지막으로 읽은 서버 설정(앱으로 돌아올 때 OS 권한만 다시 본다)
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _jobAlertsOn != null) _loadJobAlertsState(refetch: false);
+  }
+
+  Future<void> _loadJobAlertsState({bool refetch = true}) async {
+    if (refetch) {
+      final st = await NotificationService.fetchSettings();
+      _serverAlertsOn = st != null && st['match_alert'] == 1 && st['push_consent'] == 1;
+    }
     // 서버 설정이 켜져 있어도 OS 알림 권한이 꺼져 있으면 '꺼짐' — 회색 버튼이 다시 켜는 길이다
-    final on = st != null && st['match_alert'] == 1 && st['push_consent'] == 1 && await isPushAllowed();
+    final on = _serverAlertsOn && await isPushAllowed();
     if (!mounted) return;
     setState(() => _jobAlertsOn = on); // 불러오기 실패도 꺼짐으로 본다
   }
@@ -1874,6 +1886,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
       'pushConsent': true,
     });
     if (!mounted) return;
+    if (ok) _serverAlertsOn = true;
     if (ok && pushOk) setState(() => _jobAlertsOn = true);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
