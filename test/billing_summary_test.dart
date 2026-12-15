@@ -44,7 +44,7 @@ void main() {
     }, () => client);
   });
 
-  testWidgets('passOnly: 바로 공개 1회만 — 무료·구독 줄 없음, 환급 문구 하나', (t) async {
+  testWidgets('passOnly: 바로 공개 이용권 1장만 — 무료·구독 줄 없음, 환급 문구 하나', (t) async {
     SharedPreferences.setMockInitialValues({'accessToken': 't', 'userId': 1});
     final client = MockClient((req) async => http.Response(
       jsonEncode(req.url.path.endsWith('/billing/summary') ? summaryJson : {'active': false}),
@@ -53,7 +53,7 @@ void main() {
     await http.runWithClient(() async {
       await t.pumpWidget(const MaterialApp(home: PlanHubScreen(passOnly: true, initialPick: 'fast')));
       await t.pumpAndSettle();
-      expect(find.text('바로 공개 1회'), findsOneWidget);
+      expect(find.text('바로 공개 이용권 1장'), findsOneWidget);
       expect(find.text('무료'), findsNothing);
       expect(find.text('많이 올리는 사장님'), findsNothing);
       expect(find.text('급하게 구하는 사장님'), findsNothing);

@@ -2,7 +2,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iljujob/data/models/job.dart';
+import 'package:iljujob/presentation/screens/client_screen/applicant_management_screen.dart' show JobApplicantGroup, pickEmptyJobId;
 import 'package:iljujob/presentation/screens/client_screen/instant_pass_flow.dart';
+import 'package:iljujob/presentation/screens/plan_checkout.dart';
+import 'package:iljujob/presentation/screens/worker_screen/home_screen.dart' show canAutoApplyPendingJob;
+import 'package:shared_preferences/shared_preferences.dart';
 
 Job _job({
   String status = 'active',
@@ -47,16 +51,16 @@ void main() {
     () => expect(pickInstantAction(liveJob(), rank: 5), InstantAction.raise),
   );
   test(
-    '공개 중·순위 모름 → 맨 위로',
-    () => expect(pickInstantAction(liveJob()), InstantAction.raise),
+    '공개 중·순위 모름 → 맨 위로 올리기 권하지 않음',
+    () => expect(pickInstantAction(liveJob()), isNull),
   );
   test(
     '공개 중·이미 1위 → 없음',
     () => expect(pickInstantAction(liveJob(), rank: 1), isNull),
   );
   test('고정 중·마감 → 없음', () {
-    expect(pickInstantAction(pinnedJob()), isNull);
-    expect(pickInstantAction(closedJob()), isNull);
+    expect(pickInstantAction(pinnedJob(), rank: 5), isNull);
+    expect(pickInstantAction(closedJob(), rank: 5), isNull);
   });
   test('마감된 예약 공고도 → 없음', () {
     expect(
@@ -71,6 +75,7 @@ void main() {
     expect(
       pickInstantAction(
         _job(expiresAt: DateTime.now().subtract(const Duration(hours: 1))),
+        rank: 5,
       ),
       isNull,
     );
@@ -93,9 +98,11 @@ void main() {
     required List<int> codes,
     bool buy = true,
     int? balance = 1,
+    List<int?> ranks = const [5],
+    bool unlimited = false,
   }) async {
     final calls = <String>[];
-    var r = 0, c = 0;
+    var r = 0, c = 0, k = 0;
     final deps = InstantPassDeps(
       fetchJob: (id) async {
         calls.add('fetch:$id');
@@ -111,6 +118,8 @@ void main() {
         return buy;
       },
       confirm: (_, a, j) async => 'instant',
+      fetchRank: (_) async => ranks[(k++).clamp(0, ranks.length - 1)],
+      isUnlimited: () async => unlimited,
     );
     late BuildContext ctx;
     await t.pumpWidget(
@@ -134,7 +143,9 @@ void main() {
       deps: deps,
     ).then((v) => ok = v);
     await t.pumpAndSettle();
-    final sheet = find.text('이용권 1장은 그대로 남아 있어요').evaluate().isNotEmpty;
+    final sheet =
+        find.text('이용권 1장은 그대로 남아 있어요').evaluate().isNotEmpty ||
+        find.text('이용권 확인이 늦어지고 있어요').evaluate().isNotEmpty;
     final noPassText =
         find
             .byWidgetPredicate(
@@ -232,5 +243,70 @@ void main() {
     expect(res.leftoverSheet, isTrue);
     expect(res.noPassText, isTrue);
     expect(res.calls.where((e) => e == 'purchase').length, 1);
+  });
+
+  testWidgets('구매 뒤 순위를 다시 읽어 1위면 적용하지 않는다', (t) async {
+    final res = await run(
+      t,
+      start: liveJob(),
+      reads: [liveJob()],
+      codes: [402, 200],
+      ranks: [5, 1], // 눌렀을 때 · 구매 뒤
+    );
+    expect(res.ok, isFalse);
+    expect(res.calls.where((e) => e.startsWith('apply')).length, 1); // 첫 시도(402)만
+    expect(find.text('이미 맨 위에 있어요. 이용권은 그대로 있어요'), findsOneWidget);
+  });
+
+  testWidgets('무제한 구독자는 이용권이 없다는 답(402)에도 구매 화면을 열지 않는다', (t) async {
+    final res = await run(
+      t,
+      start: liveJob(),
+      reads: [liveJob()],
+      codes: [402],
+      unlimited: true,
+    );
+    expect(res.ok, isFalse);
+    expect(res.calls.contains('purchase'), isFalse);
+  });
+
+  test('canAutoApplyPendingJob: 마감·삭제·기한 지난 공고는 자동 지원 안 함', () {
+    final now = DateTime.now();
+    expect(canAutoApplyPendingJob(liveJob(), now), isTrue);
+    expect(canAutoApplyPendingJob(closedJob(), now), isFalse);
+    expect(canAutoApplyPendingJob(_job(status: 'deleted'), now), isFalse);
+    expect(
+      canAutoApplyPendingJob(_job(expiresAt: now.subtract(const Duration(hours: 1))), now),
+      isFalse,
+    );
+  });
+
+  test('pickEmptyJobId: 고른 공고가 목록에 없으면 null(다른 공고로 바꾸지 않는다)', () {
+    final g = [
+      JobApplicantGroup(jobId: 1, jobTitle: 'a', jobStatus: 'active', applicants: []),
+      JobApplicantGroup(jobId: 9, jobTitle: 'b', jobStatus: 'active', applicants: []),
+    ];
+    expect(pickEmptyJobId(g, 1), 1);
+    expect(pickEmptyJobId(g, 5), isNull);
+    expect(pickEmptyJobId(g, null), 9);
+  });
+
+  test('결제 확인 중: 같은 상품만 30분 동안 막는다', () {
+    final at = DateTime(2026, 12, 15, 10);
+    expect(isPendingPurchaseLive('pass', 'pass', at, at.add(const Duration(minutes: 5))), isTrue);
+    expect(isPendingPurchaseLive('pass', 'sub_fast', at, at.add(const Duration(minutes: 5))), isFalse);
+    expect(isPendingPurchaseLive('pass', 'pass', at, at.add(const Duration(minutes: 31))), isFalse);
+  });
+
+  test('PlanCheckout.isPending: 상태가 화면 밖에 남아 있다', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues({});
+    expect(PlanCheckout.isPending('pass'), isFalse);
+    PlanCheckout.pending.value = (id: 'pass', at: DateTime.now().toUtc());
+    expect(PlanCheckout.isPending('pass'), isTrue);
+    await PlanCheckout.clearPending('other');
+    expect(PlanCheckout.isPending('pass'), isTrue);
+    await PlanCheckout.clearPending('pass');
+    expect(PlanCheckout.isPending('pass'), isFalse);
   });
 }

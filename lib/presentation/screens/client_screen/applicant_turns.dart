@@ -91,8 +91,11 @@ class _Turns {
 }
 
 /// 지원자 빈 화면 버튼의 대상 공고: 하나 보는 중이면 그 공고, 모든 공고면 모집 중·지원 0명 중 가장 최근(id 큰 것).
+/// 고른 공고가 있으면 전체 공고 목록에 실제로 있을 때만 그 공고. 없으면 null(다른 공고로 바꾸지 않는다).
 int? pickEmptyJobId(List<JobApplicantGroup> groups, int? selectedId) {
-  if (selectedId != null) return selectedId;
+  if (selectedId != null) {
+    return groups.any((g) => g.jobId == selectedId) ? selectedId : null;
+  }
   final ids = [
     for (final g in groups)
       if (g.jobStatus == 'active' && g.activeApplicants.isEmpty) g.jobId,
@@ -120,7 +123,7 @@ String emptyBody({required bool? noJobs, InstantAction? action}) {
   if (noJobs) return '공고를 올리면 지원자가 여기 보여요.';
   return switch (action) {
     InstantAction.publishNow => '지금 공개하면 바로 보여요.\n$ask',
-    InstantAction.raise => '맨 위로 올리면 더 많이 봐요.\n$ask',
+    InstantAction.raise => '맨 위로 올리면 목록 위쪽에 보여요.\n$ask',
     null => ask,
   };
 }

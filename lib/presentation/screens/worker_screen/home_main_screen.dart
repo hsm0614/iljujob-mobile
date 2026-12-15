@@ -2024,8 +2024,8 @@ class _HomeMainScreenState extends State<HomeMainScreen>
       icon: hasQuery ? Icons.search_off_rounded : Icons.work_outline_rounded,
       title: title,
       message: message,
-      // 전국 빈 화면의 파란 버튼은 알림 켜기 — 이미 켜져 있으면(또는 아직 모르면) 없앤다
-      actionLabel: !hasQuery && _scope == 'nationwide' && _jobAlertsOn != false ? null : action,
+      // 전국 빈 화면의 파란 버튼은 알림 켜기 — 이미 켜져 있으면(또는 아직 모르면·비회원이면) 없앤다
+      actionLabel: !hasQuery && _scope == 'nationwide' && (_isGuest || _jobAlertsOn != false) ? null : action,
       onAction: onAction,
     );
     if (hasQuery || _isGuest || _jobAlertsOn != false || (noLocation && _isNearScope) || _scope == 'nationwide') return empty;

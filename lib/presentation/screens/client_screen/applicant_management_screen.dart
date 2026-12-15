@@ -1242,14 +1242,24 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
   List<JobApplicantGroup>? _ownerJobs; // null = 아직 모름(읽는 중·실패)
   bool _jobsFailed = false; // 내 공고 전체(지원자 0명 공고 포함)
 
+  int? _emptyRank; // 대상 공고의 근처 순위(홈과 같은 노출 API). 모르면 null → 맨 위로 올리기 버튼 없음
+
   Job? _emptyTarget() {
-    final id = pickEmptyJobId(_ownerJobs ?? _groups, _jobId);
+    // 고른 공고가 있으면 전체 공고 목록(_ownerJobs)에서 찾는다 — 없거나 목록을 아직 모르면 대상 없음(다른 공고로 바꾸지 않는다)
+    final id = _jobId != null && _ownerJobs == null ? null : pickEmptyJobId(_ownerJobs ?? _groups, _jobId);
     if (id == null) return null;
     if (_emptyJobAsked != id) {
       _emptyJobAsked = id;
       _emptyJob = null;
-      JobService.fetchJobById('$id').then((j) {
-        if (mounted && _emptyJobAsked == id) setState(() => _emptyJob = j);
+      _emptyRank = null;
+      JobService.fetchJobById('$id').then((j) async {
+        final rank = await fetchJobRank(id);
+        if (mounted && _emptyJobAsked == id) {
+          setState(() {
+            _emptyJob = j;
+            _emptyRank = rank;
+          });
+        }
       }).catchError((_) {});
     }
     return _emptyJob?.id == '$id' ? _emptyJob : null;
@@ -1257,7 +1267,7 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
 
   InstantAction? _emptyPick() {
     final job = _emptyTarget();
-    return job == null ? null : pickInstantAction(job);
+    return job == null ? null : pickInstantAction(job, rank: _emptyRank);
   }
 
   bool? get _noJobs =>
@@ -1269,7 +1279,7 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
       Navigator.pushNamed(context, '/post_job');
       return;
     }
-    final done = await runInstantPass(context, job, source: 'applicants_empty');
+    final done = await runInstantPass(context, job, source: 'applicants_empty', rank: _emptyRank);
     if (done && mounted) {
       _emptyJobAsked = null;
       _fetch();

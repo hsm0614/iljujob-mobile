@@ -100,24 +100,23 @@ class _HomeScreenState extends State<HomeScreen> {
     final prefs = await SharedPreferences.getInstance();
     final id = prefs.getString(JobDetailScreen.pendingApplyJobKey);
     if (id == null) return;
-    if (await _tryOpenPendingJob(id)) {
-      await prefs.remove(JobDetailScreen.pendingApplyJobKey); // push 뒤에 지운다
-    } else {
-      await prefs.remove(JobDetailScreen.pendingApplyJobKey);
-      _showPendingOpenFailed(id);
-    }
+    final opened = await _tryOpenPendingJob(id);
+    if (opened == null) return; // 화면이 먼저 닫혔다 — 상세를 열지 못했으니 기록을 남겨 다음에 다시 연다
+    await prefs.remove(JobDetailScreen.pendingApplyJobKey); // 상세를 열었거나 공고를 읽지 못했을 때만 지운다
+    if (!opened) _showPendingOpenFailed(id);
   }
 
-  /// 공고를 불러와 상세를 연다. 마감·삭제 공고는 자동 지원 없이 마감 표시만. 실패하면 false.
-  Future<bool> _tryOpenPendingJob(String id) async {
+  /// 공고를 불러와 상세를 연다. 마감·삭제·기한 지난 공고는 자동 지원 없이 마감 표시만.
+  /// true = 상세를 열었다 · false = 공고를 읽지 못했다 · null = 읽는 동안 화면이 닫혀 열지 못했다
+  Future<bool?> _tryOpenPendingJob(String id) async {
     final Job job;
     try {
       job = await JobService.fetchJobById(id);
     } catch (_) {
       return false;
     }
-    if (!mounted) return true;
-    final auto = job.status != 'closed' && job.status != 'deleted';
+    if (!mounted) return null;
+    final auto = canAutoApplyPendingJob(job, DateTime.now());
     ScreenAnalyticsService.instance.logEvent('pending_apply_opened',
         params: {'job_id': id, 'auto': auto});
     Navigator.push(
@@ -137,7 +136,7 @@ class _HomeScreenState extends State<HomeScreen> {
       action: SnackBarAction(
         label: '다시 열기',
         onPressed: () async {
-          if (!await _tryOpenPendingJob(id)) _showPendingOpenFailed(id);
+          if (await _tryOpenPendingJob(id) == false) _showPendingOpenFailed(id);
         },
       ),
     ));
@@ -508,3 +507,9 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 }
+
+/// 가입 뒤 돌아온 공고를 자동 지원해도 되나 — 마감·삭제됐거나 마감 시각이 지났으면 안 된다
+bool canAutoApplyPendingJob(Job job, DateTime now) =>
+    job.status != 'closed' &&
+    job.status != 'deleted' &&
+    (job.expiresAt == null || job.expiresAt!.toUtc().isAfter(now.toUtc()));

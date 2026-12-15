@@ -139,7 +139,7 @@ Future<void> showZeroApplicantSheet(
           const SizedBox(height: 16),
           Text(
             isRaise
-                ? '목록 위쪽으로 올리면 더 많은 알바생이 봐요.'
+                ? '목록 위쪽으로 올리면 위쪽에 보여요.'
                 : atTop
                 ? '조건을 살펴보세요. 시간이나 급여가 맞지 않을 수 있어요.'
                 : '시간이나 급여가 맞지 않을 수 있어요.',

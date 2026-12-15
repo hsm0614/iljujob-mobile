@@ -26,6 +26,13 @@ import 'potrone_screen.dart';
 enum CheckoutResult { success, cancel, fail, pending }
 
 const _pendingKey = 'pending_portone_payments';
+const _pendingProductKey = 'pending_purchase_product'; // {id, at} — 결제 확인 중인 상품. 화면을 닫아도 남는다
+const pendingPurchaseTtl = Duration(minutes: 30);
+const pendingPurchaseLabel = '결제 확인 중이에요';
+
+/// 결제는 됐는데 서버 확인이 늦어지는 상품. 같은 상품은 확정될 때까지 다시 사지 못한다.
+bool isPendingPurchaseLive(String? productId, String? id, DateTime? at, DateTime now) =>
+    productId != null && id == productId && at != null && now.difference(at) < pendingPurchaseTtl;
 const notPaidYetMessage = "결제 확인이 늦어지고 있어요. 잠시 뒤 '내 이용권·구독'에서 다시 확인해 주세요";
 
 /// 이용권(소모성) 상품 — 옛 앱에서 산 묶음·7일권·긴급도 거래가 남아 있으면 검증·지급한다
@@ -74,6 +81,41 @@ class PlanCheckout {
   /// 지금 결제창을 띄워 결과를 기다리는 쪽
   static PlanCheckout? _active;
 
+  /// 결제 확인 중인 상품(앱 전체 공유). 화면이 바뀌어도 유지되고 SharedPreferences에도 남는다.
+  static final ValueNotifier<({String id, DateTime at})?> pending = ValueNotifier(null);
+
+  /// 이 상품이 지금 결제 확인 중인가(30분 지나면 풀린다)
+  static bool isPending(String productId) {
+    final v = pending.value;
+    return isPendingPurchaseLive(productId, v?.id, v?.at, DateTime.now());
+  }
+
+  static Future<void> loadPending() async {
+    try {
+      final raw = (await SharedPreferences.getInstance()).getString(_pendingProductKey);
+      if (raw == null) return;
+      final m = jsonDecode(raw) as Map;
+      final at = DateTime.tryParse('${m['at']}');
+      if (at == null || DateTime.now().toUtc().difference(at.toUtc()) >= pendingPurchaseTtl) {
+        return clearPending();
+      }
+      pending.value = (id: '${m['id']}', at: at.toUtc());
+    } catch (_) {}
+  }
+
+  static Future<void> _setPending(String productId) async {
+    final at = DateTime.now().toUtc();
+    pending.value = (id: productId, at: at);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_pendingProductKey, jsonEncode({'id': productId, 'at': at.toIso8601String()}));
+  }
+
+  static Future<void> clearPending([String? productId]) async {
+    if (productId != null && pending.value?.id != productId) return;
+    pending.value = null;
+    await (await SharedPreferences.getInstance()).remove(_pendingProductKey);
+  }
+
   Completer<CheckoutResult>? _waiting;
   String? _waitingStoreId;
   String? _failMessage;
@@ -91,7 +133,7 @@ class PlanCheckout {
     if (_globalSub == null && Platform.isIOS) {
       _globalSub = iap.purchaseStream.listen(_onPurchases, onError: (_) {});
     }
-    retryPendingPortOne();
+    loadPending().then((_) => retryPendingPortOne());
   }
 
   /// 시트·화면이 열릴 때 — 결과 받을 곳 등록 + 늦은 PortOne 결제 다시 확인
@@ -150,6 +192,7 @@ class PlanCheckout {
         }
       }
       await prefs.setStringList(_pendingKey, keep);
+      if (keep.isEmpty) await clearPending(); // 지급됐거나 서버가 거절했거나 3일이 지났다 — 더는 기다리는 결제가 없다
       if (recovered) _notifyRecovered(pass: passRecovered);
     } finally {
       _retrying = false;
@@ -217,6 +260,7 @@ class PlanCheckout {
   /// 결제하고 지급까지 끝나면 success. 오류는 여기서 시트로 알린다.
   Future<CheckoutResult> buy(BuildContext context, PlanProduct product) async {
     if (busy) return CheckoutResult.cancel;
+    if (isPending(product.id)) return CheckoutResult.pending; // 이전 결제 확인이 끝나기 전엔 같은 상품을 다시 사지 않는다
     _attemptId = const Uuid().v4();
     _product = product;
     _failMessage = null;
@@ -261,6 +305,11 @@ class PlanCheckout {
           title: _failTitle ?? '진행하지 못했어요',
           message: _failMessage ?? '결제를 마치지 못했어요. 잠시 뒤 다시 시도해 주세요.',
         );
+      }
+      if (r == CheckoutResult.pending) {
+        await _setPending(product.id);
+      } else {
+        await clearPending(product.id);
       }
       return _finish(r, reason: r == CheckoutResult.fail ? _failMessage : null);
     } catch (e) {

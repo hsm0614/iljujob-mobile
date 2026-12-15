@@ -4461,6 +4461,10 @@ class _PublishSheetState extends State<_PublishSheet> {
   /// 시트 안에서 결제 → 지급 확인 뒤 [then]으로 바로 올린다. 취소·실패면 시트에 그대로 남아 다른 방법을 고를 수 있다.
   Future<void> _pay(PlanProduct p, VoidCallback then) async {
     if (_paying) return;
+    if (PlanCheckout.isPending(p.id)) {
+      await showAppSheet(context, title: pendingPurchaseLabel, message: notPaidYetMessage);
+      return;
+    }
     setState(() => _paying = true);
     widget.track('job_post_payment_start', {'product': p.id, 'state': _state});
     final r = await _checkout.buy(context, p);

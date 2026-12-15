@@ -52,7 +52,6 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
     source: widget.source ?? 'plan_hub',
     onRecovered: () {
       _refresh();
-      if (mounted) setState(() => _pendingConfirm = false);
       _toast('결제를 다시 확인해 지급했어요.');
     },
     onPassRecovered: () {
@@ -66,7 +65,11 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
   ({String name, String value})? _lastPaid; // 최근 결제 한 줄, 없으면 줄 숨김
   bool _loading = true;
   bool _paying = false;
-  bool _pendingConfirm = false; // 결제는 됐는데 확인이 늦어지는 중 — 풀릴 때까지 다시 결제하지 않는다
+  // 결제는 됐는데 확인이 늦어지는 중 — 풀릴 때까지 같은 상품을 다시 결제하지 않는다(화면을 나갔다 와도 유지)
+  bool get _pendingConfirm => _picked != null && PlanCheckout.isPending(_picked!.id);
+  void _onPendingChanged() {
+    if (mounted) setState(() {});
+  }
   bool _bought = false;
   bool _viewTracked = false;
   late String _pick = widget.passOnly ? 'pass' : widget.initialPick ?? 'pass';
@@ -76,6 +79,7 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
   @override
   void initState() {
     super.initState();
+    PlanCheckout.pending.addListener(_onPendingChanged);
     _checkout.start();
     _refresh();
   }
@@ -86,6 +90,7 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
       'plan_hub_close',
       properties: {'source': _source, 'reason': _bought ? 'purchased' : 'back'},
     );
+    PlanCheckout.pending.removeListener(_onPendingChanged);
     _checkout.dispose();
     super.dispose();
   }
@@ -136,7 +141,6 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
     if (r != CheckoutResult.success) {
       setState(() {
         _paying = false;
-        if (r == CheckoutResult.pending) _pendingConfirm = true;
       });
       // 서버가 다른 구독을 늘려 준 경우(conflict) 등 — 지금 상태를 다시 읽는다
       if (r == CheckoutResult.fail) _refresh();
@@ -327,7 +331,7 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
     final fast = s.subscriptionFor('fast');
     return TossCard(title: '상품', children: [
       _ProductRow(
-        title: '바로 공개 1회',
+        title: '바로 공개 이용권 1장',
         sub: '지금 바로 공개 · 최대 3일 맨 위 · 근무일까지(최대 7일) 노출\n$kPassRefundLine',
         price: _checkout.priceLabel(s.pass),
         selected: _pick == 'pass',
@@ -414,7 +418,7 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
         const SizedBox(height: 8),
         AppPrimaryButton(
           label: _pendingConfirm
-              ? '결제 확인 중이에요'
+              ? pendingPurchaseLabel
               : extend ? '$price 결제하고 30일 연장' : p.isSubscription ? '월 $price 구독하기' : '$price 결제하기',
           loading: _paying,
           onPressed: _pendingConfirm ? null : _buy,

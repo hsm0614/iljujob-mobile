@@ -28,11 +28,12 @@ bool _isOpen(Job j) =>
     (j.expiresAt == null ||
         j.expiresAt!.toUtc().isAfter(DateTime.now().toUtc()));
 
-/// 지금 이 공고에 쓸 수 있는 일. 예약 → 지금 공개, 공개 중·미고정·1위 아님 → 맨 위로, 그 밖은 null.
+/// 지금 이 공고에 쓸 수 있는 일. 예약 → 지금 공개, 공개 중·미고정·순위를 알고 1위 아님 → 맨 위로, 그 밖은 null.
+/// 순위를 모르면 맨 위로 올리기는 권하지 않는다.
 InstantAction? pickInstantAction(Job job, {int? rank}) {
   if (!_isOpen(job)) return null;
   if (isJobReserved(job)) return InstantAction.publishNow;
-  if (isJobPinned(job) || rank == 1) return null;
+  if (isJobPinned(job) || rank == null || rank == 1) return null;
   return InstantAction.raise;
 }
 
@@ -40,6 +41,7 @@ String _idleMessage(Job job, int? rank) {
   if (!_isOpen(job)) return '이미 마감된 공고예요';
   if (isJobPinned(job)) return '이미 맨 위에 고정된 공고예요';
   if (rank == 1) return '이미 맨 위에 있는 공고예요';
+  if (rank == null) return '지금 순위를 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요';
   return '지금은 쓸 수 없는 공고예요';
 }
 
@@ -58,7 +60,15 @@ class InstantPassDeps {
     this.fetchBalance = _fetchBalance,
     this.openPurchase = _openPurchase,
     this.confirm = _confirm,
+    this.fetchRank = fetchJobRank,
+    this.isUnlimited = _fetchIsUnlimited,
   });
+
+  /// 내 공고의 지금 근처 순위(홈과 같은 노출 API). 모르면 null
+  final Future<int?> Function(int jobId) fetchRank;
+
+  /// 무제한 구독(plan pro/fast)인가 — 맞으면 구매 화면 없이 구독 혜택으로 올린다. 모르면 false
+  final Future<bool> Function() isUnlimited;
 
   final Future<Job> Function(String jobId) fetchJob;
 
@@ -83,6 +93,36 @@ class InstantPassDeps {
     Job job,
   )
   confirm;
+}
+
+/// 내 공고의 지금 근처 순위 — 홈 '내 공고 노출'과 같은 API. 모르면 null.
+Future<int?> fetchJobRank(int jobId) async {
+  try {
+    final res = await AuthenticatedHttpClient.get(
+      Uri.parse('$baseUrl/api/job/my-exposure'),
+    );
+    if (res.statusCode != 200) return null;
+    for (final m in (jsonDecode(res.body)['items'] as List? ?? const []).whereType<Map>()) {
+      if ((m['jobId'] as num?)?.toInt() == jobId) return (m['rank'] as num?)?.toInt();
+    }
+  } catch (_) {}
+  return null;
+}
+
+bool _unlimitedOf(SubscriptionStatus sub) =>
+    sub.active &&
+    (sub.plan == 'fast' ||
+        (sub.plan == 'pro' &&
+            (sub.entitlementVersion == 'v3' ||
+                sub.entitlementVersion == null ||
+                sub.entitlementVersion == 'legacy_v1')));
+
+Future<bool> _fetchIsUnlimited() async {
+  try {
+    return _unlimitedOf(await AiApi(baseUrl).fetchMySubscription());
+  } catch (_) {
+    return false;
+  }
 }
 
 Future<Job> _fetchJob(String id) => JobService.fetchJobById(id);
@@ -148,14 +188,17 @@ Future<String?> _confirm(
 ) async {
   if (action == InstantAction.publishNow) {
     if (job.isPaid) return 'instant'; // 유료 예약 공고는 이용권 없이 공개
-    return _confirmPublishNow(context);
+    return _confirmPublishNow(context, job);
   }
+  final unlimited = await _fetchIsUnlimited();
+  if (!context.mounted) return null;
   final ok = await showAppSheet(
     context,
     title: '맨 위로 올릴까요?',
-    message: '30km 안 알바생 목록 맨 위에 최대 3일 · 근무일까지 최대 7일 노출돼요.\n$kPassRefundLine',
+    message:
+        '「${job.title}」\n30km 안 알바생 목록 맨 위에 최대 3일 · 근무일까지 최대 7일 노출돼요.${unlimited ? '' : '\n$kPassRefundLine'}',
     child: Text(
-      '바로 공개 이용권 1장(8,900원)을 써요',
+      unlimited ? '구독 혜택으로 올려요' : '바로 공개 이용권 1장(8,900원)을 써요',
       style: AppTextStyles.body2.copyWith(color: AppColors.textTertiary),
     ),
     cancelLabel: '취소',
@@ -199,16 +242,26 @@ Future<bool> runInstantPass(
     return false;
   }
   if (!context.mounted) return false;
+  // 순위는 누른 순간 다시 읽는다(목록 값이 낡았거나 아예 없을 수 있다). 읽지 못하면 넘겨받은 값을 쓴다
+  rank = await deps.fetchRank(jobId) ?? rank;
+  if (!context.mounted) return false;
   final action = pickInstantAction(fresh, rank: rank);
   if (action == null) {
     _toast(context, _idleMessage(fresh, rank));
     return false;
   }
+  final unlimited = action == InstantAction.raise && await deps.isUnlimited();
+  if (!context.mounted) return false;
   final passType = await deps.confirm(context, action, fresh);
   if (passType == null || !context.mounted) return false;
 
   final code = await deps.apply(action, jobId, passType, fresh.isPaid);
   if (code == 200) return _done(context, job, source, action);
+  if (code == 402 && unlimited) {
+    // 구독 혜택으로 올리는 사람은 구매 화면으로 보내지 않는다
+    _toast(context, '구독 혜택을 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+    return false;
+  }
   if (code == 402) {
     final bought = await deps.openPurchase(context, source);
     if (bought != true || !context.mounted) return false;
@@ -240,7 +293,19 @@ Future<bool> _applyOwnedPass(
   InstantAction? action;
   try {
     final again = await deps.fetchJob(job.id.toString());
-    action = pickInstantAction(again, rank: rank);
+    // 결제하는 사이 순위가 바뀌었을 수 있다 — 적용 직전에 다시 읽는다. 이미 1위·고정이면 쓰지 않는다
+    final nowRank = await deps.fetchRank(jobId);
+    action = pickInstantAction(again, rank: nowRank);
+    if (action == null && !isJobReserved(again) && _isOpen(again)) {
+      if (!context.mounted) return false;
+      _toast(
+        context,
+        nowRank == 1 || isJobPinned(again)
+            ? '이미 맨 위에 있어요. 이용권은 그대로 있어요'
+            : '지금 순위를 확인하지 못했어요. 이용권은 그대로 있어요',
+      );
+      return false;
+    }
     if (action != null) {
       code = await deps.apply(action, jobId, 'instant', again.isPaid);
     }
@@ -304,7 +369,7 @@ Future<bool> _explainFailure(
   }
   final retry = await showAppSheet(
     context,
-    title: '이용권 1장은 그대로 남아 있어요',
+    title: code == 402 ? '이용권 확인이 늦어지고 있어요' : '이용권 1장은 그대로 남아 있어요',
     message: switch (code) {
       0 => why,
       402 => '이용권이 없어요. 남은 이용권을 다시 확인해 주세요.',
@@ -330,14 +395,14 @@ bool _done(BuildContext context, Job job, String source, InstantAction action) {
       context,
       action == InstantAction.publishNow
           ? '지금 공개했어요'
-          : '맨 위로 올렸어요. 3일 동안 위쪽에 보여요.',
+          : '맨 위로 올렸어요. 최대 3일 동안 위쪽에 보여요.',
     );
   }
   return true;
 }
 
 /// 무료 예약 공고 '지금 공개' 확인 시트. 구독 혜택·이용권·7일권 중 쓸 것을 돌려준다(취소하면 null).
-Future<String?> _confirmPublishNow(BuildContext context) async {
+Future<String?> _confirmPublishNow(BuildContext context, Job job) async {
   // v3는 결제기간 제공량, 구버전은 기존 지급 이용권을 따로 사용한다.
   final SubscriptionStatus sub;
   try {
@@ -347,13 +412,7 @@ Future<String?> _confirmPublishNow(BuildContext context) async {
     return null;
   }
   if (!context.mounted) return null;
-  final isUnlimited =
-      sub.active &&
-      (sub.plan == 'fast' ||
-          (sub.plan == 'pro' &&
-              (sub.entitlementVersion == 'v3' ||
-                  sub.entitlementVersion == null ||
-                  sub.entitlementVersion == 'legacy_v1')));
+  final isUnlimited = _unlimitedOf(sub);
   final v3Available =
       sub.active &&
       sub.entitlementVersion == 'v3' &&
@@ -403,7 +462,7 @@ Future<String?> _confirmPublishNow(BuildContext context) async {
   final ok = await showAppSheet(
     context,
     title: '지금 공개할까요?',
-    message: '12시간 기다리지 않고 지금 바로 공개해요.',
+    message: '「${job.title}」\n12시간 기다리지 않고 지금 바로 공개해요.',
     cancelLabel: '취소',
     confirmLabel: '지금 공개',
     child:
