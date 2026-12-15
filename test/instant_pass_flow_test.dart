@@ -85,7 +85,8 @@ void main() {
   );
 
   // ── runInstantPass: 결제→적용 행동 ──
-  Future<({bool ok, List<String> calls, bool leftoverSheet})> run(
+  Future<({bool ok, List<String> calls, bool leftoverSheet, bool noPassText})>
+  run(
     WidgetTester t, {
     required Job start,
     required List<Job> reads,
@@ -134,12 +135,14 @@ void main() {
     ).then((v) => ok = v);
     await t.pumpAndSettle();
     final sheet = find.text('이용권 1장은 그대로 남아 있어요').evaluate().isNotEmpty;
+    final noPassText =
+        find.text('이용권이 없어요. 남은 이용권을 다시 확인해 주세요.').evaluate().isNotEmpty;
     if (sheet) {
       await t.tap(find.text('나중에 쓸게요'));
       await t.pumpAndSettle();
     }
     await f;
-    return (ok: ok, calls: calls, leftoverSheet: sheet);
+    return (ok: ok, calls: calls, leftoverSheet: sheet, noPassText: noPassText);
   }
 
   testWidgets('402 → 구매 → 같은 공고 다시 읽기 → 적용 정확히 한 번(결제 중 공개돼 맨 위로)', (t) async {
@@ -208,5 +211,17 @@ void main() {
     expect(res.calls.where((e) => e == 'purchase').length, 1);
     expect(res.leftoverSheet, isTrue);
     expect(res.ok, isFalse);
+  });
+
+  testWidgets('산 뒤 적용이 402 → 상태가 바뀌었다고 하지 않고 이용권 확인 안내', (t) async {
+    final res = await run(
+      t,
+      start: liveJob(),
+      reads: [liveJob()],
+      codes: [402, 402],
+    );
+    expect(res.leftoverSheet, isTrue);
+    expect(res.noPassText, isTrue);
+    expect(res.calls.where((e) => e == 'purchase').length, 1);
   });
 }
