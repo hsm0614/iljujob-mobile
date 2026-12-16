@@ -268,13 +268,17 @@ int? asInt(dynamic v) {
 // 알바생 '네, 가능해요' — 사장님 입력창 위 [제안하기] 권유(12-16 시안 owner-home-chat-final)
 // ─────────────────────────────────────────────
 
-// '가능하지 않아요'·'네, 취소할게요'·'안 될 것 같아요'도 아니다(12-16 사용성 검사)
-final _notYes = RegExp(r'불가능|가능(한가|할까|하신가|하세)|안\s*[돼되될]|않|취소|어려[워울운]|못|힘들');
+// '가능하지 않아요'·'네, 취소할게요'·'안 될 것 같아요'·'안 갈게요'도 아니다(12-16 사용성 검사·출시 전 검사)
+final _notYes = RegExp(r'불가능|가능(한가|할까|하신가|하세)|안\s*[돼되될갈가할해와올]|않|취소|어려[워울운]|못|힘들');
 final _yes = RegExp(r'가능|할게요|갈게요|좋아요|괜찮|(^|\s)(네|넵|예)(?=[\s,.!~]|$)');
 
 /// 알바생 말이 '할 수 있어요'로 들리나. 부정어·되묻는 말이 섞이면 아니다
 // ponytail: 정규식 짐작 — 놓치거나 잘못 띄우는 말이 쌓이면 서버 AI 판정으로
 bool looksLikeYes(String text) {
   final t = text.trim();
-  return t.isNotEmpty && !_notYes.hasMatch(t) && _yes.hasMatch(t);
+  if (t.isEmpty || _notYes.hasMatch(t)) return false;
+  // '시급 인상 가능해요?'처럼 물음표로 끝난 문장은 되묻는 말 — '네, 가능합니다. 몇 시까지 가면 될까요?'는 앞 문장이 답이라 맞다
+  return t
+      .split(RegExp(r'(?<=[.!?？\n])'))
+      .any((s) => _yes.hasMatch(s) && !RegExp(r'[?？]\s*$').hasMatch(s));
 }

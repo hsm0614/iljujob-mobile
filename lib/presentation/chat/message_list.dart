@@ -384,6 +384,15 @@ String proposalTotalText(List<WorkConfirmation> open) {
   return open.length > 1 ? '${open.length}일 총 $total원' : '총 $total원';
 }
 
+/// 수락 완료 화면의 급여 칸 — 약속 단위 그대로('시급 20,000원 · 총 160,000원', '월급 2,500,000원').
+/// 금액 크기로 단위를 짐작하면 시급 2만 원이 '일급 2만 원', 월급이 '일급'으로 보였다(12-16 출시 전 검사)
+(String, String) acceptedPayFact(List<WorkConfirmation> days) {
+  final c = days.first;
+  final unit = c.payUnit;
+  final total = unit == '시급' || days.length > 1 ? proposalTotalText(days) : '';
+  return (unit, '${NumberFormat('#,###').format(c.hourlyWage)}원${total.isEmpty ? '' : ' · $total'}');
+}
+
 /// 한 줄 요약 카드. 누르면 근무 카드 전체를 시트로 연다.
 /// 알바생에게 답할 제안이 있으면 총액과 [어려워요][할게요](여러 날은 [모두 할게요])를 카드에서 바로 — 한 번에 답하게(12-06 대표)
 class PinnedWorkCard extends StatelessWidget {
@@ -1039,4 +1048,4 @@ class _AriFoldState extends State<_AriFold> {
 }
 
 /// [할게요] 아래 한 줄 — 감점 안내는 지원할 때가 아니라 수락하는 자리에서(12-06 대표 결정)
-const _cancelNote = '[어려워요]를 눌러도 감점은 없어요 · 수락 뒤 취소하면 −3점';
+const _cancelNote = '[어려워요]를 눌러도 감점은 없어요 · 수락 뒤 취소하면 매너 −3점·활동 −15점'; // 근무 카드와 같은 말

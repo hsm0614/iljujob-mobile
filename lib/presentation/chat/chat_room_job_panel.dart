@@ -14,7 +14,7 @@ import 'package:iljujob/config/app_theme.dart';
 import 'chat_room_helpers.dart';
 import '../../data/services/work_confirmation_service.dart';
 import 'package:iljujob/widget/app_ui.dart' show AppPrimaryButton;
-import 'package:iljujob/widget/app_kit.dart' show AppGrayButton, AppHeadPill;
+import 'package:iljujob/widget/app_kit.dart' show AppGrayButton, AppHeadPill, AppTextLink;
 
 /// 확정된 여러 근무 중 오늘 이후 첫날. 날짜가 없는 옛 응답은 기존 문구를 쓴다.
 WorkConfirmation? nextAcceptedWork(
@@ -422,6 +422,18 @@ extension on ChatRoomJobPanel {
               ],
             ),
           ),
+          // 오른쪽 버튼이 [근무 끝났어요]·[근무 칸]·[마감 안내]·[근무 제안]으로 바뀌어도 근무 시트(출근 확인·노쇼 신고·계약서)는
+          // 늘 열 수 있게 — 끝 시각이 지나 [근무 보기]가 빠지면 출근 확인·노쇼 신고·계약서 길이 없었다(12-16 출시 전 검사)
+          if (onOpenWork != null && action?.$2 != onOpenWork)
+            Align(
+              alignment: Alignment.centerRight,
+              child: AppTextLink(
+                workConfirmations.any((c) => c.contractStatus == 'signed' || c.contractStatus == 'client_signed')
+                    ? '근무·계약서 보기'
+                    : '근무 보기',
+                onPressed: onOpenWork,
+              ),
+            ),
           if (schedule case final s?) ...[
             const SizedBox(height: 8),
             Text(scheduleSummaryLine(s), style: AppTextStyles.body2.copyWith(color: AppColors.textPrimary)),

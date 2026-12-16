@@ -12,8 +12,10 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../config/app_theme.dart';
 import '../../config/constants.dart';
 import '../../data/models/subscription_product_config.dart';
 import '../../data/services/authenticated_http_client.dart';
@@ -24,6 +26,23 @@ import '../../widget/app_ui.dart';
 import 'potrone_screen.dart';
 
 enum CheckoutResult { success, cancel, fail, pending }
+
+/// 애플 3.1.2(c): 자동 갱신 구독 결제 버튼 근처에 이용약관(EULA)·개인정보처리방침 링크(12-16 반려).
+/// '내 이용권·구독' 화면과 공고 게시 시트가 같이 쓴다
+class SubscriptionLegalLinks extends StatelessWidget {
+  const SubscriptionLegalLinks({super.key});
+
+  static const eulaUrl = 'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/';
+  static const privacyUrl = 'https://albailju.co.kr/privacy';
+  static Future<void> _open(String url) => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+
+  @override
+  Widget build(BuildContext context) => Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+        TextButton(onPressed: () => _open(eulaUrl), child: const Text('이용약관(EULA)')),
+        Text('·', style: AppTextStyles.caption),
+        TextButton(onPressed: () => _open(privacyUrl), child: const Text('개인정보처리방침')),
+      ]);
+}
 
 const _pendingKey = 'pending_portone_payments';
 const _pendingProductKey = 'pending_purchase_products'; // {상품 id: 시각} — 결제 확인 중인 상품들. 화면을 닫아도 남는다

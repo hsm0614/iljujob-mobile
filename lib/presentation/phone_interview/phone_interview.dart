@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 
 import '../../config/app_theme.dart';
 import '../../config/constants.dart';
+import '../../data/services/ai_consent.dart';
 import '../../data/services/ari_service.dart';
 import '../../data/services/authenticated_http_client.dart';
 import '../../data/services/client_tracking_service.dart';
@@ -236,11 +237,18 @@ Future<bool> showAriSettingsSheet(BuildContext context, int jobId) => showPhoneI
 
 Future<bool> showPhoneInterviewSheet(BuildContext context, int jobId) async {
   final got = await Future.wait<Object?>([
-    PhoneInterviewApi.job(jobId),
+    // 통신이 끊기면 던졌다 — 눌러도 아무 일 없이 끝났다(12-16 출시 전 검사)
+    PhoneInterviewApi.job(jobId).then<Object?>((v) => v).catchError((_) => null),
     AriService.aiReplyInfo(jobId).then<Object?>((v) => v).catchError((_) => null),
   ]);
   final data = got[0] as Map<String, dynamic>?;
-  if (data == null || !context.mounted) return false;
+  if (!context.mounted) return false;
+  if (data == null) {
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      const SnackBar(content: Text('아리 설정을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.')),
+    );
+    return false;
+  }
   data['_ai'] = got[1];
   ClientTrackingService.instance.track('phone_interview_sheet_view', properties: {'job_id': jobId});
   final saved = await showModalBottomSheet<bool>(
@@ -277,6 +285,12 @@ class _JobSheetState extends State<_JobSheet> {
   }
 
   Future<void> _save() async {
+    // 채팅 응대·전화 모두 외부 AI(Google)로 간다 — 켠 채로 저장하면 동의부터(Apple 5.1.2(i), 12-16 출시 전 검사)
+    if ((_aiOn || _on) && !await ensureAiConsent(context)) {
+      if (mounted) setState(() => _error = '외부 AI 사용에 동의해야 아리를 켤 수 있어요. 끄고 저장하거나 다시 눌러 동의해 주세요.');
+      return;
+    }
+    if (!mounted) return;
     setState(() {
       _saving = true;
       _error = null;

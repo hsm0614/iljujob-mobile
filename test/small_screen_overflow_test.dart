@@ -89,7 +89,8 @@ void main() {
     expect(t.takeException(), isNull);
     expect(find.text('근무 제안'), findsNWidgets(2));
     expect(find.text('제안 확인'), findsOneWidget);
-    expect(find.text('근무 보기'), findsOneWidget);
+    // 오른쪽 버튼 [근무 보기] 1 + 버튼이 다른 것(근무 제안·마감 안내·끝난 방)일 때 아래 작은 '근무 보기' 3(12-16 출시 전 검사)
+    expect(find.text('근무 보기'), findsNWidgets(4));
     expect(find.text('마감 안내'), findsOneWidget);
     expect(find.textContaining('12/21(월) 22:00~07:00(익일)'), findsWidgets);
   });

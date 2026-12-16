@@ -523,6 +523,8 @@ class _ChatRoomViewState extends State<ChatRoomView> {
         item(hired ? '다른 날 제안' : '근무 제안', Icons.event_available_outlined, () => go('propose', () => _showProposeSheet(ctrl, via: 'plus')), blue: true),
       if (phone && ctrl.status == 'active')
         item('아리 전화', Icons.phone_in_talk_outlined, () => go('ari_call', () async {
+          // 아리 전화도 외부 AI(Google)로 간다 — 동의 전·'안 쓸래요'면 먼저 묻는다(Apple 5.1.2(i), 12-16 출시 전 검사)
+          if (!await ensureAiConsent(context) || !mounted) return;
           final msg = await PhoneInterviewApi.callRoom(ctrl.chatRoomId);
           if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
           _loadPi(ctrl);
@@ -786,6 +788,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     ScreenAnalyticsService.instance.logEvent('ari_coach_tap', params: {'room_id': ctrl.chatRoomId, 'action': 'phone'});
     // 확인 시트 없이 바로 — 무엇을 하는지는 줄의 설명이 말한다(전화 전 한 번 더 묻지 않기, 12-16 검토)
     ClientTrackingService.instance.track('phone_interview_offer_tap', properties: {'room_id': ctrl.chatRoomId, 'where': 'chat_helper'});
+    if (!await ensureAiConsent(context) || !mounted) return; // 외부 AI 동의(Apple 5.1.2(i))
     final msg = await PhoneInterviewApi.callRoom(ctrl.chatRoomId);
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
     _loadPi(ctrl);
@@ -1230,7 +1233,6 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     List<WorkConfirmation>? days,
   ]) async {
     if (!mounted) return;
-    final fmt = NumberFormat('#,###');
     String dayText(WorkConfirmation c) {
       final d = DateTime.tryParse(c.workDate.split('T').first);
       return d == null ? c.workDate.split('T').first : DateFormat('M월 d일 (E)', 'ko_KR').format(d);
@@ -1250,11 +1252,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
           '시간',
           '${conf.startTime.substring(0, 5)} ~ ${conf.endTime.substring(0, 5)}',
         ),
-        // 예전 카드는 일급이 '시급' 칸에 들어갔다 (work_confirmation_card.dart 참고)
-        (
-          conf.hourlyWage >= 20000 ? '일급' : '시급',
-          '${fmt.format(conf.hourlyWage)}원',
-        ),
+        acceptedPayFact(many ? days : [conf]),
       ],
       primaryLabel: '캘린더에서 보기',
       secondaryLabel: '채팅으로 돌아가기',
@@ -1748,6 +1746,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     // 사장님 공고 줄([근무 제안])은 쓰는 중에도 둔다 — 키보드를 열면 제안 버튼이 사라졌다(12-16 사용성 검사).
     // 근무가 끝난 방은 평가 칸까지 붙어 키보드 위가 좁아지니 한 줄 요약으로
     final keepJobBar = ctrl.isClient && !ctrl.isCompleted;
+    final phonePin = _phonePin(ctrl, targetName);
     final messageList = ChatMessageList(
                                     hideWorkCard: typing,
                                     messages: ctrl.messages,
@@ -2040,7 +2039,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
                 _buildPeerUnreachableBanner(),
 
               // AI 전화 면접 — 예정·통화 중·안 받음(12-16 흐름 정리 시안)
-              if (_phonePin(ctrl, targetName) case final pin?) pin,
+              if (phonePin != null) phonePin,
 
               // 사장님: 아리가 묻는 중·정리 끝, 채용 전까지만(제안·확정·출근·완료 뒤엔 없음). 알바생: 아리가 묻는 중일 때만
               if (ctrl.isClient
@@ -2052,6 +2051,8 @@ class _ChatRoomViewState extends State<ChatRoomView> {
               _buildUrgentCallBanner(ctrl),
 
               ],
+              // 전화 예약 중 사장님이 쓰기 시작하면 '지금 답하면 예약이 취소돼요' — 키보드가 올라와도 이 한 줄은 남긴다(12-16 출시 전 검사)
+              if (typing && phonePin != null && ctrl.isClient && _piStatus == 'queued') phonePin,
 
               // 메시지 영역
               Expanded(

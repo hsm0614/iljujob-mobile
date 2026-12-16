@@ -4869,6 +4869,8 @@ class _PublishSheetState extends State<_PublishSheet> {
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Text(cta.note!, textAlign: TextAlign.center, style: AppTextStyles.body2),
                   ),
+                // 무료 게시를 다 써서 여기서 바로 구독할 때도 약관·개인정보 링크(애플 3.1.2(c), 12-16 반려)
+                if (_choice == 'sub_many' || _choice == 'sub_fast') const SubscriptionLegalLinks(),
                 AppPrimaryButton(
                   label: cta.label,
                   height: 54,

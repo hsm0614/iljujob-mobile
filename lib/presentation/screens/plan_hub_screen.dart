@@ -191,10 +191,6 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
     }
   }
 
-  static const kEulaUrl = 'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/';
-  static const kPrivacyUrl = 'https://albailju.co.kr/privacy';
-  Future<void> _openLegal(String url) => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
-
   Future<void> _openStoreSubscriptions() async {
     final url = Uri.parse('itms-apps://apps.apple.com/account/subscriptions');
     if (await canLaunchUrl(url)) {
@@ -430,11 +426,7 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
         Text(note, style: AppTextStyles.body2, textAlign: TextAlign.center),
         // 애플 3.1.2(c): 자동 갱신 구독은 앱 안에 이용약관(EULA)·개인정보처리방침 링크가 있어야 한다(12-16 반려)
         if (p.isSubscription)
-          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            TextButton(onPressed: () => _openLegal(kEulaUrl), child: const Text('이용약관(EULA)')),
-            Text('·', style: AppTextStyles.caption),
-            TextButton(onPressed: () => _openLegal(kPrivacyUrl), child: const Text('개인정보처리방침')),
-          ])
+          const SubscriptionLegalLinks()
         else
           const SizedBox(height: 8),
         AppPrimaryButton(

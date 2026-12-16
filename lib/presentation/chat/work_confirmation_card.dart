@@ -1106,8 +1106,9 @@ class _ProposeWorkConfirmationSheetState
         'workDate': DateFormat('yyyy-MM-dd').format(_date!),
         'startTime': _hm(_startTime!),
         'endTime': _hm(_endTime!),
-        'hourlyWage': _wage ?? 0,
-        'payType': _daily ? '일급' : '시급',
+        // 계약서 붙이기는 확정된 약속 금액·단위 그대로 — 급여 칸이 숨어 있어 월급·주급이 0원·시급으로 갔다(12-16 출시 전 검사)
+        'hourlyWage': _attach ? (widget.defaultWage ?? 0) : (_wage ?? 0),
+        'payType': _attach ? (widget.payType ?? '시급') : (_daily ? '일급' : '시급'),
         'location': _location,
         ..._contractTerms,
       });
