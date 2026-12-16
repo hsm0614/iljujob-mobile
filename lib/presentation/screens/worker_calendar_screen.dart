@@ -714,7 +714,10 @@ class _WorkerCalendarScreenState extends State<WorkerCalendarScreen> {
                 return false;
               }
 
-              if ((payload['status'] ?? '').toString() == _kCompleted) {
+              // 개인 기록(manual)은 일반 수정이 상태까지 함께 저장한다 — 완료 전용으로 보내면
+              // 고친 금액·시간이 빠졌다(12-16 바텀시트 검사)
+              if (source != 'manual' &&
+                  (payload['status'] ?? '').toString() == _kCompleted) {
                 final r1 = await _completeBySource(source: source, id: id);
                 if (r1.ok) return true;
               }

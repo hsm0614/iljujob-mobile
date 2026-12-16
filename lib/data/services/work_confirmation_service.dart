@@ -38,7 +38,9 @@ class WorkConfirmation {
   final String workDate;
   final String startTime;
   final String endTime;
-  final int hourlyWage;
+  final int hourlyWage; // 이름과 달리 단위당 금액 — 단위는 payType
+  /// 약속 단위(서버 wc.pay_type, 12-16): 시급·일급·주급·월급. 옛 제안은 null
+  final String? payType;
   final String? location;
   final String status;
   final String? workerName;
@@ -75,6 +77,7 @@ class WorkConfirmation {
     required this.startTime,
     required this.endTime,
     required this.hourlyWage,
+    this.payType,
     this.location,
     required this.status,
     this.workerName,
@@ -90,6 +93,9 @@ class WorkConfirmation {
     this.groupId,
     this.acceptedAt,
   });
+
+  /// 급여 단위. 단위가 없는 옛 제안은 2만 원 이상을 일급으로 본다(옛 카드와 같은 기준)
+  String get payUnit => payType ?? (hourlyWage >= 20000 ? '일급' : '시급');
 
   /// 알바생이 [어려워요]로 거절한 제안 — 수락된 적 없이 취소됐다(확정 뒤 취소와 구분)
   bool get isDeclinedProposal => status == 'cancelled' && acceptedAt == null;
@@ -120,6 +126,7 @@ class WorkConfirmation {
     startTime: j['start_time']?.toString() ?? '',
     endTime: j['end_time']?.toString() ?? '',
     hourlyWage: (j['hourly_wage'] as num?)?.toInt() ?? 0,
+    payType: const ['시급', '일급', '주급', '월급'].contains(j['pay_type']) ? j['pay_type'] as String : null,
     location: j['location']?.toString(),
     status: j['status']?.toString() ?? 'proposed',
     workerName: j['worker_name']?.toString(),
@@ -212,6 +219,7 @@ class WorkConfirmationService {
     String? startTime,
     String? endTime,
     int? hourlyWage,
+    String? payType, // 단위를 같이 보낸다 — 서버가 금액 크기로 단위를 짐작하지 않게(12-16)
     String? location,
     bool contract = false,
     Map<String, dynamic>? contractTerms, // 사장님이 미리보기에서 고친 업무 내용·휴게시간
@@ -228,6 +236,7 @@ class WorkConfirmationService {
       if (startTime != null) 'startTime': startTime,
       if (endTime != null) 'endTime': endTime,
       if (hourlyWage != null && hourlyWage > 0) 'hourlyWage': hourlyWage,
+      if (hourlyWage != null && hourlyWage > 0 && payType != null) 'payType': payType,
       if (location != null && location.isNotEmpty) 'location': location,
       if (withContract) 'contract': true,
       if (withContract) ...?contractTerms,
@@ -247,9 +256,15 @@ class WorkConfirmationService {
     }
     final b = _body(resp.body);
     if (resp.statusCode == 201) return (b['confirmId'] as num).toInt();
-    // 재시도로 받은 409는 성공. 여러 날은 날짜 단위라 409면 아무것도 안 만들어졌다 → 그 날짜를 알려 준다
-    if (!multi && resp.statusCode == 409 && b['code'] == 'PROPOSAL_EXISTS' && b['confirmId'] != null) {
-      return (b['confirmId'] as num).toInt();
+    // 같은 날짜 재시도로 받은 409만 성공. 다른 날짜·조건이면 새로 보낸 게 아니다 —
+    // 예전엔 이것도 '보냈어요'로 닫혔다(12-16 바텀시트 검사). 여러 날은 날짜 단위라 409면 아무것도 안 만들어졌다
+    if (!multi && resp.statusCode == 409 && b['code'] == 'PROPOSAL_EXISTS') {
+      if (b['confirmId'] != null && workDate != null && b['workDate'] == workDate) {
+        return (b['confirmId'] as num).toInt();
+      }
+      throw WorkConfirmationException(
+        '이미 보낸 근무가 있어요. 채팅 맨 위 근무에서 확인해 주세요.', code: 'PROPOSAL_EXISTS',
+      );
     }
     throw WorkConfirmationException.from(b, '보내지 못했어요. 잠시 후 다시 해 주세요.');
   }

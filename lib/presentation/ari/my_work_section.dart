@@ -236,7 +236,10 @@ class _MyWorkSectionState extends State<MyWorkSection> {
       final ok = await showAriChoiceSheet(
         context,
         title: '못 간다고 할까요?',
-        message: '사장님께 알려요. 결근으로 남지 않아요.',
+        // 채용 확정 근무는 확정 뒤 취소라 감점이 있다 — 근무표 직원 답변만 감점 없음(12-16)
+        message: cid != null
+            ? '사장님께 알려요. 수락 뒤 취소하면 매너 점수 3점, 활동 점수 15점이 깎여요.'
+            : '사장님께 알려요. 결근으로 남지 않아요.',
         cancelLabel: '닫기',
         confirmLabel: '못 가요',
       );

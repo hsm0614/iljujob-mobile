@@ -365,7 +365,7 @@ List<WorkConfirmation>? pinnedWorkGroup(List<List<WorkConfirmation>> groups) {
 }
 
 /// 제안 총액 '총 48,000원'(여러 날 'N일 총 M원'). 시급은 근무 시간(법정 휴게 뺌) × 시급,
-/// 2만 원 이상은 일급으로 본다(근무 카드와 같은 기준). 시간을 못 읽으면 ''
+/// 일급은 그대로(단위는 payUnit — 옛 제안만 2만 원 기준으로 짐작). 시간을 못 읽거나 주급·월급이면 ''
 String proposalTotalText(List<WorkConfirmation> open) {
   if (open.isEmpty) return '';
   final c = open.first;
@@ -375,7 +375,9 @@ String proposalTotalText(List<WorkConfirmation> open) {
     return h == null || m == null ? null : h * 60 + m;
   }
   final int day;
-  if (c.hourlyWage >= 20000) {
+  final unit = c.payUnit;
+  if (unit == '주급' || unit == '월급') return ''; // 하루치로 셀 수 없다 — 카드가 '월급 N원'으로 보인다
+  if (unit == '일급') {
     day = c.hourlyWage;
   } else {
     final s = mins(c.startTime), e = mins(c.endTime);

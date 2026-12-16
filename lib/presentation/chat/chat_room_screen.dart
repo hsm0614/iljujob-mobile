@@ -1220,7 +1220,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
       final ok = await showAppSheet(
         context,
         title: '이 근무에 못 가시나요?',
-        message: '사장님에게 바로 알려요.\n수락 후 취소하면 활동 점수가 3점 깎여요.',
+        message: '사장님에게 바로 알려요.\n수락 뒤 취소하면 매너 점수 3점, 활동 점수 15점이 깎여요.', // 서버와 같은 값(12-16)
         confirmLabel: '못 가요',
         cancelLabel: '닫기',
         destructive: true,
@@ -1902,7 +1902,8 @@ class _ChatRoomViewState extends State<ChatRoomView> {
                     onOpenCalendar: () => _openWorkerCalendar(ctrl),
                     onGoMyWork: !ctrl.isClient && (outConf?.ariAssignmentId != null || checkinWork?.ariAssignmentId != null)
                         ? () => Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
-                            MaterialPageRoute<void>(builder: (_) => const HomeScreen(initialTabIndex: 1)),
+                            // 알바생 탭 0 = 내 근무(1은 지원) — 지원 탭으로 갔다(12-16 바텀시트 검사)
+                            MaterialPageRoute<void>(builder: (_) => const HomeScreen(initialTabIndex: 0)),
                             (_) => false,
                           )
                         : null,

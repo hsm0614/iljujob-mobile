@@ -267,6 +267,15 @@ void main() {
     expect(proposalTotalText([p(10000, '22:00', '06:00')]), '총 75,000원'); // 밤샘 8시간 - 30분
     expect(proposalTotalText([p(70000, '14:30', '18:30'), p(70000, '14:30', '18:30', id: 2)]), '2일 총 140,000원');
     expect(proposalTotalText(const []), '');
+    // 단위를 저장한 제안(12-16): 금액 크기로 짐작하지 않는다
+    WorkConfirmation u(int wage, String type) => WorkConfirmation.fromJson({
+      'id': 9, 'chat_room_id': 1, 'job_id': 1, 'worker_id': 1, 'client_id': 1, 'work_date': '2099-01-03',
+      'start_time': '09:00', 'end_time': '18:00', 'hourly_wage': wage, 'pay_type': type, 'status': 'proposed',
+    });
+    expect(proposalTotalText([u(160000, '일급')]), '총 160,000원');
+    expect(proposalTotalText([u(20000, '시급')]), '총 160,000원'); // 9시간 - 60분 = 8시간
+    expect(proposalTotalText([u(2500000, '월급')]), '');
+    expect(u(20000, '시급').payUnit, '시급');
   });
 
   group('목록 미리보기', () {

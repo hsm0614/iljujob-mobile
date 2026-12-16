@@ -502,27 +502,37 @@ class _ResultSheetState extends State<_ResultSheet> {
 
   Future<void> _edit(int i) async {
     final c = TextEditingController(text: _answers[i]['answer']?.toString() ?? '');
+    final key = _answers[i]['key'].toString();
+    var saving = false;
+    // 키보드 높이는 AppSheetFrame이 뺀다 — 여기서 또 빼면 입력칸이 [저장]에 가렸다.
+    // 저장이 된 뒤에 닫는다 — 먼저 닫으면 실패할 때 고친 글이 사라졌다(12-16 바텀시트 검사)
     final text = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
-        child: AppSheetFrame(
-          title: '${_keyLabel[_answers[i]['key']] ?? '답'} 고치기',
-          subtitle: '아리가 잘못 들었으면 고쳐 주세요. 원래 답도 남겨 둬요.',
-          body: TextField(controller: c, autofocus: true, maxLength: 100, decoration: const InputDecoration(counterText: '')),
-          bottom: AppSheetFrame.actions(confirmLabel: '저장', onConfirm: () => Navigator.pop(ctx, c.text.trim())),
+      builder: (ctx) => AppSheetFrame(
+        title: '${_keyLabel[_answers[i]['key']] ?? '답'} 고치기',
+        subtitle: '아리가 잘못 들었으면 고쳐 주세요. 원래 답도 남겨 둬요.',
+        body: TextField(controller: c, autofocus: true, maxLength: 100, decoration: const InputDecoration(counterText: '')),
+        bottom: AppSheetFrame.actions(
+          confirmLabel: '저장',
+          onConfirm: () async {
+            final t = c.text.trim();
+            if (t.isEmpty || saving) return;
+            saving = true;
+            final err = await PhoneInterviewApi.editAnswer(widget.callId, key, t);
+            saving = false;
+            if (!ctx.mounted) return;
+            if (err != null) {
+              ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text(err)));
+              return;
+            }
+            Navigator.pop(ctx, t);
+          },
         ),
       ),
     );
     c.dispose();
     if (text == null || text.isEmpty || !mounted) return;
-    final err = await PhoneInterviewApi.editAnswer(widget.callId, _answers[i]['key'].toString(), text);
-    if (!mounted) return;
-    if (err != null) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
-      return;
-    }
     ClientTrackingService.instance.track('phone_interview_answer_edit', properties: {'call_id': widget.callId, 'key': _answers[i]['key']});
     setState(() {
       _answers[i] = {..._answers[i], 'orig': _answers[i]['orig'] ?? _answers[i]['answer'], 'answer': text};

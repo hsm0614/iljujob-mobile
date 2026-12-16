@@ -698,7 +698,9 @@ class _ScoreDetailSheet extends StatelessWidget {
             _DetailRow(
               '취소·노쇼',
               '확정 후 취소 -15점 · 노쇼 -30점',
-              -cancelPenalty,
+              0,
+              // 서버 cancel_penalty는 점수가 아니라 횟수다(12-16) — '-1점'으로 보였다
+              value: cancelPenalty > 0 ? '$cancelPenalty회' : '없음',
             ),
             const SizedBox(height: 12),
             Container(
@@ -768,7 +770,8 @@ class _DetailRow extends StatelessWidget {
   final String label;
   final String desc;
   final int score;
-  const _DetailRow(this.label, this.desc, this.score);
+  final String? value; // 점수 대신 보일 글(횟수 등)
+  const _DetailRow(this.label, this.desc, this.score, {this.value});
 
   @override
   Widget build(BuildContext context) {
@@ -787,9 +790,9 @@ class _DetailRow extends StatelessWidget {
           ),
           const SizedBox(width: 12),
           Text(
-            score < 0 ? '$score점' : '+$score점',
+            value ?? (score < 0 ? '$score점' : '+$score점'),
             style: AppTextStyles.jobTitle.copyWith(
-              color: score < 0 ? AppColors.error : AppColors.textPrimary,
+              color: score < 0 || (value != null && value != '없음') ? AppColors.error : AppColors.textPrimary,
             ),
           ),
         ],

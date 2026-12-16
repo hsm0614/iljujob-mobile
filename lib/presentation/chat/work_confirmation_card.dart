@@ -241,12 +241,10 @@ class WorkConfirmationCard extends StatelessWidget {
             const SizedBox(height: 8),
             _Row(
               icon: Icons.payments_rounded,
-              // ponytail: 카드에 pay_type이 없다. 운영 실측(12-05) 2만 원 이상 32건 모두 일급(최대 11만) → '일급'.
-              // 주급·월급 카드가 생기면 pay_type 저장 필요
-              label: total != null ? '급여' : confirm.hourlyWage >= 20000 ? '일급' : '시급',
+              label: total != null ? '급여' : confirm.payUnit,
               value: total ?? '${NumberFormat('#,###').format(confirm.hourlyWage)}원',
             ),
-            if (total != null && confirm.hourlyWage < 20000)
+            if (total != null && confirm.payUnit == '시급')
               Padding(
                 padding: const EdgeInsets.only(left: 44, top: 2),
                 child: Text(
@@ -316,7 +314,7 @@ class WorkConfirmationCard extends StatelessWidget {
               const SizedBox(height: 8),
               // 감점 안내는 지원할 때가 아니라 수락하는 이 자리에서(12-06 대표 결정)
               const Text(
-                '[어려워요]를 눌러도 감점은 없어요 · 수락 뒤 취소하면 −3점', style: AppTextStyles.caption,
+                '[어려워요]를 눌러도 감점은 없어요 · 수락 뒤 취소하면 매너 −3점·활동 −15점', style: AppTextStyles.caption,
               ),
             ],
             if (!isPast && !offer) ...[
@@ -691,7 +689,7 @@ String workPlainLabel(
 }
 
 /// 알바생 제안 카드 '총 N원' — 시간 × 시급(법정 휴게 뺌, 제안 시트 proposalPayText와 같은 기준).
-/// 2만 원 이상은 일급으로 보고 그대로(카드 '일급' 표시와 같은 기준). 셈할 수 없으면 null
+/// 일급은 그대로(단위는 payUnit). 셈할 수 없으면 null
 String? workTotalPayText(WorkConfirmation c) {
   final t = proposalTotalText([c]); // 계산은 한 곳(message_list)
   return t.isEmpty ? null : t;
@@ -742,6 +740,21 @@ String proposalPayText({
   return '$head · 하루 ${fmt.format(pay)}원\n$days일 합계 ${fmt.format(pay * days)}원';
 }
 
+/// 일급 제안 미리보기 — 하루 금액 그대로, 시간당은 참고로만
+String dailyPayText({
+  required double workHours,
+  required int breakMinutes,
+  required int daily,
+  int days = 1,
+}) {
+  final fmt = NumberFormat('#,###');
+  final h = workHours == workHours.roundToDouble() ? workHours.toInt().toString() : workHours.toStringAsFixed(1);
+  final head = breakMinutes > 0 ? '쉬는 시간 $breakMinutes분 빼고 $h시간' : '$h시간';
+  final perHour = workHours > 0 ? ' · 시간당 약 ${fmt.format((daily / workHours).round())}원' : '';
+  if (days <= 1) return '$head$perHour · 총 ${fmt.format(daily)}원';
+  return '$head$perHour\n$days일 합계 ${fmt.format(daily * days)}원';
+}
+
 /// 수락 완료 화면 안내 — 오늘 근무면 '전날' 알림 말을 뺀다
 String acceptedReminderText(String workDate, {DateTime? now}) =>
     isWorkDateToday(workDate, now: now)
@@ -780,7 +793,7 @@ Future<void> showSendContractSheet(
         workerId: c.workerId,
         jobLocation: c.location,
         defaultWage: c.hourlyWage,
-        payType: '시급',
+        payType: c.payUnit,
         defaultDate: c.workDate.split('T').first,
         defaultStartTime: c.startTime,
         defaultEndTime: c.endTime,
@@ -853,7 +866,6 @@ class _ProposeWorkConfirmationSheetState
   final _wageCtrl = TextEditingController();
   final Set<int> _scheduleDays = {};
   String _schedulePayType = '시급';
-  String? _wageNote; // 일급 → 시급 환산 안내
   bool _loading = false;
   String? _error;
 
@@ -936,18 +948,12 @@ class _ProposeWorkConfirmationSheetState
       return;
     }
 
-    // 급여: 시급은 그대로, 일급은 공고 근무시간으로 나눠 시급으로(10원 단위 올림)
+    // 급여: 공고 단위 그대로(시급은 시급, 일급은 일급). 예전엔 일급을 시급으로 바꿔 보내
+    // 일급 16만 원이 '총 2만 원'으로 저장됐다(12-16 바텀시트 검사)
     final pay = widget.defaultWage ?? 0;
     final type = widget.payType ?? '시급';
-    if (pay > 0 && type == '시급') {
+    if (pay > 0 && (type == '시급' || type == '일급')) {
       _wageCtrl.text = NumberFormat('#,###').format(pay);
-    } else if (pay > 0 && type == '일급' && _estimatedHours != null) {
-      // 계약서는 휴게를 뺀 시간으로 급여를 계산한다 → 같은 기준으로 나눠야 일급만큼 받는다
-      final span = (_estimatedHours! * 60).round();
-      final workH = (span - legalBreakMinutes(span)) / 60.0;
-      final hourly = ((pay / workH) / 10).ceil() * 10;
-      _wageCtrl.text = NumberFormat('#,###').format(hourly);
-      _wageNote = '일급 ${NumberFormat('#,###').format(pay)}원을 ${_fmtHours(workH)}시간으로 나눈 시급이에요';
     }
     if (_attach) _loadProfile();
   }
@@ -1061,10 +1067,9 @@ class _ProposeWorkConfirmationSheetState
   int _breakFor(double spanH) => _breakMinutes ?? legalBreakMinutes((spanH * 60).round());
   double _workHours(double spanH) => ((spanH * 60).round() - _breakFor(spanH)) / 60.0;
 
-  static String _fmtHours(double h) =>
-      h == h.roundToDouble() ? h.toInt().toString() : h.toStringAsFixed(1);
-
   int? get _wage => int.tryParse(_wageCtrl.text.replaceAll(',', ''));
+  /// 단기 일급 공고 — 금액 칸이 하루 금액이다
+  bool get _daily => !_isLong && widget.payType == '일급';
 
   static String _hm(TimeOfDay t) =>
       '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}:00';
@@ -1102,6 +1107,7 @@ class _ProposeWorkConfirmationSheetState
         'startTime': _hm(_startTime!),
         'endTime': _hm(_endTime!),
         'hourlyWage': _wage ?? 0,
+        'payType': _daily ? '일급' : '시급',
         'location': _location,
         ..._contractTerms,
       });
@@ -1140,6 +1146,7 @@ class _ProposeWorkConfirmationSheetState
       startTime: _hm(_startTime!),
       endTime: _hm(_endTime!),
       hourlyWage: !_isLong || _schedulePayType == '시급' ? _wage : null,
+      payType: _daily ? '일급' : '시급',
       schedule: _isLong
           ? {
               'weekdays': (_scheduleDays.toList()..sort()),
@@ -1189,8 +1196,13 @@ class _ProposeWorkConfirmationSheetState
   Widget build(BuildContext context) {
     final hours = _estimatedHours;
     final wage = _wage;
-    final lowWage = wage != null && wage > 0 && wage < minWageOn(_date) &&
-        (!_isLong || _schedulePayType == '시급');
+    // 일급은 쉬는 시간 뺀 시간으로 나눠 최저시급과 비교
+    final perHour = wage == null || wage <= 0
+        ? null
+        : _daily
+        ? (hours == null || _workHours(hours) <= 0 ? null : wage / _workHours(hours))
+        : (!_isLong || _schedulePayType == '시급') ? wage.toDouble() : null;
+    final lowWage = perHour != null && perHour < minWageOn(_date);
 
     String fmt(TimeOfDay t) =>
         '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
@@ -1334,8 +1346,11 @@ class _ProposeWorkConfirmationSheetState
                     ChoiceChip(
                       label: Text(type),
                       selected: _schedulePayType == type,
-                      onSelected: (_) =>
-                          setState(() => _schedulePayType = type),
+                      // 단위를 바꾸면 금액도 새로 받는다 — 월급 250만 원이 시급으로 남았다(12-16)
+                      onSelected: (_) => setState(() {
+                        if (type != _schedulePayType) _wageCtrl.clear();
+                        _schedulePayType = type;
+                      }),
                     ),
                 ],
               ),
@@ -1349,7 +1364,7 @@ class _ProposeWorkConfirmationSheetState
               const SizedBox(height: 16),
             ],
             if (!_isLong || _schedulePayType != '협의') ...[
-              _FieldLabel(_isLong ? '금액' : '시급'),
+              _FieldLabel(_isLong ? '금액' : _daily ? '일급' : '시급'),
             const SizedBox(height: 6),
             TextField(
               controller: _wageCtrl,
@@ -1358,27 +1373,32 @@ class _ProposeWorkConfirmationSheetState
                   CommaNumberInputFormatter(),
                 ], // 금액은 쉼표 — '13750'으로 보였다(11-15)
               decoration: _inputDeco(
-                  _isLong ? '금액을 입력하세요' : '시급을 입력하세요', suffix: '원',
+                  _isLong ? '금액을 입력하세요' : _daily ? '하루 금액을 입력하세요' : '시급을 입력하세요', suffix: '원',
                 ),
-              onChanged: (_) => setState(() => _wageNote = null),
+              onChanged: (_) => setState(() {}),
             ),
             const SizedBox(height: 6),
             if (lowWage)
               Text(
                 '최저시급(${NumberFormat('#,###').format(minWageOn(_date))}원)보다 낮아요',
                 style: AppTextStyles.caption.copyWith(color: AppColors.error),
-              )
-            else if (_wageNote != null)
-              Text(_wageNote!, style: AppTextStyles.caption),
+              ),
             if (!_isLong && hours != null && wage != null && wage > 0) ...[
               const SizedBox(height: 2),
               Text(
-                proposalPayText(
-                  workHours: _workHours(hours),
-                  breakMinutes: _breakFor(hours),
-                  wage: wage,
-                  days: _allDates.length,
-                ),
+                _daily
+                    ? dailyPayText(
+                        workHours: _workHours(hours),
+                        breakMinutes: _breakFor(hours),
+                        daily: wage,
+                        days: _allDates.length,
+                      )
+                    : proposalPayText(
+                        workHours: _workHours(hours),
+                        breakMinutes: _breakFor(hours),
+                        wage: wage,
+                        days: _allDates.length,
+                      ),
                 style: AppTextStyles.body2.copyWith(
                   color: AppColors.textPrimary,
                   fontWeight: FontWeight.w600,
@@ -1887,7 +1907,7 @@ class WorkConfirmationGroupCard extends StatelessWidget {
           const SizedBox(height: 8),
           _Row(
             icon: Icons.payments_rounded,
-            label: first.hourlyWage >= 20000 ? '일급' : '시급', // WorkConfirmationCard와 같은 기준
+            label: first.payUnit,
             value: '${NumberFormat('#,###').format(first.hourlyWage)}원',
           ),
           if ((first.location ?? '').isNotEmpty) ...[
