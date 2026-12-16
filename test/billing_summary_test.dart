@@ -47,7 +47,7 @@ void main() {
         await t.pumpAndSettle();
         await t.scrollUntilVisible(find.text('급하게 구하는 사장님'), 200);
         expect(find.textContaining('바로 공개 횟수 제한 없음'), findsWidgets);
-        expect(find.textContaining('AI 전화 면접 월 30통'), arm == 'v1_b' ? findsOneWidget : findsNothing);
+        expect(find.textContaining('AI 전화 면접 월\u00a030통'), arm == 'v1_b' ? findsOneWidget : findsNothing);
       }, () => client);
     });
   }

@@ -30,7 +30,7 @@ class AriConfirmCard extends StatefulWidget {
 class _AriConfirmCardState extends State<AriConfirmCard> {
   late bool _done = widget.card['state'] == 'sent', _dismissed = widget.card['state'] == 'skipped';
   bool _busy = false;
-  String? _error;
+  String? _error, _result;
 
   Map<String, dynamic> get c => widget.card;
   Map<String, dynamic> _args(Object? v) => (v as Map?)?.cast<String, dynamic>() ?? const {};
@@ -43,8 +43,9 @@ class _AriConfirmCardState extends State<AriConfirmCard> {
     }
     setState(() => (_busy = true, _error = null));
     try {
-      await AriAskService.runCard(request);
+      final response = await AriAskService.runCard(request);
       if (!mounted) return;
+      if (c['action'] == 'phone_interview') _result = response['message']?.toString();
       setState(() => (_busy = false, _done = true));
       widget.onDone?.call();
       widget.onState?.call('sent');
@@ -124,7 +125,9 @@ class _AriConfirmCardState extends State<AriConfirmCard> {
           ),
         const SizedBox(height: 10),
         if (_done)
-          const AppStatusChip('보냄')
+          _result != null
+              ? Text(_result!, style: AppTextStyles.body1)
+              : AppStatusChip(c['action'] == 'phone_interview' ? '요청함' : '보냄')
         else
           Wrap(
             spacing: 4,

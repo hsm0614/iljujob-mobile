@@ -48,6 +48,9 @@ void main() {
     await t.tap(find.byTooltip('시킬 수 있는 일'));
     await t.pumpAndSettle();
     expect(find.byType(BottomSheet), findsNothing);
+    expect(find.text('지원자 전화 면접').hitTestable(), findsOneWidget);
+    await t.ensureVisible(find.text('지난번 공고 다시 올려 줘'));
+    await t.pumpAndSettle();
     await t.tap(find.text('지난번 공고 다시 올려 줘'));
     await t.pumpAndSettle();
     expect(t.widget<TextField>(find.byType(TextField)).controller!.text, '지난번 공고 다시 올려 줘');
@@ -66,6 +69,9 @@ void main() {
     await t.pump(const Duration(milliseconds: 100));
     expect(find.text('다음 근무 언제야?'), findsOneWidget);
     expect(find.text('알바 공고 올려 줘'), findsNothing);
+    await t.tap(find.byTooltip('시킬 수 있는 일'));
+    await t.pumpAndSettle();
+    expect(find.text('지원자 전화 면접'), findsNothing);
   });
 
   testWidgets('아리 대화: 챙길 일을 먼저 말하고, 물으면 답·카드가 나온다. 첫 말은 새 대화로 보낸다', (t) async {

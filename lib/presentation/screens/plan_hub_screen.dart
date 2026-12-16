@@ -359,7 +359,7 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
         _ProductRow(
           title: fast.name,
           sub: [
-            if (!subscribed && s.phoneOffer == 'v1_b') '아리가 지원자에게 대신 전화해요 · AI 전화 면접 월 30통',
+            if (!subscribed && s.phoneOffer == 'v1_b') '아리가 지원자에게 대신 전화해요 · AI 전화 면접 월\u00a030통',
             ['바로 공개 횟수 제한 없음', if (s.fastCompareLine != null) s.fastCompareLine!].join(' · '),
             if (subscribed && can('fast') && ext != null) ext,
           ].join('\n'),

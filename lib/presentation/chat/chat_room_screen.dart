@@ -569,7 +569,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     if (_piMsgN != ctrl.messages.length) {
       final first = _piMsgN < 0;
       _piMsgN = ctrl.messages.length;
-      if (!first && (_pi == null || const {'queued', 'calling', 'no_answer', 'machine'}.contains(_piStatus))) {
+      if (!first && (_pi == null || const {'queued', 'calling', 'inbound', 'partial', 'no_answer', 'machine'}.contains(_piStatus))) {
         WidgetsBinding.instance.addPostFrameCallback((_) => _loadPi(ctrl));
       }
     }
@@ -635,13 +635,13 @@ class _ChatRoomViewState extends State<ChatRoomView> {
           ? bar('지금 답하면 아리 전화 예약이 취소돼요', warn: true, action: ('전화 취소', cancel))
           : bar('아리가 $when $name께 전화해요', action: ('취소', cancel));
     }
-    if (_piStatus == 'calling') return bar('아리가 지금 $name과 통화하고 있어요');
+    if (_piStatus == 'calling' || _piStatus == 'inbound') return bar('아리가 지금 $name과 통화하고 있어요');
     if (_piMissedChat) return bar('$name이 전화를 안 받아서 아리가 채팅으로 물어봤어요', warn: true);
     if (const {'no_answer', 'machine'}.contains(_piStatus)) return bar('$name이 전화를 안 받았어요. 30분 뒤 한 번 더 걸어요');
     // 중간에 끊김·거절도 사장님이 알아야 기다리지 않는다(12-16 대표 실기기 시험: partial인데 아무것도 안 보였다)
     final chatted = (_pi?['chat_fallback_at'] ?? _pi?['chatAt']) != null;
-    if (_piStatus == 'partial') return bar(chatted ? '통화가 중간에 끊겨서 아리가 채팅으로 물어봤어요' : '통화가 중간에 끊겼어요. 채팅으로 이어 가 주세요', warn: true);
-    if (_piStatus == 'refused') return bar('$name이 전화 대신 채팅을 골랐어요${chatted ? '. 아리가 채팅으로 물어봤어요' : ''}', warn: true);
+    if (_piStatus == 'refused' || _pi?['reason'] == 'refused') return bar('$name이 전화 대신 채팅을 골랐어요${chatted ? '. 아리가 채팅으로 물어봤어요' : ''}', warn: true);
+    if (_piStatus == 'partial') return bar(chatted ? '통화가 끊겨서 남은 질문은 채팅으로 물어봤어요' : '통화가 중간에 끊겼어요. 채팅으로 이어 가 주세요', warn: true);
     return null;
   }
 
@@ -718,12 +718,12 @@ class _ChatRoomViewState extends State<ChatRoomView> {
       quick ? _quickHire(ctrl, workerName, direct: true) : _showProposeSheet(ctrl, via: 'ari_coach');
     }
     // 전화 예정·통화 중엔 위 띠가 말한다
-    if (const {'queued', 'calling'}.contains(_piStatus) && !_ownerTyped) return null;
+    if (const {'queued', 'calling', 'inbound'}.contains(_piStatus) && !_ownerTyped) return null;
     // 통화 끝 → 답 정리 + 큰 버튼 '이 조건으로 근무 제안'(12-16 시안)
     final answers = _piAnswers;
-    if (_piStatus == 'done' && answers.isNotEmpty) {
+    if (const {'done', 'partial'}.contains(_piStatus) && answers.isNotEmpty) {
       return _coachCard(
-        '$name과 통화했어요',
+        _piStatus == 'partial' ? '$name이 통화에서 답한 내용이에요' : '$name과 통화했어요',
         summary: answers.map((a) => '${a.$1}  ${a.$2}').join('\n'),
         primary: ('이 조건으로 근무 제안', () => propose('phone_done_propose')),
         ask: ('채팅으로 더 물어보기', () { hide('phone_done_chat'); _inputFocusNode.requestFocus(); }),

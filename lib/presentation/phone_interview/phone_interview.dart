@@ -417,7 +417,7 @@ class PhoneInterviewLine extends StatelessWidget {
       'done' => '전화 면접',
       'partial' => '전화 면접 일부',
       'queued' => '아리가 ${callTimeText(raw['call_scheduled_at'])} 전화해요',
-      'calling' => '아리가 지금 통화 중이에요',
+      'calling' || 'inbound' => '아리가 지금 통화 중이에요',
       'no_answer' || 'machine' => raw['call_chat_at'] != null ? '전화 안 받음 · 채팅으로 물어봤어요' : '전화 안 받음 · 30분 뒤 한 번 더 걸어요',
       'refused' => '전화 대신 채팅으로',
       'skipped' => '채팅으로 물어봄',
@@ -426,13 +426,13 @@ class PhoneInterviewLine extends StatelessWidget {
     if (head == null) return const SizedBox.shrink();
     final hasResult = summary.isNotEmpty && (status == 'done' || status == 'partial');
     // 시안(design/2026-12-16-ari-call-flow) 지원자 탭: 결과 한 줄 꼬리표 — 끝 초록·안 받음/끊김 주황·예정 회색(파랑은 누르는 것만)
-    final missed = const {'no_answer', 'machine', 'refused'}.contains(status);
-    final (Color bg, Color fg) = hasResult
+    final missed = const {'no_answer', 'machine', 'refused', 'partial'}.contains(status);
+    final (Color bg, Color fg) = hasResult && status == 'done'
         ? (AppColors.success.withValues(alpha: 0.1), AppColors.success)
         : missed
         ? (AppColors.warningLight, AppColors.warning)
         : (AppColors.bgMuted, AppColors.textSecondary);
-    final text = hasResult ? '아리 통화 끝 · $summary' : head;
+    final text = hasResult ? '${status == 'partial' ? head : '아리 통화 끝'} · $summary' : head;
     return Padding(
       padding: const EdgeInsets.only(top: 6),
       child: Align(
@@ -480,7 +480,7 @@ class PhoneInterviewLine extends StatelessWidget {
     final changed = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
-      builder: (_) => _ResultSheet(callId: int.parse('${raw['call_id']}'), answers: _answers, name: raw['worker_name']?.toString()),
+      builder: (_) => _ResultSheet(callId: int.parse('${raw['call_id']}'), answers: _answers, name: raw['worker_name']?.toString(), partial: raw['call_status'] == 'partial'),
     );
     if (changed == true) onChanged?.call();
   }
@@ -490,7 +490,8 @@ class _ResultSheet extends StatefulWidget {
   final int callId;
   final List<Map<String, dynamic>> answers;
   final String? name;
-  const _ResultSheet({required this.callId, required this.answers, this.name});
+  final bool partial;
+  const _ResultSheet({required this.callId, required this.answers, required this.partial, this.name});
   @override
   State<_ResultSheet> createState() => _ResultSheetState();
 }
@@ -538,7 +539,7 @@ class _ResultSheetState extends State<_ResultSheet> {
       },
       child: AppSheetFrame(
         title: '${widget.name ?? '지원자'} 님 전화 면접',
-        subtitle: '아리가 들은 답이에요 · 녹음은 없어요',
+        subtitle: widget.partial ? '통화가 끝나기 전에 받은 답만 보여 드려요.' : '아리가 들은 답이에요 · 녹음은 없어요',
         body: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
@@ -560,7 +561,7 @@ class _ResultSheetState extends State<_ResultSheet> {
                         ],
                       ),
                     ),
-                    AppTextLink('고치기', gray: true, onPressed: () => _edit(i)),
+                    if (!widget.partial) AppTextLink('고치기', gray: true, onPressed: () => _edit(i)),
                   ],
                 ),
               ),
