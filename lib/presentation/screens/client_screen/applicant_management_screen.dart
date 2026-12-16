@@ -143,6 +143,7 @@ class ApplicantModel {
             'call_id': i['id'], 'call_status': i['status'], 'call_summary': i['line'],
             'call_match_n': (i['match'] as List?)?.firstOrNull, 'call_match_total': (i['match'] as List?)?.lastOrNull,
             'call_answers': i['answers'], 'worker_name': j['worker_name'],
+            'call_scheduled_at': i['scheduledAt'], 'call_chat_at': i['chatAt'],
           },
         _ => null,
       },
@@ -1467,14 +1468,8 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
         ],
       ),
     );
-    // 필요한 순간 그 자리(사용성 관문 2): 지원자가 왔는데 전화가 꺼진 공고 → 한 줄로 켜기
-    if (closed || group.phoneInterviewOn || !group.phoneInterviewAvailable || group.activeApplicants.isEmpty) {
-      return header;
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [header, PhoneInterviewOfferRow(jobId: group.jobId, onChanged: _fetch)],
-    );
+    // 공고 머리 '켜기' 줄은 뺐다(12-16 대표 시안 승인 — 권하는 자리는 첫 지원자 알림·채팅 카드 두 곳). 지원자 줄에 전화 결과 한 줄
+    return header;
   }
 
   // ─── 지원자 행 ───────────────────────────────────────────────────

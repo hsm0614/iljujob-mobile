@@ -661,7 +661,7 @@ Future<void> _handleNotificationData(Map<String, String> data) async {
     await _openRepostNudge(navigatorKey.currentState, data);
   } else if (type == 'job_closed' && data['role'] == 'client') {
     await _openRepostNudge(navigatorKey.currentState, data);
-  } else if ((type == 'phone_interview_done' || type == 'phone_interview_offer') && data['jobId'] != null) {
+  } else if ((type == 'phone_interview_done' || type == 'phone_interview_offer' || type == 'phone_interview_missed') && data['jobId'] != null) {
     // offer(12-16): 꺼진 공고에 지원자 → 지원자 탭 그 공고, 머리 아래 [켜기] 줄이 바로 보인다
     // AI 전화 면접 끝 → 답은 지원자 줄에 있다(12-15 전체 오픈). 옛 앱은 chatRoomId 로 채팅방을 연다
     // 지원자 탭(0)에서 그 공고를 고른 채로 — 탭이 공고 목록을 읽은 뒤 고른다(663dcd5)

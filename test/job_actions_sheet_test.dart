@@ -29,7 +29,7 @@ void main() {
     '단골 다시 부르기': 'regulars',
     '공고 퍼뜨리기': 'share',
     '공고 살리기': 'rescue',
-    'AI 응대': 'ai-reply',
+    '아리 설정 (채팅 응대·전화)': 'ai-reply',
     '맞춤 인재 추천': 'recommend',
     '공고 인사이트': 'insight',
     '임금 리포트': 'wage',
@@ -37,7 +37,7 @@ void main() {
     '근처 알바생에게 긴급 호출': 'urgent-call',
   };
 
-  const _inMore = {'단골 다시 부르기', '공고 살리기', 'AI 응대', '맞춤 인재 추천', '공고 인사이트', '임금 리포트'};
+  const _inMore = {'단골 다시 부르기', '공고 살리기', '아리 설정 (채팅 응대·전화)', '맞춤 인재 추천', '공고 인사이트', '임금 리포트'};
 
   for (final e in values.entries) {
     testWidgets('320pt: ${e.key} → ${e.value}', (tester) async {

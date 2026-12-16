@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 
 import '../../config/app_theme.dart';
 import '../../config/constants.dart';
+import '../../data/services/ari_service.dart';
 import '../../data/services/authenticated_http_client.dart';
 import '../../data/services/client_tracking_service.dart';
 import '../../widget/app_kit.dart';
@@ -38,6 +39,41 @@ class PhoneInterviewApi {
       return m['message']?.toString() ?? (r.statusCode == 200 ? '아리가 곧 전화할게요.' : '지금은 걸 수 없어요.');
     } catch (_) {
       return '전화를 예약하지 못했어요. 인터넷 연결을 확인해 주세요.';
+    }
+  }
+
+  /// 사장님 채팅방 — 이 방의 전화 면접 한 줄(없으면 null). 서버 GET /room/:roomId (12-16 흐름 정리)
+  static Future<Map<String, dynamic>?> room(int roomId) async {
+    try {
+      final r = await AuthenticatedHttpClient.get(_u('/room/$roomId')).timeout(const Duration(seconds: 5));
+      if (r.statusCode != 200) return null;
+      final m = jsonDecode(r.body) as Map<String, dynamic>;
+      if (m['available'] is bool) _available = m['available'] as bool;
+      return m['interview'] is Map ? Map<String, dynamic>.from(m['interview'] as Map) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 사장님이 예약된 전화를 취소(채팅으로 직접). 서버 문구
+  static Future<String> cancelRoom(int roomId) async {
+    try {
+      final r = await AuthenticatedHttpClient.delete(_u('/room/$roomId'));
+      return (jsonDecode(r.body) as Map)['message']?.toString() ?? (r.statusCode == 200 ? '전화 예약을 취소했어요.' : '취소하지 못했어요.');
+    } catch (_) {
+      return '취소하지 못했어요. 인터넷 연결을 확인해 주세요.';
+    }
+  }
+
+  /// 알바생 — 이 공고의 내 전화 면접(없으면 null)
+  static Future<Map<String, dynamic>?> workerByJob(int jobId) async {
+    try {
+      final r = await AuthenticatedHttpClient.get(_u('/by-job/$jobId')).timeout(const Duration(seconds: 5));
+      if (r.statusCode != 200) return null;
+      final i = (jsonDecode(r.body) as Map)['interview'];
+      return i is Map ? Map<String, dynamic>.from(i) : null;
+    } catch (_) {
+      return null;
     }
   }
 
@@ -184,50 +220,17 @@ class _PhoneInterviewPostCardState extends State<PhoneInterviewPostCard> {
   }
 }
 
-/// 지원자 탭 공고 머리 아래 — 전화가 꺼진 공고에 지원자가 왔을 때 그 자리에서 켜기(12-16 퍼널, 사용성 관문 2·3)
-class PhoneInterviewOfferRow extends StatelessWidget {
-  const PhoneInterviewOfferRow({super.key, required this.jobId, required this.onChanged});
-  final int jobId;
-  final VoidCallback onChanged;
+/// 아리 설정(공고 하나) — 채팅 응대·전화 두 스위치를 한 화면에(12-16 대표 시안 승인). 공고 카드 '아리' 칩·채팅·⋯ 메뉴가 모두 이걸 연다. 저장하면 true
+Future<bool> showAriSettingsSheet(BuildContext context, int jobId) => showPhoneInterviewSheet(context, jobId);
 
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-      child: Material(
-        color: AppColors.primaryLight,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          onTap: () async {
-            ClientTrackingService.instance.track('phone_interview_offer_tap', properties: {'job_id': jobId, 'where': 'applicants'});
-            if (await showPhoneInterviewSheet(context, jobId)) onChanged();
-          },
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
-            child: Row(
-              children: [
-                const Icon(Icons.phone_in_talk_rounded, size: 18, color: AppColors.primary),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text('아리가 2분 전화로 날짜·경험을 먼저 물어볼까요?',
-                      style: AppTextStyles.body2.copyWith(color: AppColors.textPrimary)),
-                ),
-                Text('켜기', style: AppTextStyles.body2.copyWith(color: AppColors.primary, fontWeight: FontWeight.w700)),
-                const Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.primary),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// ② 이미 올린 공고 — 공고 ⋯ 메뉴에서. 저장하면 true
 Future<bool> showPhoneInterviewSheet(BuildContext context, int jobId) async {
-  final data = await PhoneInterviewApi.job(jobId);
+  final got = await Future.wait<Object?>([
+    PhoneInterviewApi.job(jobId),
+    AriService.aiReplyInfo(jobId).then<Object?>((v) => v).catchError((_) => null),
+  ]);
+  final data = got[0] as Map<String, dynamic>?;
   if (data == null || !context.mounted) return false;
+  data['_ai'] = got[1];
   ClientTrackingService.instance.track('phone_interview_sheet_view', properties: {'job_id': jobId});
   final saved = await showModalBottomSheet<bool>(
     context: context,
@@ -247,6 +250,11 @@ class _JobSheet extends StatefulWidget {
 
 class _JobSheetState extends State<_JobSheet> {
   late bool _on = widget.data['call'] == true;
+  late final Map? _ai = widget.data['_ai'] as Map?;
+  late final bool _aiWas = _ai?['enabled'] == true || (_ai != null && _ai['source'] != 'off');
+  late bool _aiOn = _aiWas;
+  late List _missing = (_ai?['missing'] as List?) ?? const [];
+  static const _missName = {'pay': '급여', 'location': '근무지', 'time': '근무 시간', 'description': '상세 설명 50자'};
   late final _extra = TextEditingController(text: widget.data['extraQuestion']?.toString() ?? '');
   bool _saving = false;
   String? _error;
@@ -263,6 +271,14 @@ class _JobSheetState extends State<_JobSheet> {
       _error = null;
     });
     try {
+      if (_aiOn != _aiWas) {
+        try {
+          await AriService.setAiReply(widget.jobId, _aiOn);
+        } on AriException catch (e) {
+          if (e.code == 'AI_REPLY_JOB_INCOMPLETE' && mounted) setState(() => _missing = const ['description']);
+          rethrow;
+        }
+      }
       await PhoneInterviewApi.setJob(widget.jobId, _on, _extra.text.trim());
       ClientTrackingService.instance.track('phone_interview_toggle', properties: {'where': 'job_menu', 'on': _on, 'job_id': widget.jobId});
       if (mounted) Navigator.pop(context, true);
@@ -279,16 +295,66 @@ class _JobSheetState extends State<_JobSheet> {
       for (final q in (widget.data['questions'] as List? ?? const []))
         if ((q as Map)['key'] != 'custom') q['q'].toString(),
     ];
+    final head = AppTextStyles.body1.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.w700);
+    final blocked = _missing.isNotEmpty;
     return AppSheetFrame(
-      title: 'AI 전화 면접',
+      title: '아리 설정',
       subtitle: _quotaLine(widget.data['quota'] as Map?),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (_ai != null) ...[
+            Row(children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('채팅 응대', style: head),
+                  const SizedBox(height: 2),
+                  const Text('지원하면 아리가 채팅으로 날짜·경험을 먼저 물어봐요', style: AppTextStyles.body2),
+                ]),
+              ),
+              const SizedBox(width: 8),
+              Switch.adaptive(
+                value: _aiOn && !blocked,
+                activeTrackColor: AppColors.primary,
+                onChanged: blocked ? null : (v) => setState(() => _aiOn = v),
+              ),
+            ]),
+            // 왜 못 켜는지 그 자리에서(12-16 대표 'AI 응대가 꺼져 있고 이유를 모름')
+            if (blocked) ...[
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+                decoration: BoxDecoration(color: AppColors.warningLight, borderRadius: BorderRadius.circular(AppRadius.md)),
+                child: Row(children: [
+                  Expanded(
+                    child: Text('${_missing.map((k) => _missName[k] ?? '$k').join(' · ')}을(를) 채우면 켤 수 있어요',
+                        style: AppTextStyles.body2.copyWith(color: AppColors.textPrimary)),
+                  ),
+                  TextButton(
+                    onPressed: () {
+                      final nav = Navigator.of(context);
+                      nav.pop(false);
+                      nav.pushNamed('/edit_job', arguments: widget.jobId.toString());
+                    },
+                    child: Text('채우기', style: AppTextStyles.body2.copyWith(color: AppColors.primary, fontWeight: FontWeight.w700)),
+                  ),
+                ]),
+              ),
+            ],
+            const SizedBox(height: 14),
+            const Divider(height: 1, color: AppColors.borderSub),
+            const SizedBox(height: 14),
+          ],
           Row(
             children: [
-              const Expanded(child: Text(_intro, style: AppTextStyles.body2)),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('전화로 물어보기', style: head),
+                  const SizedBox(height: 2),
+                  const Text(_intro, style: AppTextStyles.body2),
+                ]),
+              ),
               const SizedBox(width: 8),
               Switch.adaptive(value: _on, activeTrackColor: AppColors.primary, onChanged: (v) => setState(() => _on = v)),
             ],
@@ -311,6 +377,16 @@ class _JobSheetState extends State<_JobSheet> {
   }
 }
 
+/// '오후 2:10쯤' / 곧 — 예약 시각(UTC ISO)을 사람이 읽는 말로
+String callTimeText(Object? iso) {
+  final t = DateTime.tryParse('${iso ?? ''}')?.toLocal();
+  if (t == null || !t.isAfter(DateTime.now().add(const Duration(minutes: 1)))) return '곧';
+  final m = t.difference(DateTime.now()).inMinutes;
+  if (m < 10) return '약 $m분 뒤';
+  final h = t.hour % 12 == 0 ? 12 : t.hour % 12;
+  return '${t.hour < 12 ? '오전' : '오후'} $h:${t.minute.toString().padLeft(2, '0')}쯤';
+}
+
 /// ③ 지원자 줄 — 서버 지원자 목록의 call_* 칸(routes/applicants). 결과가 없으면 진행 상태만 한 줄
 class PhoneInterviewLine extends StatelessWidget {
   final Map<String, dynamic> raw;
@@ -326,8 +402,9 @@ class PhoneInterviewLine extends StatelessWidget {
     final head = switch (status) {
       'done' => '전화 면접',
       'partial' => '전화 면접 일부',
-      'queued' || 'calling' => '전화 면접 기다리는 중',
-      'no_answer' || 'machine' => '전화 안 받음 · 채팅으로 물어봄',
+      'queued' => '아리가 ${callTimeText(raw['call_scheduled_at'])} 전화해요',
+      'calling' => '아리가 지금 통화 중이에요',
+      'no_answer' || 'machine' => raw['call_chat_at'] != null ? '전화 안 받음 · 채팅으로 물어봤어요' : '전화 안 받음 · 30분 뒤 한 번 더 걸어요',
       'refused' => '전화 대신 채팅으로',
       'skipped' => '채팅으로 물어봄',
       _ => null,

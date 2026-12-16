@@ -210,12 +210,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     _loadSummaryData();
     _loadInstantLeft();
     _loadSubscription();
-    PhoneInterviewApi.available().then((v) {
-      if (mounted && v) setState(() => _phoneAvail = true);
-    });
   }
-
-  bool _phoneAvail = false; // 아리 전화 면접을 켤 수 있는 사장님인가(홈 '오늘 할 일' 줄)
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -831,12 +826,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
               ..sort((a, b) => b.applicantCount.compareTo(a.applicantCount)))
             .firstOrNull
         : null;
-    // 12-16 대표 '홈에서 AI 전화 유도': 모집 중인데 전화가 꺼진 공고(지원자 있는 것 먼저) — 있으면 AI 응대 줄 대신
-    final phoneOff = _phoneAvail
-        ? (myJobs.where((j) => _isLive(j) && !isJobReserved(j) && !j.phoneInterview).toList()
-              ..sort((a, b) => b.applicantCount.compareTo(a.applicantCount)))
-            .firstOrNull
-        : null;
+    // 홈 '아리 전화 켜기' 줄은 뺐다(12-16 대표 시안 승인 — 권하는 자리는 첫 지원자 알림·채팅 카드). 공고 카드 '아리' 칩이 설정을 연다
     final rows = <(String, String?, String?, VoidCallback)>[
       if (unansweredCount > 0)
         ('답장 기다리는 지원자', null, '$unansweredCount명', () => widget.onOpenApplicants?.call()),
@@ -850,13 +840,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
             () => _runInstant(passTarget, 'today_leftover'))
       else if (_homeToday && zero != null)
         ('지원 0명 공고', zero.title, '살펴보기', () => _openZeroSheet(zero, 'today')),
-      if (phoneOff != null)
-        ('지원자 확인 전화를 아리에게 맡기기', '${phoneOff.title} · 처음 3통 무료', '켜기', () async {
-          ClientTrackingService.instance.track('phone_interview_offer_tap', properties: {'job_id': phoneOff.id, 'where': 'home'});
-          final id = int.tryParse(phoneOff.id.toString());
-          if (id != null && await showPhoneInterviewSheet(context, id) && mounted) _loadMyJobs();
-        })
-      else if (aiOff != null)
+      if (aiOff != null)
         ('지원자 첫 응대를 AI에게 맡기기', '${aiOff.title} · 1월 14일까지 무료', '켜기', () => _turnOnAiReply(aiOff)),
       if (!_homeToday && !isSafeCompany)
         ('안심기업 인증 받기', '공고에 인증 표시가 붙어요', null, () => Navigator.pushNamed(context, '/edit_profile')),
@@ -1221,51 +1205,23 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
         await _showDeleteConfirm(job);
         break;
       case 'ai-reply':
-        await _toggleAiReply(job);
+        await _openAriSettings(job, 'menu');
         break;
     }
   }
 
-  // 게시 후 AI 응대 켜고 끄기. 켤 때는 기본 질문(근무 날짜)만 — 세부 질문은 게시 시트에서 고른다.
-  // 끄면 진행 중인 대화에서도 AI가 더 답하지 않는다(서버 loadAiJob).
-  Future<void> _toggleAiReply(Job job) async {
-    var turnOn = !job.aiReplyOn;
-    // 아리 시범 가게는 정한 적 없는 공고도 켜진 것으로 본다(묶음 2b) — 내 공고 목록엔 아직 꺼짐으로 와서 지금 상태를 아리에게 묻는다
-    try {
-      final info = await AriService.aiReplyInfo(int.parse(job.id));
-      turnOn = info['source'] == 'off';
-    } catch (_) {}
-    if (!mounted) return;
-    try {
-      final resp = await AuthenticatedHttpClient.patchJson(
-        Uri.parse('$baseUrl/api/job/${job.id}/ai-reply'),
-        body: turnOn ? {'enabled': true, 'checks': ['date']} : {'enabled': false},
-      );
-      if (!mounted) return;
-      if (resp.statusCode == 200) {
-        _toast(turnOn ? 'AI 응대를 켰어요. 새 지원자에게 AI가 먼저 물어봐요.' : 'AI 응대를 껐어요.');
-        await _loadMyJobs();
-        return;
-      }
-      final body = jsonDecode(resp.body);
-      if (body is Map && body['code'] == 'AI_REPLY_JOB_INCOMPLETE') {
-        const names = {'pay': '급여', 'location': '근무지', 'time': '근무 시간', 'description': '상세 설명 50자'};
-        final missing = ((body['missing'] as List?) ?? []).map((k) => names[k] ?? '$k').join(' · ');
-        final edit = await showAppSheet(
-          context,
-          title: '공고 정보를 더 채워야 켤 수 있어요',
-          message: 'AI는 공고에 적힌 내용으로만 답해요.\n채울 것: $missing',
-          confirmLabel: '수정하러 가기',
-          cancelLabel: '닫기',
-        );
-        if (edit && mounted) Navigator.pushNamed(context, '/edit_job', arguments: job.id);
-        return;
-      }
-      _toast(body is Map && body['message'] != null ? '${body['message']}' : '설정을 바꾸지 못했어요.');
-    } catch (_) {
-      if (mounted) _toast('설정을 바꾸지 못했어요.');
+  /// 아리 설정(채팅 응대·전화) 한 화면 — 공고 카드 칩·⋯ 메뉴(12-16 대표 시안 승인)
+  Future<void> _openAriSettings(Job job, String where) async {
+    final id = int.tryParse(job.id.toString());
+    if (id == null) return;
+    ClientTrackingService.instance.track('ari_settings_open', properties: {'job_id': id, 'where': where});
+    if (await showAriSettingsSheet(context, id) && mounted) {
+      _toast('저장했어요.');
+      _loadMyJobs();
     }
   }
+
+
 
   // 급구 '내 일감' 카드 뼈대 (2026-10): 상태 칩 → 근무일·시간(가장 큼) → 제목·급여(회색) → 지원·조회 두 칸 → 상태별 행동 한 줄.
   // 버튼 6개(큰 파란 띠 + 둥근 버튼 3개)였던 것 → 카드 자체가 지원자 목록 입구, 나머지는 ⋯ 안으로.
@@ -1297,6 +1253,32 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
       if (job.isSameDayPay) const JobSignalBadge(label: '당일지급', signal: JobSignal.money),
       if (isClosed && job.zeroApplicantRefunded)
         const JobSignalBadge(label: '이용권 환급', signal: JobSignal.money),
+      // 아리가 켜져 있는지 = 어디서 켜고 끄는지(12-16 대표). 누르면 아리 설정
+      if (!isClosed)
+        Material(
+          color: job.aiReplyOn || job.phoneInterview ? AppColors.primaryLight : AppColors.bgMuted,
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+            onTap: () => _openAriSettings(job, 'card_chip'),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              child: Text(
+                job.aiReplyOn && job.phoneInterview
+                    ? '아리 켜짐 · 채팅 · 전화 ›'
+                    : job.aiReplyOn
+                    ? '아리 켜짐 · 채팅 ›'
+                    : job.phoneInterview
+                    ? '아리 켜짐 · 전화 ›'
+                    : '아리 꺼짐 ›',
+                style: AppTextStyles.caption.copyWith(
+                  color: job.aiReplyOn || job.phoneInterview ? AppColors.primary : AppColors.textSecondary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+        ),
     ];
 
     void openApplicants() {

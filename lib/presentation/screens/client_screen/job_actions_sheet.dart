@@ -145,8 +145,7 @@ class JobActionsSheet extends StatelessWidget {
           if (!isClosed && job.applicantCount == 0) row(AppColorIcon.rescue, '공고 살리기', 'rescue'),
           row(AppColorIcon.applicants, '지원자 보기', 'applicants',
               trailing: Text('${job.applicantCount}명', style: _valueStyle)),
-          if (!isClosed && phoneInterview)
-            row(const AppColorIcon(Icons.phone_in_talk_rounded, AppColors.primary), 'AI 전화 면접', 'phone-interview'),
+
           if (!isClosed)
             row(AppColorIcon.edit, '공고 수정', 'edit')
           else
@@ -157,8 +156,7 @@ class JobActionsSheet extends StatelessWidget {
             if (!isClosed && job.applicantCount > 0) row(AppColorIcon.rescue, '공고 살리기', 'rescue'),
             // 쓸 수 있는지는 서버가 판단(막히면 안내 문구). 스위치 모양이지만 누르면 줄과 같이 바로 켜고 끈다
             if (!isClosed)
-              row(AppColorIcon.aiReply, 'AI 응대', 'ai-reply',
-                  trailing: IgnorePointer(child: Switch(value: job.aiReplyOn, onChanged: (_) {}))),
+              row(AppColorIcon.aiReply, '아리 설정 (채팅 응대·전화)', 'ai-reply'),
             if (!isClosed) row(AppColorIcon.recommend, '맞춤 인재 추천', 'recommend', trailing: subBadge),
             row(AppColorIcon.insight, '공고 인사이트', 'insight', trailing: subBadge),
             row(AppColorIcon.wage, '임금 리포트', 'wage'),
