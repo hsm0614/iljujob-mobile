@@ -87,8 +87,10 @@ void main() {
       await t.tap(find.byType(TextField));
       t.view.viewInsets = const FakeViewPadding(bottom: 260);
       await t.pumpAndSettle();
-      expect(find.textContaining('오늘 18시 근무'), findsOneWidget);
-      expect(find.byType(ChatRoomJobPanel), findsNothing);
+      // 사장님은 쓰는 중에도 공고 줄(버튼 포함)을 둔다(12-16), 알바생은 한 줄 요약
+      final top = role == 'client' ? find.byType(ChatRoomJobPanel) : find.textContaining('오늘 18시 근무');
+      expect(top, findsOneWidget);
+      expect(find.byType(ChatRoomJobPanel), role == 'client' ? findsOneWidget : findsNothing);
       expect(find.byType(PinnedWorkCard), findsNothing);
       expect(
         t.getBottomLeft(find.text('내일 뵐게요')).dy,
@@ -96,7 +98,7 @@ void main() {
       );
       expect(
         t.getTopLeft(find.text('내일 뵐게요')).dy,
-        greaterThanOrEqualTo(t.getBottomLeft(find.textContaining('오늘 18시 근무')).dy),
+        greaterThanOrEqualTo(t.getBottomLeft(top).dy),
       );
       expect(t.getBottomLeft(find.byType(TextField)).dy, lessThanOrEqualTo(380));
       t.view.resetViewInsets();
@@ -107,10 +109,11 @@ void main() {
   }
 
   test('알바생 말이 가능하다고 들리나(제안 권유)', () {
-    for (final yes in ['네, 가능합니다. 9시까지 바로 가면 될까요?', '네', '넵!', '할게요', '내일 갈게요', '좋아요', '괜찮아요']) {
+    for (final yes in ['네, 가능합니다. 9시까지 바로 가면 될까요?', '네', '넵!', '할게요', '내일 갈게요', '좋아요', '괜찮아요', '네 가능해요', '넵 갈게요', '좋아요!']) {
       expect(looksLikeYes(yes), isTrue, reason: yes);
     }
-    for (final no in ['불가능해요', '그날은 안 돼요', '어려울 것 같아요', '못 가요', '주말도 가능한가요?', '주차는 어디에 하면 될까요?', '하네요', '']) {
+    for (final no in ['불가능해요', '그날은 안 돼요', '어려울 것 같아요', '못 가요', '주말도 가능한가요?', '주차는 어디에 하면 될까요?', '하네요', '',
+        '오늘은 가능하지 않아요', '네, 취소할게요', '안 될 것 같아요', '안될 것 같아요', '괜찮지 않아요', '그날은 못 와요']) {
       expect(looksLikeYes(no), isFalse, reason: no);
     }
   });
@@ -154,6 +157,18 @@ void main() {
       await t.pumpWidget(const SizedBox());
       await open(t); // 다시 들어와도
       expect(find.text('정하늘 님이 가능하다고 했어요'), findsNothing);
+    });
+
+    testWidgets('키보드를 열어도 공고 줄 [근무 제안]은 남고, 권유 한 줄만 숨는다', (t) async {
+      SharedPreferences.setMockInitialValues({});
+      await open(t);
+      await t.tap(find.byType(TextField));
+      t.view.viewInsets = const FakeViewPadding(bottom: 260);
+      await t.pumpAndSettle();
+      expect(find.text('근무 제안'), findsOneWidget);
+      expect(find.text('정하늘 님이 가능하다고 했어요'), findsNothing);
+      expect(t.getBottomLeft(find.text('근무 제안')).dy, lessThan(t.getTopLeft(find.byType(TextField)).dy));
+      expect(t.takeException(), isNull);
     });
 
     testWidgets('가능하다는 말이 아니거나 제안이 이미 있으면 안 뜬다', (t) async {
@@ -204,6 +219,17 @@ void main() {
       await t.pumpAndSettle();
       expect(find.text('근무 확정'), findsOneWidget); // 앱바 상태 칩
       expect(find.text('정하늘 님이 가능하다고 했어요'), findsNothing); // 확정 뒤엔 권유 없음
+      // ＋를 열기 전에도 입력창 위 한 줄로 계약서(12-16 사용성 검사)
+      expect(find.text('정하늘 님이 근무를 수락했어요'), findsOneWidget);
+      expect(find.text('계약서 보내기'), findsOneWidget);
+      if (width == 320) {
+        await t.tap(find.text('나중에'));
+        await t.pumpAndSettle();
+        expect(find.text('정하늘 님이 근무를 수락했어요'), findsNothing);
+        expect((await SharedPreferences.getInstance()).getBool('contract_nudge_off_1'), isTrue);
+        await t.pump(const Duration(seconds: 5)); // 안내 스낵바가 ＋ 버튼을 덮지 않게
+        await t.pumpAndSettle();
+      }
       await t.tap(find.byTooltip('첨부하기'));
       await t.pumpAndSettle();
       expect(find.text('계약서 보내기'), findsOneWidget);

@@ -59,6 +59,10 @@ Job? pickZeroTarget(List<Job> jobs, int? Function(Job) rankOf, {bool forPass = f
   return null;
 }
 
+/// '시간·급여 고치기' — 그 공고 수정 화면의 근무 시간·급여 칸으로 바로(12-16 사용성 검사: 공고 살리기 화면에선 시간을 못 고쳤다)
+Future<Object?> openZeroEdit(BuildContext context, Job job) =>
+    Navigator.pushNamed(context, '/edit_job', arguments: {'id': job.id, 'focus': 'time'});
+
 Future<Map<String, int>> _passRemain() async {
   try {
     final r = await AuthenticatedHttpClient.get(Uri.parse('$baseUrl/api/pass/remain'));
@@ -99,7 +103,7 @@ Future<void> showZeroApplicantSheet(
     if (ok) onApplied?.call();
   }
 
-  void fix() => Navigator.pushNamed(context, '/job-rescue', arguments: int.tryParse('${job.id}'));
+  void fix() => openZeroEdit(context, job);
 
   Widget stat(String n, String label) => Expanded(
     child: Column(children: [

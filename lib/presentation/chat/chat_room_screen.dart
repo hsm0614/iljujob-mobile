@@ -713,13 +713,13 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     return const ChatStage('대화 중', plain);
   }
 
-  // ── 입력창 위 한 줄(12-16 시안 owner-home-chat-final): 전화 면접 > 제안 권유 > 아리 답장 추천 중 하나만.
+  // ── 입력창 위 한 줄(12-16 시안 owner-home-chat-final): 전화 면접 > 계약서 > 제안 권유 > 아리 답장 추천 중 하나만.
   //    예전 대화 맨 아래 큰 아리 카드(바로 제안·계약서)는 알바생 마지막 말을 화면 밖으로 밀어냈다
   Widget _composerHelper(ChatRoomController ctrl, String? workerName) {
     if (ctrl.isClient) {
       if (_plusOpen) return const SizedBox.shrink();
       if (MediaQuery.viewInsetsOf(context).bottom == 0) {
-        final line = _phoneHelper(ctrl, workerName) ?? _proposeNudge(ctrl, workerName);
+        final line = _phoneHelper(ctrl, workerName) ?? _contractNudge(ctrl, workerName) ?? _proposeNudge(ctrl, workerName);
         if (line != null) return line;
       }
     }
@@ -759,7 +759,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     }
     final ownerWrote = _ownerTyped || ctrl.messages.any((m) => m['sender'] == 'client');
     if (PhoneInterviewApi.cached == true && _pi == null && !ownerWrote) {
-      return _helperRow('아리가 전화로 물어볼까요?', sub: '2분 통화로 일정·경력을 물어 여기 정리해요 · 처음 3통 무료', action: ('전화 부탁', () => _askPhone(ctrl, name)));
+      return _helperRow('아리가 전화로 물어볼까요?', sub: '2분 통화로 일정·경력을 물어 여기 정리해요 · 처음 3통 무료', action: ('이 분께 전화', () => _askPhone(ctrl, name)));
     }
     return null;
   }
@@ -791,25 +791,52 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     _loadPi(ctrl);
   }
 
-  // 제안 권유: 알바생 마지막 말이 '가능해요'로 들리고 아직 제안 전 — [나중에]는 방마다 저장(propose_nudge_off_<방>)
-  bool? _nudgeOff;
+  // 한 줄 권유의 [나중에] — 방마다 저장(propose_nudge_off_<방>·contract_nudge_off_<방>). 읽는 동안은 숨김
+  final Map<String, bool> _nudgeOff = {};
   bool _nudgeShownLogged = false;
 
-  Future<void> _loadNudgeOff(int roomId) async {
-    final off = (await SharedPreferences.getInstance()).getBool('propose_nudge_off_$roomId') ?? false;
-    if (mounted) setState(() => _nudgeOff = off);
+  bool _isNudgeOff(String key) {
+    if (_nudgeOff[key] case final v?) return v;
+    _nudgeOff[key] = true;
+    SharedPreferences.getInstance().then((p) {
+      if (mounted) setState(() => _nudgeOff[key] = p.getBool(key) ?? false);
+    });
+    return true;
   }
 
+  void _turnNudgeOff(String key) {
+    setState(() => _nudgeOff[key] = true);
+    SharedPreferences.getInstance().then((p) => p.setBool(key, true));
+  }
+
+  /// 수락 뒤 계약서 — ＋ 판 맨 위와 같은 조건. 판을 열기 전에도 보이게(12-16 사용성 검사)
+  Widget? _contractNudge(ChatRoomController ctrl, String? workerName) {
+    final pick = coachPick(ctrl.workConfirmations, isClient: true, checkedIn: ctrl.checkedIn);
+    if (pick.step != 'contract' || pick.target == null) return null;
+    final key = 'contract_nudge_off_${ctrl.chatRoomId}';
+    if (_isNudgeOff(key)) return null;
+    final name = (workerName ?? '').trim().isEmpty ? '알바생' : workerName!.trim();
+    void log(String a) => ScreenAnalyticsService.instance.logEvent('chat_contract_nudge', params: {'room_id': ctrl.chatRoomId, 'action': a});
+    return _helperRow(
+      '$name 님이 근무를 수락했어요',
+      later: ('나중에', () {
+        log('dismiss');
+        _turnNudgeOff(key);
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('＋를 누르면 언제든 계약서를 보낼 수 있어요.')));
+      }),
+      action: ('계약서 보내기', () {
+        log('tap');
+        showSendContractSheet(context, pick.target!, onDone: ctrl.fetchWorkConfirmations);
+      }),
+    );
+  }
+
+  // 제안 권유: 알바생 마지막 말이 '가능해요'로 들리고 아직 제안 전
   Widget? _proposeNudge(ChatRoomController ctrl, String? workerName) {
     if (!_beforeProposal(ctrl) || !ctrl.inputEnabled) return null;
     final last = _lastTalk(ctrl);
     if (last?['sender'] != 'worker' || !looksLikeYes('${last!['message'] ?? ''}')) return null;
-    if (_nudgeOff == null) {
-      _nudgeOff = true; // 읽는 동안 숨김 — 다 읽으면 실제 값으로
-      _loadNudgeOff(ctrl.chatRoomId);
-      return null;
-    }
-    if (_nudgeOff!) return null;
+    if (_isNudgeOff('propose_nudge_off_${ctrl.chatRoomId}')) return null;
     void log(String a) => ScreenAnalyticsService.instance.logEvent('chat_propose_nudge', params: {'room_id': ctrl.chatRoomId, 'action': a});
     if (!_nudgeShownLogged) {
       _nudgeShownLogged = true;
@@ -821,8 +848,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
       sub: '이 조건으로 제안할까요?',
       later: ('나중에', () {
         log('dismiss');
-        setState(() => _nudgeOff = true);
-        SharedPreferences.getInstance().then((p) => p.setBool('propose_nudge_off_${ctrl.chatRoomId}', true));
+        _turnNudgeOff('propose_nudge_off_${ctrl.chatRoomId}');
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('이 방에서는 다시 묻지 않아요. 위 [근무 제안]으로 언제든 보낼 수 있어요.')));
       }),
       action: ('제안하기', () {
@@ -1719,6 +1745,9 @@ class _ChatRoomViewState extends State<ChatRoomView> {
 
     // 목록 위젯을 먼저 만든다 — 사장님 공고 줄을 누르면 이 목록의 근무 시트를 연다
     final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
+    // 사장님 공고 줄([근무 제안])은 쓰는 중에도 둔다 — 키보드를 열면 제안 버튼이 사라졌다(12-16 사용성 검사).
+    // 근무가 끝난 방은 평가 칸까지 붙어 키보드 위가 좁아지니 한 줄 요약으로
+    final keepJobBar = ctrl.isClient && !ctrl.isCompleted;
     final messageList = ChatMessageList(
                                     hideWorkCard: typing,
                                     messages: ctrl.messages,
@@ -1899,11 +1928,9 @@ class _ChatRoomViewState extends State<ChatRoomView> {
                     await AriService.answerQuit(ctrl.workSchedule!.id, answer);
                   }),
                 ),
-              if (typing)
-                _typingSummary(ctrl)
-              else ...[
+              if (typing && !keepJobBar) _typingSummary(ctrl),
               // 공고 요약 패널
-              if (!ctrl.isLoadingJobInfo) ...[
+              if (!ctrl.isLoadingJobInfo && (!typing || keepJobBar)) ...[
                 // 접기 줄 없이 공고 카드 한 장 (2026-10 2차) — 카드가 작아 접을 이유가 없어졌다
                 ChatRoomJobPanel(
                     jobSource: ctrl.jobSource,
@@ -1993,6 +2020,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
                   ),
               ],
 
+              if (!typing) ...[
               // 배너들
               ChatRoomConsentBanner(
                 show: ctrl.workerSeeConsentButtons,

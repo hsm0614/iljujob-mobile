@@ -102,6 +102,12 @@ class _JobRescueScreenState extends State<JobRescueScreen> {
         arguments: {'jobId': widget.jobId, 'clientId': clientId, 'jobTitle': title});
   }
 
+  void _openEdit() {
+    _decided = true;
+    _log('job_revive_edit');
+    Navigator.pushReplacementNamed(context, '/edit_job', arguments: {'id': widget.jobId, 'focus': 'time'});
+  }
+
   // 토스형 (#719): 회색 바탕 + 흰 카드. 공고는 작게, 진단이 주인공. 아래 [그냥 둘게요 회색 1 : 이대로 고치기 파랑 2]
   @override
   Widget build(BuildContext context) {
@@ -291,6 +297,8 @@ class _JobRescueScreenState extends State<JobRescueScreen> {
               ]),
             ),
           ]),
+        // 여기선 급여·설명만 바뀐다 — 근무 시간은 공고 수정 화면에서(12-16 사용성 검사)
+        Center(child: AppTextLink('시간·급여 직접 고치기', onPressed: _openEdit)),
       ],
     );
   }

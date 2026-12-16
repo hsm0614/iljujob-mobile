@@ -86,6 +86,7 @@ class _EditJobScreenState extends State<EditJobScreen> {
   final _locationKey = GlobalKey();
   final _payKey = GlobalKey();
   final _scheduleKey = GlobalKey();
+  final _timeKey = GlobalKey();
 
   // State
   String jobId = '';
@@ -146,8 +147,10 @@ class _EditJobScreenState extends State<EditJobScreen> {
       final a = args is Map ? args : {'id': args};
       jobId = '${a['id']}';
       await _load();
-      if (a['focus'] == 'schedule' && mounted) {
-        WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToKey(_scheduleKey));
+      // 지원 0명 '시간·급여 고치기'는 {'focus': 'time'} — 근무 시간 칸(바로 아래 급여)으로
+      final key = switch (a['focus']) { 'schedule' => _scheduleKey, 'time' => _timeKey, _ => null };
+      if (key != null && mounted) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToKey(key));
       }
     });
   }
@@ -1128,6 +1131,7 @@ class _EditJobScreenState extends State<EditJobScreen> {
                 ),
 
                 _sectionCard(
+                  key: _timeKey,
                   title: '근무 시간',
                   subtitle: '',
                   icon: Icons.access_time_rounded,

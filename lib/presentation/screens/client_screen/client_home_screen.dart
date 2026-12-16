@@ -489,7 +489,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
             ? AppSheetFrame.actions(
               cancelLabel: '괜찮아요',
               onCancel: () => Navigator.pop(ctx, false),
-              confirmLabel: zeroRx == ZeroRx.raise ? '맨 위로 올리기' : '조건 고치기',
+              confirmLabel: zeroRx == ZeroRx.raise ? '맨 위로 올리기' : '시간·급여 고치기',
               onConfirm: () {
                 openZero = true;
                 Navigator.pop(ctx, false);
@@ -505,7 +505,10 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
             : null,
       ),
     );
-    if (openZero && mounted) {
+    if (openZero && mounted && zeroRx == ZeroRx.editConditions) {
+      await openZeroEdit(context, job);
+      if (mounted) _loadMyJobs();
+    } else if (openZero && mounted) {
       await _openZeroSheet(job, 'rank_sheet');
     } else if (go == true) {
       await _raiseToTop(job);
@@ -682,7 +685,11 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
   Widget _buildTopCard() {
     final live = myJobs.where(_isLive).toList();
     final zero = pickZeroTarget(myJobs, _rankOf);
-    final ariOff = live.where((j) => !isJobReserved(j) && j.applicantCount > 0 && !j.aiReplyOn && !j.phoneInterview).firstOrNull;
+    // 전화를 쓸 수 있으면 '자동 전화'만 본다 — 채팅 응대만 켜져 있어도 권유가 사라졌다(12-16 사용성 검사)
+    final phoneOk = PhoneInterviewApi.cached == true;
+    final ariOff = live
+        .where((j) => !isJobReserved(j) && j.applicantCount > 0 && (phoneOk ? !j.phoneInterview : !j.aiReplyOn))
+        .firstOrNull;
     final last = live.isEmpty && myJobs.isNotEmpty
         ? myJobs.reduce((a, b) => _toUtc(b.publishAt ?? b.createdAt).isAfter(_toUtc(a.publishAt ?? a.createdAt)) ? b : a)
         : null;
@@ -691,11 +698,17 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
         : zero != null
         ? ('아직 지원이 없어요',
             zeroDiagnosis(zero, rank: _rankOf(zero))?.replaceFirst('아직 지원이 없어요 · ', ''),
-            prescribe(zero, rank: _rankOf(zero)) == ZeroRx.raise ? '맨 위로 올리기' : '조건 고치기',
-            () => _openZeroSheet(zero, 'today'))
+            prescribe(zero, rank: _rankOf(zero)) == ZeroRx.raise ? '맨 위로 올리기' : '시간·급여 고치기',
+            // 조건 고치기는 시트를 한 번 더 거치지 않고 그 공고 수정 화면(근무 시간·급여)으로 바로
+            prescribe(zero, rank: _rankOf(zero)) == ZeroRx.raise
+                ? () => _openZeroSheet(zero, 'today')
+                : () => openZeroEdit(context, zero).then((_) {
+                      if (mounted) _loadMyJobs();
+                    }))
         : ariOff != null
-        ? (PhoneInterviewApi.cached == true ? '지원자에게 아리가 먼저 전화할까요?' : '지원자에게 아리가 먼저 답장할까요?',
-            '일정·경력을 대신 물어봐요', '켜기', () => _openAriSettings(ariOff, 'home_top'))
+        ? (phoneOk
+            ? ('다음 지원자부터 아리가 먼저 전화할까요?', '일정·경력을 물어 채팅에 정리해요', '켜기', () => _openAriSettings(ariOff, 'home_top'))
+            : ('지원자에게 아리가 먼저 답장할까요?', '일정·경력을 대신 물어봐요', '켜기', () => _openAriSettings(ariOff, 'home_top')))
         : last != null
         ? ('지난 공고 그대로 다시 올릴까요?', '${last.title} · ${formatJobPay(last.pay, last.payType, includeType: true)}',
             '다시 올리기', () => _repost(last))
@@ -1153,6 +1166,14 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
                     ),
                   ),
                 ),
+                // 퍼뜨리기를 ⋯ 안에만 두면 홈에서 못 찾는다(12-16 사용성 검사) — ⋯ 시트와 같은 조건·같은 시트
+                if (!isClosed && !reserved)
+                  IconButton(
+                    tooltip: '퍼뜨리기',
+                    onPressed: () => showJobShareSheet(context, job, from: 'card'),
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.ios_share_rounded, size: 20, color: AppColors.textTertiary),
+                  ),
                 IconButton(
                   tooltip: '공고 관리',
                   onPressed: () => _openJobActions(job),

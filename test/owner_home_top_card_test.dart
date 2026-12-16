@@ -76,4 +76,42 @@ void main() {
       );
     });
   }
+
+  // 맨 끝에 둔다 — 전화 가능 여부는 앱이 켜 있는 동안 한 번 읽고 그대로라(PhoneInterviewApi 캐시) 앞 테스트에 번진다
+  testWidgets('전화를 쓸 수 있으면 채팅 응대가 켜져 있어도 자동 전화를 권하고, 공고 줄에 퍼뜨리기', (t) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(320, 640);
+    t.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(t.view.reset);
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    SharedPreferences.setMockInitialValues({'userId': 1});
+    await http.runWithClient(
+      () async {
+        await t.pumpWidget(MaterialApp(home: ClientHomeScreen(api: AiApi(''))));
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 300));
+        expect(find.text('다음 지원자부터 아리가 먼저 전화할까요?'), findsOneWidget);
+        expect(find.text('일정·경력을 물어 채팅에 정리해요'), findsOneWidget);
+        expect(find.byTooltip('퍼뜨리기'), findsOneWidget);
+        expect(t.takeException(), isNull);
+        await t.pumpWidget(const SizedBox());
+        await t.pump(const Duration(seconds: 15));
+      },
+      () => MockClient((r) async {
+        if (r.url.path.endsWith('/my-jobs')) {
+          return http.Response.bytes(
+            utf8.encode(jsonEncode({
+              'jobs': [{...job(applicants: 3), 'ai_reply_config': {'enabled': true}}],
+              'pagination': {'totalCount': 1, 'totalPages': 1},
+            })),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        if (r.url.path.endsWith('/phone-interviews/me')) return http.Response(jsonEncode({'available': true}), 200);
+        if (r.url.path.endsWith('/client/summary')) return http.Response(jsonEncode({'unansweredApplicants': 0}), 200);
+        return http.Response('{}', 404);
+      }),
+    );
+  });
 }
