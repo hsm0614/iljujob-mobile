@@ -613,6 +613,10 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     if (_piStatus == 'calling') return bar('아리가 지금 $name과 통화하고 있어요');
     if (_piMissedChat) return bar('$name이 전화를 안 받아서 아리가 채팅으로 물어봤어요', warn: true);
     if (const {'no_answer', 'machine'}.contains(_piStatus)) return bar('$name이 전화를 안 받았어요. 30분 뒤 한 번 더 걸어요');
+    // 중간에 끊김·거절도 사장님이 알아야 기다리지 않는다(12-16 대표 실기기 시험: partial인데 아무것도 안 보였다)
+    final chatted = (_pi?['chat_fallback_at'] ?? _pi?['chatAt']) != null;
+    if (_piStatus == 'partial') return bar(chatted ? '통화가 중간에 끊겨서 아리가 채팅으로 물어봤어요' : '통화가 중간에 끊겼어요. 채팅으로 이어 가 주세요', warn: true);
+    if (_piStatus == 'refused') return bar('$name이 전화 대신 채팅을 골랐어요${chatted ? '. 아리가 채팅으로 물어봤어요' : ''}', warn: true);
     return null;
   }
 
