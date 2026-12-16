@@ -592,6 +592,31 @@ class _ChatRoomViewState extends State<ChatRoomView> {
         );
     final when = callTimeText(_piAt);
     if (!ctrl.isClient) {
+      // 지원 직후 시간 창을 닫았거나 사장님이 나중에 요청해도 여기서 한 번에 바꾼다(Codex 사용성 v2 관문3·6)
+      final id = int.tryParse('${_pi?['id'] ?? ''}');
+      if (_piStatus == 'queued' && id != null) {
+        Future<void> pick(String w) async {
+          ScreenAnalyticsService.instance.logEvent('phone_interview_when', params: {'when': w, 'where': 'chat_pin'});
+          final err = await PhoneInterviewApi.chooseWhen(id, w);
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err ?? (w == 'chat' ? '채팅으로 여쭤볼게요.' : w == 'now' ? '곧 전화드려요.' : '30분 뒤에 전화드려요.'))));
+          _loadPi(ctrl);
+        }
+        Widget opt(String label, String w) => TextButton(
+              onPressed: () => pick(w),
+              style: TextButton.styleFrom(minimumSize: const Size(0, 36), padding: const EdgeInsets.symmetric(horizontal: 10)),
+              child: Text(label, style: AppTextStyles.body2.copyWith(color: AppColors.primary, fontWeight: FontWeight.w700)),
+            );
+        return Column(mainAxisSize: MainAxisSize.min, children: [
+          bar('070-5235-7982 알바일주 아리(AI)가 $when 전화해요'),
+          Container(
+            color: AppColors.primaryLight,
+            padding: const EdgeInsets.only(left: 32, bottom: 4),
+            alignment: Alignment.centerLeft,
+            child: Wrap(children: [opt('지금 받기', 'now'), opt('30분 뒤', 'later'), opt('채팅으로', 'chat')]),
+          ),
+        ]);
+      }
       return switch (_piStatus) {
         'queued' => bar('070-5235-7982 알바일주 아리(AI)가 $when 전화해요'),
         'calling' => bar('070-5235-7982 알바일주 아리(AI)가 지금 전화하고 있어요'),

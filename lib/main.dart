@@ -661,6 +661,10 @@ Future<void> _handleNotificationData(Map<String, String> data) async {
     await _openRepostNudge(navigatorKey.currentState, data);
   } else if (type == 'job_closed' && data['role'] == 'client') {
     await _openRepostNudge(navigatorKey.currentState, data);
+  } else if ((type == 'phone_interview_done' || type == 'phone_interview_offer' || type == 'phone_interview_missed') &&
+      int.tryParse('${data['chatRoomId'] ?? data['roomId'] ?? ''}') != null) {
+    // 12-16 시안: 전화 제안·결과·안 받음은 그 지원자 채팅방에서(카드 큰 버튼·답·띠). 지원자 탭엔 전화 버튼이 없다(Codex 사용성 v2 관문2·3)
+    await openChatRoomById(int.parse('${data['chatRoomId'] ?? data['roomId']}'));
   } else if ((type == 'phone_interview_done' || type == 'phone_interview_offer' || type == 'phone_interview_missed') && data['jobId'] != null) {
     // offer(12-16): 꺼진 공고에 지원자 → 지원자 탭 그 공고, 머리 아래 [켜기] 줄이 바로 보인다
     // AI 전화 면접 끝 → 답은 지원자 줄에 있다(12-15 전체 오픈). 옛 앱은 chatRoomId 로 채팅방을 연다

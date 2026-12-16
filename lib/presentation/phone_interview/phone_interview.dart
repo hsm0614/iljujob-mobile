@@ -77,6 +77,17 @@ class PhoneInterviewApi {
     }
   }
 
+  /// 알바생 — 전화 시간 바꾸기·채팅으로(now·later·chat). 서버 문구 또는 null(성공)
+  static Future<String?> chooseWhen(int id, String when) async {
+    try {
+      final r = await AuthenticatedHttpClient.postJson(_u('/$id/when'), body: {'when': when});
+      if (r.statusCode == 200) return null;
+      return (jsonDecode(r.body) as Map)['message']?.toString() ?? '바꾸지 못했어요.';
+    } catch (_) {
+      return '바꾸지 못했어요. 인터넷 연결을 확인해 주세요.';
+    }
+  }
+
   static Future<Map<String, dynamic>?> job(int jobId) async {
     final r = await AuthenticatedHttpClient.get(_u('/job/$jobId'));
     return r.statusCode == 200 ? jsonDecode(r.body) as Map<String, dynamic> : null;
@@ -384,7 +395,10 @@ String callTimeText(Object? iso) {
   final m = t.difference(DateTime.now()).inMinutes;
   if (m < 10) return '약 $m분 뒤';
   final h = t.hour % 12 == 0 ? 12 : t.hour % 12;
-  return '${t.hour < 12 ? '오전' : '오후'} $h:${t.minute.toString().padLeft(2, '0')}쯤';
+  final now = DateTime.now();
+  final days = DateTime(t.year, t.month, t.day).difference(DateTime(now.year, now.month, now.day)).inDays;
+  final day = days == 0 ? '' : days == 1 ? '내일 ' : '${t.month}월 ${t.day}일 '; // 밤에 지원하면 다음 날 9시(통화 시간 09:00~20:50)
+  return '$day${t.hour < 12 ? '오전' : '오후'} $h:${t.minute.toString().padLeft(2, '0')}쯤';
 }
 
 /// ③ 지원자 줄 — 서버 지원자 목록의 call_* 칸(routes/applicants). 결과가 없으면 진행 상태만 한 줄
