@@ -108,7 +108,7 @@ String _quotaLine(Map? q) {
   return switch (q['kind']) {
     'month' => '이번 달 남은 전화 $left통',
     'job' => '이 공고 남은 전화 $left통',
-    _ => '맛보기 남은 전화 $left통 · 39,900 구독은 월 30통',
+    _ => '맛보기 남은 전화 $left통', // '구독은 월 30통'은 구독 화면 실험(B)에서만 — A 그룹 오염 막기(#1681, 12-16 교차검토)
   };
 }
 
@@ -211,7 +211,7 @@ class _PhoneInterviewPostCardState extends State<PhoneInterviewPostCard> {
               const SizedBox(height: 10),
               _extraField(_extra, _emit),
               const SizedBox(height: 6),
-              const Text('처음 3통 무료 · 39,900 구독은 월 30통', style: AppTextStyles.caption),
+              const Text('처음 3통 무료', style: AppTextStyles.caption),
             ],
           ],
         ),
