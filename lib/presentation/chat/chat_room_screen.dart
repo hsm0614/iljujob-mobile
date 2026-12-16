@@ -704,11 +704,20 @@ class _ChatRoomViewState extends State<ChatRoomView> {
         ask: ('채팅으로 더 물어보기', () { hide('phone_done_chat'); _inputFocusNode.requestFocus(); }),
       );
     }
+    // 안 받음·끊김·거절로 채팅 질문이 나간 뒤 — 답을 기다리는 카드(시안 '안 받았을 때')
+    final chattedQ = (_pi?['chat_fallback_at'] ?? _pi?['chatAt']) != null;
+    if (chattedQ && const {'no_answer', 'machine', 'partial', 'refused'}.contains(_piStatus) && !_ownerTyped) {
+      return _coachCard(
+        '답이 오면 여기 정리해 드릴게요. 아리가 같은 질문을 채팅으로 보냈어요.',
+        primary: ('바로 근무 제안 보내기', () => propose('missed_propose')),
+        grayPrimary: true,
+      );
+    }
     // 아직 전화 전이고 사장님이 직접 쓴 적 없으면 → 큰 버튼은 전화 하나, 제안은 작게
     final ownerWrote = _ownerTyped || ctrl.messages.any((m) => m['sender'] == 'client');
     if (PhoneInterviewApi.cached == true && _pi == null && !ownerWrote) {
       return _coachCard(
-        '$name이 어떤 분인지 먼저 알아볼까요? 아리가 2분 전화로 날짜·경험·사장님 질문을 물어보고 답을 여기 정리해요.',
+        '$name이 어떤 분인지 먼저 알아볼까요? 아리가 2분 전화로 날짜·경험·사장님 질문을 물어보고 답을 여기 정리해요. 처음 3통 무료.',
         primary: ('아리가 2분 전화로 물어보기', () async {
           tap('phone');
           ClientTrackingService.instance.track('phone_interview_offer_tap', properties: {'room_id': ctrl.chatRoomId, 'where': 'chat_coach'});

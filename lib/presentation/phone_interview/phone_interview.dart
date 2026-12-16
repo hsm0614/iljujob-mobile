@@ -411,17 +411,39 @@ class PhoneInterviewLine extends StatelessWidget {
     };
     if (head == null) return const SizedBox.shrink();
     final hasResult = summary.isNotEmpty && (status == 'done' || status == 'partial');
-    return InkWell(
-      onTap: hasResult ? () => _openResult(context) : null,
-      child: Padding(
-        padding: const EdgeInsets.only(top: 6),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // 점수처럼 보이는 '조건 n개 중 m개 맞음' 뱃지는 뺐다(12-15 전체 오픈, 직업안정법 — 고르는 건 사장님)
-            Text(head, style: AppTextStyles.body2.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.w600)),
-            if (hasResult) Text(summary, style: AppTextStyles.body2, maxLines: 2, overflow: TextOverflow.ellipsis),
-          ],
+    // 시안(design/2026-12-16-ari-call-flow) 지원자 탭: 결과 한 줄 꼬리표 — 끝 초록·안 받음/끊김 주황·예정 회색(파랑은 누르는 것만)
+    final missed = const {'no_answer', 'machine', 'refused'}.contains(status);
+    final (Color bg, Color fg) = hasResult
+        ? (AppColors.success.withValues(alpha: 0.1), AppColors.success)
+        : missed
+        ? (AppColors.warningLight, AppColors.warning)
+        : (AppColors.bgMuted, AppColors.textSecondary);
+    final text = hasResult ? '아리 통화 끝 · $summary' : head;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Material(
+          color: bg,
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+            onTap: hasResult ? () => _openResult(context) : null,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.phone_in_talk_rounded, size: 14, color: fg),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(text,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.caption.copyWith(color: fg, fontWeight: FontWeight.w600)),
+                ),
+                if (hasResult) Icon(Icons.chevron_right_rounded, size: 14, color: fg),
+              ]),
+            ),
+          ),
         ),
       ),
     );
