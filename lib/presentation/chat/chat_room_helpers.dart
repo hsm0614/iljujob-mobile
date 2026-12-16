@@ -264,3 +264,16 @@ int? asInt(dynamic v) {
   if (v is num) return v.toInt();
   return int.tryParse(v.toString().trim());
 }
+// ─────────────────────────────────────────────
+// 알바생 '네, 가능해요' — 사장님 입력창 위 [제안하기] 권유(12-16 시안 owner-home-chat-final)
+// ─────────────────────────────────────────────
+
+final _notYes = RegExp(r'불가능|가능(한가|할까|하신가|하세)|안\s*[돼되]|어려[워울운]|못\s*[가하해할]|힘들');
+final _yes = RegExp(r'가능|할게요|갈게요|좋아요|괜찮|(^|\s)(네|넵|예)(?=[\s,.!~]|$)');
+
+/// 알바생 말이 '할 수 있어요'로 들리나. 부정어·되묻는 말이 섞이면 아니다
+// ponytail: 정규식 짐작 — 놓치거나 잘못 띄우는 말이 쌓이면 서버 AI 판정으로
+bool looksLikeYes(String text) {
+  final t = text.trim();
+  return t.isNotEmpty && !_notYes.hasMatch(t) && _yes.hasMatch(t);
+}

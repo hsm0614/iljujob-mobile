@@ -13,7 +13,6 @@ import '../../../data/models/job.dart';
 import '../../../data/services/job_service.dart';
 import '../../../data/services/authenticated_http_client.dart';
 import '../../../data/services/ari_service.dart';
-import '../../../data/services/ai_consent.dart';
 import '../../phone_interview/phone_interview.dart';
 import '../../../data/services/ai_api.dart';
 import 'package:iljujob/widget/recommended_workers_sheet.dart';
@@ -22,7 +21,6 @@ import 'package:iljujob/presentation/screens/client_screen/wage_report_screen.da
 import 'package:iljujob/widget/app_ui.dart';
 import 'package:iljujob/widget/job_share_sheet.dart';
 import 'package:iljujob/widget/app_motion.dart';
-import 'package:iljujob/widget/job_list_tile.dart';
 import 'package:iljujob/config/app_theme.dart';
 import 'package:iljujob/widget/ad_banner_widget.dart';
 import 'package:iljujob/widget/marketing_consent_sheet.dart';
@@ -117,7 +115,6 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
 
   // Summary
   int unansweredCount = 0;
-  bool _homeToday = true; // 12-14 리팩: 맨 위 '오늘 할 일'. 서버 요약의 homeToday=false면 옛 배치
   int todayCount = 0;
   int weekCount = 0;
   int monthCount = 0;
@@ -208,8 +205,10 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
 
     _loadMyJobs();
     _loadSummaryData();
-    _loadInstantLeft();
-    _loadSubscription();
+    // 맨 위 칸 '아리가 먼저 전화할까요?'는 전화가 열린 사장님만 — 아니면 '답장할까요?'
+    PhoneInterviewApi.available().then((_) {
+      if (mounted) setState(() {});
+    });
   }
 
   @override
@@ -292,7 +291,6 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
         if (!mounted) return;
         setState(() {
           unansweredCount = data['unansweredApplicants'] ?? 0;
-          _homeToday = data['homeToday'] != false;
           todayCount = data['todayApplicants'] ?? 0;
           weekCount = data['weekApplicants'] ?? 0;
           monthCount = data['monthApplicants'] ?? 0;
@@ -335,8 +333,6 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
           totalCount = data['pagination']['totalCount'] ?? 0;
           _loadedOnce = true;
         });
-        _loadInstantLeft();
-        _loadSubscription();
         _loadExposure();
       } else {
         _toast('공고 목록을 불러오지 못했어요.');
@@ -365,125 +361,6 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     } catch (_) {}
   }
 
-  // 노출 상자(시안 NYdpq8sSEqndUtisbNbQGW ①) — 남의 공고 내용 없이 내 순위만. 숫자는 서버가 알바생 위치별로 센 중간값
-  Widget _exposureBox(Job job, {required bool reserved}) {
-    final exp = _exposure[int.tryParse(job.id.toString())];
-    Widget box(List<Widget> children, {VoidCallback? onTap}) => Material(
-          color: AppColors.bgMuted,
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(AppRadius.md),
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children),
-            ),
-          ),
-        );
-    if (reserved) {
-      return const SizedBox.shrink(); // 공개 대기 회색 안내는 없앴다 — 근무보다 늦은 공고만 카드에서 주황 한 줄
-    }
-    final rank = (exp?['rank'] as num?)?.toInt();
-    final total = (exp?['total'] as num?)?.toInt();
-    final nearby = (exp?['nearbyWorkers'] as num?)?.toInt() ?? 0;
-    if (exp == null || rank == null || total == null || total < 2) return const SizedBox.shrink();
-    final seenToday = (exp['seenToday'] as num?)?.toInt() ?? 0;
-    final segs = total.clamp(2, 12);
-    final pos = ((rank - 1) / (total - 1) * (segs - 1)).round();
-    return box(
-      [
-        Row(
-          children: [
-            Expanded(
-              child: Text.rich(
-                TextSpan(children: [
-                  TextSpan(text: '주변 공고 $total개 중 $rank번째', style: const TextStyle(fontWeight: FontWeight.w700)),
-                  const TextSpan(text: '로 보여요'),
-                ]),
-                style: AppTextStyles.body2.copyWith(color: AppColors.textPrimary, fontSize: AppFontSize.button),
-              ),
-            ),
-            const Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.textTertiary),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            for (var i = 0; i < segs; i++)
-              Expanded(
-                child: Container(
-                  height: 6,
-                  margin: EdgeInsets.only(right: i == segs - 1 ? 0 : 3),
-                  decoration: BoxDecoration(
-                    color: i == pos ? AppColors.textPrimary : i < pos ? AppColors.textDisabled : AppColors.border,
-                    borderRadius: BorderRadius.circular(3),
-                  ),
-                ),
-              ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        if (seenToday > 0)
-          Text.rich(
-            TextSpan(children: [
-              const TextSpan(text: '오늘 알바생 '),
-              TextSpan(text: '${NumberFormat('#,###').format(seenToday)}명', style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
-              TextSpan(text: '이 봤어요 · 30km 안 활동 ${NumberFormat('#,###').format(nearby)}명'),
-            ]),
-            style: AppTextStyles.body2,
-          )
-        else
-          Text('30km 안 활동 알바생 ${NumberFormat('#,###').format(nearby)}명 · 위에 있는 공고부터 먼저 봐요', style: AppTextStyles.body2),
-      ],
-      onTap: () => _openExposureSheet(job, exp),
-    );
-  }
-
-  Future<void> _turnOnAiReply(Job job) async {
-    final id = int.tryParse(job.id.toString());
-    if (id == null) return;
-    ClientTrackingService.instance.track('ai_reply_nudge_tap', properties: {'job_id': job.id, 'applicants': job.applicantCount});
-    if (!await ensureAiConsent(context) || !mounted) return;
-    try {
-      await AriService.setAiReply(id, true);
-      ClientTrackingService.instance.track('ai_reply_nudge_on', properties: {'job_id': job.id});
-      _toast('켰어요. 새 지원자에게 AI가 가능 날짜·경험을 먼저 물어봐요.');
-      _loadMyJobs();
-    } on AriException catch (e) {
-      if (!mounted) return;
-      if (e.code == 'AI_REPLY_JOB_INCOMPLETE') {
-        _toast('급여·근무 시간·상세 설명(50자)을 채우면 켤 수 있어요.');
-        Navigator.pushNamed(context, '/edit_job', arguments: job.id);
-      } else {
-        _toast(e.message);
-      }
-    } catch (_) {
-      if (mounted) _toast('켜지 못했어요. 인터넷 연결을 확인해 주세요.');
-    }
-  }
-
-  bool? _freeOwner; // null = 아직 모름 → '추천받기'만
-
-  Future<void> _loadSubscription() async {
-    try {
-      final sub = await AiApi(baseUrl).fetchMySubscription();
-      final free = !(sub.active && sub.plan != null && sub.plan!.toLowerCase() != 'free');
-      if (mounted) setState(() => _freeOwner = free);
-    } catch (_) {}
-  }
-
-  int _instantLeft = 0; // 쓰지 않은 바로 공개 이용권(-1 무제한)
-
-  Future<void> _loadInstantLeft() async {
-    try {
-      final r = await AuthenticatedHttpClient.get(Uri.parse('$baseUrl/api/pass/remain'));
-      if (r.statusCode == 200 && mounted) {
-        final n = (jsonDecode(r.body)['instant'] as num? ?? 0).toInt();
-        setState(() => _instantLeft = n);
-      }
-    } catch (_) {}
-  }
-
   int? _rankOf(Job job) => (_exposure[int.tryParse(job.id.toString())]?['rank'] as num?)?.toInt();
 
   Future<void> _openZeroSheet(Job job, String source) async {
@@ -493,28 +370,16 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
         rank: _rankOf(job),
         source: source,
         onApplied: () {
-          if (mounted) {
-            _loadMyJobs();
-            _loadInstantLeft();
-          }
+          if (mounted) _loadMyJobs();
         },
         onUseUrgent: _raiseToTop,
       );
-    // 시트 안의 결제까지 끝난 뒤(성공·실패·취소 모두) 잔액·구독을 다시 읽는다
-    if (mounted) {
-      _loadInstantLeft();
-      _loadSubscription();
-    }
   }
 
   /// 지금 공개·맨 위로 올리기 — 결제·적용은 instant_pass_flow.dart 한 곳. 성공하면 목록을 다시 읽는다
   Future<void> _runInstant(Job job, String source) async {
     final rank = (_exposure[int.tryParse(job.id.toString())]?['rank'] as num?)?.toInt();
     final ok = await runInstantPass(context, job, source: source, rank: rank);
-    if (mounted) {
-      _loadInstantLeft();
-      _loadSubscription();
-    }
     if (ok && mounted) _loadMyJobs();
   }
 
@@ -789,7 +654,6 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     );
     if (go && mounted) {
       await Navigator.pushNamed(context, '/subscribe', arguments: 'home_talent_gate');
-      if (mounted) _loadSubscription();
     }
   }
 
@@ -813,75 +677,86 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     widget.onOpenApplicants!.call();
   }
 
-  /// 시안 2번 '할 일' — 줄 목록 (위쪽 회색 알림 띠였던 것)
-  Widget _buildTodoSection() {
-    // 12-14 리팩: 지원 0명 공고(하루 지난 것)는 '공고 살리기'로 — 공고 36%가 지원 0명
+  /// 맨 위 한 칸 — 지금 할 일 하나만(12-16 대표 승인 시안 owner-home-chat-final). '오늘 할 일' 여러 줄을 대신한다.
+  /// 순서: 답장 대기 → 지원 0명 → 지원은 오는데 아리 꺼짐 → 모집 중 없음(다시 올리기) → 조용한 한 줄
+  Widget _buildTopCard() {
+    final live = myJobs.where(_isLive).toList();
     final zero = pickZeroTarget(myJobs, _rankOf);
-    final passTarget = _instantLeft > 0 ? pickZeroTarget(myJobs, _rankOf, forPass: true) : null;
-    final late = _homeToday ? myJobs.where((j) => _isLive(j) && _publishTooLate(j)).toList() : const <Job>[];
-    String md(DateTime d) => '${_toLocal(d).month}/${_toLocal(d).day}';
-    // 12-14 대표 'AI 켜게 유도': 모집 중인데 AI 응대가 꺼진 공고(지원자 있는 것 먼저) — 무료 기간에만
-    final aiOff = DateTime.now().toUtc().isBefore(DateTime.utc(2027, 1, 14, 15))
-        ? (myJobs.where((j) => _isLive(j) && !isJobReserved(j) && !j.aiReplyOn).toList()
-              ..sort((a, b) => b.applicantCount.compareTo(a.applicantCount)))
-            .firstOrNull
+    final ariOff = live.where((j) => !isJobReserved(j) && j.applicantCount > 0 && !j.aiReplyOn && !j.phoneInterview).firstOrNull;
+    final last = live.isEmpty && myJobs.isNotEmpty
+        ? myJobs.reduce((a, b) => _toUtc(b.publishAt ?? b.createdAt).isAfter(_toUtc(a.publishAt ?? a.createdAt)) ? b : a)
         : null;
-    // 홈 '아리 전화 켜기' 줄은 뺐다(12-16 대표 시안 승인 — 권하는 자리는 첫 지원자 알림·채팅 카드). 공고 카드 '아리' 칩이 설정을 연다
-    final rows = <(String, String?, String?, VoidCallback)>[
-      if (unansweredCount > 0)
-        ('답장 기다리는 지원자', null, '$unansweredCount명', () => widget.onOpenApplicants?.call()),
-      if (late.isNotEmpty)
-        ('공개 전에 근무가 끝나요${late.length > 1 ? ' · ${late.length}개' : ''}',
-            '${md(late.first.startDate ?? late.first.endDate!)} 근무인데 ${md(late.first.publishAt!)} 공개 · ${late.first.title}',
-            '고치기',
-            () => Navigator.pushNamed(context, '/edit_job', arguments: {'id': late.first.id, 'focus': 'schedule'})),
-      if (_homeToday && passTarget != null)
-        ('바로 공개 이용권 $_instantLeft장이 남아 있어요', passTarget.title, '이 공고에 쓰기',
-            () => _runInstant(passTarget, 'today_leftover'))
-      else if (_homeToday && zero != null)
-        ('지원 0명 공고', zero.title, '살펴보기', () => _openZeroSheet(zero, 'today')),
-      if (aiOff != null)
-        ('지원자 첫 응대를 AI에게 맡기기', '${aiOff.title} · 1월 14일까지 무료', '켜기', () => _turnOnAiReply(aiOff)),
-      if (!_homeToday && !isSafeCompany)
-        ('안심기업 인증 받기', '공고에 인증 표시가 붙어요', null, () => Navigator.pushNamed(context, '/edit_profile')),
-    ];
-    if (rows.isEmpty) return const SizedBox.shrink();
+    final (String, String?, String, VoidCallback)? top = unansweredCount > 0
+        ? ('$unansweredCount명이 답장을 기다려요', null, '답장할 사람 보기', () => widget.onOpenApplicants?.call())
+        : zero != null
+        ? ('아직 지원이 없어요',
+            zeroDiagnosis(zero, rank: _rankOf(zero))?.replaceFirst('아직 지원이 없어요 · ', ''),
+            prescribe(zero, rank: _rankOf(zero)) == ZeroRx.raise ? '맨 위로 올리기' : '조건 고치기',
+            () => _openZeroSheet(zero, 'today'))
+        : ariOff != null
+        ? (PhoneInterviewApi.cached == true ? '지원자에게 아리가 먼저 전화할까요?' : '지원자에게 아리가 먼저 답장할까요?',
+            '일정·경력을 대신 물어봐요', '켜기', () => _openAriSettings(ariOff, 'home_top'))
+        : last != null
+        ? ('지난 공고 그대로 다시 올릴까요?', '${last.title} · ${formatJobPay(last.pay, last.payType, includeType: true)}',
+            '다시 올리기', () => _repost(last))
+        : null;
+    if (top == null) {
+      return Container(
+        margin: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+        padding: const EdgeInsets.all(13),
+        decoration: BoxDecoration(color: AppColors.bgMuted, borderRadius: BorderRadius.circular(AppRadius.md)),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.check_rounded, size: 18, color: AppColors.textSecondary),
+            const SizedBox(width: 6),
+            Flexible(child: Text('기다리는 답장이 없어요', style: AppTextStyles.body2.copyWith(fontSize: AppFontSize.button))),
+          ],
+        ),
+      );
+    }
+    final (title, sub, label, onTap) = top;
     return Padding(
-      padding: EdgeInsets.fromLTRB(20, _homeToday ? 12 : 30, 20, _homeToday ? 8 : 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(_homeToday ? '오늘 할 일' : '할 일', style: AppTextStyles.h3),
-          const SizedBox(height: 8),
-          for (final (i, r) in rows.indexed)
-            InkWell(
-              onTap: r.$4,
-              child: Container(
-                constraints: const BoxConstraints(minHeight: 56),
-                decoration: BoxDecoration(
-                  border: i == rows.length - 1 ? null : const Border(bottom: BorderSide(color: AppColors.borderSub)),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(r.$1, style: AppTextStyles.body1),
-                          if (r.$2 != null) Text(r.$2!, style: AppTextStyles.body2, maxLines: 1, overflow: TextOverflow.ellipsis),
-                        ],
-                      ),
-                    ),
-                    if (r.$3 != null)
-                      Text(r.$3!, style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700, color: AppColors.primaryDark)),
-                    const SizedBox(width: 6),
-                    const Icon(Icons.chevron_right_rounded, size: 20, color: AppColors.textTertiary),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+      child: AppPressScale(
+        scale: 0.98,
+        child: Material(
+          color: AppColors.primaryLight,
+          borderRadius: BorderRadius.circular(AppRadius.xl),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            key: const ValueKey('owner_home_top'),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 18, 16, 18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: AppTextStyles.h2),
+                  // 색 바탕 위 회색 금지(DESIGN Never Gray on Color) — 잉크 투명도로
+                  if (sub != null) ...[
+                    const SizedBox(height: 4),
+                    Text(sub, maxLines: 2, overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.body2.copyWith(color: AppColors.textPrimary.withValues(alpha: 0.7))),
                   ],
-                ),
+                  const SizedBox(height: 10),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(label,
+                            style: AppTextStyles.body2.copyWith(
+                                fontSize: AppFontSize.button, fontWeight: FontWeight.w700, color: AppColors.primaryDark)),
+                      ),
+                      const SizedBox(width: 4),
+                      const Icon(Icons.arrow_forward_rounded, size: 17, color: AppColors.primaryDark),
+                    ],
+                  ),
+                ],
               ),
             ),
-        ],
+          ),
+        ),
       ),
     );
   }
@@ -906,35 +781,29 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     );
   }
 
-  // 급구 '진행중 | 종료' 밑줄 탭 + 필터 칩 한 줄 (탭 두 줄 + 정렬·보기 버튼을 하나로)
+  // 목록 머리 '모집 중 N건'(12-16 시안). 공개 대기 공고는 아직 알바생에게 안 보여 모집 중으로 세지 않는다
   Widget _buildFilterHeader() {
-    // 시안 2번: 큰 제목 하나로 시작한다. 목록이 모집 중·지난 공고로 나뉘어 거르기 알약은 뺐다
-    return Container(
-      color: AppColors.bgCard,
-      padding: const EdgeInsets.fromLTRB(20, 12, 0, 0),
+    final live = myJobs.where((j) => _isLive(j) && !isJobReserved(j)).length;
+    final waiting = myJobs.where((j) => _isLive(j) && isJobReserved(j)).length;
+    const gray = TextStyle(color: AppColors.textSecondary);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 24, 20, 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Builder(builder: (_) {
-            // 공개 대기 공고는 아직 알바생에게 안 보인다 — 모집 중으로 세지 않는다
-            final live = myJobs.where((j) => _isLive(j) && !isJobReserved(j)).length;
-            final waiting = myJobs.where((j) => _isLive(j) && isJobReserved(j)).length;
-            return Text.rich(
-              live == 0
-                  ? TextSpan(text: waiting > 0 ? '곧 공개되는 공고 $waiting개' : '지금 모집 중인 공고가 없어요')
-                  : TextSpan(children: [
-                      const TextSpan(text: '지금 모집 중 '),
-                      TextSpan(text: '$live'), // 개수는 누르는 게 아니라 검정(CTA Blue — 12-15 디자인 점검)
-                    ]),
-              style: AppTextStyles.h1.copyWith(fontWeight: FontWeight.w700, height: 1.4),
-            );
-          }),
-          if (!myJobs.any(_isLive))
-            Align(
-              alignment: Alignment.centerLeft,
-              child: AppTextLink('새 공고 올리기', icon: Icons.add_rounded, onPressed: _askPostOrAd),
-            ),
-          const SizedBox(height: 8),
+          Text.rich(
+            TextSpan(children: [
+              const TextSpan(text: '모집 중 '),
+              TextSpan(text: '$live건', style: gray), // 개수는 누르는 게 아니라 회색(CTA Blue)
+              if (waiting > 0) TextSpan(text: ' · 예약 $waiting건', style: gray),
+            ]),
+            style: AppTextStyles.h2,
+          ),
+          if (live == 0 && waiting == 0) ...[
+            const SizedBox(height: 6),
+            const Text('지금 모집 중인 공고가 없어요.', style: AppTextStyles.body2),
+          ],
+          const SizedBox(height: 4),
         ],
       ),
     );
@@ -1116,6 +985,9 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
 
     final phoneInterview = await PhoneInterviewApi.available();
     if (!mounted) return;
+    // 노출 순위 — 카드의 노출 상자 자리(12-16 홈 정리로 ⋯ 안으로). 옛 상자와 같은 조건: 공개 중·주변 공고 2개 이상
+    final exp = _exposure[int.tryParse(job.id.toString())];
+    final rankOk = !isClosed && !reserved && (exp?['rank'] is num) && ((exp?['total'] as num?) ?? 0) >= 2;
     final v = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
@@ -1126,6 +998,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
         publishText: publishRemainText(job),
         primary: primary,
         phoneInterview: phoneInterview,
+        rank: rankOk ? (exp!['rank'] as num).toInt() : null,
       ),
     );
 
@@ -1207,6 +1080,9 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
       case 'ai-reply':
         await _openAriSettings(job, 'menu');
         break;
+      case 'rank':
+        await _openExposureSheet(job, exp!);
+        break;
     }
   }
 
@@ -1223,233 +1099,112 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
 
 
 
-  // 급구 '내 일감' 카드 뼈대 (2026-10): 상태 칩 → 근무일·시간(가장 큼) → 제목·급여(회색) → 지원·조회 두 칸 → 상태별 행동 한 줄.
-  // 버튼 6개(큰 파란 띠 + 둥근 버튼 3개)였던 것 → 카드 자체가 지원자 목록 입구, 나머지는 ⋯ 안으로.
-  // 공고 카드 — 홈 시안 2번 모양(큰 카드·회색 숫자 칸·버튼 하나)을 모든 공고에 (대표 11-01).
-  // 모집 중·마감이 같은 카드, 접지 않고 페이지로 넘긴다.
+  // 공고 한 줄(12-16 대표 승인 시안) — 태그·제목 → 날짜·시간 → 급여 + 지원자 버튼. 상태 칩·아리 칩·퍼뜨리기·노출 상자·숫자 칸은
+  // ⋯ 공고 관리(퍼뜨리기·순위·인사이트·아리 설정)와 공고 상세로 옮겼다. 줄을 누르면 공고 상세
   Widget _buildJobCard(Job job) {
-    // 노출 기간이 끝난 공고도 마감으로 — '모집중'으로 남아 있었다
     final isClosed = !_isLive(job);
     final reserved = isJobReserved(job);
     // 근무 마지막 날이 지나서야 공개되는 공고 — '공개 대기'로 두면 정상처럼 보인다
     final publishTooLate = _publishTooLate(job);
-    final pinned = isJobPinned(job);
     final when = _jobWhen(job);
-    // 순위가 4번째 밖이고 공개 6시간이 지나도 지원 0명일 때만 '맨 위로 올리기'(#393). 즉시 게시는 순서를 안 바꿔서 권하지 않는다
-    final exp = _exposure[int.tryParse(job.id.toString())];
-    final expRank = (exp?['rank'] as num?)?.toInt();
-    final zeroRx = isClosed ? ZeroRx.none : prescribe(job, rank: expRank);
-    final zeroLine = zeroDiagnosis(job, rank: expRank);
-    final chips = <Widget>[
-      if (isClosed)
-        const JobSignalBadge(label: '마감')
-      else if (reserved)
-        const JobSignalBadge(label: '공개 대기')
-      else
-        const JobSignalBadge(label: '모집중', signal: JobSignal.trust),
-      if (job.isUrgent && !isClosed)
-        const JobSignalBadge(label: '긴급', signal: JobSignal.time, icon: Icons.bolt_rounded),
-      if (pinned && !isClosed) const JobSignalBadge(label: '상단 고정'),
-      if (job.isSameDayPay) const JobSignalBadge(label: '당일지급', signal: JobSignal.money),
-      if (isClosed && job.zeroApplicantRefunded)
-        const JobSignalBadge(label: '이용권 환급', signal: JobSignal.money),
-      // 아리가 켜져 있는지 = 어디서 켜고 끄는지(12-16 대표). 누르면 아리 설정
-      if (!isClosed)
-        Material(
-          color: job.aiReplyOn || job.phoneInterview ? AppColors.primaryLight : AppColors.bgMuted,
-          borderRadius: BorderRadius.circular(AppRadius.sm),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(AppRadius.sm),
-            onTap: () => _openAriSettings(job, 'card_chip'),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              child: Text(
-                job.aiReplyOn && job.phoneInterview
-                    ? '아리 켜짐 · 채팅 · 전화 ›'
-                    : job.aiReplyOn
-                    ? '아리 켜짐 · 채팅 ›'
-                    : job.phoneInterview
-                    ? '아리 켜짐 · 전화 ›'
-                    : '아리 꺼짐 ›',
-                style: AppTextStyles.caption.copyWith(
-                  color: job.aiReplyOn || job.phoneInterview ? AppColors.primary : AppColors.textSecondary,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ),
-        ),
+    final payFull = formatJobPay(job.pay, job.payType, includeType: true);
+    final payAmount = formatJobPay(job.pay, job.payType);
+    final payType = payFull.substring(0, payFull.length - payAmount.length).trim();
+    final tags = [
+      if (job.isUrgent && !isClosed) const JobSignalBadge(label: '긴급', signal: JobSignal.time, icon: Icons.bolt_rounded),
+      if (reserved && !isClosed) const JobSignalBadge(label: '예약'),
+      if (isClosed && job.zeroApplicantRefunded) const JobSignalBadge(label: '이용권 환급', signal: JobSignal.money),
     ];
 
-    void openApplicants() {
-      FirebaseAnalytics.instance.logEvent(name: 'client_applicants_tap');
-      _openApplicants(job);
-    }
+    final n = job.applicantCount;
+    final (String, VoidCallback, bool) action = isClosed
+        ? ('다시 올리기 ›', () => _repost(job), true)
+        : (n > 0 ? '지원자 $n명 ›' : '지원 0명 ›', () {
+            FirebaseAnalytics.instance.logEvent(name: 'client_applicants_tap');
+            _openApplicants(job);
+          }, n == 0);
 
-    // 상태마다 지금 할 일 하나
-    // 숫자 줄 오른쪽 작은 버튼이라 짧은 이름 (대표 시안 B, 11-15)
-    final (String, VoidCallback) action =
-        isClosed
-            ? ('다시 올리기', () => _repost(job))
-            : publishTooLate
-            ? ('일정 고치기', () => Navigator.pushNamed(context, '/edit_job', arguments: {'id': job.id, 'focus': 'schedule'}))
-            : reserved && !job.isPaid
-            ? ('지금 공개', () => _runInstant(job, 'home_card'))
-            : job.applicantCount > 0
-            ? ('지원자 보기', openApplicants)
-            : zeroRx != ZeroRx.none
-            ? (zeroRx == ZeroRx.raise ? '맨 위로 올리기' : '조건 고치기', () => _openZeroSheet(job, 'home_card'))
-            : job.isUrgent
-            ? ('긴급 호출', () => _openUrgentCall(job))
-            : (_freeOwner == true ? '추천받기 · 구독' : '추천받기', () => _openRecommendedWorkersByJobId(job.id.toString()));
-
-    final status =
-        isClosed
-            ? (job.expiresAt != null ? '${_toLocal(job.expiresAt).month}월 ${_toLocal(job.expiresAt).day}일 마감' : '마감')
-            : [_liveStatus(job), if (pinned) '상단 고정 ${pinnedRemainText(job)}'].join(' · ');
-
-    // 숫자 장부 한 줄 — 회색 상자 셋은 '통계 카드 템플릿'처럼 보였다. 누를 수 있는 칸만 파랑(CTA Blue)
-    // 숫자 위 · 이름 아래로 쌓아 폭을 줄였다 — 오른쪽에 할 일 버튼이 들어간다
-    Widget cell(String label, int n, VoidCallback? onTap, {bool accent = false}) => Expanded(
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Column(
-            children: [
-              AppBumpNumber(
-                value: n,
-                style: AppTextStyles.jobPayHero.copyWith(
-                  color: accent ? AppColors.primary : n == 0 ? AppColors.textTertiary : AppColors.textPrimary,
-                ),
-              ),
-              Text(
-                label,
-                maxLines: 1,
-                style: AppTextStyles.caption.copyWith(color: accent ? AppColors.primaryDark : AppColors.textSecondary),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    Widget rule() => Container(width: 1, height: 16, color: AppColors.border);
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-      child: Material(
-        color: AppColors.bgCard,
-        shape: RoundedRectangleBorder(
-          side: const BorderSide(color: AppColors.border),
-          borderRadius: BorderRadius.circular(AppRadius.lg),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => Navigator.pushNamed(context, '/job-detail', arguments: job),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 4, 16),
-            child: Column(
+    return InkWell(
+      onTap: () => Navigator.pushNamed(context, '/job-detail', arguments: job),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(20, 14, 8, 16),
+        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.borderSub))),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Expanded(child: Wrap(spacing: 6, runSpacing: 6, children: chips)),
-                    // 공고 퍼뜨리기(#462) — 공개된 공고만(공개 전 링크는 열어도 안 보인다)
-                    if (!isClosed && !reserved)
-                      AppTextLink('퍼뜨리기', icon: Icons.ios_share_rounded, onPressed: () => showJobShareSheet(context, job, from: 'card')),
-                    IconButton(
-                      tooltip: '공고 관리',
-                      onPressed: () => _openJobActions(job),
-                      visualDensity: VisualDensity.compact,
-                      icon: const Icon(Icons.more_horiz_rounded, color: AppColors.textTertiary),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text.rich(
+                      TextSpan(children: [
+                        for (final t in tags)
+                          WidgetSpan(
+                            alignment: PlaceholderAlignment.middle,
+                            child: Padding(padding: const EdgeInsets.only(right: 6), child: t),
+                          ),
+                        TextSpan(text: job.title),
+                      ]),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.h3.copyWith(color: isClosed ? AppColors.textSecondary : AppColors.textPrimary),
                     ),
-                  ],
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(right: 12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const SizedBox(height: 4),
-                      // 업종 아이콘 칸 — 흰 카드만 반복되던 홈에 무슨 공고인지 그림 한 점 (알바생 목록과 같은 색)
-                      Row(
-                        children: [
-                          Opacity(
-                            opacity: isClosed ? 0.5 : 1,
-                            child: JobCategoryIcon(category: job.category, size: 36),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              job.title,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTextStyles.h3.copyWith(
-                                fontSize: AppFontSize.titleLg,
-                                color: isClosed ? AppColors.textSecondary : AppColors.textPrimary,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      // 날짜·시간은 한 줄에 우겨넣지 않는다 — 줄임표가 근무 시간을 통째로 가렸다(S22 실측 11-15)
-                      if (when.isNotEmpty)
-                        Text(
-                          when,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTextStyles.body2.copyWith(fontSize: AppFontSize.button, color: AppColors.textBody),
-                        ),
-                      const SizedBox(height: 2),
-                      Text.rich(
-                        TextSpan(children: [
-                          TextSpan(
-                            text: formatJobPay(job.pay, job.payType, includeType: true),
-                            style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.textPrimary),
-                          ),
-                          TextSpan(text: '  ·  $status'),
-                        ]),
-                        style: AppTextStyles.body2.copyWith(fontSize: AppFontSize.button),
-                      ),
-                      if (zeroLine != null) ...[
-                        const SizedBox(height: 2),
-                        Text(zeroLine, style: AppTextStyles.body2),
-                      ],
-                      if (publishTooLate)
-                        Row(children: [
-                          const Expanded(
-                            child: Text('공개 전에 근무가 끝나요',
-                                style: TextStyle(color: AppColors.badgeUrgent, fontSize: AppFontSize.button, fontWeight: FontWeight.w600)),
-                          ),
-                          AppTextLink('지금 공개 8,900원', onPressed: () => _runInstant(job, 'home_card_late')),
-                        ]),
-                      if (!isClosed && !publishTooLate) ...[
-                        const SizedBox(height: 10),
-                        _exposureBox(job, reserved: reserved),
-                      ],
-                      const SizedBox(height: 12),
-                      const Divider(height: 1, thickness: 1, color: AppColors.borderSub),
-                      Row(
-                        children: [
-                          cell('지원', job.applicantCount, job.applicantCount > 0 ? openApplicants : null),
-                          rule(),
-                          cell('답장 대기', job.unansweredCount, job.unansweredCount > 0 ? openApplicants : null,
-                              accent: job.unansweredCount > 0),
-                          rule(),
-                          cell('조회', job.viewCount, null),
-                          const SizedBox(width: 8),
-                          // 할 일 하나 — 카드마다 꽉 찬 파란 버튼이 화면을 무겁게 했다 → 연파랑 작은 버튼(마감은 회색)
-                          _CardAction(action.$1, onPressed: action.$2, gray: isClosed),
-                        ],
-                      ),
-                    ],
                   ),
+                ),
+                IconButton(
+                  tooltip: '공고 관리',
+                  onPressed: () => _openJobActions(job),
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.more_horiz_rounded, color: AppColors.textTertiary),
                 ),
               ],
             ),
-          ),
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // 날짜·시간은 한 줄에 우겨넣지 않는다 — 줄임표가 근무 시간을 통째로 가렸다(S22 실측 11-15)
+                  if (when.isNotEmpty)
+                    Text(when, maxLines: 2, overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.body2.copyWith(fontSize: AppFontSize.button, color: AppColors.textBody)),
+                  if (reserved && !isClosed)
+                    Text('${publishRemainText(job)} 공개', style: AppTextStyles.body2),
+                  if (publishTooLate)
+                    Row(children: [
+                      const Expanded(
+                        child: Text('공개 전에 근무가 끝나요',
+                            style: TextStyle(color: AppColors.badgeUrgent, fontSize: AppFontSize.button, fontWeight: FontWeight.w600)),
+                      ),
+                      AppTextLink('지금 공개 8,900원', onPressed: () => _runInstant(job, 'home_card_late')),
+                    ]),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text.rich(
+                          TextSpan(children: [
+                            if (payType.isNotEmpty)
+                              TextSpan(
+                                text: '$payType ',
+                                style: const TextStyle(fontSize: AppFontSize.body2, fontWeight: FontWeight.w500, color: AppColors.textSecondary),
+                              ),
+                            TextSpan(text: payAmount),
+                          ]),
+                          style: AppTextStyles.h3.copyWith(
+                              fontSize: AppFontSize.titleLg, color: isClosed ? AppColors.textSecondary : AppColors.textPrimary),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      _CardAction(action.$1, onPressed: action.$2, gray: action.$3),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -1511,7 +1266,6 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
       isJobReserved(job) && job.publishAt != null && job.endDate != null &&
       !job.publishAt!.isBefore(job.endDate!.add(const Duration(days: 1)));
 
-  /// 고칠 공고가 있으면 홈 맨 위 한 장 — 아리·새 기능 안내 아래에 묻혀 있었다(12-05 디자인 점수 1번)
   /// 공고 아래 작은 글자 링크 — 홍보 신청·안심기업 인증(12-14 리팩, 맨 위에서 내림)
   Widget _buildMinorLinks() {
     final links = [
@@ -1522,40 +1276,6 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
       child: Wrap(alignment: WrapAlignment.end, spacing: 4, children: links),
-    );
-  }
-
-  Widget _buildFixFirst() {
-    if (_homeToday) return const SizedBox.shrink(); // 12-14 리팩: '오늘 할 일' 첫 줄로 들어감
-    final bad = myJobs.where((j) => _isLive(j) && _publishTooLate(j)).toList();
-    if (bad.isEmpty) return const SizedBox.shrink();
-    final j = bad.first;
-    String md(DateTime d) => '${_toLocal(d).month}/${_toLocal(d).day}';
-    final work = j.startDate ?? j.endDate!;
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-      decoration: BoxDecoration(
-        color: AppColors.bgCard,
-        border: Border.all(color: AppColors.badgeUrgent),
-        borderRadius: BorderRadius.circular(AppRadius.md),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('공개 전에 근무가 끝나요', style: AppTextStyles.body2.copyWith(color: AppColors.badgeUrgent, fontWeight: FontWeight.w600)),
-          const SizedBox(height: 4),
-          Text(j.title, style: AppTextStyles.h3, maxLines: 1, overflow: TextOverflow.ellipsis),
-          const SizedBox(height: 2),
-          Text('${md(work)} 근무인데 ${md(j.publishAt!)}에 공개돼요${bad.length > 1 ? ' · 이런 공고 ${bad.length}개' : ''}', style: AppTextStyles.body2),
-          const SizedBox(height: 12),
-          AppPrimaryButton(
-            label: '공개 일정 고치기',
-            height: 44,
-            onPressed: () => Navigator.pushNamed(context, '/edit_job', arguments: {'id': j.id, 'focus': 'schedule'}),
-          ),
-        ],
-      ),
     );
   }
 
@@ -1571,15 +1291,6 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
     if (formatWorkDays(job.startDate, job.endDate, job.weekdays) case final d?) d,
     if (job.workingHours.replaceAll('~', '').trim().isNotEmpty) job.workingHours,
   ].join(' ');
-
-  /// 공개 대기면 공개 시각, 아니면 남은 노출 시간
-  String _liveStatus(Job job) {
-    if (isJobReserved(job)) return '${publishRemainText(job)} 공개';
-    if (job.expiresAt == null) return '공개 중';
-    final d = _toUtc(job.expiresAt).difference(DateTime.now().toUtc());
-    final left = d.inDays > 0 ? '${d.inDays}일 ${d.inHours % 24}시간' : d.inHours > 0 ? '${d.inHours}시간' : '${d.inMinutes}분';
-    return '공개 중 · $left 남음';
-  }
 
   Widget _choiceCard({required bool primary, required IconData icon, required String title, required String sub, required VoidCallback onTap}) {
     final fg = primary ? Colors.white : AppColors.textPrimary;
@@ -1708,15 +1419,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
         },
         child: CustomScrollView(
           slivers: [
-            SliverToBoxAdapter(child: _buildFixFirst()),
-            if (_homeToday) SliverToBoxAdapter(child: _buildTodoSection()),
-            if (!_homeToday && adEntryOn.value) SliverToBoxAdapter(child: Align(
-              alignment: Alignment.centerRight,
-              child: Padding(
-                padding: const EdgeInsets.only(right: 12),
-                child: AppTextLink('채용 홍보 신청', onPressed: _openPromotion),
-              ),
-            )),
+            if (_loadedOnce) SliverToBoxAdapter(child: _buildTopCard()),
             SliverToBoxAdapter(child: _buildFilterHeader()),
             SliverToBoxAdapter(child: _buildSearchBar()),
             if (isLoading)
@@ -1725,11 +1428,8 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
               _buildEmptyJobsState(hasAnyJobs: myJobs.isNotEmpty)
             else ...[
               _jobCards(jobs.where(_isLive).toList()),
-              if (!_homeToday) SliverToBoxAdapter(child: _buildTodoSection()),
-              // 12-14 리팩: 새 소식·홍보·안심기업은 공고 아래로(맨 위는 '오늘 할 일')
-              if (_homeToday) ...[
-                SliverToBoxAdapter(child: _buildMinorLinks()),
-              ],
+              // 12-14 리팩: 새 소식·홍보·안심기업은 공고 아래로(맨 위는 할 일 한 칸)
+              SliverToBoxAdapter(child: _buildMinorLinks()),
               // 원더 배너 — 시안 2번 자리(모집 중 공고·할 일 다음). 10/29엔 맨 위였다
               const SliverToBoxAdapter(
                 child: AdBannerWidget(placement: 'app_home_owner', margin: EdgeInsets.fromLTRB(20, 18, 20, 0)),

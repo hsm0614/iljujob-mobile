@@ -12,6 +12,7 @@ import 'package:iljujob/presentation/chat/chat_image_screen.dart';
 import '../../config/app_theme.dart';
 import '../../widget/app_motion.dart';
 import '../../widget/app_ui.dart' show Iljui, keepWords;
+import '../../utils/chat_stage.dart' show ChatStage;
 
 // ─────────────────────────────────────────────
 // 채팅 이미지 버블
@@ -77,6 +78,8 @@ class AlbailjuChatAppBarTitle extends StatelessWidget {
   final String jobTitle;
   /// 사장님에게만: 'A등급 · 출근 5번 · 프로필 보기' (시안 BQvB3zzVYLBcMNbGP6Kznk 5번)
   final String? summary;
+  /// 사장님에게만: 이름 옆 작은 상태 칩(대화 중·제안 보냄·근무 확정…) — 공고 줄 단계 바 대신(12-16 시안)
+  final ChatStage? stage;
 
   const AlbailjuChatAppBarTitle({
     super.key,
@@ -85,6 +88,7 @@ class AlbailjuChatAppBarTitle extends StatelessWidget {
     required this.status,
     required this.jobTitle,
     this.summary,
+    this.stage,
   });
 
   @override
@@ -96,11 +100,33 @@ class AlbailjuChatAppBarTitle extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        Text(
-          name,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: AppTextStyles.h3.copyWith(fontSize: AppFontSize.buttonLg),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Text(
+                name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyles.h3.copyWith(fontSize: AppFontSize.buttonLg),
+              ),
+            ),
+            if (stage case final st?) ...[
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: st.color == AppColors.textSecondary ? AppColors.bgMuted : st.color.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(AppRadius.xs),
+                ),
+                child: Text(
+                  st.label,
+                  maxLines: 1,
+                  style: AppTextStyles.caption.copyWith(color: st.color, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
+          ],
         ),
         if (note != null)
           Text(

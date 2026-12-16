@@ -20,6 +20,8 @@ class JobActionsSheet extends StatelessWidget {
   final (String, String)? primary;
   /// AI 전화 면접이 열린 사장님(시범)이면 줄을 보인다(12-15)
   final bool phoneInterview;
+  /// 주변 공고 중 내 순위 — 홈 카드의 노출 상자를 뺀 뒤 여기서 연다(12-16 홈 정리)
+  final int? rank;
 
   const JobActionsSheet({
     super.key,
@@ -29,6 +31,7 @@ class JobActionsSheet extends StatelessWidget {
     required this.publishText,
     required this.primary,
     this.phoneInterview = false,
+    this.rank,
   });
 
   @override
@@ -151,6 +154,7 @@ class JobActionsSheet extends StatelessWidget {
           else
             row(AppColorIcon.detail, '공고 보기', 'detail'),
           if (!isClosed && !reserved) row(AppColorIcon.share, '공고 퍼뜨리기', 'share'),
+          if (rank != null) row(AppColorIcon.insight, '주변 공고 중 내 순위', 'rank', trailing: Text('$rank번째', style: _valueStyle)),
           _More(children: [
             row(AppColorIcon.regulars, '단골 다시 부르기', 'regulars'),
             if (!isClosed && job.applicantCount > 0) row(AppColorIcon.rescue, '공고 살리기', 'rescue'),

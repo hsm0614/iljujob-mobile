@@ -1,4 +1,4 @@
-// 320pt 폭 · 글자 1.3배에서 핵심 부품이 넘치지 않는지(공고 카드·채팅 단계 바·게시 시트).
+// 320pt 폭 · 글자 1.3배에서 핵심 부품이 넘치지 않는지(공고 카드·사장님 공고 줄·게시 시트).
 import 'dart:convert';
 
 import 'package:firebase_core/firebase_core.dart';
@@ -61,18 +61,37 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('320pt·1.3배: 채팅 단계 바 5단계 모두', (t) async {
+  // 12-16: 5단계 바를 없애고 회색 칸 한 줄 + 오른쪽 버튼 하나 — 상태마다 긴 공고명·야간 시간에서도 넘치지 않는다
+  testWidgets('320pt·1.3배: 사장님 공고 줄 상태별 버튼', (t) async {
     small(t);
+    Widget bar({bool confirmed = false, String? open, bool workDone = false, VoidCallback? notice}) => ChatRoomJobPanel(
+          jobSource: const {
+            'title': '연남동 팝업스토어 음료 서빙과 행사 보조 아주 긴 공고 이름', 'pay': '120000', 'pay_type': '일급',
+            'start_date': '2099-12-21', 'start_time': '22:00', 'end_time': '07:00',
+          },
+          userType: 'client', isConfirmed: confirmed, isCompleted: false, status: 'active',
+          workConfirmationStatus: open, workDone: workDone, onCloseNotice: notice,
+          onProposeWorkConfirmation: () {}, onOpenWork: () {}, onMarkCompleted: () {},
+        );
     await t.pumpWidget(MaterialApp(
       theme: AppTheme.theme,
       home: Scaffold(
         body: Column(children: [
-          for (var i = 0; i < 5; i++) Padding(padding: const EdgeInsets.all(16), child: HireStepBar(step: i)),
+          bar(),
+          bar(open: 'proposed'),
+          bar(confirmed: true, open: 'accepted'),
+          bar(confirmed: true, open: 'accepted', notice: () {}),
+          bar(workDone: true),
         ]),
       ),
     ));
     await t.pumpAndSettle();
     expect(t.takeException(), isNull);
+    expect(find.text('근무 제안'), findsNWidgets(2));
+    expect(find.text('제안 확인'), findsOneWidget);
+    expect(find.text('근무 보기'), findsOneWidget);
+    expect(find.text('마감 안내'), findsOneWidget);
+    expect(find.textContaining('12/21(월) 22:00~07:00(익일)'), findsWidgets);
   });
 
   testWidgets('320pt·1.3배: 공고 올리기 [확인하고 올리기] 시트', (t) async {

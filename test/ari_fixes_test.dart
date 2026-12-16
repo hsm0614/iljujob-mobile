@@ -166,13 +166,14 @@ void main() {
       expect(find.text('확인'), findsNothing);
       await t.tap(find.text('근무 칸'));
       expect(opened, isTrue);
+      // 12-16 줄인 공고 줄: 상태 문장은 앱바 칩으로 — 출근 뒤에도 버튼은 [근무 칸]
       await t.pumpWidget(panel(confirm: () {}, open: wc('checked_in', date: '2020-01-01')));
-      expect(find.text(keepWords('출근했어요 · 출퇴근은 근무 칸에서 확인해요')), findsOneWidget);
+      expect(find.text('근무 칸'), findsOneWidget);
       await t.pumpWidget(panel()); // 아리 배정이 없는 가게는 서버를 열기 전까지 [근무 끝났어요] 그대로
       expect(find.text('근무 끝났어요'), findsOneWidget);
     });
 
-    testWidgets('사장님 줄: 대화 수락 대기·오래 답 없는 제안·누르면 근무 시트', (t) async {
+    testWidgets('사장님 줄: 대화 수락 대기엔 버튼 없음·제안 뒤 [제안 확인]이 근무 시트(12-16 줄인 공고 줄)', (t) async {
       var opened = false;
       Widget panel({String status = 'active', WorkConfirmation? open, VoidCallback? onOpen}) => MaterialApp(
         home: Scaffold(
@@ -189,7 +190,8 @@ void main() {
         ),
       );
       await t.pumpWidget(panel(status: 'pending'));
-      expect(find.text(keepWords('알바생이 대화를 수락하면 바로 채팅할 수 있어요')), findsOneWidget);
+      expect(find.text('근무 제안'), findsNothing); // 수락 대기는 앱바 칩 '수락 대기'·입력칸 안내가 말한다
+      expect(find.text('제안 확인'), findsNothing);
       WorkConfirmation proposed(String at) => WorkConfirmation.fromJson({
         'id': 1, 'chat_room_id': 1, 'job_id': 1, 'worker_id': 1, 'client_id': 1,
         'work_date': '2099-01-01', 'start_time': '09:00', 'end_time': '18:00', 'hourly_wage': 12000,
@@ -198,15 +200,12 @@ void main() {
       final now = DateTime.now().toUtc();
       String iso(DateTime d) => d.toIso8601String();
       await t.pumpWidget(panel(open: proposed(iso(now.subtract(const Duration(hours: 1)))), onOpen: () => opened = true));
-      expect(find.text(keepWords('알바생 수락을 기다리고 있어요')), findsOneWidget);
-      expect(find.byIcon(Icons.chevron_right_rounded), findsWidgets);
-      await t.tap(find.text(keepWords('알바생 수락을 기다리고 있어요')));
+      expect(find.text('근무 제안'), findsNothing);
+      await t.tap(find.text('제안 확인'));
       expect(opened, isTrue);
-      await t.pumpWidget(panel(open: proposed(iso(now.subtract(const Duration(hours: 30))))));
-      expect(find.text(keepWords('알바생이 아직 답하지 않았어요')), findsOneWidget);
     });
 
-    testWidgets('근무가 이미 끝난 방: [완료 처리] 대신 [채용 제안하기](12-06 시험)', (t) async {
+    testWidgets('근무가 이미 끝난 방: [완료 처리] 대신 [근무 제안](12-06 시험)', (t) async {
       var proposed = false;
       await t.pumpWidget(MaterialApp(
         home: Scaffold(
@@ -223,7 +222,7 @@ void main() {
         ),
       ));
       expect(find.text('근무 끝났어요'), findsNothing);
-      await t.tap(find.text('채용 제안하기'));
+      await t.tap(find.text('근무 제안'));
       expect(proposed, isTrue);
     });
 

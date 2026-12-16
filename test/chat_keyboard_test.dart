@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iljujob/data/services/work_confirmation_service.dart';
 import 'package:iljujob/presentation/chat/chat_room_controller.dart';
+import 'package:iljujob/presentation/chat/chat_room_helpers.dart';
 import 'package:iljujob/presentation/chat/chat_room_job_panel.dart';
 import 'package:iljujob/presentation/chat/chat_room_screen.dart';
 import 'package:iljujob/presentation/chat/message_list.dart';
@@ -10,7 +11,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class FixtureChat extends ChatRoomController {
-  FixtureChat() : super(chatRoomId: 1, jobInfo: {'title': '홀서빙', 'client_company_name': '달빛식당'});
+  FixtureChat([Map<String, dynamic>? info]) : super(chatRoomId: 1, jobInfo: info ?? {'title': '홀서빙', 'client_company_name': '달빛식당'});
   @override
   Future<void> init() async {}
 }
@@ -101,6 +102,114 @@ void main() {
       t.view.resetViewInsets();
       await t.pumpAndSettle();
       expect(find.byType(ChatRoomJobPanel), findsOneWidget);
+      expect(t.takeException(), isNull);
+    });
+  }
+
+  test('알바생 말이 가능하다고 들리나(제안 권유)', () {
+    for (final yes in ['네, 가능합니다. 9시까지 바로 가면 될까요?', '네', '넵!', '할게요', '내일 갈게요', '좋아요', '괜찮아요']) {
+      expect(looksLikeYes(yes), isTrue, reason: yes);
+    }
+    for (final no in ['불가능해요', '그날은 안 돼요', '어려울 것 같아요', '못 가요', '주말도 가능한가요?', '주차는 어디에 하면 될까요?', '하네요', '']) {
+      expect(looksLikeYes(no), isFalse, reason: no);
+    }
+  });
+
+  group('사장님 입력창 위 제안 권유(12-16)', () {
+    Future<FixtureChat> open(WidgetTester t, {String last = '네, 가능합니다. 9시까지 바로 가면 될까요?', List<WorkConfirmation> work = const []}) async {
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(320, 640);
+      t.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(t.view.reset);
+      addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+      final chat = FixtureChat({'title': '홀서빙', 'user_name': '정하늘'})
+        ..userType = 'client'
+        ..isLoading = false
+        ..isLoadingJobInfo = false
+        ..status = 'active'
+        ..messages = [
+          {'id': 1, 'sender': 'client', 'message': '내일 9시부터 가능하세요?'},
+          {'id': 2, 'sender': 'worker', 'message': last},
+        ]
+        ..workConfirmations = work;
+      addTearDown(chat.dispose);
+      await t.pumpWidget(MaterialApp(home: ChangeNotifierProvider<ChatRoomController>.value(
+        value: chat, child: ChatRoomView(jobInfo: chat.jobInfo),
+      )));
+      await t.pumpAndSettle();
+      return chat;
+    }
+
+    testWidgets('가능하다는 말에 한 줄 → [나중에]면 이 방에서 다시 안 뜬다', (t) async {
+      SharedPreferences.setMockInitialValues({});
+      await open(t);
+      expect(find.text('정하늘 님이 가능하다고 했어요'), findsOneWidget);
+      expect(find.text('제안하기'), findsOneWidget);
+      expect(find.text('근무 제안'), findsOneWidget); // 공고 줄 버튼도 그대로
+      expect(t.takeException(), isNull);
+      await t.tap(find.text('나중에'));
+      await t.pumpAndSettle();
+      expect(find.text('정하늘 님이 가능하다고 했어요'), findsNothing);
+      expect((await SharedPreferences.getInstance()).getBool('propose_nudge_off_1'), isTrue);
+      await t.pumpWidget(const SizedBox());
+      await open(t); // 다시 들어와도
+      expect(find.text('정하늘 님이 가능하다고 했어요'), findsNothing);
+    });
+
+    testWidgets('가능하다는 말이 아니거나 제안이 이미 있으면 안 뜬다', (t) async {
+      SharedPreferences.setMockInitialValues({});
+      await open(t, last: '주차는 어디에 하면 될까요?');
+      expect(find.text('정하늘 님이 가능하다고 했어요'), findsNothing);
+      await t.pumpWidget(const SizedBox());
+      await open(t, work: [
+        WorkConfirmation.fromJson({
+          'id': 1, 'job_id': 1, 'worker_id': 1, 'client_id': 1, 'chat_room_id': 1, 'status': 'proposed',
+          'start_time': '09:00', 'end_time': '18:00', 'work_date': '2099-01-01',
+        }),
+      ]);
+      expect(find.text('정하늘 님이 가능하다고 했어요'), findsNothing);
+      expect(find.text('제안 보냄'), findsOneWidget); // 앱바 칩
+      expect(find.text('제안 확인'), findsOneWidget); // 공고 줄 버튼
+      expect(t.takeException(), isNull);
+    });
+  });
+
+  for (final width in [320.0, 340.0, 360.0]) {
+    testWidgets('${width.toInt()}pt·1.3배 사장님 + 판: 수락 뒤 계약서 줄이 맨 위, 도구 이름이 넘치지 않는다', (t) async {
+      SharedPreferences.setMockInitialValues({});
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = Size(width, 640);
+      t.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(t.view.reset);
+      addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+      final chat = FixtureChat({'title': '홀서빙', 'user_name': '정하늘'})
+        ..userType = 'client'
+        ..isLoading = false
+        ..isLoadingJobInfo = false
+        ..status = 'active'
+        ..isConfirmed = true
+        ..messages = [
+          {'id': 1, 'sender': 'worker', 'message': '할게요'},
+        ]
+        ..workConfirmations = [
+          WorkConfirmation.fromJson({
+            'id': 1, 'job_id': 1, 'worker_id': 1, 'client_id': 1, 'chat_room_id': 1, 'status': 'accepted',
+            'start_time': '09:00', 'end_time': '18:00', 'work_date': '2099-01-01',
+          }),
+        ];
+      addTearDown(chat.dispose);
+      await t.pumpWidget(MaterialApp(home: ChangeNotifierProvider<ChatRoomController>.value(
+        value: chat, child: ChatRoomView(jobInfo: chat.jobInfo),
+      )));
+      await t.pumpAndSettle();
+      expect(find.text('근무 확정'), findsOneWidget); // 앱바 상태 칩
+      expect(find.text('정하늘 님이 가능하다고 했어요'), findsNothing); // 확정 뒤엔 권유 없음
+      await t.tap(find.byTooltip('첨부하기'));
+      await t.pumpAndSettle();
+      expect(find.text('계약서 보내기'), findsOneWidget);
+      expect(find.text('정하늘 님이 근무를 수락했어요'), findsOneWidget);
+      expect(find.text('다른 날 제안'), findsOneWidget);
+      expect(t.getTopLeft(find.text('계약서 보내기')).dy, lessThan(t.getTopLeft(find.text('사진')).dy));
       expect(t.takeException(), isNull);
     });
   }
