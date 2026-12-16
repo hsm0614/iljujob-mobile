@@ -1504,7 +1504,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                   SliverToBoxAdapter(
                     child: _showSoon
                         ? _listHeader('다른 공고', count: '${filteredJobs.length - _soonJobs.length}')
-                        : _listHeader('내 주변 공고',
+                        : _listHeader(_firstHomeNearby && selectedDistance >= 30 ? '조금 먼 공고까지' : '내 주변 공고',
                             count: '${filteredJobs.length}', trailing: '${selectedDistance.toStringAsFixed(0)}km 안'),
                   ),
                   if (!_showSoon && _widenNote != null) SliverToBoxAdapter(child: _widenNote!),
@@ -3178,11 +3178,19 @@ class _HomeMainScreenState extends State<HomeMainScreen>
   bool get _showSoon => _firstHomeNearby && _soonJobs.isNotEmpty;
 
   /// 첫 홈이 5km 밖까지 넓혔을 때 한 줄로 알린다(#684). 슬라이더로 직접 고르면 _firstHomeNearby가 꺼져 사라진다
+  // 30km면 '근처'가 아니다 — 멀리 넓힌 사실과 '일할 동네 바꾸기'를 먼저(12-16 첫 사용 검토 ②)
   Widget? get _widenNote => _firstHomeNearby && _firstHomeNearbyLogged && selectedDistance > 5
       ? Container(
           color: AppColors.bgCard,
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
-          child: Text('가까운 공고가 적어 ${selectedDistance.toStringAsFixed(0)}km까지 넓혔어요', style: AppTextStyles.body2),
+          padding: EdgeInsets.fromLTRB(20, 0, selectedDistance >= 30 ? 8 : 20, 4),
+          child: Row(children: [
+            Expanded(child: Text('가까운 공고가 적어 ${selectedDistance.toStringAsFixed(0)}km까지 넓혔어요', style: AppTextStyles.body2)),
+            if (selectedDistance >= 30)
+              AppTextLink('일할 동네 바꾸기', onPressed: () {
+                ScreenAnalyticsService.instance.logEvent('home_widen_change_area');
+                _openRegionPicker();
+              }),
+          ]),
         )
       : null;
 
