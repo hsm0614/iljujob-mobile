@@ -89,7 +89,7 @@ Widget _questionList(List<String> qs) => Column(
       children: [for (final q in qs) Padding(padding: const EdgeInsets.only(top: 4), child: Text('· $q', style: AppTextStyles.body2))],
     );
 
-const _intro = '지원하면 아리가 070으로 2분 전화해 조건을 먼저 물어봐요. 알바생이 동의한 경우만 걸고, 녹음하지 않아요.';
+const _intro = '지원자에게 먼저 알리고 약 2분 뒤 아리가 070으로 전화해요. 첫마디에 동의한 경우에만 질문하고, 원하지 않으면 채팅으로 물어봐요. 녹음하지 않아요.'; // 서버 5f0b718c 흐름과 같게(#1672)
 
 /// ① 공고 올리기 마지막 화면 한 줄 — 기본 꺼짐. 켜면 onChanged({call:true, extraQuestion}) / 끄면 null
 class PhoneInterviewPostCard extends StatefulWidget {

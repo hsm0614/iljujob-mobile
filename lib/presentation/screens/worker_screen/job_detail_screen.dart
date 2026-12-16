@@ -232,8 +232,17 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
     return true;
   }
 
+  // 예약(공개 전)·기한 만료도 지원을 받지 않는다 — 서버는 410으로 거절하는데 버튼이 살아 있었다(#1632). 410을 받으면 그 자리에서 막는다
+  bool _gone = false;
+  bool get _expired => widget.job.expiresAt != null && widget.job.expiresAt!.isBefore(DateTime.now().toUtc());
+  bool get _notOpenYet => widget.job.isScheduled && !widget.job.isTest;
   bool get isClosed =>
-      widget.job.status == 'closed' || widget.job.status == 'deleted';
+      widget.job.status == 'closed' || widget.job.status == 'deleted' || _expired || _gone || _notOpenYet;
+  String get _closedLabel {
+    if (!_notOpenYet) return '마감된 공고';
+    final t = widget.job.publishAt!.toLocal();
+    return '${t.month}월 ${t.day}일 ${t.hour}시 공개 예정';
+  }
   Map<String, dynamic>? reviewSummary;
 
   @override
@@ -1156,6 +1165,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
         setState(() => hasApplied = true);
       } else {
         debugPrint('지원 실패: ${response.body}');
+        if (response.statusCode == 410 && mounted) setState(() => _gone = true);
         // 마감·숨김 공고(410)·정지·취소 한도는 서버가 이유를 준다 — '잠시 후 다시'로 덮었다(12-07 퍼널)
         String? why;
         try {
@@ -1163,7 +1173,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
         } catch (_) {}
         _showSnack(
           response.statusCode == 410
-              ? '마감된 공고예요. 다른 공고를 찾아봐 주세요.'
+              ? (_notOpenYet ? '아직 공개 전이라 지원할 수 없어요.' : '마감된 공고예요. 다른 공고를 찾아봐 주세요.')
               : response.statusCode >= 400 &&
                   response.statusCode < 500 &&
                   why != null &&
@@ -1506,7 +1516,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
           child: AppPrimaryButton(
             onPressed: isClosed ? null : _askSignupToApply,
-            label: isClosed ? '마감된 공고' : '지원하기',
+            label: isClosed ? _closedLabel : '지원하기',
           ),
         ),
       ),
@@ -1642,7 +1652,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                               : _applyToJob,
                       label:
                           (isClosed
-                              ? '마감된 공고'
+                              ? _closedLabel
                               : hasExternalApply
                               ? ((widget.job.externalApplyLabel
                                           ?.trim()
@@ -1706,7 +1716,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
       text = '이미 지원한 공고예요. 채팅에서 사장님 답변을 확인해보세요.';
       icon = Icons.check_circle_rounded;
     } else if (isClosed) {
-      text = '마감된 공고라 새 지원을 받을 수 없어요.';
+      text = _notOpenYet ? '아직 공개 전 공고라 지원할 수 없어요.' : '마감된 공고라 새 지원을 받을 수 없어요.';
       icon = Icons.lock_clock_rounded;
     } else if (isBlocked) {
       text = '차단한 기업의 공고라 지원할 수 없어요.';

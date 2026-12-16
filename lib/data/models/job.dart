@@ -208,6 +208,7 @@ class Job {
   final bool aiReplyOn;
   final bool phoneInterview;
   final bool isUrgent;
+  final bool isTest; // 시험 계정 공고(서버 is_test) — 공개 전이어도 지원 가능
   final bool isAgency;
   final String? agencyPhone;
 
@@ -275,6 +276,7 @@ class Job {
     this.aiReplyOn = false,
     this.phoneInterview = false,
     this.isUrgent = false,
+    this.isTest = false,
     this.isAgency = false,
     this.agencyPhone,
     this.allowPhoneApply = false,
@@ -435,6 +437,7 @@ class Job {
           json['phoneInterview'] == true ||
           _phoneCallOn(json['ai_reply_config']), // 사장님 내 공고 목록엔 설정만 온다(홈 '아리 전화' 줄)
       isUrgent: json['is_urgent'] == 1 || json['is_urgent'] == true,
+      isTest: json['is_test'] == true,
       isAgency:
           json['is_agency'] == 1 ||
           json['is_agency'] == true ||
