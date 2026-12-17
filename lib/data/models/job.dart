@@ -185,6 +185,8 @@ class Job {
   final DateTime? endDate; // UTC (KST 자정 의미)
   final DateTime? publishAt; // UTC (UI 노출/예약)
   final DateTime? pinnedUntil; // UTC (고정 종료)
+  /// '프리미엄' 배지 = 산 상품. 서버가 20km 밖이면 pinned_until을 비워도 이건 남긴다(12-17). 구 서버는 없음 → pinnedUntil로
+  final DateTime? premiumUntil;
   final DateTime? expiresAt; // UTC (노출 만료)
 
   final String? weekdays;
@@ -259,6 +261,7 @@ class Job {
     this.endDate,
     this.publishAt,
     this.pinnedUntil,
+    this.premiumUntil,
     this.expiresAt,
     this.weekdays,
     required this.lat,
@@ -336,6 +339,11 @@ class Job {
     final pinnedUntilUtc = _parseServerDateTimeUtc(
       json['pinned_until'] ?? json['pinnedUntil'],
     );
+    final hasPremium =
+        json.containsKey('premium_until') || json.containsKey('premiumUntil');
+    final premiumUntilUtc = hasPremium
+        ? _parseServerDateTimeUtc(json['premium_until'] ?? json['premiumUntil'])
+        : pinnedUntilUtc;
 
     return Job(
       id: json['id']?.toString() ?? '',
@@ -365,6 +373,7 @@ class Job {
       appliedAt: appliedAtUtc,
       expiresAt: expiresAtUtc,
       pinnedUntil: pinnedUntilUtc,
+      premiumUntil: premiumUntilUtc,
 
       // 날짜만: KST 자정 의미 → UTC 보관
       startDate: _parseDateOnlyUtcFromKST(pick(['start_date', 'startDate'])),
@@ -581,6 +590,7 @@ class Job {
       endDate: endDate,
       publishAt: publishAt,
       pinnedUntil: pinnedUntil,
+      premiumUntil: premiumUntil,
       expiresAt: expiresAt,
       weekdays: weekdays,
       lat: lat,
@@ -637,6 +647,7 @@ class Job {
       'end_date': endDate?.toUtc().toIso8601String(),
       'publish_at': publishAt?.toUtc().toIso8601String(),
       'pinned_until': pinnedUntil?.toUtc().toIso8601String(),
+      'premium_until': premiumUntil?.toUtc().toIso8601String(),
       'expires_at': expiresAt?.toUtc().toIso8601String(),
       'weekdays': weekdays,
       'lat': lat,

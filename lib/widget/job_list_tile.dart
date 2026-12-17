@@ -31,8 +31,8 @@ class JobListTile extends StatelessWidget {
   final bool isBookmarked;
   final bool isApplied;
 
-  /// 지금 상단 고정 중(pinned_until > 지금)일 때만 true. 즉시게시·긴급호출(3일) 공통
-  final bool isPinned;
+  /// 산 상품이 살아 있으면(premium_until > 지금) true — 맨 위 자리(pinned_until, 20km 안만)와 따로(12-17)
+  final bool isPremium;
   final VoidCallback onTap;
 
   /// null이면 '관심' 버튼을 숨긴다 (최근 본 공고 등)
@@ -64,14 +64,14 @@ class JobListTile extends StatelessWidget {
     this.category = '',
     this.isBookmarked = false,
     this.isApplied = false,
-    this.isPinned = false,
+    this.isPremium = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final hasImage = imageUrl != null && imageUrl!.isNotEmpty;
     final head = [
-      if (isPinned) '상단 고정',
+      if (isPremium) '프리미엄',
       if (location.isNotEmpty) location,
       if (distance != null) distance!,
       if (isApplied) '지원 완료',

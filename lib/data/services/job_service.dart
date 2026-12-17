@@ -465,6 +465,7 @@ class JobService {
     mirror('location_city', 'locationCity');
     mirror('publish_at', 'publishAt');
     mirror('pinned_until', 'pinnedUntil');
+    mirror('premium_until', 'premiumUntil');
     mirror('expires_at', 'expiresAt');
     mirror('is_same_day_pay', 'isSameDayPay');
     mirror('is_certified_company', 'isCertifiedCompany');

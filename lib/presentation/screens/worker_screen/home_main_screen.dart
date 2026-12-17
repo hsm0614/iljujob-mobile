@@ -2620,8 +2620,8 @@ class _HomeMainScreenState extends State<HomeMainScreen>
     ].where((e) => e.isNotEmpty).join(' ');
 
     final nowUtc = DateTime.now().toUtc();
-    final bool isPinned =
-        job.pinnedUntil != null && job.pinnedUntil!.isAfter(nowUtc);
+    final bool isPremium =
+        job.premiumUntil != null && job.premiumUntil!.isAfter(nowUtc);
     final bool isUrgent =
         (job.endDate != null &&
             !job.endDate!.isBefore(nowUtc) &&
@@ -2690,7 +2690,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
               : (rawImage.startsWith('http') ? rawImage : '$baseUrl$rawImage'),
       isBookmarked: bookmarkedJobIds.contains(job.id.toString()),
       isApplied: isApplied,
-      isPinned: isPinned,
+      isPremium: isPremium,
       onTap: () => _openJobDetail(job),
       onBookmark: () => _toggleBookmark(job.id.toString()),
       onApply: () => _openJobDetail(job, autoApply: true),
