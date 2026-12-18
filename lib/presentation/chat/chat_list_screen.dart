@@ -908,15 +908,7 @@ class _ChatListScreenState extends State<ChatListScreen>
     // 30일 방 353개 중 사장님이 한 번이라도 답한 방 44%(11-04) — 묻히지 않게 따로 묶는다.
     var awaitingCount = 0;
     if (userType == 'client' && q.isEmpty) {
-      bool awaiting(dynamic c) {
-        // 공고 없는 방(job_id 0 — '알바일주 안내' 운영 메시지)은 지원자가 아니다. 읽어도 계속 여기 남았다(11-11)
-        final jobId = int.tryParse('${c['job_id'] ?? ''}') ?? 0;
-        if (jobId <= 0) return false;
-        final status = c['application_status'];
-        if (status == 'cancelled' || status == 'completed') return false;
-        final replied = c['client_replied'] == 1 || c['client_replied'] == true;
-        return !replied || c['last_sender_type'] == 'worker';
-      }
+      bool awaiting(dynamic c) => chatAwaitingReply(c);
       final waiting = filtered.where(awaiting).toList();
       awaitingCount = waiting.length;
       if (awaitingCount > 0) {
@@ -1332,6 +1324,21 @@ class _EmptyState extends StatelessWidget {
 int compareChatRooms(dynamic a, dynamic b) {
   DateTime at(dynamic r) => parseServerTime(r['sort_at'] ?? r['last_sent_at']) ?? DateTime(2000);
   return at(b).compareTo(at(a));
+}
+
+/// 사장님 목록 '답장을 기다려요' 묶음에 넣을 방인가.
+/// 최근 7일 안에 말이 오간 방만 — 오래된 미답 방이 쌓이면(12-17 시험 계정 52개 중 51개가 7일 넘음)
+/// 방금 답한 방이 그 아래로 밀려 사라진 것처럼 보였다(12-18 대표).
+bool chatAwaitingReply(dynamic c, {DateTime? now}) {
+  // 공고 없는 방(job_id 0 — '알바일주 안내' 운영 메시지)은 지원자가 아니다. 읽어도 계속 여기 남았다(11-11)
+  final jobId = int.tryParse('${c['job_id'] ?? ''}') ?? 0;
+  if (jobId <= 0) return false;
+  final status = c['application_status'];
+  if (status == 'cancelled' || status == 'completed') return false;
+  final at = parseServerTime(c['sort_at'] ?? c['last_sent_at']);
+  if (at == null || (now ?? DateTime.now()).difference(at) > const Duration(days: 7)) return false;
+  final replied = c['client_replied'] == 1 || c['client_replied'] == true;
+  return !replied || c['last_sender_type'] == 'worker';
 }
 
 /// 목록 근무일 — 여러 날 묶음이면 다가오는 첫날 + '외 N일'(12-05 시험: 12/6~8 묶음에 마지막 날 12/8만 보였다).

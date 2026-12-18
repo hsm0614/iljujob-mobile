@@ -12,6 +12,16 @@ import 'package:iljujob/widget/picker_sheets.dart';
 void main() {
   setUpAll(() => initializeDateFormatting('ko_KR'));
 
+  test('사장님 답장 대기 묶음: 최근 7일 방만, 답하면 빠짐(12-18)', () {
+    final now = DateTime.utc(2026, 12, 18, 12);
+    Map room(String at, {bool replied = false, String last = 'worker'}) =>
+        {'job_id': 3308, 'sort_at': at, 'client_replied': replied ? 1 : 0, 'last_sender_type': last};
+    expect(chatAwaitingReply(room('2026-12-17T10:03:13.000Z'), now: now), isTrue);
+    expect(chatAwaitingReply(room('2026-12-01T10:00:00.000Z'), now: now), isFalse);
+    expect(chatAwaitingReply(room('2026-12-17T10:08:54.000Z', replied: true, last: 'client'), now: now), isFalse);
+    expect(chatAwaitingReply({...room('2026-12-17T10:03:13.000Z'), 'job_id': 0}, now: now), isFalse);
+  });
+
   testWidgets('함께 제안할 날: 누르면 넣고 빼기, 고른 날이 바뀌지 않음, 최대 일수', (tester) async {
     tester.view.physicalSize = const Size(800, 1400);
     tester.view.devicePixelRatio = 1;
