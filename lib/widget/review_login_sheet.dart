@@ -53,7 +53,8 @@ class _ReviewLoginBodyState extends State<_ReviewLoginBody> {
       if (data['success'] == true) {
         Navigator.pop(context, data);
       } else {
-        setState(() => _error = data['message']?.toString() ?? 'ID or password is incorrect.');
+        // 일반 회원이 잘못 눌러 계속 시도하는 일이 잦다(12-18 서버 로그) — 어디로 가야 하는지 알려 준다
+        setState(() => _error = '아이디·비밀번호가 맞지 않아요. 일반 회원은 이 창을 닫고 카카오·Apple·휴대폰으로 시작해 주세요. (Incorrect ID or password.)');
       }
     } catch (_) {
       if (mounted) setState(() => _error = '연결하지 못했어요. Could not connect.');
@@ -75,6 +76,9 @@ class _ReviewLoginBodyState extends State<_ReviewLoginBody> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          const SizedBox(height: 8),
+          Text('앱 심사용 계정 전용이에요. 일반 회원은 닫고 카카오·Apple·휴대폰으로 시작해 주세요.',
+              style: AppTextStyles.body2.copyWith(color: AppColors.textSecondary)),
           const SizedBox(height: 16),
           TextField(
             controller: _id,
