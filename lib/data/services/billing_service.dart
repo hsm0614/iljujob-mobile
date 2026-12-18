@@ -21,6 +21,9 @@ class PlanProduct {
     this.plan,
     this.iosProductId,
     this.portoneProductId,
+    this.phoneTerms,
+    this.phoneDetail,
+    this.aiTerms,
   });
 
   final String id;
@@ -34,6 +37,9 @@ class PlanProduct {
   final String? plan;
   final String? iosProductId;
   final String? portoneProductId;
+  final String? phoneTerms;
+  final String? phoneDetail;
+  final String? aiTerms;
 
   bool get isSubscription => kind == 'subscription';
 
@@ -53,6 +59,9 @@ class PlanProduct {
           raw['iosProductId']?.toString() ??
           (kind == 'pass' ? 'com.iljujob.pass1' : iosSubscriptionIdByPlan[plan]),
       portoneProductId: raw['portoneProductId']?.toString() ?? id,
+      phoneTerms: raw['phoneTerms']?.toString(),
+      phoneDetail: raw['phoneDetail']?.toString(),
+      aiTerms: raw['aiTerms']?.toString(),
     );
   }
 }

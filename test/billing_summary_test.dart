@@ -29,14 +29,14 @@ void main() {
         {'id': 'instant_1', 'kind': 'instant', 'name': '바로 공개 이용권', 'amount': 8900, 'count': 1, 'iosProductId': 'com.iljujob.pass1', 'portoneProductId': 'instant_1'},
       ],
       'subscriptions': [
-        {'id': 'sub-v4-many', 'kind': 'subscription', 'name': '많이 올리는 사장님', 'amount': 9900, 'plan': 'many', 'version': 'v4'},
-        {'id': 'sub-v4-fast', 'kind': 'subscription', 'name': '급하게 구하는 사장님', 'amount': 39900, 'plan': 'fast', 'version': 'v4'},
+        {'id': 'sub-v4-many', 'kind': 'subscription', 'name': '많이 올리는 사장님', 'amount': 9900, 'plan': 'many', 'version': 'v4', 'phoneTerms': 'AI 전화 면접 결제 기간마다 모든 공고 합산 최대 5통 · 총 20분', 'aiTerms': '140만 단위까지'},
+        {'id': 'sub-v4-fast', 'kind': 'subscription', 'name': '급하게 구하는 사장님', 'amount': 39900, 'plan': 'fast', 'version': 'v4', 'phoneTerms': 'AI 전화 면접 결제 기간마다 모든 공고 합산 최대 30통 · 총 100분'},
       ],
     },
   };
 
   for (final arm in ['v1_a', 'v1_b']) {
-    testWidgets('구독 상품은 그대로, 전화 안내는 B에서만 표시 ($arm)', (t) async {
+    testWidgets('9,900원은 모두 5통, 39,900원은 B에서만 첫 화면 강조 ($arm)', (t) async {
       SharedPreferences.setMockInitialValues({'accessToken': 't', 'userId': 1});
       final client = MockClient((req) async => http.Response(
         jsonEncode(req.url.path.endsWith('/billing/summary') ? {...summaryJson, 'phoneOffer': arm} : {'active': false}),
@@ -47,7 +47,8 @@ void main() {
         await t.pumpAndSettle();
         await t.scrollUntilVisible(find.text('급하게 구하는 사장님'), 200);
         expect(find.textContaining('바로 공개 횟수 제한 없음'), findsWidgets);
-        expect(find.textContaining('AI 전화 면접 월\u00a030통'), arm == 'v1_b' ? findsOneWidget : findsNothing);
+        expect(find.textContaining('최대 5통 · 총 20분'), findsOneWidget);
+        expect(find.textContaining('최대 30통 · 총 100분'), arm == 'v1_b' ? findsOneWidget : findsNothing);
       }, () => client);
     });
   }

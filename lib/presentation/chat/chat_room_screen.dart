@@ -655,7 +655,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
       }
       return _helperRow(
         '아리가 전화로 물어볼까요?',
-        sub: '2분 통화로 일정·경력을 물어 여기 정리해요 · 처음 3통 무료',
+        sub: '일정·경력을 물어 여기 정리해요 · 무료 체험 최대 3통·총 12분',
         action: ('이 분께 전화', () => _askPhone(ctrl)),
       );
     }

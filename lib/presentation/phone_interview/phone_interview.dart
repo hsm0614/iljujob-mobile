@@ -122,10 +122,14 @@ const _keyLabel = {'date': '근무 날짜·시간', 'experience': '경험', 'veh
 String _quotaLine(Map? q) {
   if (q == null) return '';
   final left = q['left'] ?? 0;
+  final minutes = q['minutesLeft'];
+  final balance = minutes == null ? '$left통' : '최대 $left통 · 총 $minutes분';
   return switch (q['kind']) {
-    'month' => '이번 달 남은 전화 $left통',
-    'job' => '이 공고 남은 전화 $left통',
-    _ => '맛보기 남은 전화 $left통', // '구독은 월 30통'은 구독 화면 실험(B)에서만 — A 그룹 오염 막기(#1681, 12-16 교차검토)
+    'month' =>
+      q['endsAt'] == null ? '이번 달 남은 전화 $balance' : '이번 구독 기간 남은 전화 $balance',
+    'job' => '이 공고 남은 전화 $balance',
+    _ =>
+      '맛보기 남은 전화 $balance', // '구독은 월 30통'은 구독 화면 실험(B)에서만 — A 그룹 오염 막기(#1681, 12-16 교차검토)
   };
 }
 
@@ -195,7 +199,7 @@ class _PhoneInterviewPostCardState extends State<PhoneInterviewPostCard> {
           const SizedBox(height: 10),
           _extraField(_extra, () {}),
           const SizedBox(height: 6),
-          const Text('처음 3통 무료', style: AppTextStyles.caption),
+          const Text('무료 체험 최대 3통 · 총 12분', style: AppTextStyles.caption),
         ],
       ),
       confirmLabel: '저장',

@@ -337,6 +337,7 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
     final ext = _extendLine(s);
     final many = s.subscriptionFor('many');
     final fast = s.subscriptionFor('fast');
+    final chosen = _picked;
     return TossCard(title: '상품', children: [
       _ProductRow(
         title: '바로 공개 이용권 1장',
@@ -350,7 +351,7 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
           title: many.name,
           // 근무 칸: 무료 3명, 4명부터 구독(12-08 근무 칸 가격)
           // '근무 관리 직원 4명부터'는 근무 칸 유료(WORK_TAB_PAYWALL)가 꺼진 동안 빼 둔다 — 지금은 누구나 무료(12-15 점검)
-          sub: ['무료 게시 횟수 제한 없음 · 12시간 뒤 공개', if (subscribed && can('many') && ext != null) ext].join('\n'),
+          sub: ['무료 게시 횟수 제한 없음 · 12시간 뒤 공개', if (many.phoneTerms != null) many.phoneTerms!, if (subscribed && can('many') && ext != null) ext].join('\n'),
           price: '월 ${_checkout.priceLabel(many)}',
           selected: _pick == 'many',
           onTap: can('many') ? () => setState(() => _pick = 'many') : null,
@@ -359,13 +360,26 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
         _ProductRow(
           title: fast.name,
           sub: [
-            if (!subscribed && s.phoneOffer == 'v1_b') '아리가 지원자에게 대신 전화해요 · AI 전화 면접 월\u00a030통',
+            if (!subscribed && s.phoneOffer == 'v1_b' && fast.phoneTerms != null) '아리가 지원자에게 대신 전화해요 · ${fast.phoneTerms}',
             ['바로 공개 횟수 제한 없음', if (s.fastCompareLine != null) s.fastCompareLine!].join(' · '),
             if (subscribed && can('fast') && ext != null) ext,
           ].join('\n'),
           price: '월 ${_checkout.priceLabel(fast)}',
           selected: _pick == 'fast',
           onTap: can('fast') ? () => setState(() => _pick = 'fast') : null,
+        ),
+      if (chosen != null && chosen.aiTerms != null)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+          child: Text(
+            [
+              if (chosen.phoneTerms != null && chosen.plan != 'many')
+                chosen.phoneTerms!,
+              if (chosen.phoneDetail != null) chosen.phoneDetail!,
+              chosen.aiTerms!,
+            ].join('\n'),
+            style: AppTextStyles.body2,
+          ),
         ),
       if (!widget.passOnly && subscribed && (many != null || fast != null))
         const Padding(
