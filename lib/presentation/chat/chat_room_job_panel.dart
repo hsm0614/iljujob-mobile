@@ -364,6 +364,7 @@ extension on ChatRoomJobPanel {
       return ('근무 보기', onOpenWork, false);
     }
     if (waiting || hasPendingWorkConfirmation) return ('제안 확인', onOpenWork, false); // 앱바 칩이 '제안 보냄' — 같은 말 두 번 하지 않게(시안)
+    if (onProposeWorkConfirmation == null) return null; // 아리 면접 결과 띠에 이미 있다.
     return ('근무 제안', onProposeWorkConfirmation, true);
   }
 

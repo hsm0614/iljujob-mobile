@@ -12,7 +12,7 @@ import 'package:iljujob/widget/picker_sheets.dart';
 void main() {
   setUpAll(() => initializeDateFormatting('ko_KR'));
 
-  test('사장님 답장 대기 묶음: 최근 7일 방만, 답하면 빠짐(12-18)', () {
+  test('확인해 주세요 — 최근 7일 답장 대기와 미처리 아리 예약·완료만', () {
     final now = DateTime.utc(2026, 12, 18, 12);
     Map room(String at, {bool replied = false, String last = 'worker'}) =>
         {'job_id': 3308, 'sort_at': at, 'client_replied': replied ? 1 : 0, 'last_sender_type': last};
@@ -20,6 +20,25 @@ void main() {
     expect(chatAwaitingReply(room('2026-12-01T10:00:00.000Z'), now: now), isFalse);
     expect(chatAwaitingReply(room('2026-12-17T10:08:54.000Z', replied: true, last: 'client'), now: now), isFalse);
     expect(chatAwaitingReply({...room('2026-12-17T10:03:13.000Z'), 'job_id': 0}, now: now), isFalse);
+    final answered = room('2026-12-11T12:00:00Z', replied: true, last: 'bot');
+    for (final status in ['queued', 'done']) {
+      final ari = {...answered, 'ari_status': status, 'ari_owner_action_at': null};
+      expect(chatAwaitingReply(ari, now: now), isTrue);
+      for (final change in [
+        {'ari_owner_action_at': '2026-12-11T12:01:00Z'},
+        {'sort_at': '2026-12-11T11:59:59Z'},
+        {'sort_at': null},
+        {'job_id': 0},
+        {'application_status': 'cancelled'},
+        {'application_status': 'completed'},
+      ]) {
+        expect(chatAwaitingReply({...ari, ...change}, now: now), isFalse, reason: '$change');
+      }
+    }
+    for (final status in ['chat', 'skipped', 'calling', null]) {
+      expect(chatAwaitingReply({...answered, 'ari_status': status}, now: now), isFalse);
+    }
+    expect(chatAwaitingReply({...answered, 'ari_status': 'done', 'ari_owner_action_at': '2026-12-11T12:01:00Z', 'last_sender_type': 'worker'}, now: now), isTrue);
   });
 
   testWidgets('함께 제안할 날: 누르면 넣고 빼기, 고른 날이 바뀌지 않음, 최대 일수', (tester) async {

@@ -11,6 +11,7 @@ import 'package:intl/intl.dart';
 
 import 'chat_room_screen.dart';
 import 'chat_room_helpers.dart' show parseServerTime;
+import '../phone_interview/phone_interview_status.dart';
 import '../../config/constants.dart';
 import 'package:iljujob/data/services/authenticated_http_client.dart';
 import 'dart:async';
@@ -33,11 +34,13 @@ String chatPreviewText(String lastMessage, String senderType, {bool isMine = fal
 
 class ChatListScreen extends StatefulWidget {
   final VoidCallback? onMessagesRead;
+  final bool isClient;
+  String get screenName => isClient ? 'client_chat_list' : 'worker_chat_list';
 
   /// 아리 대화에서 화면 열기를 골랐을 때 — 메인 화면이 탭을 바꿔 처리한다(못 하면 false)
   final bool Function(String route, Map<String, dynamic> args)? onAriOpen;
 
-  const ChatListScreen({super.key, this.onMessagesRead, this.onAriOpen});
+  const ChatListScreen({super.key, this.isClient = false, this.onMessagesRead, this.onAriOpen});
 
   @override
   State<ChatListScreen> createState() => _ChatListScreenState();
@@ -48,12 +51,12 @@ class _ChatListScreenState extends State<ChatListScreen>
   // ====== State ======
   List<dynamic> chatRooms = [];
   bool isLoading = true;
-  String userType = 'worker';
+  String get userType => widget.isClient ? 'client' : 'worker';
   int? myId;
-  String? myType;
   bool _showNotificationBanner = false;
   IO.Socket? _socket;
   Timer? _listRefreshTimer;
+  Timer? _interviewRefresh;
   String _query = '';
   final Set<int> _leavingRoomIds = {};
   bool _ariOn = false;
@@ -65,13 +68,7 @@ class _ChatListScreenState extends State<ChatListScreen>
     super.initState();
     AriAskService.enabled().then((v) => mounted && v ? setState(() => _ariOn = true) : null);
     WidgetsBinding.instance.addObserver(this);
-    _loadMyIdAndType().then((_) {
-      ScreenAnalyticsService.instance.logScreenView(
-        // userType은 아래 _loadUserTypeAndFetchChats에서야 채워진다 — 사장님 목록이 알바생 이름으로 쌓였다(12-15 Codex)
-        myType == 'client' ? 'client_chat_list' : 'worker_chat_list',
-      );
-      _loadUserTypeAndFetchChats();
-    });
+    _loadChats();
 
     // 채팅 진입 자체를 막지 않도록 자동 팝업 대신 상단 배너만 노출합니다.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -83,6 +80,7 @@ class _ChatListScreenState extends State<ChatListScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _listRefreshTimer?.cancel();
+    _interviewRefresh?.cancel();
     _socket?.clearListeners();
     _socket?.disconnect();
     _socket = null;
@@ -91,6 +89,7 @@ class _ChatListScreenState extends State<ChatListScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _interviewRefresh?.cancel();
     if (state == AppLifecycleState.resumed) {
       _fetchChatRooms();
       _socket?.connect();
@@ -108,23 +107,15 @@ class _ChatListScreenState extends State<ChatListScreen>
 
   /* ---------------- 기본 유저 정보 로드 ---------------- */
 
-  Future<void> _loadMyIdAndType() async {
-    final prefs = await SharedPreferences.getInstance();
-    print(
-      '📌 userId=${prefs.getInt('userId')}, phone=${prefs.getString('userPhone')}',
-    );
-    setState(() {
-      myId = prefs.getInt('userId');
-      myType = prefs.getString('userType');
-    });
-  }
-
-  Future<void> _loadUserTypeAndFetchChats() async {
+  Future<void> _loadChats() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload();
-    userType = prefs.getString('userType') ?? 'worker';
-
+    if (!mounted) return;
+    myId = prefs.getInt('userId');
+    // 계정 전환 직후에도 현재 탭과 같은 역할로 기록한다.
+    ScreenAnalyticsService.instance.logScreenView(widget.screenName);
     await _fetchChatRooms();
+    if (!mounted) return;
     widget.onMessagesRead?.call();
     await _initSocket(prefs.getString('userPhone') ?? '');
   }
@@ -256,8 +247,10 @@ class _ChatListScreenState extends State<ChatListScreen>
   /* ---------------- 채팅방 목록 API ---------------- */
 
   Future<void> _fetchChatRooms() async {
-    setState(() => isLoading = true);
+    _interviewRefresh?.cancel();
+    if (chatRooms.isEmpty) setState(() => isLoading = true);
     final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
 
     // ⚠️ userPhone으로 막지 않는다. 서버는 토큰의 id를 우선으로 신원을 정하고,
     // 카카오/애플로 로그인한 사장님은 prefs에 userPhone이 없다 — 여기서 막으면
@@ -279,6 +272,7 @@ class _ChatListScreenState extends State<ChatListScreen>
 
     try {
       final response = await AuthenticatedHttpClient.get(url);
+      if (!mounted) return;
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
@@ -297,7 +291,17 @@ class _ChatListScreenState extends State<ChatListScreen>
     } catch (e) {
       _showSnackbar(Msg.network);
     } finally {
-      if (mounted) setState(() => isLoading = false);
+      if (mounted) {
+        setState(() => isLoading = false);
+        // 지원자가 시간을 바꾸거나 통화를 마쳐도 사장님 목록에는 새 메시지 신호가 오지 않는다.
+        if (widget.isClient && chatRooms.any((c) =>
+            const {'awaiting', 'queued', 'calling', 'inbound'}.contains(c['ari_status']))) {
+          _interviewRefresh?.cancel();
+          _interviewRefresh = Timer(const Duration(seconds: 30), () {
+            if (mounted && ModalRoute.of(context)?.isCurrent == true) _fetchChatRooms();
+          });
+        }
+      }
     }
   }
 
@@ -610,10 +614,7 @@ class _ChatListScreenState extends State<ChatListScreen>
     final lastSenderType = chat['last_sender_type'] ?? '';
     final lastSenderId = chat['last_sender_id'] ?? 0;
 
-    bool isMine = false;
-    if (myId != null && myType != null) {
-      isMine = (lastSenderType == myType && lastSenderId == myId);
-    }
+    final isMine = myId != null && lastSenderType == userType && lastSenderId == myId;
 
     final fallbackText =
         userType == 'worker'
@@ -831,6 +832,7 @@ class _ChatListScreenState extends State<ChatListScreen>
                             ),
                         ],
                       ),
+                      if (widget.isClient) AriInterviewChip(chat),
                     ],
                   ),
                 ),
@@ -873,7 +875,7 @@ class _ChatListScreenState extends State<ChatListScreen>
                     ),
               ),
             ).then((result) {
-              if (result == 'updated') {
+              if (mounted && (result == 'updated' || widget.isClient)) {
                 _fetchChatRooms();
                 widget.onMessagesRead?.call();
               }
@@ -904,7 +906,7 @@ class _ChatListScreenState extends State<ChatListScreen>
           return title.contains(q) || other.contains(q) || lastMsg.contains(q);
         }).toList();
 
-    // 사장님: 답장을 기다리는 사람을 맨 위로 (시안 BQvB3zzVYLBcMNbGP6Kznk 4번).
+    // 사장님: 답장이나 아리 면접 확인이 필요한 방을 맨 위로.
     // 30일 방 353개 중 사장님이 한 번이라도 답한 방 44%(11-04) — 묻히지 않게 따로 묶는다.
     var awaitingCount = 0;
     if (userType == 'client' && q.isEmpty) {
@@ -1021,9 +1023,8 @@ class _ChatListScreenState extends State<ChatListScreen>
                               ? const {}
                               : {
                                   0: _SectionHeader(
-                                    title: '답장을 기다려요',
+                                    title: '확인해 주세요',
                                     count: awaitingCount,
-                                    note: '지원하고 사장님 답장을 기다리는 사람이에요',
                                   ),
                                   if (awaitingCount < filtered.length)
                                     awaitingCount: const _SectionHeader(title: '대화 중', divider: true),
@@ -1248,10 +1249,9 @@ class _PrettyListView extends StatelessWidget {
 }
 
 class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.title, this.count, this.note, this.divider = false});
+  const _SectionHeader({required this.title, this.count, this.divider = false});
   final String title;
   final int? count;
-  final String? note;
   final bool divider;
 
   @override
@@ -1271,11 +1271,6 @@ class _SectionHeader extends StatelessWidget {
             style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700, color: AppColors.textPrimary),
           ),
         ),
-        if (note != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
-            child: Text(note!, style: AppTextStyles.body2),
-          ),
       ],
     );
   }
@@ -1326,7 +1321,7 @@ int compareChatRooms(dynamic a, dynamic b) {
   return at(b).compareTo(at(a));
 }
 
-/// 사장님 목록 '답장을 기다려요' 묶음에 넣을 방인가.
+/// 사장님 목록 '확인해 주세요' 묶음에 넣을 방인가.
 /// 최근 7일 안에 말이 오간 방만 — 오래된 미답 방이 쌓이면(12-17 시험 계정 52개 중 51개가 7일 넘음)
 /// 방금 답한 방이 그 아래로 밀려 사라진 것처럼 보였다(12-18 대표).
 bool chatAwaitingReply(dynamic c, {DateTime? now}) {
@@ -1337,6 +1332,9 @@ bool chatAwaitingReply(dynamic c, {DateTime? now}) {
   if (status == 'cancelled' || status == 'completed') return false;
   final at = parseServerTime(c['sort_at'] ?? c['last_sent_at']);
   if (at == null || (now ?? DateTime.now()).difference(at) > const Duration(days: 7)) return false;
+  if ((c['ari_status'] == 'queued' || c['ari_status'] == 'done') && c['ari_owner_action_at'] == null) {
+    return true;
+  }
   final replied = c['client_replied'] == 1 || c['client_replied'] == true;
   return !replied || c['last_sender_type'] == 'worker';
 }

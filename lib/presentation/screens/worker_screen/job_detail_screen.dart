@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 import 'package:iljujob/data/services/chat_service.dart';
 import 'package:iljujob/data/services/client_tracking_service.dart';
 import 'package:iljujob/presentation/chat/chat_room_screen.dart';
+import '../../phone_interview/phone_interview.dart' show PhoneInterviewWhenSheet;
 import 'package:iljujob/presentation/screens/client_screen/client_profile_screen.dart';
 import '../../../data/models/job.dart';
 import '../../../config/constants.dart';
@@ -860,35 +861,10 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                 }
               }
 
-              return AppSheetFrame(
-                title: tomorrow ? '내일 아침에 전화해요' : '아리가 곧 전화해요',
-                body: Text(
-                  tomorrow
-                      ? '지금은 늦은 시간이라 내일 아침 9시에 070-5235-7982로 2분 전화가 와요. 못 받으면 채팅으로 물어봐요.'
-                      : '070-5235-7982로 2분 전화가 와요. 공고 날짜·경험·사장님 질문을 여쭤봐요.',
-                  style: AppTextStyles.body1,
-                ),
-                bottom: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    AppPrimaryButton(
-                      label: tomorrow ? '좋아요, 그때 받을게요' : '지금 받을게요',
-                      onPressed: sending ? null : () => choose('now'),
-                    ),
-                    // 밤에는 어차피 다음 날 아침 9시라 '30분 뒤'가 의미 없다
-                    if (!tomorrow) ...[
-                      const SizedBox(height: 8),
-                      AppGrayButton(
-                        label: '30분 뒤에',
-                        onPressed: sending ? null : () => choose('later'),
-                      ),
-                    ],
-                    AppTextLink(
-                      '채팅으로 할게요',
-                      onPressed: sending ? null : () => choose('chat'),
-                    ),
-                  ],
-                ),
+              return PhoneInterviewWhenSheet(
+                tomorrow: tomorrow,
+                sending: sending,
+                onChoose: choose,
               );
             },
           ),

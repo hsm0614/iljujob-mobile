@@ -554,7 +554,7 @@ class _ClientMainScreenState extends State<ClientMainScreen>
         api: _api,
         onOpenApplicants: () => setState(() => _selectedIndex = 0),
       ),
-      ChatListScreen(onMessagesRead: _fetchUnreadCount, onAriOpen: _ariOpen),
+      ChatListScreen(isClient: true, onMessagesRead: _fetchUnreadCount, onAriOpen: _ariOpen),
       const ClientMyPageScreen(),
     ];
   }

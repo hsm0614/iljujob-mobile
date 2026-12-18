@@ -14,6 +14,7 @@ import '../../data/services/authenticated_http_client.dart';
 import '../../data/services/client_tracking_service.dart';
 import '../../widget/app_kit.dart';
 import '../../widget/app_ui.dart';
+import 'phone_interview_status.dart';
 
 class PhoneInterviewApi {
   static Uri _u(String p) => Uri.parse('$baseUrl/api/phone-interviews$p');
@@ -44,23 +45,27 @@ class PhoneInterviewApi {
   }
 
   /// 사장님 채팅방 — 이 방의 전화 면접 한 줄(없으면 null). 서버 GET /room/:roomId (12-16 흐름 정리)
-  static Future<Map<String, dynamic>?> room(int roomId) async {
+  static Future<({bool available, Map<String, dynamic>? interview})?> room(int roomId) async {
     try {
       final r = await AuthenticatedHttpClient.get(_u('/room/$roomId')).timeout(const Duration(seconds: 5));
       if (r.statusCode != 200) return null;
       final m = jsonDecode(r.body) as Map<String, dynamic>;
-      if (m['available'] is bool) _available = m['available'] as bool;
-      return m['interview'] is Map ? Map<String, dynamic>.from(m['interview'] as Map) : null;
+      // 지원 취소 등 방별 제한으로 게시 화면의 사용 가능 여부를 덮어쓰지 않는다.
+      return (
+        available: m['available'] == true,
+        interview: m['interview'] is Map ? Map<String, dynamic>.from(m['interview'] as Map) : null,
+      );
     } catch (_) {
       return null;
     }
   }
 
   /// 사장님이 예약된 전화를 취소(채팅으로 직접). 서버 문구
-  static Future<String> cancelRoom(int roomId) async {
+  static Future<String?> cancelRoom(int roomId) async {
     try {
-      final r = await AuthenticatedHttpClient.delete(_u('/room/$roomId'));
-      return (jsonDecode(r.body) as Map)['message']?.toString() ?? (r.statusCode == 200 ? '전화 예약을 취소했어요.' : '취소하지 못했어요.');
+      final r = await AuthenticatedHttpClient.delete(_u('/room/$roomId')).timeout(const Duration(seconds: 8));
+      if (r.statusCode == 200) return null;
+      return (jsonDecode(r.body) as Map)['message']?.toString() ?? '취소하지 못했어요.';
     } catch (_) {
       return '취소하지 못했어요. 인터넷 연결을 확인해 주세요.';
     }
@@ -139,7 +144,7 @@ Widget _questionList(List<String> qs) => Column(
 
 const _intro = '지원자에게 먼저 알리고 약 2분 뒤 아리가 070으로 전화해요. 첫마디에 동의한 경우에만 질문하고, 원하지 않으면 채팅으로 물어봐요. 녹음하지 않아요.'; // 서버 5f0b718c 흐름과 같게(#1672)
 
-/// ① 공고 올리기 마지막 화면 한 줄 — 기본 꺼짐. 켜면 onChanged({call:true, extraQuestion}) / 끄면 null
+/// ① 공고 올리기 직전 — 기본 켜짐. 켜면 onChanged({call:true, extraQuestion}) / 끄면 null
 class PhoneInterviewPostCard extends StatefulWidget {
   final ValueChanged<Map<String, dynamic>?> onChanged;
   final Map<String, dynamic>? initial;
@@ -177,56 +182,116 @@ class _PhoneInterviewPostCardState extends State<PhoneInterviewPostCard> {
 
   void _emit() => widget.onChanged(_on ? {'call': true, 'extraQuestion': _extra.text.trim()} : null);
 
+  Future<void> _showQuestions() async {
+    final previous = _extra.text;
+    final saved = await showAppSheet(
+      context,
+      title: '아리가 물어볼 것',
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _questionList(const ['공고 날짜·시간에 일하실 수 있나요?', '비슷한 일 해 보신 적 있으세요?']),
+          const SizedBox(height: 10),
+          _extraField(_extra, () {}),
+          const SizedBox(height: 6),
+          const Text('처음 3통 무료', style: AppTextStyles.caption),
+        ],
+      ),
+      confirmLabel: '저장',
+    );
+    if (!mounted) return;
+    if (saved) {
+      _emit();
+    } else {
+      _extra.text = previous;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!_show) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(top: 20),
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: AppColors.bgCard,
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          border: Border.all(color: _on ? AppColors.primary : AppColors.border, width: _on ? 1.5 : 1),
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: _on ? AppColors.primaryLight : AppColors.bgMuted,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+      ),
+      child: AriInterviewIntro(
+        title: _on ? '아리가 먼저 물어봐요' : '아리 전화 꺼짐',
+        message: _on
+            ? '지원자가 오면 2분 전화로 가능한 날짜·경험을 물어보고 결과를 알림으로 드려요'
+            : '지원자에게 직접 답장해 주세요',
+        onDetails: _on ? _showQuestions : null,
+        trailing: Switch.adaptive(
+          value: _on,
+          activeTrackColor: AppColors.primary,
+          onChanged: (v) {
+            ClientTrackingService.instance.track('phone_interview_toggle', properties: {'where': 'post', 'on': v});
+            setState(() => _on = v);
+            _emit();
+          },
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('AI 전화 면접', style: AppTextStyles.body1.copyWith(fontSize: AppFontSize.buttonLg, fontWeight: FontWeight.w700)),
-                      const SizedBox(height: 3),
-                      const Text(_intro, style: AppTextStyles.body2),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Switch.adaptive(
-                  value: _on,
-                  activeTrackColor: AppColors.primary,
-                  onChanged: (v) {
-                    ClientTrackingService.instance.track('phone_interview_toggle', properties: {'where': 'post', 'on': v});
-                    setState(() => _on = v);
-                    _emit();
-                  },
-                ),
-              ],
+      ),
+    );
+  }
+}
+
+/// 지원 직후의 시간 선택. 야간에는 다음 발신 가능 시각을 그대로 안내한다.
+class PhoneInterviewWhenSheet extends StatelessWidget {
+  const PhoneInterviewWhenSheet({
+    super.key,
+    required this.tomorrow,
+    required this.sending,
+    required this.onChoose,
+  });
+
+  final bool tomorrow;
+  final bool sending;
+  final ValueChanged<String> onChoose;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppSheetFrame(
+      title: '지원했어요',
+      body: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: AppColors.primaryLight,
+              borderRadius: BorderRadius.circular(AppRadius.lg),
             ),
-            if (_on) ...[
-              const SizedBox(height: 12),
-              Text('아리가 물어볼 것', style: AppTextStyles.body2.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.w600)),
-              _questionList(const ['공고 날짜·시간에 일하실 수 있나요?', '비슷한 일 해 보신 적 있으세요?']),
-              const SizedBox(height: 10),
-              _extraField(_extra, _emit),
-              const SizedBox(height: 6),
-              const Text('처음 3통 무료', style: AppTextStyles.caption),
-            ],
+            child: const AriInterviewIntro(
+              title: '이 공고 사장님은 아리가 먼저 물어보게 해 두셨어요',
+              message: '가능한 날짜·경험을 2분 전화로 여쭤보고, 답은 사장님께만 전해요',
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            tomorrow ? '내일 아침 9시에 070-5235-7982로 전화가 와요' : '곧 070-5235-7982로 전화가 와요',
+            style: AppTextStyles.body2,
+          ),
+          const SizedBox(height: 8),
+          AppPrimaryButton(
+            label: tomorrow ? '좋아요, 그때 받을게요' : '지금 받을게요',
+            onPressed: sending ? null : () => onChoose('now'),
+          ),
+          if (!tomorrow) ...[
+            const SizedBox(height: 8),
+            AppGrayButton(label: '30분 뒤에', onPressed: sending ? null : () => onChoose('later')),
           ],
-        ),
+          const SizedBox(height: 8),
+          AppGrayButton(label: '채팅으로 답할게요', onPressed: sending ? null : () => onChoose('chat')),
+          const SizedBox(height: 14),
+          const Text(
+            '통화는 녹음하지 않아요. 연결되면 첫마디부터 한국에이아이통신을 통해 미국 구글이 음성을 실시간 처리해요.',
+            style: AppTextStyles.body2,
+          ),
+        ],
       ),
     );
   }

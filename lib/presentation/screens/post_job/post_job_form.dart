@@ -4846,7 +4846,6 @@ class _PublishSheetState extends State<_PublishSheet> {
                   if (widget.aiReplyCard != null)
                     // 무료로 바꿨다 돌아와도 고른 질문이 남게 상태 유지
                     widget.aiReplyCard!,
-                  if (widget.phoneInterviewCard != null) widget.phoneInterviewCard!,
                   if (widget.externalApplyEnabled && !freeOnly) ...[
                     const SizedBox(height: 12),
                     const Text('알바생은 공고를 본 뒤 외부 신청 페이지로 이동해요', style: AppTextStyles.caption),
@@ -4871,6 +4870,7 @@ class _PublishSheetState extends State<_PublishSheet> {
                   ),
                 // 무료 게시를 다 써서 여기서 바로 구독할 때도 약관·개인정보 링크(애플 3.1.2(c), 12-16 반려)
                 if (_choice == 'sub_many' || _choice == 'sub_fast') const SubscriptionLegalLinks(),
+                if (widget.phoneInterviewCard != null) widget.phoneInterviewCard!,
                 AppPrimaryButton(
                   label: cta.label,
                   height: 54,

@@ -4,6 +4,7 @@
 // 모든 상태/로직은 ChatRoomController에 있음.
 
 import 'package:iljujob/utils/store_review.dart';
+import 'dart:async';
 import 'package:flutter/rendering.dart';
 import 'dart:io';
 import 'dart:ui';
@@ -42,6 +43,7 @@ import 'chat_room_helpers.dart';
 import 'work_confirmation_card.dart';
 import '../ari/ari_assignment_screen.dart';
 import '../phone_interview/phone_interview.dart';
+import '../phone_interview/phone_interview_status.dart';
 import '../../data/services/client_tracking_service.dart';
 import '../ari/ari_hiring_screens.dart' show showAriClosingSheet;
 import '../../utils/pay_display.dart' show formatJobPay;
@@ -360,6 +362,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
 
   @override
   void dispose() {
+    _piRefresh?.cancel();
     KeyboardMode.setAdjustPan();
     _scrollController.dispose();
     _messageController.dispose();
@@ -488,7 +491,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
   /// + 판(12-16 시안): 수락 뒤 계약서를 맨 위 한 줄로, 나머지 도구는 짧은 이름 네 칸
   Widget _plusPanel(ChatRoomController ctrl, String? workerName) {
     final pick = coachPick(ctrl.workConfirmations, isClient: true, checkedIn: ctrl.checkedIn);
-    final phone = PhoneInterviewApi.cached == true;
+    final phone = _piAvailable && _pi == null;
     final hired = ctrl.isConfirmed || ctrl.hasAcceptedWork;
     final name = (workerName ?? '').trim().isEmpty ? '알바생' : workerName!.trim();
     void go(String a, VoidCallback f) {
@@ -569,26 +572,59 @@ class _ChatRoomViewState extends State<ChatRoomView> {
       ),
     );
   }
-  bool _phoneChecked = false;
-
-  // ── AI 전화 면접 한 줄(12-16 흐름 정리 시안) — 사장님 GET /room/:id, 알바생 GET /by-job/:jobId ──
+  // ── 전화 면접 — 사장님 GET /room/:id, 알바생 GET /by-job/:jobId ──
   Map<String, dynamic>? _pi;
   bool _piAsked = false;
+  bool _piAvailable = false;
+  bool _piCancelling = false;
   bool _ownerTyped = false;
   int _piMsgN = -1;
+  int _piRequest = 0;
+  Timer? _piRefresh;
 
   Future<void> _loadPi(ChatRoomController ctrl) async {
-    _piAsked = true;
+    if (!mounted) return;
+    final request = ++_piRequest;
+    _piRefresh?.cancel();
     Map<String, dynamic>? r;
     if (ctrl.isClient) {
-      r = await PhoneInterviewApi.room(ctrl.chatRoomId);
+      final room = await PhoneInterviewApi.room(ctrl.chatRoomId);
+      if (!mounted || request != _piRequest) return;
+      if (room != null) {
+        _piAvailable = room.available;
+        r = room.interview;
+      } else {
+        r = _pi; // 일시적인 오류로 예약이 없어진 것처럼 보이지 않게 한다.
+      }
+      // 통화 시작·재예약은 새 메시지 없이 바뀔 수 있다. 진행 중인 방만 다시 확인한다.
+      if (const {'awaiting', 'queued', 'calling', 'inbound'}.contains(r?['status'])) {
+        _piRefresh = Timer(const Duration(seconds: 30), () => _loadPi(ctrl));
+      }
     } else {
       final j = ctrl.jobSource;
       final id = int.tryParse('${j['id'] ?? j['job_id'] ?? j['jobId'] ?? ''}');
       if (id == null) return;
       r = await PhoneInterviewApi.workerByJob(id);
     }
-    if (mounted) setState(() => _pi = r);
+    if (mounted && request == _piRequest) setState(() => _pi = r);
+  }
+
+  Future<void> _cancelPi(ChatRoomController ctrl) async {
+    if (_piCancelling || _piStatus != 'queued') return;
+    setState(() => _piCancelling = true);
+    ClientTrackingService.instance.track('phone_interview_cancel', properties: {'room_id': ctrl.chatRoomId});
+    final error = await PhoneInterviewApi.cancelRoom(ctrl.chatRoomId);
+    if (!mounted) return;
+    setState(() => _piCancelling = false);
+    if (error != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
+      await _loadPi(ctrl);
+      return;
+    }
+    ++_piRequest; // 먼저 시작한 방 조회가 지난 예약을 되살리지 않도록 한다.
+    _piRefresh?.cancel();
+    setState(() => _pi = {'status': 'skipped', 'reason': 'owner_cancel'});
+    _inputFocusNode.requestFocus();
   }
 
   String get _piStatus => '${_pi?['status'] ?? ''}';
@@ -597,20 +633,32 @@ class _ChatRoomViewState extends State<ChatRoomView> {
 
   /// 채팅방 맨 위 고정 띠 — 전화 예정(파랑+취소)·통화 중·안 받음(주황). 없으면 null
   Widget? _phonePin(ChatRoomController ctrl, String? workerName) {
-    if (ctrl.isLoadingJobInfo) return null;
+    // 방 정보 다음에 로그인 역할과 메시지가 채워진다. 그 전에는 사장님도 기본값인 알바생으로 보인다.
+    if (ctrl.isLoadingJobInfo || ctrl.isLoading) return null;
     if (!_piAsked) {
+      _piAsked = true;
+      _piMsgN = ctrl.messages.length;
       WidgetsBinding.instance.addPostFrameCallback((_) => _loadPi(ctrl));
       return null;
     }
     // 아리 알림·요약 메시지가 오면 다시 읽는다(예정 → 통화 중 → 끝·안 받음)
     if (_piMsgN != ctrl.messages.length) {
-      final first = _piMsgN < 0;
       _piMsgN = ctrl.messages.length;
-      if (!first && (_pi == null || const {'queued', 'calling', 'inbound', 'partial', 'no_answer', 'machine'}.contains(_piStatus))) {
+      if (_pi == null || const {'awaiting', 'queued', 'calling', 'inbound', 'partial', 'no_answer', 'machine'}.contains(_piStatus)) {
         WidgetsBinding.instance.addPostFrameCallback((_) => _loadPi(ctrl));
       }
     }
-    if (_pi == null) return null;
+    if (_pi == null) {
+      if (!_piAvailable || !_beforeProposal(ctrl) || _ownerTyped ||
+          ctrl.messages.any((m) => m['sender'] == 'client')) {
+        return null;
+      }
+      return _helperRow(
+        '아리가 전화로 물어볼까요?',
+        sub: '2분 통화로 일정·경력을 물어 여기 정리해요 · 처음 3통 무료',
+        action: ('이 분께 전화', () => _askPhone(ctrl)),
+      );
+    }
     final name = (workerName ?? '').trim().isEmpty ? '지원자님' : '${workerName!.trim()}님';
     Widget bar(String text, {bool warn = false, (String, VoidCallback)? action}) => Container(
           width: double.infinity,
@@ -660,25 +708,42 @@ class _ChatRoomViewState extends State<ChatRoomView> {
         _ => null,
       };
     }
+    if (!ctrl.inputEnabled || ctrl.isCompleted) return null;
     if (_piStatus == 'queued') {
-      if (_ownerTyped) return null;
-      Future<void> cancel() async {
-        ClientTrackingService.instance.track('phone_interview_cancel', properties: {'room_id': ctrl.chatRoomId});
-        final msg = await PhoneInterviewApi.cancelRoom(ctrl.chatRoomId);
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
-        _loadPi(ctrl);
-      }
+      if (_ownerTyped || ctrl.messages.any((m) => m['sender'] == 'client')) return null;
       return _inputFocusNode.hasFocus
-          ? bar('지금 답하면 아리 전화 예약이 취소돼요', warn: true, action: ('전화 취소', cancel))
-          : bar('아리가 $when $name께 전화해요', action: ('취소', cancel));
+          ? bar('지금 답하면 아리 전화 예약이 취소돼요', warn: true)
+          : AriInterviewBand.scheduled(at: _piAt, onDirect: _piCancelling ? null : () => _cancelPi(ctrl));
+    }
+    if (_pi?['reason'] == 'owner_cancel' && !_ownerTyped && !ctrl.messages.any((m) => m['sender'] == 'client')) {
+      return bar('아리 전화를 취소했어요\n지원자에게 직접 답장해 주세요');
+    }
+    if (_piStatus == 'done' && _beforeProposal(ctrl) && !_coachHidden) {
+      final summary = '${_pi?['summary'] ?? ''}'.trim();
+      if (summary.isEmpty) return null;
+      final answers = _piAnswers;
+      return AriInterviewBand.done(
+        verdict: _pi?['verdict'],
+        summary: summary,
+        onPropose: () => _showProposeSheet(ctrl, via: 'phone_interview'),
+        onAnswers: answers.isEmpty ? null : () => _showPhoneAnswers(ctrl, workerName, answers),
+      );
     }
     if (_piStatus == 'calling' || _piStatus == 'inbound') return bar('아리가 지금 $name과 통화하고 있어요');
     if (_piMissedChat) return bar('$name이 전화를 안 받아서 아리가 채팅으로 물어봤어요', warn: true);
     if (const {'no_answer', 'machine'}.contains(_piStatus)) return bar('$name이 전화를 안 받았어요. 30분 뒤 한 번 더 걸어요');
     // 중간에 끊김·거절도 사장님이 알아야 기다리지 않는다(12-16 대표 실기기 시험: partial인데 아무것도 안 보였다)
     final chatted = (_pi?['chat_fallback_at'] ?? _pi?['chatAt']) != null;
+    if (_piStatus == 'partial') {
+      final answers = _piAnswers;
+      return bar(
+        chatted ? '통화가 끊겨서 남은 질문은 채팅으로 물어봤어요' : '통화가 중간에 끊겼어요. 채팅으로 이어 가 주세요',
+        warn: true,
+        action: answers.isNotEmpty && _beforeProposal(ctrl) ? ('답 자세히', () => _showPhoneAnswers(ctrl, workerName, answers)) : null,
+      );
+    }
     if (_piStatus == 'refused' || _pi?['reason'] == 'refused') return bar('$name이 전화 대신 채팅을 골랐어요${chatted ? '. 아리가 채팅으로 물어봤어요' : ''}', warn: true);
-    if (_piStatus == 'partial') return bar(chatted ? '통화가 끊겨서 남은 질문은 채팅으로 물어봤어요' : '통화가 중간에 끊겼어요. 채팅으로 이어 가 주세요', warn: true);
+    if (chatted && !_ownerTyped) return bar('아리 · 채팅으로 물어보는 중');
     return null;
   }
 
@@ -715,13 +780,13 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     return const ChatStage('대화 중', plain);
   }
 
-  // ── 입력창 위 한 줄(12-16 시안 owner-home-chat-final): 전화 면접 > 계약서 > 제안 권유 > 아리 답장 추천 중 하나만.
+  // 전화 면접은 위 띠에만 둔다. 입력창 위는 계약서 > 제안 권유 > 아리 답장 추천 중 하나만.
   //    예전 대화 맨 아래 큰 아리 카드(바로 제안·계약서)는 알바생 마지막 말을 화면 밖으로 밀어냈다
   Widget _composerHelper(ChatRoomController ctrl, String? workerName) {
     if (ctrl.isClient) {
       if (_plusOpen) return const SizedBox.shrink();
       if (MediaQuery.viewInsetsOf(context).bottom == 0) {
-        final line = _phoneHelper(ctrl, workerName) ?? _contractNudge(ctrl, workerName) ?? _proposeNudge(ctrl, workerName);
+        final line = _contractNudge(ctrl, workerName) ?? _proposeNudge(ctrl, workerName);
         if (line != null) return line;
       }
     }
@@ -738,34 +803,6 @@ class _ChatRoomViewState extends State<ChatRoomView> {
       ctrl.isClient && ctrl.status == 'active' && !ctrl.isCompleted && !ctrl.isLoadingJobInfo && !_jobClosed(ctrl) &&
       ctrl.openWorkConfirmation == null && !ctrl.isConfirmed && !ctrl.hasAcceptedWork;
 
-  /// 전화 면접 한 줄 — 통화 끝 답·안 받아 채팅으로 물음·첫 연락 권유. 예정·통화 중은 위 띠가 말한다
-  Widget? _phoneHelper(ChatRoomController ctrl, String? workerName) {
-    if (!_beforeProposal(ctrl)) return null;
-    if (PhoneInterviewApi.cached == null && !_phoneChecked) {
-      _phoneChecked = true; // 한 번만 묻는다 — 실패해 null로 남아도 다시 그리며 또 부르지 않게
-      PhoneInterviewApi.available().then((_) { if (mounted) setState(() {}); });
-    }
-    if (const {'queued', 'calling', 'inbound'}.contains(_piStatus) && !_ownerTyped) return null;
-    final name = (workerName ?? '').trim().isEmpty ? '지원자' : workerName!.trim();
-    final answers = _piAnswers;
-    if (const {'done', 'partial'}.contains(_piStatus) && answers.isNotEmpty && !_coachHidden) {
-      return _helperRow(
-        _piStatus == 'partial' ? '$name 님이 통화에서 답했어요' : '아리가 통화를 마쳤어요',
-        sub: answers.map((a) => a.$1).join(' · '),
-        action: ('답변 ${answers.length}개', () => _showPhoneAnswers(ctrl, workerName, answers)),
-      );
-    }
-    final chattedQ = (_pi?['chat_fallback_at'] ?? _pi?['chatAt']) != null;
-    if (chattedQ && const {'no_answer', 'machine', 'partial', 'refused'}.contains(_piStatus) && !_ownerTyped) {
-      return _helperRow('답이 오면 여기 정리해 드릴게요', sub: '아리가 같은 질문을 채팅으로 보냈어요');
-    }
-    final ownerWrote = _ownerTyped || ctrl.messages.any((m) => m['sender'] == 'client');
-    if (PhoneInterviewApi.cached == true && _pi == null && !ownerWrote) {
-      return _helperRow('아리가 전화로 물어볼까요?', sub: '2분 통화로 일정·경력을 물어 여기 정리해요 · 처음 3통 무료', action: ('이 분께 전화', () => _askPhone(ctrl, name)));
-    }
-    return null;
-  }
-
   Future<void> _showPhoneAnswers(ChatRoomController ctrl, String? workerName, List<(String, String)> answers) async {
     ScreenAnalyticsService.instance.logEvent('ari_coach_tap', params: {'room_id': ctrl.chatRoomId, 'action': 'phone_answers'});
     final name = (workerName ?? '').trim().isEmpty ? '지원자' : workerName!.trim();
@@ -779,12 +816,12 @@ class _ChatRoomViewState extends State<ChatRoomView> {
       cancelLabel: '채팅 계속',
     );
     if (!mounted || go == null) return;
-    if (go) return _quickHire(ctrl, workerName);
+    if (go) return _showProposeSheet(ctrl, via: 'phone_answers');
     setState(() => _coachHidden = true);
     _inputFocusNode.requestFocus();
   }
 
-  Future<void> _askPhone(ChatRoomController ctrl, String name) async {
+  Future<void> _askPhone(ChatRoomController ctrl) async {
     ScreenAnalyticsService.instance.logEvent('ari_coach_tap', params: {'room_id': ctrl.chatRoomId, 'action': 'phone'});
     // 확인 시트 없이 바로 — 무엇을 하는지는 줄의 설명이 말한다(전화 전 한 번 더 묻지 않기, 12-16 검토)
     ClientTrackingService.instance.track('phone_interview_offer_tap', properties: {'room_id': ctrl.chatRoomId, 'where': 'chat_helper'});
@@ -1061,7 +1098,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     final content = _messageController.text.trim();
     if (content.isEmpty) return;
     if (ctrl.isClient) ctrl.aiActive = false; // 사장님이 직접 답하면 서버도 AI를 멈춘다
-    if (ctrl.isClient && _pi?['status'] == 'queued') setState(() => _ownerTyped = true); // 서버가 발신 직전 취소(owner_wrote)
+    if (ctrl.isClient) setState(() => _ownerTyped = true); // 서버가 발신 직전 취소(owner_wrote)
 
     final prefs = await SharedPreferences.getInstance();
     final userId = prefs.getInt('userId');
@@ -1747,6 +1784,9 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     // 근무가 끝난 방은 평가 칸까지 붙어 키보드 위가 좁아지니 한 줄 요약으로
     final keepJobBar = ctrl.isClient && !ctrl.isCompleted;
     final phonePin = _phonePin(ctrl, targetName);
+    final showPhonePin = phonePin != null &&
+        (!typing || (ctrl.isClient && (_piStatus == 'queued' || _pi?['reason'] == 'owner_cancel')));
+    final offerInBand = showPhonePin && ctrl.isClient && _piStatus == 'done';
     final messageList = ChatMessageList(
                                     hideWorkCard: typing,
                                     messages: ctrl.messages,
@@ -1943,7 +1983,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
                     schedule: ctrl.workSchedule,
                     status: ctrl.status,
                     onOpenWork: ctrl.isClient && messageList.hasWork ? () => messageList.openWorkSheet(context) : null,
-                    onProposeWorkConfirmation: () => _quickHire(ctrl, targetName),
+                    onProposeWorkConfirmation: offerInBand ? null : () => _quickHire(ctrl, targetName),
                     onCloseNotice: ctrl.isClient ? _closeNoticeAction(ctrl) : null,
                     // '완료 처리'가 뭘 하는지 몰랐다(12-06 대표) — 누르기 전에 한 번 알려 준다
                     onMarkCompleted: () async {
@@ -2038,12 +2078,9 @@ class _ChatRoomViewState extends State<ChatRoomView> {
               if (!ctrl.isClient && ctrl.peerReachable == false && !ctrl.isCompleted && !ctrl.aiAsking)
                 _buildPeerUnreachableBanner(),
 
-              // AI 전화 면접 — 예정·통화 중·안 받음(12-16 흐름 정리 시안)
-              if (phonePin != null) phonePin,
-
               // 사장님: 아리가 묻는 중·정리 끝, 채용 전까지만(제안·확정·출근·완료 뒤엔 없음). 알바생: 아리가 묻는 중일 때만
               if (ctrl.isClient
-                  ? ctrl.aiActive && ctrl.openWorkConfirmation == null && !ctrl.isConfirmed && !ctrl.isCompleted
+                  ? !showPhonePin && ctrl.aiActive && ctrl.openWorkConfirmation == null && !ctrl.isConfirmed && !ctrl.isCompleted
                   : ctrl.aiAsking)
                 AriChatBand(isClient: ctrl.isClient),
 
@@ -2051,8 +2088,8 @@ class _ChatRoomViewState extends State<ChatRoomView> {
               _buildUrgentCallBanner(ctrl),
 
               ],
-              // 전화 예약 중 사장님이 쓰기 시작하면 '지금 답하면 예약이 취소돼요' — 키보드가 올라와도 이 한 줄은 남긴다(12-16 출시 전 검사)
-              if (typing && phonePin != null && ctrl.isClient && _piStatus == 'queued') phonePin,
+              // 예약 중 입력 경고·직접 답장으로 전환한 결과는 키보드 위에도 남긴다.
+              if (showPhonePin) phonePin,
 
               // 메시지 영역
               Expanded(
@@ -2159,7 +2196,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
                                 mainAxisSize: MainAxisSize.min,
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  _composerHelper(ctrl, targetName),
+                                  if (!ctrl.isClient || !showPhonePin) _composerHelper(ctrl, targetName),
                                   Row(
                                     children: [
                                       IconButton(
