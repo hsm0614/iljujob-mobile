@@ -123,13 +123,11 @@ void main() {
         await t.pump(const Duration(milliseconds: 200));
       }
       expect(t.takeException(), isNull);
-      expect(find.text('어떻게 올릴까요?'), findsOneWidget);
-      expect(find.text('아리가 먼저 물어봐요').hitTestable(), findsOneWidget);
-      expect(find.text('지원자가 오면 2분 전화로 가능한 날짜·경험을 물어보고 결과를 알림으로 드려요'), findsOneWidget);
-      await t.tap(find.byType(Switch).hitTestable().last);
-      await t.pumpAndSettle();
-      expect(find.text('아리 전화 꺼짐'), findsOneWidget);
-      expect(find.text('지원자에게 직접 답장해 주세요'), findsOneWidget);
+      expect(find.text('언제 공개할까요?'), findsOneWidget);
+      expect(find.text('아리가 먼저 물어봐요'), findsNothing);
+      expect(find.text('구독 혜택 보기'), findsNothing);
+      expect(find.text('12시간 뒤 공개'), findsOneWidget);
+      expect(find.text('지금 바로 공개'), findsOneWidget);
       await t.pumpWidget(const SizedBox());
       await t.pump(const Duration(seconds: 15));
     }, () => MockClient((r) async => http.Response(r.url.path.endsWith('/phone-interviews/me') ? '{"available":true}' : '{}', 200)));

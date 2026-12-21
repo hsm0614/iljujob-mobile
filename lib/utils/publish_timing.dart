@@ -26,6 +26,12 @@ DateTime shiftEndKst({
   return day.add(Duration(days: overnight ? 1 : 0, minutes: endMinute));
 }
 
+/// 당일 한 번의 근무는 시작 전, 시간 협의 공고는 종료 전까지 공개해야 한다.
+bool delayedPostTooLate({required DateTime? startKst, required DateTime? endKst, required DateTime nowKst}) {
+  final cutoff = startKst ?? endKst;
+  return cutoff != null && !freePublishAt(nowKst).isBefore(cutoff);
+}
+
 String? publishTimingError({
   required DateTime nowKst,
   required DateTime? endKst,

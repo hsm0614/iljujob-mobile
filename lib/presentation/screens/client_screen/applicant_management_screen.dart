@@ -30,7 +30,14 @@ import '../../../data/models/job.dart';
 import '../../../data/services/job_service.dart';
 import 'instant_pass_flow.dart';
 
+import '../../../data/services/ai_consent.dart';
+import '../../../data/services/billing_service.dart';
+import '../../../utils/publish_timing.dart';
+import 'dart:io' show Platform;
+import '../plan_checkout.dart';
+
 part 'applicant_turns.dart';
+part 'applicant_interview.dart';
 
 // ─── 모델 ────────────────────────────────────────────────────────
 
@@ -140,6 +147,7 @@ class ApplicantModel {
       proposedAt: DateTime.tryParse('${j['proposed_at'] ?? ''}'),
       call: switch (j['interview']) {
         final Map i => {
+            'call_reason': i['reason'], 'call_attempts': i['attempts'],
             'call_id': i['id'], 'call_status': i['status'], 'call_summary': i['line'],
             'call_match_n': (i['match'] as List?)?.firstOrNull, 'call_match_total': (i['match'] as List?)?.lastOrNull,
             'call_answers': i['answers'], 'worker_name': j['worker_name'],
@@ -232,7 +240,7 @@ class JobApplicantGroup {
   final int? pay;
   final String? weekdays;
   final String? jobType;
-  /// AI 전화 면접(12-16 퍼널): 이 공고가 켜져 있나 · 이 사장님이 켤 수 있나 — 꺼져 있으면 머리 아래 [켜기] 줄
+  /// 서버에서 판단한 자동 면접 설정 및 현재 공고의 이용 가능 여부.
   final bool phoneInterviewOn;
   final bool phoneInterviewAvailable;
 
@@ -1359,6 +1367,8 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _buildJobCardHeader(group),
+          if (_selectingJob == null && _showInterview(group))
+            ApplicantInterviewPanel(key: ValueKey(group), group: group, onRefresh: _fetch, onChat: (a) => _goToChat(a, group)),
           if (group.applicants.isEmpty)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 8, 12),
@@ -1468,7 +1478,6 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
         ],
       ),
     );
-    // 공고 머리 '켜기' 줄은 뺐다(12-16 대표 시안 승인 — 권하는 자리는 첫 지원자 알림·채팅 카드 두 곳). 지원자 줄에 전화 결과 한 줄
     return header;
   }
 

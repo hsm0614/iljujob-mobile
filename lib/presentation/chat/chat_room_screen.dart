@@ -43,6 +43,8 @@ import 'chat_room_helpers.dart';
 import 'work_confirmation_card.dart';
 import '../ari/ari_assignment_screen.dart';
 import '../phone_interview/phone_interview.dart';
+import '../../data/services/billing_service.dart';
+import '../../utils/publish_timing.dart' show kstNow;
 import '../phone_interview/phone_interview_status.dart';
 import '../../data/services/client_tracking_service.dart';
 import '../ari/ari_hiring_screens.dart' show showAriClosingSheet;
@@ -491,7 +493,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
   /// + 판(12-16 시안): 수락 뒤 계약서를 맨 위 한 줄로, 나머지 도구는 짧은 이름 네 칸
   Widget _plusPanel(ChatRoomController ctrl, String? workerName) {
     final pick = coachPick(ctrl.workConfirmations, isClient: true, checkedIn: ctrl.checkedIn);
-    final phone = _piAvailable && _pi == null;
+    final phone = _piAvailable && _pi == null && _beforeProposal(ctrl);
     final hired = ctrl.isConfirmed || ctrl.hasAcceptedWork;
     final name = (workerName ?? '').trim().isEmpty ? '알바생' : workerName!.trim();
     void go(String a, VoidCallback f) {
@@ -525,13 +527,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
       if (ctrl.status == 'active' && !ctrl.isCompleted)
         item(hired ? '다른 날 제안' : '근무 제안', Icons.event_available_outlined, () => go('propose', () => _showProposeSheet(ctrl, via: 'plus')), blue: true),
       if (phone && ctrl.status == 'active')
-        item('아리 전화', Icons.phone_in_talk_outlined, () => go('ari_call', () async {
-          // 아리 전화도 외부 AI(Google)로 간다 — 동의 전·'안 쓸래요'면 먼저 묻는다(Apple 5.1.2(i), 12-16 출시 전 검사)
-          if (!await ensureAiConsent(context) || !mounted) return;
-          final msg = await PhoneInterviewApi.callRoom(ctrl.chatRoomId);
-          if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
-          _loadPi(ctrl);
-        }), blue: true),
+        item('아리 전화', Icons.phone_in_talk_outlined, () => go('ari_call', () => _askPhone(ctrl, workerName)), blue: true),
     ];
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
@@ -655,8 +651,8 @@ class _ChatRoomViewState extends State<ChatRoomView> {
       }
       return _helperRow(
         '아리가 전화로 물어볼까요?',
-        sub: '일정·경력을 물어 여기 정리해요 · 무료 체험 최대 3통·총 12분',
-        action: ('이 분께 전화', () => _askPhone(ctrl)),
+        sub: '일정·경력을 묻고 답변을 여기에 정리해요.',
+        action: ('질문 확인', () => _askPhone(ctrl, workerName)),
       );
     }
     final name = (workerName ?? '').trim().isEmpty ? '지원자님' : '${workerName!.trim()}님';
@@ -821,14 +817,60 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     _inputFocusNode.requestFocus();
   }
 
-  Future<void> _askPhone(ChatRoomController ctrl) async {
-    ScreenAnalyticsService.instance.logEvent('ari_coach_tap', params: {'room_id': ctrl.chatRoomId, 'action': 'phone'});
-    // 확인 시트 없이 바로 — 무엇을 하는지는 줄의 설명이 말한다(전화 전 한 번 더 묻지 않기, 12-16 검토)
-    ClientTrackingService.instance.track('phone_interview_offer_tap', properties: {'room_id': ctrl.chatRoomId, 'where': 'chat_helper'});
-    if (!await ensureAiConsent(context) || !mounted) return; // 외부 AI 동의(Apple 5.1.2(i))
-    final msg = await PhoneInterviewApi.callRoom(ctrl.chatRoomId);
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
-    _loadPi(ctrl);
+  bool _askingPhone = false;
+  Future<void> _askPhone(ChatRoomController ctrl, String? workerName) async {
+    if (_askingPhone || !_beforeProposal(ctrl)) return;
+    _askingPhone = true;
+    try {
+      final j = ctrl.jobSource;
+      final id = int.tryParse('${j['id'] ?? j['job_id'] ?? j['jobId'] ?? ''}');
+      final roomId = ctrl.chatRoomId;
+      ScreenAnalyticsService.instance.logEvent('ari_coach_tap', params: {'room_id': roomId, 'action': 'phone'});
+      ClientTrackingService.instance.track('phone_interview_offer_tap', properties: {'room_id': roomId, 'where': 'chat_helper'});
+      Future<Map<String, dynamic>?> readJob() async => id == null ? null :
+          PhoneInterviewApi.job(id).timeout(const Duration(seconds: 7)).catchError((_) => null);
+      final job = await readJob();
+      if (!mounted) return;
+      final q = job?['quota'];
+      if (job == null || job['available'] != true || q is! Map || interviewQuestions(job).isEmpty) {
+        await showAppSheet(context, title: '전화 면접을 확인하지 못했어요', message: '잠시 뒤 다시 시도해 주세요.');
+        return;
+      }
+      if ((q['left'] ?? 0) == 0 || q['minutesLeft'] == 0) {
+        final bill = q['kind'] == 'trial' || q['kind'] == 'job' ? await BillingService.fetchSummary() : null;
+        if (!mounted) return;
+        final offer = bill != null && !bill.fromLegacy && bill.subscription == null && bill.subscriptionFor('many')?.phoneTerms != null;
+        final go = await showAppSheet(context, title: '남은 전화 면접이 없어요',
+          message: '횟수 또는 통화 시간을 모두 썼어요. 채팅은 계속할 수 있어요.',
+          confirmLabel: offer ? '구독 혜택 보기' : '확인', cancelLabel: offer ? '채팅 계속' : null);
+        if (mounted && offer && go == true) await Navigator.pushNamed(context, '/subscribe', arguments: 'chat_phone_limit');
+        return;
+      }
+      if (!interviewTimeOpen(kstNow())) {
+        await showAppSheet(context, title: '지금은 전화할 수 없어요', message: '오전 9시부터 오후 8시 48분 전까지 요청할 수 있어요. 지금은 채팅으로 연락해 주세요.');
+        return;
+      }
+      final yes = await confirmInterview(
+        context, job: job, title: '${j['title'] ?? '전화 면접'}',
+        names: [(workerName ?? '').trim().isEmpty ? '지원자' : workerName!.trim()],
+      );
+      if (yes != true || !mounted || !await ensureAiConsent(context) || !mounted) return;
+      final latest = await readJob();
+      if (!mounted || !_beforeProposal(ctrl) || roomId != ctrl.chatRoomId) return;
+      final quota = latest?['quota'];
+      if (!interviewTimeOpen(kstNow()) || latest?['available'] != true || quota is! Map ||
+          (quota['left'] ?? 0) == 0 || quota['minutesLeft'] == 0 ||
+          jsonEncode(interviewQuestions(latest)) != jsonEncode(interviewQuestions(job))) {
+        await showAppSheet(context, title: '전화는 요청하지 않았어요', message: '질문과 남은 통화량, 요청 가능한 시간을 다시 확인해 주세요.');
+        return;
+      }
+      final msg = await PhoneInterviewApi.callRoom(roomId);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+      _loadPi(ctrl);
+    } finally {
+      _askingPhone = false;
+    }
   }
 
   // 한 줄 권유의 [나중에] — 방마다 저장(propose_nudge_off_<방>·contract_nudge_off_<방>). 읽는 동안은 숨김
@@ -1756,9 +1798,11 @@ class _ChatRoomViewState extends State<ChatRoomView> {
       targetThumbnailUrl = widget.jobInfo['user_thumbnail_url']?.toString();
       final wId = int.tryParse(widget.jobInfo['worker_id']?.toString() ?? '') ?? ctrl.roomWorkerId;
       if (wId != null) {
-        if (!_summaryAsked) WidgetsBinding.instance.addPostFrameCallback(
+        if (!_summaryAsked) {
+          WidgetsBinding.instance.addPostFrameCallback(
             (_) => _loadWorkerSummary(wId),
           );
+        }
         onProfileTap = () => _openProfile('/worker-profile', wId);
       }
       final closingJobId = int.tryParse('${ctrl.jobSource['id'] ?? ctrl.jobSource['job_id'] ?? ''}');

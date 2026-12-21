@@ -75,6 +75,9 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
   late String _pick = widget.passOnly ? 'pass' : widget.initialPick ?? 'pass';
 
   String get _source => widget.source ?? 'unknown';
+  bool get _phoneEntry => _source == 'applicant_phone_limit' || _source == 'chat_phone_limit';
+  bool get _postEntry => _source == 'post_free_limit';
+  bool _showComparison = false;
 
   @override
   void initState() {
@@ -110,6 +113,7 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
       _status = results[1] as SubscriptionStatus?;
       _loading = false;
       // 구독 중이면 다른 구독은 못 산다(안드로이드 같은 구독 30일 연장만) — 고른 것을 바로 공개로
+      if ((_phoneEntry || _postEntry) && (_pick == 'pass' || s.subscriptionFor(_pick) == null)) _pick = 'many';
       if (_pick != 'pass' && !s.canBuySubscription(_pick, isIos: Platform.isIOS)) _pick = 'pass';
       if (_pick != 'pass' && s.subscriptionFor(_pick) == null) _pick = 'pass';
     });
@@ -153,11 +157,11 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
       Navigator.pop(context, true);
       return;
     }
-    setState(() => _paying = false);
+    if (!_postEntry && !_phoneEntry) setState(() => _paying = false);
     await _refresh();
     if (!mounted) return;
     final s = _summary;
-    final backToPost = _source == 'post_job_publish';
+    final backToPost = _postEntry || _source == 'post_job_publish';
     final backToAri = _source == 'phone_trial';
     final go = await showAppSuccess(
       context,
@@ -166,10 +170,15 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
           ? subscriptionBenefitLabels(p.plan, 'v4').firstOrNull
           : '공고를 올릴 때 바로 공개할 수 있어요',
       facts: [if (!p.isSubscription && s != null) ('가진 바로 공개 이용권', '${s.instantPasses}장')],
-      primaryLabel: backToPost ? '작성 중인 공고로 돌아가기' : backToAri ? '아리 설정으로 돌아가기' : '공고 올리기',
+      primaryLabel: backToPost ? '작성 중인 공고로 돌아가기' : _source == 'chat_phone_limit' ? '채팅으로 돌아가기' : _phoneEntry ? '지원자 목록으로 돌아가기' : backToAri ? '아리 설정으로 돌아가기' : '공고 올리기',
       secondaryLabel: '닫기',
     );
-    if (go != 'primary' || !mounted) return;
+    if (!mounted) return;
+    if (_postEntry || _phoneEntry) {
+      Navigator.pop(context, true);
+      return;
+    }
+    if (go != 'primary') return;
     if (backToPost || backToAri) {
       Navigator.pop(context);
     } else {
@@ -213,10 +222,12 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
   @override
   Widget build(BuildContext context) {
     final s = _summary;
+    final many = s?.subscriptionFor('many');
+    final focused = (_postEntry || _phoneEntry) && !widget.passOnly && s?.subscription == null;
     return Scaffold(
       backgroundColor: AppColors.bgPage,
       appBar: AlbailjuAppBar(
-        title: widget.passOnly ? '바로 공개 이용권' : '내 이용권·구독',
+        title: focused ? '구독 안내' : widget.passOnly ? '바로 공개 이용권' : '내 이용권·구독',
         actions: [IconButton(tooltip: '새로고침', onPressed: _refresh, icon: const Icon(Icons.refresh_rounded))],
       ),
       body:
@@ -226,7 +237,15 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
                 onRefresh: _refresh,
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(0, 4, 0, 24),
-                  children: [
+                  children: focused ? [
+                    if (many != null && _pick != 'pass')
+                      _offer(s, many)
+                    else
+                      TossCard(title: '구독 정보를 확인할 수 없어요', children: [
+                        TextButton(onPressed: _refresh, child: const Text('다시 확인하기')),
+                      ]),
+                    _manageCard(s),
+                  ] : [
                     if (!widget.passOnly && s.subscription == null) _productsCard(s),
                     if (!widget.passOnly) _subscriptionCard(s),
                     _passesCard(s),
@@ -249,7 +268,84 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
                   ],
                 ),
               ),
-      bottomNavigationBar: s == null ? null : _bottom(s),
+      bottomNavigationBar: s == null || (focused && (many == null || _pick == 'pass')) ? null : _bottom(s),
+    );
+  }
+
+  Widget _offer(BillingSummary s, PlanProduct many) {
+    final fast = s.subscriptionFor('fast');
+    final product = _picked!;
+    final price = _checkout.priceLabel(product);
+    final instant = _checkout.priceLabel(s.pass);
+    final period = Platform.isIOS ? '매월' : '30일';
+    final isMany = product.plan == 'many';
+    final timing = Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(color: AppColors.primaryLight, borderRadius: BorderRadius.circular(AppRadius.lg)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (isMany) ...[
+          const Text('12시간 뒤 공개 · 횟수 제한 없음', style: AppTextStyles.body1),
+          const Divider(height: 24, color: AppColors.primaryMid),
+          Text('지금 바로 공개 · 건당 $instant 별도', style: AppTextStyles.body1),
+        ] else const Text('지금 바로 공개 · 횟수 제한 없음', style: AppTextStyles.body1),
+      ]),
+    );
+    final phone = product.phoneTerms == null ? null : Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(product.phoneTerms!, style: AppTextStyles.h3),
+        const SizedBox(height: 6),
+        const Text('전체 공고에서 함께 써요. 아리가 지원자의 답변을 정리해 드려요.', style: AppTextStyles.body2),
+      ],
+    );
+    return SubscriptionExposure(
+      key: ValueKey(product.id),
+      onView: () => _trackOffer(s, product.plan!),
+      child: Material(color: AppColors.bgCard, child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            Image.asset('assets/brand/iljui.png', width: 48, height: 48),
+            const SizedBox(width: 12),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(product.name, style: AppTextStyles.body2.copyWith(color: AppColors.primaryDark)),
+              Text('$period $price', style: AppTextStyles.h1),
+            ])),
+          ]),
+          const SizedBox(height: 24),
+          Text(!isMany ? '공고를 횟수 제한 없이 바로 공개해요' :
+              _phoneEntry && phone != null ? '남은 지원자도 아리가 전화로 확인해 드려요' :
+              '공고를 올리면 12시간 뒤 공개돼요', style: AppTextStyles.h2),
+          if (_phoneEntry && phone != null) ...[const SizedBox(height: 18), phone],
+          const SizedBox(height: 18),
+          timing,
+          if (!_phoneEntry && phone != null) ...[const SizedBox(height: 18), phone],
+          if (fast != null) ...[
+            const SizedBox(height: 12),
+            TextButton(
+              onPressed: _paying ? null : () => setState(() => _showComparison = !_showComparison),
+              child: Text(_showComparison ? '비교 접기' : '바로 공개도 무제한인 요금제 비교'),
+            ),
+            if (_showComparison)
+              for (final option in [many, fast])
+                SubscriptionExposure(
+                  key: ValueKey('compare_${option.id}'),
+                  onView: () => _trackOffer(s, option.plan!),
+                  child: _ProductRow(
+                    title: option.name,
+                    price: '$period ${_checkout.priceLabel(option)}',
+                    sub: [option.plan == 'many' ? '12시간 뒤 무제한 · 바로 공개 건당 $instant 별도' : '바로 공개 무제한',
+                      if (option.phoneTerms != null) option.phoneTerms!].join('\n'),
+                    selected: option.plan == _pick,
+                    onTap: _paying ? null : () => setState(() => _pick = option.plan!),
+                  ),
+                ),
+          ],
+          if (product.phoneDetail != null || product.aiTerms != null)
+            ExpansionTile(tilePadding: EdgeInsets.zero, title: const Text('아리 이용 한도와 통화 계산 방법', style: AppTextStyles.body1),
+              children: [Text([product.phoneDetail, product.aiTerms].whereType<String>().join('\n'), style: AppTextStyles.body2)]),
+        ]),
+      )),
     );
   }
 
@@ -371,7 +467,7 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
             title: many.name,
             // 근무 칸: 무료 3명, 4명부터 구독(12-08 근무 칸 가격)
             // '근무 관리 직원 4명부터'는 근무 칸 유료(WORK_TAB_PAYWALL)가 꺼진 동안 빼 둔다 — 지금은 누구나 무료(12-15 점검)
-            sub: ['무료 게시 횟수 제한 없음 · 12시간 뒤 공개', if (many.phoneTerms != null) many.phoneTerms!, if (subscribed && can('many') && ext != null) ext].join('\n'),
+            sub: ['12시간 뒤 무제한 공개 · 바로 공개 건당 ${_checkout.priceLabel(s.pass)} 별도', if (many.phoneTerms != null) many.phoneTerms!, if (subscribed && can('many') && ext != null) ext].join('\n'),
             price: '월 ${_checkout.priceLabel(many)}',
             selected: _pick == 'many',
             onTap: can('many') ? () => setState(() => _pick = 'many') : null,
@@ -472,7 +568,7 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
         AppPrimaryButton(
           label: _pendingConfirm
               ? pendingPurchaseLabel
-              : extend ? '$price 결제하고 30일 연장' : p.isSubscription ? '월 $price 구독하기' : '$price 결제하기',
+              : extend ? '$price 결제하고 30일 연장' : p.isSubscription && Platform.isIOS ? '월 $price 구독하기' : '$price 결제하기',
           loading: _paying,
           onPressed: _pendingConfirm ? null : _buy,
         ),

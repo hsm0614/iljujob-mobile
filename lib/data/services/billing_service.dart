@@ -340,16 +340,12 @@ String publishSheetState({
   return canInstantWithoutPay ? '1b' : '1a';
 }
 
-/// 처음 골라 둘 선택지: free · instant · sub_many · sub_fast
-String publishDefaultChoice({
-  required String state,
-  required bool workSoon,
-  required bool hasSubscription,
+/// 이용권이 없을 때는 유료 결제를 미리 고르지 않는다.
+String? publishDefaultChoice({
+  required bool allowFree,
   required bool canInstantWithoutPay,
+  String? initialChoice,
 }) {
-  // 이미 가진 이용권·구독으로 결제 없이 바로 공개할 수 있으면 그것부터
-  if (canInstantWithoutPay) return 'instant';
-  if (state == '1a') return workSoon ? 'instant' : 'free';
-  // 무료를 다 쓰면 바로 공개 한 번(8,900원)이 주력 — 구독은 아래 선택지로만(12-15 대표 "아직은 8,900원 주력")
-  return 'instant';
+  if (canInstantWithoutPay && !(allowFree && initialChoice == 'free')) return 'instant';
+  return allowFree ? 'free' : null;
 }

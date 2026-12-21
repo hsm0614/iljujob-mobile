@@ -60,6 +60,42 @@ void main() {
     });
   }
 
+  testWidgets('전화 한도 소진 뒤 구독 상품을 못 불러와도 단건 결제로 바뀌지 않는다', (t) async {
+    SharedPreferences.setMockInitialValues({'accessToken':'t','userId':1});
+    await http.runWithClient(() async {
+      await t.pumpWidget(const MaterialApp(home: PlanHubScreen(source:'applicant_phone_limit',initialPick:'many')));
+      await t.pumpAndSettle();
+      expect(find.text('다시 확인하기'),findsOneWidget);
+      expect(find.textContaining('결제하기'),findsNothing);
+    },()=>MockClient((req) async=>http.Response('{}',200)));
+  });
+
+  for (final source in ['post_free_limit','applicant_phone_limit']) {
+    testWidgets('소진 경로별 혜택과 가격 비교 $source', (t) async {
+      SharedPreferences.setMockInitialValues({'accessToken':'t','userId':1});
+      t.view.devicePixelRatio=1;
+      t.view.physicalSize=const Size(320,640);
+      addTearDown(t.view.reset);
+      await http.runWithClient(() async {
+        await t.pumpWidget(MaterialApp(home:PlanHubScreen(source:source,initialPick:'many')));
+        await t.pumpAndSettle();
+        expect(find.textContaining('건당 8,900원 별도'),findsOneWidget);
+        final p=t.getTopLeft(find.textContaining('최대 5통')).dy;
+        final f=t.getTopLeft(find.textContaining('12시간 뒤 공개 · 횟수')).dy;
+        expect(p<f,source=='applicant_phone_limit');
+        expect(find.textContaining('39,900원'),findsNothing);
+        final compare=find.text('바로 공개도 무제한인 요금제 비교');
+        await t.ensureVisible(compare);
+        await t.pumpAndSettle();
+        await t.tap(compare);
+        await t.pumpAndSettle();
+        expect(find.textContaining('39,900원'),findsWidgets);
+        expect(t.takeException(),isNull);
+        await t.pumpWidget(const SizedBox());
+      },()=>MockClient((req) async=>http.Response(jsonEncode(req.url.path.endsWith('/billing/summary') ? summaryJson : {'active':false}),200,headers:{'content-type':'application/json; charset=utf-8'})));
+    });
+  }
+
   testWidgets('결제 화면에서 복원과 문의 메일을 구분한다', (t) async {
     SharedPreferences.setMockInitialValues({'accessToken': 't', 'userId': 1});
     final client = MockClient((req) async => http.Response(
@@ -117,19 +153,14 @@ void main() {
   });
 
   test('시트 상태와 처음 골라 둘 것', () {
-    String pick(String st, {bool soon = false, bool sub = false, bool pass = false}) =>
-        publishDefaultChoice(state: st, workSoon: soon, hasSubscription: sub, canInstantWithoutPay: pass);
     expect(publishSheetState(freeExhausted: false, canInstantWithoutPay: false, workSoon: false), '1a');
     expect(publishSheetState(freeExhausted: false, canInstantWithoutPay: true, workSoon: false), '1b');
     expect(publishSheetState(freeExhausted: true, canInstantWithoutPay: false, workSoon: false), '2a');
     expect(publishSheetState(freeExhausted: true, canInstantWithoutPay: false, workSoon: true), '2b');
-    expect(pick('1a'), 'free');
-    expect(pick('1a', soon: true), 'instant');
-    expect(pick('1b', pass: true), 'instant');
-    expect(pick('2a'), 'instant');
-    expect(pick('2b', soon: true), 'instant');
-    expect(pick('2b', soon: true, pass: true), 'instant'); // 가진 이용권이 먼저
-    expect(pick('2a', sub: true), 'instant'); // 구독 중엔 두 번째 구독 못 산다
+    expect(publishDefaultChoice(allowFree: true, canInstantWithoutPay: false), 'free');
+    expect(publishDefaultChoice(allowFree: false, canInstantWithoutPay: false, initialChoice: 'instant'), isNull);
+    expect(publishDefaultChoice(allowFree: false, canInstantWithoutPay: true), 'instant');
+    expect(publishDefaultChoice(allowFree: true, canInstantWithoutPay: true, initialChoice: 'free'), 'free');
   });
 
   test('근무 이틀 안 · 늦는 시간 글자', () {

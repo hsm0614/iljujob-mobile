@@ -48,7 +48,6 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:iljujob/data/services/ai_consent.dart';
 import 'package:iljujob/utils/condition_guard.dart' show minWageOn, wonText;
 import '../../../widget/app_motion.dart';
-import '../../phone_interview/phone_interview.dart';
 
 const int _kMaxImages = 10;
 const int _totalQ = 6;
@@ -184,8 +183,8 @@ class _PostJobFormState extends State<PostJobForm>
   // AI 지원자 응대 — 유료 공고 + 공고 정보 충분할 때만, 사장님이 직접 켠다(기본 끔)(서버 lib/aiReply.js readiness와 같은 기준)
   Map<String, dynamic> _aiReply = {'enabled': false, 'checks': ['date'], 'custom': '', 'adultOnly': false};
   bool _aiTouched = false; // 사장님이 직접 끄면 다시 켜 두지 않는다
-  bool _phoneTouched = false; // 한 번 열렸거나 직접 껐으면 시트를 다시 열어도 다시 켜지 않는다
-  Map<String, dynamic>? _phoneInterview; // AI 전화 면접(12-15) — 게시 시트에서 켜면 {call, extraQuestion}
+
+
   final List<File> _images = [];
   List<String> _imageUrls = [];
   final List<String> _deleteImageUrls = [];
@@ -853,13 +852,10 @@ class _PostJobFormState extends State<PostJobForm>
     _submitLock = true;
     try {
       // AI 응대가 켜져 있는데 외부 AI 동의 전이면 여기서 한 번 묻는다(Apple 5.1.2(i)). '안 쓸래요'면 끄고 그대로 올린다
-      // AI 전화 면접도 공고·사장님 질문을 외부 AI에 넘긴다 — 둘 중 하나만 켜져도 묻고, 거절하면 둘 다 끈다(12-15 검토)
       final aiOn = _aiReply['enabled'] == true && _aiMissing.isEmpty;
-      final callOn = _phoneInterview?['call'] == true;
-      if ((aiOn || callOn) && !AiConsent.agreedNow) {
+      if (aiOn && !AiConsent.agreedNow) {
         if (!await ensureAiConsent(context)) {
           _aiReply = {..._aiReply, 'enabled': false};
-          if (callOn) _phoneInterview = {..._phoneInterview!, 'call': false};
         }
         if (!mounted) return;
       }
@@ -976,7 +972,6 @@ class _PostJobFormState extends State<PostJobForm>
         requestId: _attemptId,
         // 무료 공고도 보낸다 — 쓸 수 있는지는 서버 유료 범위(체험 중 전체, 뒤엔 이용권 공고·구독)
         aiReply: _aiReply['enabled'] == true && _aiMissing.isEmpty ? _aiReply : null,
-        phoneInterview: _phoneInterview,
         locationDetail: _locDetailCtrl.text,
         headcount: _headcount,
         breakMinutes: _timeNegotiable ? null : _breakMinutes,
@@ -1003,13 +998,6 @@ class _PostJobFormState extends State<PostJobForm>
       _draftSaveTimer?.cancel();
       await _clearDraft().catchError((_) {});
       if (!mounted) return;
-      // 서버가 전화 면접을 못 켰으면 그 이유를 알린다 — 켜진 줄 알고 기다리지 않게(12-15 검토, 서버 066268fd)
-      final pi = result['phone_interview'];
-      if (_phoneInterview?['call'] == true && pi is Map && pi['call'] == false) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('AI 전화 면접은 켜지 못했어요${pi['message'] != null ? ' — ${pi['message']}' : ''}. 공고 ⋯ 메뉴에서 다시 켤 수 있어요.'),
-        ));
-      }
       final isUrgent = passType == 'urgent';
       // 같은 요청번호로 이미 등록된 공고가 돌아오면(duplicate) 그 공고의 유료 여부를 따른다.
       final serverPaid = result['is_paid'] == true || result['is_paid'] == 1;
@@ -1576,7 +1564,7 @@ class _PostJobFormState extends State<PostJobForm>
             initialChoice: choice ?? widget.workSlot?['choice'],
             header: _publishHeader(ctx),
             workStartKst:
-                _isShortTerm && _startDate != null
+                _isShortTerm && _startDate != null && !_timeNegotiable && _startTime != null
                     ? DateTime.utc(_startDate!.year, _startDate!.month, _startDate!.day,
                         _timeNegotiable ? 0 : (_startTime?.hour ?? 0), _timeNegotiable ? 0 : (_startTime?.minute ?? 0))
                     : null,
@@ -1623,14 +1611,16 @@ class _PostJobFormState extends State<PostJobForm>
               },
               onFill: () => Navigator.pop(ctx),
             ),
-            phoneInterviewCard: PhoneInterviewPostCard(
-              initial: _phoneInterview,
-              touched: _phoneTouched,
-              onChanged: (v) {
-                _phoneTouched = true;
-                _phoneInterview = v;
-              },
-            ),
+            onSaveDraft: widget.isRepost || widget.existingJob != null ? null : () async {
+              if (!await _saveDraftConfirmed()) {
+                if (ctx.mounted) await showAppSheet(ctx, title: '임시 저장하지 못했어요', message: '작성한 내용은 그대로예요. 다시 시도해 주세요.');
+                return;
+              }
+              if (mounted && ctx.mounted && ModalRoute.of(ctx)?.isCurrent == true) {
+                Navigator.pop(ctx);
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('임시 저장했어요. 공고는 아직 공개되지 않았어요.')));
+              }
+            },
             onFreeSubmit: () {
               Navigator.pop(ctx);
               if (_externalApplyEnabled) {
@@ -1740,8 +1730,20 @@ class _PostJobFormState extends State<PostJobForm>
     _draftSaveTimer = Timer(const Duration(milliseconds: 450), _saveDraft);
   }
 
+  Future<bool> _saveDraftConfirmed() async {
+    try {
+      return await _writeDraft();
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<void> _saveDraft() async {
-    if (_submitted || widget.isRepost || widget.existingJob != null) return;
+    await _writeDraft();
+  }
+
+  Future<bool> _writeDraft() async {
+    if (_submitted || widget.isRepost || widget.existingJob != null) return false;
     final hasDraft =
         _title.trim().isNotEmpty ||
         _category.isNotEmpty ||
@@ -1784,12 +1786,12 @@ class _PostJobFormState extends State<PostJobForm>
       'breakMinutes': _breakMinutes,
     });
     final prefs = await SharedPreferences.getInstance();
-    if (_submitted) return;
+    if (_submitted) return false;
     if (!hasDraft) {
       await prefs.remove(_draftKey);
-      return;
+      return false;
     }
-    await prefs.setString(_draftKey, draftJson);
+    return prefs.setString(_draftKey, draftJson);
   }
 
   Future<void> _restoreDraft() async {
@@ -4348,7 +4350,7 @@ class _PublishSheet extends StatefulWidget {
   /// 맨 위에 붙는 공고 요약
   final Widget? header;
   final Widget? aiReplyCard;
-  final Widget? phoneInterviewCard;
+  final Future<void> Function()? onSaveDraft;
   /// 근무 시작(KST 벽시계). 무료 공개가 이보다 늦으면 미리 알려준다. 장기 공고는 null
   final DateTime? workStartKst;
   final DateTime? workEndKst;
@@ -4364,7 +4366,7 @@ class _PublishSheet extends StatefulWidget {
     this.initialChoice,
     this.header,
     this.aiReplyCard,
-    this.phoneInterviewCard,
+    this.onSaveDraft,
     this.workStartKst,
     required this.workEndKst,
     required this.onEditSchedule,
@@ -4415,7 +4417,7 @@ class _PublishSheetState extends State<_PublishSheet> {
   bool _acted = false;
   bool _viewTracked = false;
 
-  /// free · instant · instant_7d · urgent · sub_many · sub_fast. 조회가 끝나야 정해진다
+  /// 유료 구매는 직접 선택한 경우에만 활성화한다.
   String? _choice;
 
   final ScrollController _scrollCtrl = ScrollController();
@@ -4467,16 +4469,22 @@ class _PublishSheetState extends State<_PublishSheet> {
     workSoon: _workSoon,
   );
 
-  // 구독 상품 — 구독 중이면 두 번째는 못 산다. 외부 신청 공고는 무료 게시가 안 되니 9,900은 빼고
-  // 안드로이드는 같은 구독을 다시 사면 30일 연장(서버) — 그것만 보인다
-  bool _canSub(String plan) => _summary?.canBuySubscription(plan, isIos: Platform.isIOS) ?? false;
-  bool _isExt(String plan) => _summary?.isExtension(plan, isIos: Platform.isIOS) ?? false;
-  PlanProduct? get _many =>
-      !_canSub('many') || widget.externalApplyEnabled ? null : _summary?.subscriptionFor('many');
-  PlanProduct? get _fast => _canSub('fast') ? _summary?.subscriptionFor('fast') : null;
-  String get _extNote {
-    final end = _summary?.subscription?.periodEnd?.toLocal();
-    return end == null ? '지금 구독 끝에서 30일 늘어나요' : '지금 구독 끝(${end.month}월 ${end.day}일)에서 30일 늘어나요';
+  bool get _late => delayedPostTooLate(startKst: widget.workStartKst, endKst: widget.workEndKst, nowKst: kstNow());
+  bool get _allowsFree => !_freeExhausted && !_late && !widget.externalApplyEnabled;
+  bool _openingPlans = false;
+
+  Future<void> _plans() async {
+    if (_openingPlans || _paying || _late) return;
+    _openingPlans = true;
+    try {
+      widget.track('subscription_offer_tap', {'source': 'post_free_limit', 'state': _state});
+      await Navigator.pushNamed(context, '/subscribe', arguments: 'post_free_limit');
+      if (!mounted) return;
+      _choice = null;
+      await _loadCounts();
+    } finally {
+      _openingPlans = false;
+    }
   }
 
   Future<void> _loadCounts() async {
@@ -4499,21 +4507,10 @@ class _PublishSheetState extends State<_PublishSheet> {
         _sevenDayPassCount = r.instant7;
         _urgentPassCount = r.urgent;
       }
-      var pick = publishDefaultChoice(
-        state: _state,
-        workSoon: _workSoon,
-        hasSubscription: _hasSubscription,
-        canInstantWithoutPay: _paidOk,
+      _choice = publishDefaultChoice(
+        allowFree: _allowsFree, canInstantWithoutPay: _paidOk,
+        initialChoice: widget.initialChoice,
       );
-      if (widget.initialChoice == 'instant') pick = 'instant';
-      if (widget.initialChoice == 'free' && !_freeExhausted && !widget.externalApplyEnabled) pick = 'free';
-      if (pick == 'free' && widget.externalApplyEnabled) pick = 'instant'; // 외부 신청 연결은 무료로 못 올린다
-      if (pick == 'sub_many' && _many == null) pick = _fast != null && _workSoon ? 'sub_fast' : 'instant';
-      if (pick == 'sub_fast' && _fast == null) pick = 'instant';
-      // 다시 읽은 뒤 고른 구독을 더는 살 수 없으면(서버가 다른 구독을 늘려 줌 등) 처음 고를 것으로
-      if (_choice == null || (_choice == 'sub_many' && _many == null) || (_choice == 'sub_fast' && _fast == null)) {
-        _choice = pick;
-      }
     });
     _checkout.loadStorePrices(s.forSale).then((_) {
       if (mounted) setState(() {});
@@ -4559,6 +4556,7 @@ class _PublishSheetState extends State<_PublishSheet> {
 
   String? get _timingError {
     final canReserve = (_choice == 'instant' && _paidOk) || _choice == 'instant_7d';
+    if (_choice == 'free' && _late) return '무료 공개가 근무 시작보다 늦어요. 일정을 바꾸거나 바로 공개를 골라 주세요.';
     return publishTimingError(
       nowKst: kstNow(),
       endKst: widget.workEndKst,
@@ -4603,18 +4601,15 @@ class _PublishSheetState extends State<_PublishSheet> {
     widget.onFreeSubmit();
   }
 
-  String get _subNote => Platform.isIOS
-      ? '매월 자동 결제 · 언제든 App Store에서 해지할 수 있어요'
-      : '30일 이용 · 자동으로 다시 결제되지 않아요';
-
   static const _refundNote = kPassRefundLine;
 
   /// 하단 버튼 — 버튼 글자는 행동, 무엇이 나가는지는 버튼 위 한 줄(note).
   ({String label, String? note, VoidCallback? onTap, bool loading}) get _cta {
     final s = _summary;
-    if (s == null || _passCountLoading || _choice == null) {
+    if (s == null || _passCountLoading) {
       return (label: '올리기', note: null, onTap: null, loading: true);
     }
+    if (_choice == null) return (label: '공개 방법을 선택해 주세요', note: null, onTap: null, loading: false);
     if (_paying) return (label: '결제 중', note: null, onTap: null, loading: true);
     final timingError = _timingError;
     if (timingError != null) {
@@ -4626,7 +4621,7 @@ class _PublishSheetState extends State<_PublishSheet> {
     switch (_choice) {
       case 'free':
         // 외부 신청 연결 공고는 무료로 못 올린다 — 눌러서 시트가 닫힌 뒤 오류를 보게 하지 않고 여기서 막는다
-        return (label: '무료로 올리기', note: null, onTap: widget.externalApplyEnabled ? null : _submitFree, loading: false);
+        return (label: s.freeUnlimited ? '구독으로 올리기' : '무료로 올리기', note: '등록 12시간 뒤 공개 · 추가 결제 없음', onTap: _allowsFree ? _submitFree : null, loading: false);
       case 'urgent':
         return (
           label: '긴급 호출로 올리기',
@@ -4643,22 +4638,6 @@ class _PublishSheetState extends State<_PublishSheet> {
           label: _isScheduled ? '$_scheduledLabel에 올리기' : '7일권 1장으로 바로 공개',
           note: '7일권 $_sevenDayPassCount장 중 1장을 써요',
           onTap: () => _exec('instant_7d'),
-          loading: false,
-        );
-      case 'sub_many':
-        final p = _many!;
-        return (
-          label: _isExt('many') ? '${_checkout.priceLabel(p)} 결제하고 30일 연장' : '월 ${_checkout.priceLabel(p)}으로 계속 올리기',
-          note: _isExt('many') ? _extNote : _subNote,
-          onTap: () => _pay(p, _submitFree),
-          loading: false,
-        );
-      case 'sub_fast':
-        final p = _fast!;
-        return (
-          label: _isExt('fast') ? '${_checkout.priceLabel(p)} 결제하고 30일 연장' : '월 ${_checkout.priceLabel(p)}으로 바로 공개',
-          note: _isExt('fast') ? _extNote : _subNote,
-          onTap: () => _pay(p, () => widget.onPaidSubmit(null, 'instant')),
           loading: false,
         );
       default: // instant
@@ -4756,13 +4735,13 @@ class _PublishSheetState extends State<_PublishSheet> {
     }
 
     final options = <Widget>[];
-    if (s != null && _choice != null) {
+    if (s != null) {
       final soonWord = widget.workStartKst == null ? null : workDayWord(widget.workStartKst!, now);
       final freeAt = freePublishAt(now);
       final late = widget.workStartKst == null ? null : freeAt.difference(widget.workStartKst!);
       final instant = option(
         value: 'instant',
-        title: '지금 공개',
+        title: '지금 바로 공개',
         lines: const ['지금 바로 공개 · 최대 3일 맨 위 · 근무일까지(최대 7일) 노출'],
         price: _passCountFailed
             ? '확인 실패'
@@ -4774,11 +4753,23 @@ class _PublishSheetState extends State<_PublishSheet> {
         money: !_paidOk,
         badge: !exhausted && _workSoon && soonWord != null ? '$soonWord 근무라 추천' : null,
       );
-      if (!exhausted) {
+      if (_late) {
+        options.add(Container(
+          margin: const EdgeInsets.only(top: 12),
+          padding: const EdgeInsets.fromLTRB(14, 14, 14, 0),
+          decoration: BoxDecoration(color: AppColors.warningLight, borderRadius: BorderRadius.circular(AppRadius.md)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text('12시간 뒤에는 이미 근무가 시작돼요.\n${kstWhenLabel(freeAt, now)} 공개는 선택할 수 없어요.',
+              style: AppTextStyles.body2.copyWith(color: AppColors.warningDark)),
+            TextButton(onPressed: _paying ? null : widget.onEditSchedule, child: const Text('근무 일정 바꾸기')),
+          ]),
+        ));
+      }
+      if (_allowsFree) {
         options.add(option(
           value: 'free',
-          title: '무료',
-          price: '0원',
+          title: '12시간 뒤 공개',
+          price: s.freeUnlimited ? '구독 포함' : '무료',
           money: false,
           lines: [
             late != null && !late.isNegative
@@ -4791,44 +4782,30 @@ class _PublishSheetState extends State<_PublishSheet> {
                 : '3일 노출',
           ],
         ));
-        options.add(instant);
-      } else {
-        // 12-15 대표: 무료를 다 쓰면 바로 공개 한 번(8,900원)이 주력 — 맨 위·골라 둔 채로, 구독은 아래에 배지 없이
-        final many = _many, fast = _fast;
-        options.add(instant);
-        if (many != null) {
-          options.add(SubscriptionExposure(
-            key: const ValueKey('many'),
-            onView: () => widget.track('subscription_offer_view', {
-              'plan': 'many', 'source': 'publish_sheet', 'state': _state,
-              'phone_offer': many.phoneTerms != null,
-            }),
-            child: option(
-              value: 'sub_many',
-              title: many.name,
-              price: '월 ${_checkout.priceLabel(many)}',
-              lines: [
-                '12시간 뒤 공개 · 게시 횟수 제한 없음',
-                if (many.phoneTerms != null) many.phoneTerms!,
-              ],
-            ),
-          ));
-        }
-        if (fast != null) {
-          options.add(SubscriptionExposure(
-            key: const ValueKey('fast'),
-            onView: () => widget.track('subscription_offer_view', {
-              'plan': 'fast', 'source': 'publish_sheet', 'state': _state,
-            }),
-            child: option(
-              value: 'sub_fast',
-              title: fast.name,
-              price: '월 ${_checkout.priceLabel(fast)}',
-              lines: ['바로 공개 횟수 제한 없음', if (s.fastCompareLine != null) s.fastCompareLine!],
-            ),
-          ));
-        }
       }
+      final many = s.subscriptionFor('many');
+      if (exhausted && !_late && !widget.externalApplyEnabled && !_hasSubscription && many != null) {
+        options.add(SubscriptionExposure(
+          key: const ValueKey('post_free_limit'),
+          onView: () => widget.track('subscription_offer_view', {
+            'plan': 'many', 'source': 'post_free_limit', 'state': _state,
+          }),
+          child: Container(
+            margin: const EdgeInsets.only(top: 14),
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(color: AppColors.primaryLight, borderRadius: BorderRadius.circular(AppRadius.lg)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text('${Platform.isIOS ? '월' : '30일'} ${_checkout.priceLabel(many)}으로 무제한 등록', style: AppTextStyles.h3),
+              const SizedBox(height: 6),
+              Text('공고는 매번 12시간 뒤 공개돼요.\n바로 공개는 건당 ${_checkout.priceLabel(s.pass)} 별도예요.', style: AppTextStyles.body1),
+              const SizedBox(height: 12),
+              AppPrimaryButton(label: '구독 혜택 보기', onPressed: _paying ? null : _plans, height: 48),
+            ]),
+          ),
+        ));
+        options.add(const Padding(padding: EdgeInsets.only(top: 18), child: Text('이번 한 건만 올릴 때', style: AppTextStyles.body1)));
+      }
+      options.add(instant);
       if (!_passCountFailed && _sevenDayPassCount > 0) {
         options.add(option(
           value: 'instant_7d',
@@ -4864,7 +4841,7 @@ class _PublishSheetState extends State<_PublishSheet> {
       ),
     );
 
-    final freeOnly = _choice == 'free' || _choice == 'sub_many';
+    final freeOnly = _choice == 'free';
     return PopScope(
       // 결제 중에는 닫히지 않게 — 닫히면 결제 결과를 받을 곳이 없다
       canPop: !_paying,
@@ -4879,7 +4856,7 @@ class _PublishSheetState extends State<_PublishSheet> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    exhausted ? '이번 달 무료 ${s?.freeLimit ?? 3}건을 다 썼어요' : '어떻게 올릴까요?',
+                    exhausted ? '이번 달 무료 ${s?.freeLimit ?? 3}건을 다 썼어요' : '언제 공개할까요?',
                     style: AppTextStyles.h1.copyWith(fontWeight: FontWeight.w700, height: 1.4),
                   ),
                   if (widget.workLabel != null || exhausted) ...[
@@ -4906,7 +4883,7 @@ class _PublishSheetState extends State<_PublishSheet> {
                           ),
                         if ((_reachableWorkersCount ?? 0) > 0) TextSpan(text: ' (30km 안 $_reachableWorkersCount명)'),
                         if (_urgentWorkersCount! < 10)
-                          const TextSpan(text: '\n근처 알바생이 적어 바로 공개해도 지원이 늦을 수 있어요. 무료 등록이나 공고 대행부터 써 보세요.'),
+                          const TextSpan(text: '\n근처 알바생이 적어 바로 공개해도 지원이 늦을 수 있어요.'),
                       ]),
                       style: AppTextStyles.body2,
                     ),
@@ -4917,28 +4894,8 @@ class _PublishSheetState extends State<_PublishSheet> {
                     )
                   else ...[
                     ...options,
-                    if (!exhausted && !_hasSubscription && _many != null)
-                      SubscriptionExposure(
-                        onView: () => widget.track('subscription_offer_view', {
-                          'plan': 'many', 'source': 'post_job_publish', 'state': _state,
-                          'phone_offer': _many?.phoneTerms != null,
-                        }),
-                        child: AppRow(
-                          title: '구독 혜택 보기 · 월 ${_checkout.priceLabel(_many!)}',
-                          subtitle: _many!.phoneTerms ?? '12시간 뒤 공개 · 게시 횟수 제한 없음',
-                          chevron: true,
-                          onTap: () async {
-                            widget.track('subscription_offer_tap', {'source': 'post_job_publish'});
-                            await Navigator.pushNamed(context, '/subscribe', arguments: 'post_job_publish');
-                            if (mounted) _loadCounts();
-                          },
-                        ),
-                      ),
-                    if (exhausted && _hasSubscription && _many == null && _fast == null)
-                      const Padding(
-                        padding: EdgeInsets.only(top: 10),
-                        child: Text('다른 구독은 지금 구독이 끝난 뒤 바꿀 수 있어요', style: AppTextStyles.body2),
-                      ),
+                    if ((exhausted || _late) && widget.onSaveDraft != null)
+                      TextButton(onPressed: _paying ? null : widget.onSaveDraft, child: const Text('임시 저장하고 나중에 올리기')),
                   ],
                   if ((_choice == 'instant' && _paidOk) || (_choice == 'instant_7d' && _sevenDayPassCount > 0)) ...[
                     const SizedBox(height: 16),
@@ -5012,9 +4969,6 @@ class _PublishSheetState extends State<_PublishSheet> {
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Text(cta.note!, textAlign: TextAlign.center, style: AppTextStyles.body2),
                   ),
-                // 무료 게시를 다 써서 여기서 바로 구독할 때도 약관·개인정보 링크(애플 3.1.2(c), 12-16 반려)
-                if (_choice == 'sub_many' || _choice == 'sub_fast') const SubscriptionLegalLinks(),
-                if (widget.phoneInterviewCard != null) widget.phoneInterviewCard!,
                 AppPrimaryButton(
                   label: cta.label,
                   height: 54,

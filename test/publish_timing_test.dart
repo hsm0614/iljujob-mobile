@@ -5,6 +5,15 @@ void main() {
   group('공고 게시 전 근무 일정 확인', () {
     final day = DateTime.utc(2026, 12, 21);
     final end = day.add(const Duration(hours: 20));
+    test('공개가 시작과 같으면 막고 시간 협의는 종료로 판단', () {
+      final now = day.add(const Duration(hours: 6));
+      bool late(int? minute) => delayedPostTooLate(nowKst: now, startKst: minute == null ? null : day.add(Duration(minutes:minute)), endKst:end);
+      expect(late(1081),isFalse);
+      expect(late(1080),isTrue);
+      expect(late(1079),isTrue);
+      expect(late(null),isFalse);
+      expect(delayedPostTooLate(nowKst:now,startKst:null,endKst:null),isFalse);
+    });
     test('무료와 많이 올리기 구독은 공개와 종료가 같아도 중단', () {
       for (final mode in ['free', 'sub_many']) {
         String? check(int minutes) => publishTimingError(

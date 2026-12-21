@@ -186,6 +186,8 @@ class _TurnBoardState extends State<_TurnBoard> {
   Widget build(BuildContext context) {
     final data = widget.turns;
     final rows = data.sections[tab]!;
+    // 전체 보기에서는 이 단계의 첫 공고 한 곳만 조회한다. 다른 공고는 공고 필터로 접근한다.
+    final job = tab == _Turn.wait ? null : rows.map((p) => p.target.$2).where(_showInterview).firstOrNull;
     return Column(
       children: [
         Container(
@@ -236,6 +238,11 @@ class _TurnBoardState extends State<_TurnBoard> {
                     padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
                     child: Text(tab.hint, style: AppTextStyles.body2),
                   ),
+                  if (job != null)
+                    ApplicantInterviewPanel(
+                      key: ValueKey(job), group: job, onRefresh: widget.onRefresh,
+                      onChat: (a) => widget.onChat((a, job)),
+                    ),
                   AppCard(
                     padding: const EdgeInsets.fromLTRB(16, 2, 12, 2),
                     children: [

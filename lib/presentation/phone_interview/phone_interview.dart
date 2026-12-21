@@ -34,13 +34,16 @@ class PhoneInterviewApi {
   static bool? get cached => _available;
 
   /// 이 지원자 한 명만 지금 아리 전화(공고 전화가 꺼져 있어도) — 12-16 대표 '면접은 제안 전에'. 서버 문구를 돌려준다
-  static Future<String> callRoom(int roomId) async {
+  static Future<String> callRoom(int roomId) async => (await requestRoom(roomId)).message;
+
+  static Future<({bool queued, String message})> requestRoom(int roomId) async {
     try {
-      final r = await AuthenticatedHttpClient.postJson(_u('/room/$roomId/call'), body: const {});
+      final r = await AuthenticatedHttpClient.postJson(_u('/room/$roomId/call'), body: const {}).timeout(const Duration(seconds: 15));
       final m = jsonDecode(r.body) as Map<String, dynamic>;
-      return m['message']?.toString() ?? (r.statusCode == 200 ? '아리가 곧 전화할게요.' : '지금은 걸 수 없어요.');
+      final queued = r.statusCode == 200 && m['message'] is String;
+      return (queued: queued, message: m['message']?.toString() ?? '예약 여부를 확인하지 못했어요. 목록을 새로고침해 주세요.');
     } catch (_) {
-      return '전화를 예약하지 못했어요. 인터넷 연결을 확인해 주세요.';
+      return (queued: false, message: '예약 여부를 확인하지 못했어요. 목록을 새로고침해 주세요.');
     }
   }
 
@@ -129,8 +132,40 @@ String _quotaLine(Map? q) {
       q['endsAt'] == null ? '이번 달 남은 전화 $balance' : '이번 구독 기간 남은 전화 $balance',
     'job' => '이 공고 남은 전화 $balance',
     _ =>
-      '맛보기 남은 전화 $balance', // '구독은 월 30통'은 구독 화면 실험(B)에서만 — A 그룹 오염 막기(#1681, 12-16 교차검토)
+      '무료 체험 남은 전화 $balance', // '구독은 월 30통'은 구독 화면 실험(B)에서만 — A 그룹 오염 막기(#1681, 12-16 교차검토)
   };
+}
+
+bool interviewTimeOpen(DateTime nowKst) {
+  final minute = nowKst.hour * 60 + nowKst.minute;
+  return minute >= 540 && minute < 1248; // 2분 뒤 발신도 20:50 전
+}
+
+List<String> interviewQuestions(Map<String,dynamic>? data) => [
+  for (final row in (data?['questions'] as List? ?? const []))
+    if (row is Map && row['q'] is String && (row['q'] as String).trim().isNotEmpty) row['q'] as String,
+];
+
+Future<bool?> confirmInterview(BuildContext context, {required Map<String,dynamic> job, required String title, required List<String> names}) {
+  final questions = interviewQuestions(job);
+  return showModalBottomSheet<bool>(context:context, isScrollControlled:true, useSafeArea:true, builder:(ctx)=>AppSheetFrame(
+        title:'전화 면접 확인',subtitle:title,
+        body:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          Text('${names.join(', ')} 님에게 이렇게 물어볼게요',style:AppTextStyles.h2),
+          for(final q in questions)Container(
+            padding:const EdgeInsets.all(14),margin:const EdgeInsets.only(top:10),
+            decoration:BoxDecoration(color:AppColors.bgMuted,borderRadius:BorderRadius.circular(AppRadius.md)),
+            child:Text(q,style:AppTextStyles.body1)),
+          const SizedBox(height:16),
+          Text(_quotaLine(job['quota'] as Map?),style:AppTextStyles.h3),
+          const SizedBox(height:6),
+          const Text('모든 답변을 받으면 1통을 써요. 부재중은 횟수에서 빼지 않아요. 연결된 시간은 재시도까지 통화마다 분 단위로 올려 계산해요. 횟수나 시간을 다 쓰면 멈춰요.',style:AppTextStyles.body2),
+          const SizedBox(height:12),
+          const Text('먼저 지원자에게 알리고 약 2분 뒤 070 번호로 전화해요. 동의한 분에게만 질문해요. 음성은 한국에이아이통신을 거쳐 미국 구글에서 실시간 처리하며 녹음하지 않아요.',style:AppTextStyles.body2),
+        ]),
+        bottom:AppSheetFrame.actions(cancelLabel:'취소',onCancel:()=>Navigator.pop(ctx,false),
+          confirmLabel:'${names.length}명에게 전화 요청하기',onConfirm:()=>Navigator.pop(ctx,true)),
+      ));
 }
 
 /// 사장님 질문 한 칸(60자). 나이·결혼 같은 개인 질문은 서버가 막는다
@@ -392,7 +427,8 @@ class _JobSheetState extends State<_JobSheet> {
     final head = AppTextStyles.body1.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.w700);
     final blocked = _missing.isNotEmpty;
     final quota = widget.data['quota'] as Map?;
-    final trial = widget.data['available'] == true && quota?['kind'] == 'trial';
+    final trial = widget.data['available'] == true && quota?['kind'] == 'trial' &&
+        (quota?['left'] == 0 || quota?['minutesLeft'] == 0);
     return AppSheetFrame(
       title: '아리 설정',
       subtitle: _quotaLine(widget.data['quota'] as Map?),
@@ -466,9 +502,7 @@ class _JobSheetState extends State<_JobSheet> {
                   setState(() => widget.data['quota'] = latest!['quota']);
                 }
               },
-              child: Text(quota?['left'] == 0 || quota?['minutesLeft'] == 0
-                  ? '무료 체험을 다 썼어요 · 전화 면접 구독 보기'
-                  : '더 필요하세요? 전화 면접 구독 보기'),
+              child: const Text('무료 체험을 다 썼어요 · 전화 면접 구독 보기'),
             ),
           if (_on) ...[
             const SizedBox(height: 12),
@@ -518,7 +552,7 @@ class PhoneInterviewLine extends StatelessWidget {
       'partial' => '전화 면접 일부',
       'queued' => '아리가 ${callTimeText(raw['call_scheduled_at'])} 전화해요',
       'calling' || 'inbound' => '아리가 지금 통화 중이에요',
-      'no_answer' || 'machine' => raw['call_chat_at'] != null ? '전화 안 받음 · 채팅으로 물어봤어요' : '전화 안 받음 · 30분 뒤 한 번 더 걸어요',
+      'no_answer' || 'machine' => raw['call_chat_at'] != null ? '부재중 · 채팅으로 물어봤어요' : '부재중 · 통수 차감 없음',
       'refused' => '전화 대신 채팅으로',
       'skipped' => '채팅으로 물어봄',
       _ => null,

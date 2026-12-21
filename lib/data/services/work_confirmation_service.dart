@@ -101,7 +101,9 @@ class WorkConfirmation {
   bool get isDeclinedProposal => status == 'cancelled' && acceptedAt == null;
 
   /// 지난 제안: 서버 expired, 또는 근무일이 지난 제안(서버가 아직 안 붙인 옛 응답)
-  bool get isExpiredProposal => status == 'proposed' && (expired || isWorkDatePast(workDate));
+  bool get isExpiredProposal => isExpiredProposalAt();
+  bool isExpiredProposalAt({DateTime? now}) =>
+      status == 'proposed' && (expired || isWorkDatePast(workDate, now: now));
 
   /// 진행 단계 0~4: 제안 보냄 → 수락 대기 → 확정 → 출근 → 완료. 끝난 제안·취소·노쇼는 -1(단계 숨김)
   int get progressStep {
