@@ -1011,7 +1011,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
   }
 
   /// 지원 후 내 프로필 완성도 — 사장님이 보는 항목이라 지금 채울 이유가 가장 크다. 늦으면 건너뛴다
-  Future<({int percent, String? next})?> _myProfileCompleteness() async {
+  Future<({int percent, String? next, bool hasPhoto})?> _myProfileCompleteness() async {
     try {
       final res = await AuthenticatedHttpClient.get(
         Uri.parse('$baseUrl/api/worker/profile'),
@@ -1020,7 +1020,10 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
       final raw = jsonDecode(res.body);
       final data =
           raw is Map && raw['data'] is Map ? raw['data'] as Map : raw as Map;
-      return profileCompleteness(Map<String, dynamic>.from(data));
+      final m = Map<String, dynamic>.from(data);
+      final c = profileCompleteness(m);
+      final img = '${m['profile_image_url'] ?? ''}'.trim();
+      return (percent: c.percent, next: c.next, hasPhoto: img.isNotEmpty && img != 'null');
     } catch (_) {
       return null;
     }
@@ -1145,13 +1148,22 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
           }
           final profile = await profileRequest;
           if (!mounted) return;
+          // 사진 없는 지원자 — 지원 직후 사진 한 장 권하기(12-21 대표: 모든 공고). 활동 알바생 3%만 사진이 있다
+          final noPhoto = profile != null && !profile.hasPhoto;
+          if (noPhoto) {
+            ScreenAnalyticsService.instance.logEvent('worker_apply_photo_nudge', params: {'job_id': widget.job.id});
+          }
           final choice = await showJobApplyDone(
             context,
             incomplete: profile?.next != null,
+            noPhoto: noPhoto,
             replyText: _replyText,
           );
           if (!mounted || choice == null) return;
           if (choice == 'secondary') {
+            if (noPhoto) {
+              ScreenAnalyticsService.instance.logEvent('worker_apply_photo_nudge_tap', params: {'job_id': widget.job.id});
+            }
             Navigator.pushNamed(context, '/edit_profile_worker');
             return;
           }
@@ -2990,17 +3002,18 @@ const _phoneNotice = Padding(
 Future<String?> showJobApplyDone(
   BuildContext context, {
   required bool incomplete,
+  bool noPhoto = false,
   String? replyText,
 }) => showAppSuccess(
   context,
   // 윙크 일주이 톡 (12-07 알바생 순간들) · 답 예상 한 줄(12-14 리팩 1단계)
   title: '사장님께 전했어요!',
-  message:
-      replyText == null
-          ? '답이 오면 바로 알려 드릴게요.'
-          : '$replyText.\n답이 오면 바로 알려 드릴게요.',
+  message: [
+    replyText == null ? '답이 오면 바로 알려 드릴게요.' : '$replyText.\n답이 오면 바로 알려 드릴게요.',
+    if (noPhoto) '사진을 넣으면 사장님이 나를 알아보기 쉬워요.',
+  ].join('\n'),
   mood: IljuiMood.wink,
   motion: IljuiMotion.pop,
   primaryLabel: '사장님에게 메시지 보내기',
-  secondaryLabel: incomplete ? '내 프로필 채우기' : null,
+  secondaryLabel: noPhoto ? '사진 넣기' : incomplete ? '내 프로필 채우기' : null,
 );
