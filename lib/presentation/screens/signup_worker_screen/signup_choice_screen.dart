@@ -328,17 +328,19 @@ class _SignupChoiceScreenState extends State<SignupChoiceScreen> {
                   style: _primaryBtnStyle(bg: Colors.black, fg: Colors.white),
                 ),
               ],
-              // 12-16 대표 승인: 회색 링크였던 '가입 없이 공고 먼저 볼게요'를 버튼으로(못 보던 입구 · 심사 5.1.1 비회원 둘러보기)
-              const SizedBox(height: 10),
-              AppGrayButton(
-                label: '내 근처 공고 먼저 보기',
-                onPressed: _loading ? null : () {
-                  ScreenAnalyticsService.instance.logEvent('guest_browse_tap', params: {'where': 'signup_choice'});
-                  Navigator.push(context, MaterialPageRoute(builder: (_) => const HomeMainScreen()));
-                },
-              ),
+              // 12-21 대표 승인(마케팅): 12-16 버튼으로 키운 뒤 둘러본 61명 중 가입 0명·첫 실행 대비 가입 85~93%→69~79%.
+              // 안드로이드는 입구를 뺀다(구글엔 비회원 둘러보기 규칙 없음). iOS는 심사 5.1.1 때문에 작은 링크로 남긴다
               const SizedBox(height: 4),
               Center(child: AppTextLink('휴대폰 번호로 시작하기', onPressed: _loading ? null : _goPhoneSignup)),
+              if (isIOS)
+                Center(
+                  child: AppTextLink('가입 없이 공고 먼저 볼게요', gray: true, onPressed: _loading ? null : () async {
+                    ScreenAnalyticsService.instance.logEvent('guest_browse_tap', params: {'where': 'signup_choice'});
+                    // 둘러보는 홈의 가입 띠 [카카오로 3초 가입]은 'kakao'를 들고 여기로 돌아온다
+                    final r = await Navigator.push(context, MaterialPageRoute(builder: (_) => const HomeMainScreen()));
+                    if (r == 'kakao' && mounted) _signInWithKakao();
+                  }),
+                ),
               // 앱스토어 심사용(12-04 Guideline 2.1(a)) — 아이디·비밀번호는 서버에만
               Center(
                 child: AppTextLink('아이디로 로그인', gray: true, onPressed: _loading ? null : () async {

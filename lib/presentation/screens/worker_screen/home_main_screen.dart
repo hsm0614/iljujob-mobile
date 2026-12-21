@@ -127,6 +127,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
   bool _savingAvailability = false;
   bool _availabilityEdited = false;
   bool _isGuest = true;
+  bool _guestChecked = false; // _isGuest 기본값이 true라 로그인한 사람에게 가입 띠가 번쩍이지 않게
   int _jobsReqSeq = 0;
   bool _isLoadingJobs = false;
   bool _distanceExpanded = false;
@@ -561,7 +562,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
     final userId = prefs.getInt('userId');
     final token = await AuthenticatedHttpClient.accessToken();
     final guest = userId == null || token.isEmpty;
-    if (mounted) setState(() => _isGuest = guest);
+    if (mounted) setState(() { _isGuest = guest; _guestChecked = true; });
     if (guest) return;
 
     final url1 = Uri.parse('$baseUrl/api/bookmark/list?userId=$userId');
@@ -670,6 +671,46 @@ class _HomeMainScreenState extends State<HomeMainScreen>
     } catch (e) {
       debugPrint('위치 저장 예외: $e');
     }
+  }
+
+  PreferredSizeWidget _guestSignupBar() {
+    return PreferredSize(
+      preferredSize: const Size.fromHeight(56),
+      child: Container(
+        color: AppColors.primaryLight,
+        padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                '가입하면 우리 동네 새 공고를 바로 알려 드려요',
+                style: AppTextStyles.body2.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.w600),
+              ),
+            ),
+            const SizedBox(width: 8),
+            TextButton(
+              style: TextButton.styleFrom(
+                backgroundColor: const Color(0xFFFEE500),
+                foregroundColor: const Color(0xFF191919),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                minimumSize: const Size(0, 40),
+              ),
+              onPressed: () {
+                ScreenAnalyticsService.instance.logEvent('guest_signup_bar_tap', params: {'where': 'worker_home'});
+                // 가입 화면에서 둘러보기로 들어왔으면 돌아가 카카오 가입을 바로 띄운다. 아니면 가입 화면으로
+                final nav = Navigator.of(context);
+                if (nav.canPop()) {
+                  nav.pop('kakao');
+                } else {
+                  nav.pushNamed('/signup-choice');
+                }
+              },
+              child: const Text('카카오로 3초 가입', style: TextStyle(fontWeight: FontWeight.w700)),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _toggleBookmark(String jobId) async {
@@ -1411,6 +1452,8 @@ class _HomeMainScreenState extends State<HomeMainScreen>
           titleSpacing: 20,
           // 급구처럼 제목 자리에 지금 보는 범위. 탭하면 범위 선택 시트
           title: _buildScopeTitle(),
+          // 12-21 대표 승인(마케팅): 둘러보는 사람 61명 중 가입 0명 — 맨 위에 늘 보이는 가입 띠
+          bottom: _isGuest && _guestChecked ? _guestSignupBar() : null,
           actions: [
             IconButton(
               tooltip: _searchExpanded ? '검색 닫기' : '검색',
