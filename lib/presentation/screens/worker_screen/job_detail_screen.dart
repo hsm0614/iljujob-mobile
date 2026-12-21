@@ -88,6 +88,8 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
   int viewCount = 0;
   int bookmarkCount = 0;
   bool isLoading = true;
+  // 사진 세로/가로 비(높이÷너비). 세로로 긴 전단은 위 띠에서 잘리던 것을 '하는 일' 아래에 통째로(12-21 대표 시안)
+  final Map<String, double> _imageAspect = {};
   Map<String, dynamic>? clientProfile;
   String? userType;
   int? myUserId;
@@ -275,6 +277,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
     _loadOwnerReplySpeed();
     _phoneInterviewEnabled = widget.job.phoneInterview;
     _loadNearbyJobs();
+    _resolveImageAspects();
     final jobId = int.tryParse(widget.job.id.toString());
     if (jobId != null) {
       LogService.instance.logEvent(
@@ -317,6 +320,27 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
   @override
   void dispose() {
     super.dispose();
+  }
+
+  List<String> get _imageUrlsFull =>
+      widget.job.imageUrls.map((u) => u.startsWith('http') ? u : '$baseUrl$u').toList();
+
+  /// 세로가 가로의 1.4배 넘는 그림 = 전단·공고문 — 화면 폭 그대로 보여 준다
+  bool _isPoster(String url) => (_imageAspect[url] ?? 0) >= 1.4;
+
+  // 띠·본문 그림과 같은 cacheWidth 1200으로 읽어 두 번 받지 않는다
+  void _resolveImageAspects() {
+    for (final url in _imageUrlsFull) {
+      final stream = ResizeImage.resizeIfNeeded(1200, null, NetworkImage(url))
+          .resolve(ImageConfiguration.empty);
+      late final ImageStreamListener listener;
+      listener = ImageStreamListener((info, _) {
+        stream.removeListener(listener);
+        if (!mounted || info.image.width == 0) return;
+        setState(() => _imageAspect[url] = info.image.height / info.image.width);
+      }, onError: (_, __) => stream.removeListener(listener));
+      stream.addListener(listener);
+    }
   }
 
   String _getCompanyName() {
@@ -1875,11 +1899,16 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                   // 섹션은 화면 끝까지 흰 면, 사이는 8px 회색 띠 (리디자인 2026-10)
                   // 급여·날짜·시간·동네가 첫 화면에 — 사진이 위면 상세 조회자 10.5%만 지원했다(12-15)
                   _buildHeaderCard(postedLabel, postedUtc),
-                  if (widget.job.imageUrls.isNotEmpty)
-                    _ImagesCarousel(
-                      imageUrls: widget.job.imageUrls,
-                      baseUrl: baseUrl,
-                    ),
+                  // 크기를 알기 전엔 띠에 두고, 전단으로 판정되면 접는다(대부분 화면이 뜨기 전에 판정)
+                  AnimatedSize(
+                    duration: AppMotion.fast,
+                    child: Builder(builder: (_) {
+                      final top = _imageUrlsFull.where((u) => !_isPoster(u)).toList();
+                      return top.isEmpty
+                          ? const SizedBox(width: double.infinity)
+                          : _ImagesCarousel(urls: top, galleryUrls: _imageUrlsFull);
+                    }),
+                  ),
                   if (userType == 'worker') _buildPhoneInterviewAnswers(),
                   _buildApplyReasons(),
                   _buildSimilarAfterApply(),
@@ -2206,9 +2235,51 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
           const SizedBox(height: 10),
           // 사장님 원문을 소제목·목록·문단으로 나눠 보여 준다 (글자는 그대로)
           JobDescriptionText(description),
+          ..._buildPosters(),
         ],
       ),
     );
+  }
+
+  /// 전단·공고문 그림 — 자르지 않고 화면 폭 그대로, 누르면 크게(알바몬 상세요강처럼)
+  List<Widget> _buildPosters() {
+    final all = _imageUrlsFull;
+    final posters = all.where(_isPoster).toList();
+    if (posters.isEmpty) return const [];
+    return [
+      for (final url in posters) ...[
+        const SizedBox(height: 14),
+        Semantics(
+          button: true,
+          label: '공고 그림 크게 보기',
+          child: GestureDetector(
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => FullImageGalleryScreen(urls: all, initialIndex: all.indexOf(url)),
+              ),
+            ),
+            child: Container(
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Image.network(
+                url,
+                width: double.infinity,
+                fit: BoxFit.fitWidth,
+                cacheWidth: 1200,
+                frameBuilder: appImageFrame,
+                errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+              ),
+            ),
+          ),
+        ),
+      ],
+      const SizedBox(height: 8),
+      Center(child: Text('그림을 누르면 크게 볼 수 있어요', style: AppTextStyles.caption)),
+    ];
   }
 
   Widget _buildInterviewPrepRow() {
@@ -2704,15 +2775,14 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
 }
 
 class _ImagesCarousel extends StatelessWidget {
-  final List<String> imageUrls;
-  final String baseUrl;
+  final List<String> urls; // 띠에 보일 사진(전단 제외)
+  final List<String> galleryUrls; // 크게 보기는 공고 사진 전부
 
-  const _ImagesCarousel({required this.imageUrls, required this.baseUrl});
+  const _ImagesCarousel({required this.urls, required this.galleryUrls});
 
   @override
   Widget build(BuildContext context) {
-    final normalizedUrls =
-        imageUrls.map((u) => u.startsWith('http') ? u : '$baseUrl$u').toList();
+    final normalizedUrls = urls;
 
     return SizedBox(
       height: 200,
@@ -2727,8 +2797,8 @@ class _ImagesCarousel extends StatelessWidget {
                 MaterialPageRoute(
                   builder:
                       (_) => FullImageGalleryScreen(
-                        urls: normalizedUrls,
-                        initialIndex: index,
+                        urls: galleryUrls,
+                        initialIndex: galleryUrls.indexOf(fullUrl),
                       ),
                 ),
               );

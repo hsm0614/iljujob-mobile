@@ -2234,50 +2234,14 @@ class _PostJobFormState extends State<PostJobForm>
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 10),
           child: Row(children: [
-            const Expanded(child: Text('직접 쓰기 어려우세요? 사진·카톡으로 맡기기', style: AppTextStyles.body1)),
+            const Expanded(child: Text('직접 쓰기 어려우세요? 카톡으로 맡기기', style: AppTextStyles.body1)),
             Icon(_altOpen ? Icons.expand_less_rounded : Icons.expand_more_rounded, color: AppColors.textTertiary),
           ]),
         ),
       ),
       if (_altOpen) ...[
       const SizedBox(height: 6),
-      // 사진으로 채우기 — 가게에 붙인 전단·메모·카톡 캡처를 찍으면 AI가 칸을 채운다 (2026-11)
-      Material(
-        color: AppColors.bgCard,
-        shape: RoundedRectangleBorder(
-          side: const BorderSide(color: AppColors.border),
-          borderRadius: BorderRadius.circular(AppRadius.lg),
-        ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(AppRadius.lg),
-          onTap: _photoDrafting ? null : _fillFromPhoto,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
-            child: Row(
-              children: [
-                const Iljui(size: 32, mood: IljuiMood.happy), // 아리 표시로 통일(12-08 E)
-                const SizedBox(width: 12),
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('전단·메모 사진으로 채우기', style: AppTextStyles.body1),
-                      SizedBox(height: 2),
-                      Text('사진 속 글자를 아리가 읽어 칸을 채워요 · AI 공고 작성 1회', style: AppTextStyles.caption),
-                    ],
-                  ),
-                ),
-                if (_photoDrafting)
-                  const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                else
-                  const Icon(Icons.chevron_right, color: AppColors.textTertiary),
-              ],
-            ),
-          ),
-        ),
-      ),
       // 카톡으로 맡기기 — 직접 쓰기 번거로운 사장님은 채널 채팅으로 대행 접수 (2026-11-23, 할 일판 #173)
-      const SizedBox(height: 10),
       Material(
         color: AppColors.bgCard,
         shape: RoundedRectangleBorder(
@@ -2391,6 +2355,41 @@ class _PostJobFormState extends State<PostJobForm>
     );
   }
 
+  Widget _flyerCard() => Material(
+        color: AppColors.primaryLight,
+        shape: RoundedRectangleBorder(
+          side: const BorderSide(color: AppColors.primary, width: 1),
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          onTap: _photoDrafting ? null : _fillFromPhoto,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+            child: Row(
+              children: [
+                const Iljui(size: 36, mood: IljuiMood.happy),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('전단·공고문 있으세요?', style: AppTextStyles.h3),
+                      SizedBox(height: 3),
+                      Text('사진 한 장이면 아리가 칸을 채우고, 그 그림도 공고에 붙여요', style: AppTextStyles.body2),
+                    ],
+                  ),
+                ),
+                if (_photoDrafting)
+                  const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                else
+                  const Icon(Icons.chevron_right, color: AppColors.textTertiary),
+              ],
+            ),
+          ),
+        ),
+      );
+
   /// 사진으로 채우기 — 사진에서 읽은 칸만 덮어쓴다(근무지·좌표는 그대로: 주소 검색으로 정해야 지도에 뜬다)
   Future<void> _fillFromPhoto() async {
     if (!await ensureAiConsent(context) || !mounted) return; // 외부 AI 동의(12-08 Apple 5.1.2(i))
@@ -2418,7 +2417,8 @@ class _PostJobFormState extends State<PostJobForm>
       ),
     );
     if (source == null) return;
-    final x = await ImagePicker().pickImage(source: source, imageQuality: 80, maxWidth: 1600, maxHeight: 1600);
+    // 세로로 긴 전단(800×2000 등)이 1600 높이에 눌려 글자가 뭉개지지 않게 높이는 넉넉히
+    final x = await ImagePicker().pickImage(source: source, imageQuality: 80, maxWidth: 1600, maxHeight: 4000);
     if (x == null || !mounted) return;
     setState(() => _photoDrafting = true);
     try {
@@ -2442,9 +2442,13 @@ class _PostJobFormState extends State<PostJobForm>
       });
       _scheduleDraftSave();
       _trackPost('job_post_fill_from_photo');
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text('사진에서 $filled칸을 채웠어요. 근무지와 빈 칸은 직접 확인해 주세요')));
+      final photo = File(x.path);
+      final room = _images.length + _imageUrls.length < _kMaxImages;
+      if (room) setState(() => _images.add(photo)); // 기본은 붙인다 — 알바생이 상세에서 그대로 본다
+      final keep = await _askAttachFlyer(filled, photo, room);
+      if (!mounted) return;
+      if (room && !keep) setState(() => _images.remove(photo));
+      _trackPost('job_post_flyer_attach', properties: {'attached': room && keep});
     } catch (e) {
       if (mounted) _showError(e is AIGenerationException ? e.message : '사진을 읽지 못했어요. 다시 시도해주세요.');
     } finally {
@@ -2466,12 +2470,66 @@ class _PostJobFormState extends State<PostJobForm>
       );
   }
 
+  /// 사진을 읽은 뒤 — 채운 칸 수와 '이 그림도 공고에 붙일게요'(기본 켬)
+  Future<bool> _askAttachFlyer(int filled, File photo, bool room) async {
+    var keep = room;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => AppSheetFrame(
+          title: filled > 0 ? '전단에서 $filled칸을 채웠어요' : '사진에서 읽은 칸이 없어요',
+          subtitle: '근무지와 빈 칸은 직접 확인해 주세요',
+          body: Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              border: Border.all(color: AppColors.border),
+              borderRadius: BorderRadius.circular(AppRadius.lg),
+            ),
+            child: Row(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                  child: Image.file(photo, width: 56, height: 76, fit: BoxFit.cover, alignment: Alignment.topCenter, cacheWidth: 200),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('이 그림도 공고에 붙일게요', style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w600)),
+                      const SizedBox(height: 2),
+                      Text(room ? '알바생이 공고 상세에서 자르지 않고 그대로 봐요' : '사진이 이미 $_kMaxImages장이라 붙일 수 없어요',
+                          style: AppTextStyles.body2),
+                    ],
+                  ),
+                ),
+                Switch.adaptive(
+                  value: keep,
+                  activeTrackColor: AppColors.primary,
+                  onChanged: room ? (v) => setSheet(() => keep = v) : null,
+                ),
+              ],
+            ),
+          ),
+          bottom: AppPrimaryButton(label: '확인', onPressed: () => Navigator.pop(ctx)),
+        ),
+      ),
+    );
+    return keep;
+  }
+
   // 업종 (12-08 시안 1단계) — 네모 칸 넷씩, 앱 아이콘 + 이름
   Widget _buildQ1() {
     final picked = _major;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // 전단 한 장으로 시작 — 접힌 메뉴 안에선 45일 72명 중 7명만 썼다(12-21 대표 시안)
+        if (picked.isEmpty) ...[
+          _flyerCard(),
+          const SizedBox(height: 20),
+        ],
         GridView.count(
           crossAxisCount: 4,
           shrinkWrap: true,
