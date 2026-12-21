@@ -1,5 +1,6 @@
 // 가격 V4(12-05): 요약 응답 해석 · 게시 시트 상태(1a·1b·2a·2b)와 처음 골라 둘 것 · 44,500 비교 줄 조건
 import 'dart:convert';
+import 'package:visibility_detector/visibility_detector.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -11,6 +12,12 @@ import 'package:iljujob/data/services/billing_service.dart';
 import 'package:iljujob/presentation/screens/plan_checkout.dart';
 
 void main() {
+  setUp(() {
+    final visibility = VisibilityDetectorController.instance;
+    final interval = visibility.updateInterval;
+    visibility.updateInterval = Duration.zero;
+    addTearDown(() => visibility.updateInterval = interval);
+  });
   test('전화 면접 구독 비교는 알려진 문구 두 개만 적용한다', () {
     for (final arm in ['v1_a', 'v1_b']) {
       expect(BillingSummary.fromJson({'phoneOffer': arm}).phoneOffer, arm);

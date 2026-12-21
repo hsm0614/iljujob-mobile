@@ -128,7 +128,7 @@ String? emptyButtonLabel({required bool? noJobs, InstantAction? action}) =>
 String emptyBody({required bool? noJobs, InstantAction? action}) {
   const ask = '전에 함께 일한 분께 먼저 물어볼 수도 있어요.';
   if (noJobs == null) return '';
-  if (noJobs) return '공고를 올리면 지원자가 여기 보여요.';
+  if (noJobs) return '공고를 올리면 여기서 지원자를 보고 채팅할 수 있어요. 먼저 업종을 골라 보세요.';
   return switch (action) {
     InstantAction.publishNow => '지금 공개하면 바로 보여요.\n$ask',
     InstantAction.raise => '맨 위로 올리면 목록 위쪽에 보여요.\n$ask',
@@ -362,7 +362,7 @@ class _TurnBoardState extends State<_TurnBoard> {
 
   Widget row(_Person person, {bool divider = false, bool folded = false}) {
     final a = person.target.$1;
-    Widget? trailing;
+    final Widget trailing;
     switch (tab) {
       case _Turn.reply:
         final minutes =
@@ -492,7 +492,8 @@ class _TurnBoardState extends State<_TurnBoard> {
                 ],
               ),
             ),
-            if (trailing != null) ...[const SizedBox(width: 8), trailing],
+            const SizedBox(width: 8),
+            trailing,
           ],
         ),
       ),

@@ -391,6 +391,8 @@ class _JobSheetState extends State<_JobSheet> {
     ];
     final head = AppTextStyles.body1.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.w700);
     final blocked = _missing.isNotEmpty;
+    final quota = widget.data['quota'] as Map?;
+    final trial = widget.data['available'] == true && quota?['kind'] == 'trial';
     return AppSheetFrame(
       title: '아리 설정',
       subtitle: _quotaLine(widget.data['quota'] as Map?),
@@ -453,6 +455,21 @@ class _JobSheetState extends State<_JobSheet> {
               Switch.adaptive(value: _on, activeTrackColor: AppColors.primary, onChanged: (v) => setState(() => _on = v)),
             ],
           ),
+          if (trial)
+            TextButton(
+              onPressed: () async {
+                ClientTrackingService.instance.track('subscription_offer_tap', properties: {'source': 'phone_trial'});
+                await Navigator.pushNamed(context, '/subscribe', arguments: 'phone_trial');
+                if (!mounted) return;
+                final latest = await PhoneInterviewApi.job(widget.jobId).catchError((_) => null);
+                if (mounted && latest?['quota'] != null) {
+                  setState(() => widget.data['quota'] = latest!['quota']);
+                }
+              },
+              child: Text(quota?['left'] == 0 || quota?['minutesLeft'] == 0
+                  ? '무료 체험을 다 썼어요 · 전화 면접 구독 보기'
+                  : '더 필요하세요? 전화 면접 구독 보기'),
+            ),
           if (_on) ...[
             const SizedBox(height: 12),
             Text('아리가 물어볼 것', style: AppTextStyles.body2.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.w600)),

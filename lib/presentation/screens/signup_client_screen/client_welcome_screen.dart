@@ -3,6 +3,7 @@ import 'package:iljujob/config/app_theme.dart';
 import 'package:iljujob/widget/app_ui.dart';
 import 'package:iljujob/widget/app_kit.dart';
 import '../../../widget/app_motion.dart';
+import '../../../data/services/client_tracking_service.dart';
 
 /// 가입 완료 직후 보여주는 웰컴 화면
 /// 핵심 목적: 첫 공고 등록 유도 (가장 중요한 전환 포인트)
@@ -22,16 +23,14 @@ class _ClientWelcomeScreenState extends State<ClientWelcomeScreen>
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: AppMotion.slow,
-    );
+    _controller = AnimationController(vsync: this, duration: AppMotion.slow);
     _fadeIn = CurvedAnimation(parent: _controller, curve: AppMotion.out);
     _slideUp = Tween<Offset>(
       begin: const Offset(0, 0.08),
       end: Offset.zero,
     ).animate(CurvedAnimation(parent: _controller, curve: AppMotion.out));
     _controller.forward();
+    ClientTrackingService.instance.track('client_welcome_view');
   }
 
   @override
@@ -40,106 +39,90 @@ class _ClientWelcomeScreenState extends State<ClientWelcomeScreen>
     super.dispose();
   }
 
+  bool _leaving = false;
+
+  void _continue({required bool write}) {
+    if (_leaving) return;
+    _leaving = true;
+    ClientTrackingService.instance.track(
+      write ? 'client_welcome_post' : 'client_welcome_skip',
+    );
+    final navigator = Navigator.of(context);
+    navigator.pushNamedAndRemoveUntil('/client_main', (_) => false);
+    if (write) navigator.pushNamed('/post_job');
+  }
+
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.bgCard,
-      body: SafeArea(
-        child: FadeTransition(
-          opacity: _fadeIn,
-          child: SlideTransition(
-            position: _slideUp,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: Column(
-                children: [
-                  const Spacer(flex: 2),
-
-                  // 완료 아이콘
-                  Container(
-                    width: 80,
-                    height: 80,
-                    decoration: BoxDecoration(
-                      color: AppColors.primaryLight,
-                      shape: BoxShape.circle,
-                      // 색 그림자(글로우) 제거 — DESIGN.md Paper-Thin
-                    ),
-                    child: const Icon(
-                      Icons.check_circle_outline_rounded,
-                      color: AppColors.primary,
-                      size: 40,
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-
-                  const Text(
-                    '가입했어요',
-                    style: TextStyle(
-                      fontSize: AppFontSize.display,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 28),
-                  // 파란 테두리 타일 3개('간편'·'채팅'·'2건')+주황 상자 → 체크 세 줄.
-                  // '월 무료 2건'과 '첫 공고는 무료'가 서로 달랐고 서버 한도(기본 월 3건)와도 달랐다 — 숫자는 빼고 말로
-                  for (final t in const [
-                    '매달 무료로 공고를 올릴 수 있어요',
-                    '지원이 오면 채팅으로 바로 이어져요',
-                    '급할 땐 바로 공개로 지금 올려요',
-                  ])
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: Row(
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: AppColors.bgCard,
+    body: SafeArea(
+      child: FadeTransition(
+        opacity: _fadeIn,
+        child: SlideTransition(
+          position: _slideUp,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: Center(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.symmetric(vertical: 20),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Icon(Icons.check_rounded, size: 20, color: AppColors.primary),
-                          const SizedBox(width: 10),
-                          Expanded(child: Text(t, style: AppTextStyles.body1.copyWith(color: AppColors.textPrimary))),
+                          const Icon(
+                            Icons.check_circle_outline_rounded,
+                            size: 40,
+                            color: AppColors.primary,
+                          ),
+                          const SizedBox(height: 16),
+                          const Text('가입했어요', style: AppTextStyles.body2),
+                          const SizedBox(height: 8),
+                          const Text(
+                            '어떤 일을 맡기실 건가요?',
+                            style: TextStyle(
+                              fontSize: AppFontSize.display,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 24),
+                          for (final line in const [
+                            '업종을 고르고 일할 장소와 시간을 적어 주세요.',
+                            '공개 전에 급여와 내용을 확인하고 무료 또는 바로 공개를 고를 수 있어요.',
+                            '지원자가 오면 지원자 관리에서 채팅으로 연락하세요.',
+                          ])
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 14),
+                              child: Text(
+                                line,
+                                style: AppTextStyles.body1.copyWith(
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                            ),
                         ],
                       ),
                     ),
-
-                  const Spacer(flex: 3),
-
-                  // ✅ 메인 CTA — 공고 등록 (크고 강하게)
-                  AppPrimaryButton(
-                      label: '첫 공고 올리기',
-                      onPressed: () {
-                      // ✅ 웰컴 화면 제거하고 메인 위에 post_job 쌓기
-Navigator.pushNamedAndRemoveUntil(
-  context,
-  '/client_main',
-  (_) => false,
-);
-// 메인 이동 후 바로 공고 등록 화면 push
-WidgetsBinding.instance.addPostFrameCallback((_) {
-  Navigator.pushNamed(context, '/post_job');
-});
-                      },
                   ),
-                  const SizedBox(height: 12),
-
-                  // 서브 CTA — 나중에 (작게)
-                  AppTextLink(
-                    '나중에 올리기',
-                    gray: true,
-                    onPressed: () {
-                      Navigator.pushNamedAndRemoveUntil(
-                        context,
-                        '/client_main',
-                        (_) => false,
-                      );
-                    },
-                  ),
-
-                  const SizedBox(height: 8),
-                ],
-              ),
+                ),
+                AppPrimaryButton(
+                  label: '첫 공고 올리기',
+                  onPressed: () => _continue(write: true),
+                ),
+                AppTextLink(
+                  '나중에 올리기',
+                  gray: true,
+                  onPressed: () => _continue(write: false),
+                ),
+                const SizedBox(height: 8),
+              ],
             ),
           ),
         ),
       ),
-    );
-  }
+    ),
+  );
 }
-

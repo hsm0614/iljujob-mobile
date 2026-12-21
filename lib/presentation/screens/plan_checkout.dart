@@ -11,11 +11,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:visibility_detector/visibility_detector.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 
-import '../../config/app_theme.dart';
 import '../../config/constants.dart';
 import '../../data/models/subscription_product_config.dart';
 import '../../data/services/authenticated_http_client.dart';
@@ -37,9 +37,8 @@ class SubscriptionLegalLinks extends StatelessWidget {
   static Future<void> _open(String url) => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
 
   @override
-  Widget build(BuildContext context) => Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+  Widget build(BuildContext context) => Wrap(alignment: WrapAlignment.center, children: [
         TextButton(onPressed: () => _open(eulaUrl), child: const Text('이용약관(EULA)')),
-        Text('·', style: AppTextStyles.caption),
         TextButton(onPressed: () => _open(privacyUrl), child: const Text('개인정보처리방침')),
       ]);
 }
@@ -144,6 +143,7 @@ class PlanCheckout {
   String? _waitingStoreId;
   String? _failMessage;
   String? _failTitle;
+  String? _outcome;
   String? _attemptId;
   PlanProduct? _product;
 
@@ -278,7 +278,7 @@ class PlanCheckout {
     if (_attemptId == null) return r;
     _track(
       'payment_attempt_result',
-      result: error ? 'error' : r == CheckoutResult.pending ? 'fail' : r.name,
+      result: error ? 'error' : _outcome == 'auth_interrupted' ? 'interrupted' : r.name,
       reason: r == CheckoutResult.pending ? 'not_paid_yet' : reason,
     );
     if (r == CheckoutResult.success && _product?.isSubscription == true) {
@@ -307,6 +307,7 @@ class PlanCheckout {
     _product = product;
     _failMessage = null;
     _failTitle = null;
+    _outcome = null;
     _track('payment_attempt_start');
     try {
       if (product.isSubscription) {
@@ -353,13 +354,12 @@ class PlanCheckout {
       } else {
         await clearPending(product.id);
       }
-      return _finish(r, reason: r == CheckoutResult.fail ? _failMessage : null);
+      return _finish(r, reason: _outcome ?? (r == CheckoutResult.fail ? 'verification_failed' : null));
     } catch (e) {
       if (context.mounted) {
         await showAppSheet(context, title: '진행하지 못했어요', message: '결제를 시작하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
       }
-      final s = e.toString();
-      return _finish(CheckoutResult.fail, reason: s.length > 200 ? s.substring(0, 200) : s, error: true);
+      return _finish(CheckoutResult.fail, reason: e is TimeoutException ? 'store_timeout' : 'checkout_error', error: true);
     } finally {
       _waiting = null;
       _waitingStoreId = null;
@@ -395,11 +395,14 @@ class PlanCheckout {
     _waitingStoreId = id;
     _active = this;
     final param = PurchaseParam(productDetails: resp.productDetails.first);
-    if (p.isSubscription) {
-      await iap.buyNonConsumable(purchaseParam: param);
-    } else {
-      // 서버 검증·지급이 끝난 뒤에만 consume — 먼저 하면 검증 실패 때 거래를 다시 받을 수 없다
-      await iap.buyConsumable(purchaseParam: param, autoConsume: false);
+    // StoreKit 소모성 결제는 autoConsume이 필수다. 거래 종료는 검증 후 completePurchase로 한다.
+    final opened = p.isSubscription
+        ? await iap.buyNonConsumable(purchaseParam: param)
+        : await iap.buyConsumable(purchaseParam: param);
+    if (!opened) {
+      _outcome = 'store_not_opened';
+      _failMessage = 'App Store 결제창을 열지 못했어요. 스토어 로그인을 확인해 주세요.';
+      return CheckoutResult.fail;
     }
     return _waiting!.future.timeout(const Duration(minutes: 5));
   }
@@ -413,11 +416,17 @@ class PlanCheckout {
       final mine = owner != null && p.productID == owner._waitingStoreId;
       if (p.status == PurchaseStatus.pending) continue;
       if (p.status == PurchaseStatus.canceled) {
-        if (mine) owner._resolve(CheckoutResult.cancel);
+        if (mine) {
+          owner._outcome = 'user_cancel';
+          owner._resolve(CheckoutResult.cancel);
+        }
         continue;
       }
       if (p.status == PurchaseStatus.error) {
-        if (mine) owner._resolve(CheckoutResult.fail, message: '결제 중 오류가 났어요.');
+        if (mine) {
+          owner._outcome = 'store_failure';
+          owner._resolve(CheckoutResult.fail, message: '결제 중 오류가 났어요.');
+        }
         continue;
       }
       if (p.status != PurchaseStatus.purchased && p.status != PurchaseStatus.restored) continue;
@@ -480,14 +489,23 @@ class PlanCheckout {
             (_) => PortonePaymentScreen(
               count: 1,
               companyName: prefs.getString('companyName') ?? '알바일주',
-              companyPhone: prefs.getString('companyPhone') ?? prefs.getString('userPhone') ?? '',
+              companyPhone: prefs.getString('userPhone') ?? prefs.getString('companyPhone') ?? '',
               amount: p.amount,
               productName: p.isSubscription ? '알바일주 ${p.name} 구독' : '알바일주 바로 공개 이용권',
             ),
       ),
     );
-    if (result is! Map || result['success'] == false || result['imp_uid'] == null) {
-      return CheckoutResult.cancel;
+    if (result is! Map) {
+      _outcome = 'auth_interrupted';
+      _failTitle = '결제창이 닫혔어요';
+      _failMessage = '결제 결과를 확인하지 못했어요. 다시 결제하기 전에 승인 내역을 확인해 주세요.';
+      return CheckoutResult.fail;
+    }
+    if (result['success'] != true || result['imp_uid'] == null) {
+      _outcome = result['reason'] as String? ?? 'missing_receipt';
+      if (_outcome == 'user_cancel') return CheckoutResult.cancel;
+      _failMessage = result['error_msg'] as String?;
+      return CheckoutResult.fail;
     }
     final impUid = result['imp_uid'].toString();
     final path = p.isSubscription ? '/api/subscription/activate' : '/api/pass/verify';
@@ -509,12 +527,13 @@ class PlanCheckout {
         _failMessage = e.message;
         return CheckoutResult.fail;
       }
-      if (e.notPaidYet) {
+      if (e.notPaidYet || !e.permanent) {
         // 아직 paid가 아니다 — 기억해 두고 시트·'내 이용권·구독'을 열 때 다시 확인. 공고는 유료로 올리지 않는다
         await _savePending(body, path, p.id);
         return CheckoutResult.pending;
       }
-      _failMessage = '결제는 됐는데 지급하지 못했어요. 고객센터로 알려 주시면 바로 확인할게요.\n($e)';
+      _failMessage = e.message;
+      _outcome = 'verification_rejected';
       return CheckoutResult.fail;
     } catch (_) {
       // 결제는 끝났는데 검증 요청이 닿지 않았다(네트워크) — 같은 방법으로 나중에 다시 확인
@@ -542,6 +561,13 @@ class PlanCheckout {
     if (res.statusCode == 200 && data['conflict'] != null) {
       throw _VerifyFailure(msg, permanent: true, conflict: true);
     }
+    if (data['status'] == 'failed' || data['status'] == 'cancelled') {
+      throw _VerifyFailure('승인이 완료되지 않았어요. 카드사 승인 내역을 확인해 주세요.', permanent: true);
+    }
+    if ((path == '/api/pass/verify' || path == '/api/subscription/activate') &&
+        (res.statusCode == 409 || (res.statusCode == 402 && data['code'] != null))) {
+      throw _VerifyFailure(msg, permanent: true);
+    }
     // 이용권: 200 {message, status} = PortOne 아직 paid 아님. 구독: 402 = 결제 확인 실패(늦은 결제일 수 있다)
     final notPaid =
         (path == '/api/pass/verify' && res.statusCode == 200 && data['ok'] != true) ||
@@ -558,4 +584,30 @@ bool isExplicitVerifySuccess(String path, Map data) {
       data['ok'] == null &&
       data['conflict'] == null &&
       data['alreadyProcessed'] is bool;
+}
+
+/// 목록에 만들어졌지만 스크롤 아래에 가려진 상품은 조회로 세지 않는다.
+class SubscriptionExposure extends StatefulWidget {
+  const SubscriptionExposure({super.key, required this.onView, required this.child});
+  final VoidCallback onView;
+  final Widget child;
+
+  @override
+  State<SubscriptionExposure> createState() => _SubscriptionExposureState();
+}
+
+class _SubscriptionExposureState extends State<SubscriptionExposure> {
+  final _id = UniqueKey();
+  bool _seen = false;
+
+  @override
+  Widget build(BuildContext context) => VisibilityDetector(
+    key: _id,
+    onVisibilityChanged: (info) {
+      if (!mounted || _seen || info.visibleFraction < 0.5 || ModalRoute.of(context)?.isCurrent != true) return;
+      _seen = true;
+      widget.onView();
+    },
+    child: widget.child,
+  );
 }

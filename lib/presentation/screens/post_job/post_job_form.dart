@@ -187,7 +187,8 @@ class _PostJobFormState extends State<PostJobForm>
   bool _phoneTouched = false; // 한 번 열렸거나 직접 껐으면 시트를 다시 열어도 다시 켜지 않는다
   Map<String, dynamic>? _phoneInterview; // AI 전화 면접(12-15) — 게시 시트에서 켜면 {call, extraQuestion}
   final List<File> _images = [];
-  List<String> _imageUrls = [], _deleteImageUrls = [];
+  List<String> _imageUrls = [];
+  final List<String> _deleteImageUrls = [];
 
   final _payCtrl = TextEditingController();
   final _titleCtrl = TextEditingController();
@@ -3946,7 +3947,7 @@ class _PostJobFormState extends State<PostJobForm>
                   _descCtrl.text = text;
                   _isAIGenerating = false;
                 });
-                Navigator.pop(ctx);
+                if (ctx.mounted) Navigator.pop(ctx);
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                     content: Text(
@@ -4796,19 +4797,35 @@ class _PublishSheetState extends State<_PublishSheet> {
         final many = _many, fast = _fast;
         options.add(instant);
         if (many != null) {
-          options.add(option(
-            value: 'sub_many',
-            title: many.name,
-            price: '월 ${_checkout.priceLabel(many)}',
-            lines: const ['무료 게시 횟수 제한 없음 · 12시간 뒤 공개'],
+          options.add(SubscriptionExposure(
+            key: const ValueKey('many'),
+            onView: () => widget.track('subscription_offer_view', {
+              'plan': 'many', 'source': 'publish_sheet', 'state': _state,
+              'phone_offer': many.phoneTerms != null,
+            }),
+            child: option(
+              value: 'sub_many',
+              title: many.name,
+              price: '월 ${_checkout.priceLabel(many)}',
+              lines: [
+                '12시간 뒤 공개 · 게시 횟수 제한 없음',
+                if (many.phoneTerms != null) many.phoneTerms!,
+              ],
+            ),
           ));
         }
         if (fast != null) {
-          options.add(option(
-            value: 'sub_fast',
-            title: fast.name,
-            price: '월 ${_checkout.priceLabel(fast)}',
-            lines: ['바로 공개 횟수 제한 없음', if (s.fastCompareLine != null) s.fastCompareLine!],
+          options.add(SubscriptionExposure(
+            key: const ValueKey('fast'),
+            onView: () => widget.track('subscription_offer_view', {
+              'plan': 'fast', 'source': 'publish_sheet', 'state': _state,
+            }),
+            child: option(
+              value: 'sub_fast',
+              title: fast.name,
+              price: '월 ${_checkout.priceLabel(fast)}',
+              lines: ['바로 공개 횟수 제한 없음', if (s.fastCompareLine != null) s.fastCompareLine!],
+            ),
           ));
         }
       }
@@ -4900,15 +4917,22 @@ class _PublishSheetState extends State<_PublishSheet> {
                     )
                   else ...[
                     ...options,
-                    if (!exhausted && !_hasSubscription)
-                      AppRow(
-                        title: '자주 올리시면 구독이 나아요 · 월 9,900원부터',
-                        trailing: Text('보기', style: AppTextStyles.body2),
-                        chevron: true,
-                        onTap: () async {
-                          await Navigator.pushNamed(context, '/subscribe', arguments: 'post_job_publish');
-                          if (mounted) _loadCounts();
-                        },
+                    if (!exhausted && !_hasSubscription && _many != null)
+                      SubscriptionExposure(
+                        onView: () => widget.track('subscription_offer_view', {
+                          'plan': 'many', 'source': 'post_job_publish', 'state': _state,
+                          'phone_offer': _many?.phoneTerms != null,
+                        }),
+                        child: AppRow(
+                          title: '구독 혜택 보기 · 월 ${_checkout.priceLabel(_many!)}',
+                          subtitle: _many!.phoneTerms ?? '12시간 뒤 공개 · 게시 횟수 제한 없음',
+                          chevron: true,
+                          onTap: () async {
+                            widget.track('subscription_offer_tap', {'source': 'post_job_publish'});
+                            await Navigator.pushNamed(context, '/subscribe', arguments: 'post_job_publish');
+                            if (mounted) _loadCounts();
+                          },
+                        ),
                       ),
                     if (exhausted && _hasSubscription && _many == null && _fast == null)
                       const Padding(

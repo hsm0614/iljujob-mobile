@@ -43,42 +43,38 @@ class _PortonePaymentScreenState extends State<PortonePaymentScreen> {
   void initState() {
     super.initState();
 
-    merchantUid = widget.merchantUid ?? 'order_${DateTime.now().millisecondsSinceEpoch}';
+    merchantUid =
+        widget.merchantUid ?? 'order_${DateTime.now().millisecondsSinceEpoch}';
 
     // ✅ 핵심: amount가 있으면 그걸로 결제 (쿠폰 할인 반영)
     price = widget.amount ?? getPriceForCount(widget.count);
 
     platform.setMethodCallHandler((call) async {
-      if (call.method == 'onDeepLink' && !_hasHandled) {
-        final uri = Uri.tryParse(call.arguments);
-        if (uri == null) return;
-
-        final impUid = uri.queryParameters['imp_uid'];
-        final merchantUidFromLink = uri.queryParameters['merchant_uid'];
-
-        _hasHandled = true; // ✅ 중복 방지
-
-        if (impUid != null && merchantUidFromLink != null) {
-          debugPrint('📥 [딥링크] Android 복귀 감지 → imp_uid: $impUid');
-          Navigator.pop(context, {
-            'success': true,
-            'imp_uid': impUid,
-            'merchant_uid': merchantUidFromLink,
-            // ✅ 추가: 서버 검증용 참고값
-            'amount': price,
-            'couponCode': widget.couponCode,
-          });
-        } else {
-          debugPrint('❌ [딥링크] 결제 정보 누락');
-          Navigator.pop(context, {
-            'success': false,
-            'error_msg': '딥링크로부터 결제 정보 수신 실패',
-            'amount': price,
-            'couponCode': widget.couponCode,
-          });
-        }
-      }
+      if (call.method != 'onDeepLink' || call.arguments is! String) return;
+      final uri = Uri.tryParse(call.arguments as String);
+      if (uri?.scheme != 'albailju') return;
+      _complete(uri!.queryParameters, fromLink: true);
     });
+  }
+
+  void _complete(Map<String, String> data, {bool fromLink = false}) {
+    if (!mounted || _hasHandled || ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+    final result = paymentReturn(data, merchantUid, fromLink: fromLink);
+    if (result == null) return;
+    _hasHandled = true;
+    Navigator.pop(context, {
+      ...result,
+      'amount': price,
+      'couponCode': widget.couponCode,
+    });
+  }
+
+  @override
+  void dispose() {
+    platform.setMethodCallHandler(null);
+    super.dispose();
   }
 
   @override
@@ -100,44 +96,7 @@ class _PortonePaymentScreenState extends State<PortonePaymentScreen> {
             buyerTel: widget.companyPhone,
             appScheme: 'albailju',
           ),
-          callback: (Map<String, String> result) {
-            debugPrint('📦 [callback] 결제 결과 수신됨: $result');
-
-            if (_hasHandled) {
-              debugPrint('🚫 [callback] 이미 처리된 상태 → 무시');
-              return;
-            }
-
-            final impUid = result['imp_uid'];
-            final merchantUidFromCb = result['merchant_uid'];
-
-            final impSuccessStr = result['imp_success'];
-            final success = impSuccessStr == 'true';
-
-            _hasHandled = true; // ✅ 중복 방지
-
-            if (success && impUid != null && merchantUidFromCb != null) {
-              debugPrint('✅ [callback] 결제 성공 → imp_uid: $impUid');
-              Navigator.pop(context, {
-                'success': true,
-                'imp_uid': impUid,
-                'merchant_uid': merchantUidFromCb,
-                // ✅ 추가: 서버 검증용 참고값
-                'amount': price,
-                'couponCode': widget.couponCode,
-              });
-            } else {
-              debugPrint(
-                '❌ [callback] 결제 실패 → imp_uid: $impUid / merchant_uid: $merchantUidFromCb',
-              );
-              Navigator.pop(context, {
-                'success': false,
-                'error_msg': result['error_msg'] ?? '결제 실패',
-                'amount': price,
-                'couponCode': widget.couponCode,
-              });
-            }
-          },
+          callback: (data) => _complete(data),
         ),
       ),
     );
@@ -149,4 +108,47 @@ class _PortonePaymentScreenState extends State<PortonePaymentScreen> {
     }
     return 0;
   }
+}
+
+/// null은 결제창을 유지한다. success는 검증 요청 가능 여부이며 지급은 서버가 결정한다.
+Map<String, dynamic>? paymentReturn(
+  Map<String, String> data,
+  String order, {
+  bool fromLink = false,
+}) {
+  final merchant = data['merchant_uid']?.trim();
+  if (fromLink && merchant != order) return null;
+  if (merchant != null && merchant.isNotEmpty && merchant != order) return null;
+  final uid = data['imp_uid']?.trim();
+  final error = data['error_msg']?.trim() ?? '';
+  final flags = [
+    data['imp_success'],
+    data['success'],
+  ].whereType<String>().map((v) => v.toLowerCase());
+  if (flags.contains('false') ||
+      error.isNotEmpty ||
+      (data['error_code'] ?? '').isNotEmpty) {
+    final cancelled = RegExp(
+      r'사용자.{0,12}취소|고객.{0,12}취소|user.{0,12}cancel|cancelled by user',
+      caseSensitive: false,
+    ).hasMatch(error);
+    return {
+      'success': false,
+      'reason': cancelled ? 'user_cancel' : 'gateway_failure',
+      'error_msg':
+          cancelled ? '결제를 취소했어요.' : '결제를 마치지 못했어요. 카드사 승인 내역을 확인해 주세요.',
+    };
+  }
+  if (merchant != order ||
+      uid == null ||
+      !uid.startsWith('imp_') ||
+      uid.length <= 4) {
+    if (fromLink) return null;
+    return {
+      'success': false,
+      'reason': 'missing_receipt',
+      'error_msg': '결제 결과를 받지 못했어요. 다시 결제하기 전에 카드 승인 내역을 확인해 주세요.',
+    };
+  }
+  return {'success': true, 'imp_uid': uid, 'merchant_uid': order};
 }
