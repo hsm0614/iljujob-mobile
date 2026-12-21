@@ -3102,7 +3102,7 @@ class _PostJobFormState extends State<PostJobForm>
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         AppSegment<bool>(
-          items: const [(true, '하루·며칠'), (false, '한 달 넘게')],
+          items: const [(true, '하루'), (false, '한 달 넘게')],
           value: _isShortTerm,
           onChanged: (short) {
             if (short == _isShortTerm) return;
