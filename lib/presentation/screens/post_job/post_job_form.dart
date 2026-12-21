@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:iljujob/presentation/screens/client_screen/instant_pass_flow.dart' show kPassRefundLine, runInstantPass;
 import 'package:flutter/services.dart';
@@ -719,6 +720,18 @@ class _PostJobFormState extends State<PostJobForm>
         e.day,
       ).difference(DateTime(s.year, s.month, s.day)).inDays +
       1;
+  /// 월급 최저 — 요일·시간을 골랐으면 그만큼(주 소정 + 주휴) × 365/7/12, 모르면 209시간(주 40시간).
+  /// 서버 lib/laborContract.js unitHours와 같은 셈. 주 1일 4시간을 고른 사장님이 209시간 기준(215만 원)에 막혔다(12-21 퍼널 점검)
+  int _minMonthlyPay() {
+    final mins = _workMins();
+    if (_isShortTerm || _longTermMode != '요일 지정' || _weekdays.isEmpty || mins == 0) {
+      return minWagePerHour * 209;
+    }
+    final weekH = _weekdays.length * mins / 60.0;
+    final monthH = ((weekH + (weekH >= 15 ? math.min(8.0, weekH / 5) : 0)) * 365 / 7 / 12).round();
+    return minWagePerHour * monthH;
+  }
+
   void _validatePay() {
     if (isNegotiablePayType(_payType)) {
       setState(() => _payWarning = null);
@@ -743,7 +756,7 @@ class _PostJobFormState extends State<PostJobForm>
 
     // ── 월급: 209시간 기준 최저 월급여 검증
     if (_payType == '월급') {
-      final int minMonthly = minWagePerHour * 209;
+      final int minMonthly = _minMonthlyPay();
       setState(
         () =>
             _payWarning =
@@ -3431,7 +3444,7 @@ class _PostJobFormState extends State<PostJobForm>
                   _hourlyFromDaily != null
                       ? '시급으로 ${fmt.format(_hourlyFromDaily)}원'
                       : _payType == '월급'
-                      ? '월급은 최저 2,156,880원 이상 (209시간 기준)'
+                      ? '월급은 최저 ${fmt.format(_minMonthlyPay())}원 이상${_minMonthlyPay() == minWagePerHour * 209 ? ' (주 40시간 기준)' : ' (고른 요일·시간 기준)'}'
                       : null,
               helperStyle: AppTextStyles.body2,
               contentPadding: const EdgeInsets.symmetric(vertical: 14),
