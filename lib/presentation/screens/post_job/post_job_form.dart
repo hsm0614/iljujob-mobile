@@ -195,6 +195,8 @@ class _PostJobFormState extends State<PostJobForm>
   final _externalApplyUrlCtrl = TextEditingController();
 
   String companyName = '', managerName = '', managerPhone = '';
+  int? _profileOwner;
+  String? _postingCompany;
   DateTime? publishAt;
   bool _isAIGenerating = false, _isSubmitting = false;
   bool _suspLoaded = false;
@@ -672,6 +674,7 @@ class _PostJobFormState extends State<PostJobForm>
       if (!mounted) return;
       setState(() {
         companyName = d['company_name'] ?? '';
+        if (d.containsKey('company_name')) _profileOwner = clientId;
         managerName = d['manager_name'] ?? '';
         managerPhone = d['manager_phone'] ?? d['phone'] ?? '';
       });
@@ -914,7 +917,12 @@ class _PostJobFormState extends State<PostJobForm>
 
       final result = await JobService.postJobWithImages(
         payUnitConfirmed: payUnitConfirmed,
-        extraFields: {...postCheckFields, ...confirms},
+        extraFields: {
+          ...postCheckFields,
+          if (clientId == _profileOwner && _postingCompany != null)
+            'company_name': _postingCompany!,
+          ...confirms,
+        },
         title: _title.trim(),
         category: _category,
         categoryMajor: majorOfCategory(_category),
@@ -1503,6 +1511,26 @@ class _PostJobFormState extends State<PostJobForm>
   }
 
   Future<void> _showPublishSheetInner({bool freeLimitHit = false, String? choice}) async {
+    final endKst = !_isShortTerm || _startDate == null
+        ? null
+        : shiftEndKst(
+          startDay: _startDate!,
+          endDay: _endDate,
+          startMinute: _startTime == null ? 0 : _toMin(_startTime!),
+          endMinute: _endTime == null ? 0 : _toMin(_endTime!),
+          negotiable: _timeNegotiable,
+        );
+    if (endKst != null && !kstNow().isBefore(endKst)) {
+      _showError('이미 끝난 근무예요. 날짜와 시간을 다시 선택해 주세요.');
+      await _goToStep(3);
+      return;
+    }
+    // 프로필에서 빈 이름을 확인한 경우 결제 전에 묻고, 저장은 등록 요청과 함께 한다.
+    if (_profileOwner != null && companyName.trim().isEmpty && _postingCompany == null) {
+      final input = await askPostCheck(context, 'COMPANY_NAME_REQUIRED', null, beforePublish: true);
+      if (!mounted || input == null) return;
+      _postingCompany = input['company_name'];
+    }
     _trackPost('job_post_publish_options_view');
     // 12-15 대표 'AI는 켜 둔 채로': '안 쓸래요'라고 한 사장님만 빼고 응대를 켜 둔 채로 연다(30일 공고 125개 중 3개만 켬).
     // 아직 동의 전이면 올릴 때 한 번 묻는다(_submit)
@@ -1539,6 +1567,11 @@ class _PostJobFormState extends State<PostJobForm>
                         _timeNegotiable ? 0 : (_startTime?.hour ?? 0), _timeNegotiable ? 0 : (_startTime?.minute ?? 0))
                     : null,
             workLabel: workLabel,
+            workEndKst: endKst,
+            onEditSchedule: () {
+              Navigator.pop(ctx);
+              _goToStep(3);
+            },
             forceFreeExhausted: freeLimitHit,
             fetchPassCounts: _fetchPassCounts,
             track: (e, p) => _trackPost(e, properties: p),
@@ -4304,6 +4337,8 @@ class _PublishSheet extends StatefulWidget {
   final Widget? phoneInterviewCard;
   /// 근무 시작(KST 벽시계). 무료 공개가 이보다 늦으면 미리 알려준다. 장기 공고는 null
   final DateTime? workStartKst;
+  final DateTime? workEndKst;
+  final VoidCallback onEditSchedule;
   /// 제목 아래 근무 한 줄('12월 6일 (토) 10:00 근무')
   final String? workLabel;
   /// 서버가 FREE_LIMIT_REACHED로 막아 다시 연 경우 — 조회값과 상관없이 2a/2b로
@@ -4317,6 +4352,8 @@ class _PublishSheet extends StatefulWidget {
     this.aiReplyCard,
     this.phoneInterviewCard,
     this.workStartKst,
+    required this.workEndKst,
+    required this.onEditSchedule,
     this.workLabel,
     this.forceFreeExhausted = false,
     required this.fetchPassCounts,
@@ -4498,22 +4535,29 @@ class _PublishSheetState extends State<_PublishSheet> {
           DateTime(_scheduledDate!.year, _scheduledDate!.month, _scheduledDate!.day, _scheduledTime!.hour, _scheduledTime!.minute)
               .isAfter(DateTime.now()));
 
+  DateTime? get _reservedAt {
+    if (!_isScheduled || _scheduledDate == null || _scheduledTime == null) return null;
+    return DateTime(
+      _scheduledDate!.year, _scheduledDate!.month, _scheduledDate!.day,
+      _scheduledTime!.hour, _scheduledTime!.minute,
+    );
+  }
+
+  String? get _timingError {
+    final canReserve = (_choice == 'instant' && _paidOk) || _choice == 'instant_7d';
+    return publishTimingError(
+      nowKst: kstNow(),
+      endKst: widget.workEndKst,
+      choice: _choice,
+      scheduledKst: canReserve ? _reservedAt?.toUtc().add(const Duration(hours: 9)) : null,
+    );
+  }
+
   // 예약 시각을 로컬 DateTime으로 명시적 생성
   //         → _submit()에서 .toUtc()로 변환되므로 여기선 로컬로 넘겨야 함
   void _exec(String passType) {
-    DateTime? at;
-    if (_isScheduled && _scheduledDate != null && _scheduledTime != null) {
-      at = DateTime(
-        _scheduledDate!.year,
-        _scheduledDate!.month,
-        _scheduledDate!.day,
-        _scheduledTime!.hour,
-        _scheduledTime!.minute,
-      );
-      assert(!at.isUtc, '예약 시각은 로컬 DateTime이어야 합니다');
-    }
     _acted = true;
-    widget.onPaidSubmit(at, passType);
+    widget.onPaidSubmit(_reservedAt, passType);
   }
 
   /// 시트 안에서 결제 → 지급 확인 뒤 [then]으로 바로 올린다. 취소·실패면 시트에 그대로 남아 다른 방법을 고를 수 있다.
@@ -4558,6 +4602,10 @@ class _PublishSheetState extends State<_PublishSheet> {
       return (label: '올리기', note: null, onTap: null, loading: true);
     }
     if (_paying) return (label: '결제 중', note: null, onTap: null, loading: true);
+    final timingError = _timingError;
+    if (timingError != null) {
+      return (label: '근무 일정 수정하기', note: timingError, onTap: widget.onEditSchedule, loading: false);
+    }
     if (_passCountFailed && (_choice == 'instant' || _choice == 'instant_7d' || _choice == 'urgent')) {
       return (label: '다시 확인하기', note: '가진 이용권을 확인하지 못했어요', onTap: _loadCounts, loading: false);
     }
@@ -4628,6 +4676,7 @@ class _PublishSheetState extends State<_PublishSheet> {
     final now = kstNow();
     final s = _summary;
     final cta = _cta;
+    final blockedByTiming = _timingError != null;
     final exhausted = _freeExhausted;
 
     Widget option({
@@ -4933,7 +4982,14 @@ class _PublishSheetState extends State<_PublishSheet> {
                   label: cta.label,
                   height: 54,
                   loading: cta.loading,
-                  onPressed: cta.onTap,
+                  onPressed: cta.onTap == null ? null : () {
+                    // 시트를 열어 둔 동안 종료 시각을 넘겼다면 결제 대신 안내를 갱신한다.
+                    if (blockedByTiming != (_timingError != null)) {
+                      setState(() {});
+                      return;
+                    }
+                    _cta.onTap?.call();
+                  },
                 ),
               ],
             ),

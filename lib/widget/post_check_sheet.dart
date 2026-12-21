@@ -10,7 +10,7 @@ bool isPostCheckCode(Object? code) =>
 
 /// 다시 보낼 때 덧붙일 칸을 돌려준다. null이면 사장님이 고치러 간 것(아무것도 안 보냄).
 /// 업체명은 '그대로 올리기'가 없다 — 적어야 올라간다.
-Future<Map<String, String>?> askPostCheck(BuildContext context, String code, String? message) async {
+Future<Map<String, String>?> askPostCheck(BuildContext context, String code, String? message, {bool beforePublish = false}) async {
   if (code == 'COMPANY_NAME_REQUIRED') {
     // ponytail: 시트가 닫히는 중에도 쓰여서 dispose 안 함 — 한 번 쓰고 버리는 작은 컨트롤러
     final ctrl = TextEditingController();
@@ -19,7 +19,7 @@ Future<Map<String, String>?> askPostCheck(BuildContext context, String code, Str
       title: '가게 이름을 알려 주세요',
       message: message ?? '알바생은 가게 이름을 보고 지원해요. 한 번 적으면 다음 공고부터 그대로 써요.',
       cancelLabel: '취소',
-      confirmLabel: '저장하고 올리기',
+      confirmLabel: beforePublish ? '게시 방법 고르기' : '저장하고 올리기',
       child: TextField(
         controller: ctrl,
         autofocus: true,

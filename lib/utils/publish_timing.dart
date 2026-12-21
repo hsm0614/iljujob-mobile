@@ -9,6 +9,41 @@ DateTime kstNow() => DateTime.now().toUtc().add(const Duration(hours: 9));
 DateTime freePublishAt(DateTime nowKst) =>
     nowKst.add(const Duration(hours: 12));
 
+/// 단기 공고의 마지막 근무 시각. 서버 jobPostPolicy와 같은 KST 벽시계.
+DateTime shiftEndKst({
+  required DateTime startDay,
+  DateTime? endDay,
+  required int startMinute,
+  required int endMinute,
+  required bool negotiable,
+}) {
+  final last = endDay ?? startDay;
+  final day = DateTime.utc(last.year, last.month, last.day);
+  if (negotiable) return day.add(const Duration(hours: 23, minutes: 59));
+  final sameDay =
+      day == DateTime.utc(startDay.year, startDay.month, startDay.day);
+  final overnight = sameDay && endMinute <= startMinute;
+  return day.add(Duration(days: overnight ? 1 : 0, minutes: endMinute));
+}
+
+String? publishTimingError({
+  required DateTime nowKst,
+  required DateTime? endKst,
+  required String? choice,
+  DateTime? scheduledKst,
+}) {
+  if (endKst == null || choice == null) return null;
+  if (!nowKst.isBefore(endKst)) return '이미 끝난 근무예요. 날짜와 시간을 다시 선택해 주세요.';
+  if (choice == 'free' || choice == 'sub_many') {
+    if (!freePublishAt(nowKst).isBefore(endKst)) {
+      return '12시간 뒤에는 근무가 끝나요. 일정을 바꾸거나 바로 공개를 선택해 주세요.';
+    }
+  } else if (scheduledKst != null && !scheduledKst.isBefore(endKst)) {
+    return '근무가 끝나기 전으로 공개 예약 시간을 바꿔 주세요.';
+  }
+  return null;
+}
+
 /// 공개 시각 이후 첫 오전 9시. 무료 공고의 첫 알림.
 DateTime freeFirstPushAt(DateTime publishKst) {
   final nine = DateTime.utc(
