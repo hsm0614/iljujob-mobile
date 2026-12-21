@@ -111,6 +111,24 @@ class ScreenAnalyticsService {
       // (GA4 쪽은 위에서 이미 토큰 없이 전송되므로 영향 없음)
       if (token.isEmpty) {
         await _enqueue(eventName, params, eventId, attemptId, occurredAt);
+        // 끝내 가입 안 하는 둘러보기 손님은 큐가 영영 안 올라간다(12-21 마케팅: guest_browse_tap 서버 0건).
+        // 손님 화면 기록에 'evt:이름'으로 바로 남긴다 — install_id로 나중 가입(app_installs)과 이어진다
+        final installId = await InstallTracker.existingId();
+        if (installId != null) {
+          // 실패해도 위 큐에 이미 담겼다 — 바깥 catch로 가서 두 번 담기지 않게 여기서 삼킨다
+          await http
+              .post(
+                Uri.parse('$baseUrl/api/tracking/guest-screen'),
+                headers: {'Content-Type': 'application/json'},
+                body: jsonEncode({
+                  'screen_name': 'evt:$eventName'.length > 64 ? 'evt:$eventName'.substring(0, 64) : 'evt:$eventName',
+                  'install_id': installId,
+                  'platform': _platform,
+                }),
+              )
+              .timeout(const Duration(seconds: 3))
+              .catchError((_) => http.Response('', 599));
+        }
         return;
       }
 
