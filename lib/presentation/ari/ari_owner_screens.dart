@@ -12,6 +12,8 @@ import '../../widget/app_toss.dart';
 import '../../widget/app_ui.dart';
 import '../../widget/picker_sheets.dart';
 import 'ari_assignment_screen.dart';
+import 'arrival_prompt.dart';
+import '../screens/worker_screen/home_screen.dart';
 import 'work_tab_paywall.dart';
 import 'ari_attendance_ui.dart';
 
@@ -158,7 +160,9 @@ class _AriWorkerLineState extends State<AriWorkerLine> {
               )
               .toList();
       // 사장님 확인만 남은 근무보다 내가 답·출근할 근무를 먼저 보여 준다
-      final a = open.where((a) => (a['record'] as Map)['next'] != 'owner').firstOrNull ?? open.firstOrNull;
+      final a = open.where((a) => arrivalPrompt(a) == '출발해요').firstOrNull ??
+          open.where((a) => arrivalPrompt(a) != null).firstOrNull ??
+          open.where((a) => (a['record'] as Map)['next'] != 'owner').firstOrNull ?? open.firstOrNull;
       if (!mounted || generation != _generation) return;
       setState(() {
         _a = a;
@@ -176,22 +180,28 @@ class _AriWorkerLineState extends State<AriWorkerLine> {
     final a = _a;
     if (a == null) return const SizedBox.shrink();
     final r = a['record'] as Map;
+    final arrival = arrivalPrompt(a);
     final pending = a['answer'] == 'pending';
     return _AriLine(
       strip: widget.strip,
-      urgent: pending || r['next'] == 'worker',
+      urgent: arrival != null || pending || r['next'] == 'worker',
       margin: widget.strip ? const EdgeInsets.fromLTRB(12, 8, 12, 8) : const EdgeInsets.fromLTRB(16, 8, 16, 4),
       label: '아리 · ${a['company_name']}',
       title: ariWhen(a['slot'] as Map),
-      body:
+      body: arrival ?? (
           pending
               ? (a['replaces_id'] != null ? '대신 오실 수 있어요? 눌러서 답해 주세요.' : '오실 수 있어요? 눌러서 답해 주세요.')
               : a['answer'] == 'no'
               ? '못 간다고 답했어요.'
               : r['next'] == 'worker'
               ? '사장님이 기록을 고쳤어요. 눌러서 확인해 주세요.'
-              : ariStateLabel[r['state']], // 출퇴근은 채팅 위 [출근 확인] → [퇴근했어요](12-06 대표)
+              : ariStateLabel[r['state']]), // 출퇴근은 채팅 위 [출근 확인] → [퇴근했어요](12-06 대표)
       onTap: () async {
+        if (arrival != null) {
+          await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const HomeScreen(initialTabIndex: 0)));
+          if (mounted) await _load();
+          return;
+        }
         // 공고 근무는 출퇴근이 채팅 한 길 — 홈에서 바로 그 채팅으로(기록 화면을 거치면 한 번 더 눌렀다, 12-06 대표 결정).
         // 답하기·고친 기록 확인은 기록 화면에서 한다
         if (!ariHomeOpensChat(a) || !await openAriWorkChat(context, a)) {

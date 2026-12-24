@@ -18,6 +18,7 @@ import '../../../widget/picker_sheets.dart';
 import '../../widgets/albailju_common.dart';
 import '../ari_assignment_screen.dart';
 import '../ari_guide.dart';
+import '../ari_ask_sheet.dart';
 import '../ari_owner_screens.dart';
 import '../ari_agent_screen.dart';
 import '../work_tab_paywall.dart';
@@ -659,10 +660,19 @@ class _WorkTabState extends State<WorkTab> {
             currentSites = sites;
             final shifts = boardRows(data['attendance']?['shifts']);
             final staffRows = boardRows(data['staff']?['staff']);
+            Widget arrivalButton() => Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                icon: const Icon(Icons.how_to_reg_outlined),
+                label: const Text('오늘·내일 출근 확인과 미응답자 보기'),
+                onPressed: () => showAriAskSheet(context, first: '오늘 내일 출근 확인'),
+              ),
+            );
             if (tab == 0 && staffRows.isEmpty) {
               return ListView(
                 padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
                 children: [
+                  arrivalButton(),
                   const Text('근무 관리를 시작해 볼까요?', style: KitText.cardTitle),
                   const SizedBox(height: 4),
                   const Text(
@@ -741,7 +751,7 @@ class _WorkTabState extends State<WorkTab> {
                               tab == 0 ? 4 : 12,
                               tab == 0 ? 88 : 24,
                             ),
-                            children: sections,
+                            children: [if (tab == 0 || tab == 1) arrivalButton(), ...sections],
                           ),
                         ),
                         if (tab == 0)

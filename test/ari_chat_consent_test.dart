@@ -44,7 +44,7 @@ void main() {
     await t.pump(const Duration(milliseconds: 100));
     expect(find.text('오늘은 뭘 도와드릴까요?'), findsOneWidget);
     expect(find.text('AI'), findsOneWidget); // 챗봇인 걸 알 수 있게(12-08 대표)
-    expect(find.text('어제 퇴근 안 찍은 사람 있어?'), findsOneWidget);
+    expect(find.text('오늘·내일 출근 확인'), findsOneWidget);
     await t.tap(find.byTooltip('시킬 수 있는 일'));
     await t.pumpAndSettle();
     expect(find.byType(BottomSheet), findsNothing);

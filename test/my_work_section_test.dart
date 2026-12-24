@@ -116,6 +116,23 @@ void main() {
     expect(find.textContaining('퇴근 예정'), findsNothing);
   });
 
+  testWidgets('한 현장에 답했어도 다른 현장에는 여전히 답할 수 있다', (t) async {
+    final tomorrow = ymd(today.add(const Duration(days: 1)));
+    await show(t, [
+      assignment(date: tomorrow)
+        ..['confirmation_id'] = 7
+        ..['work_status'] = 'day_before_confirmed',
+      assignment(date: tomorrow)
+        ..['id'] = 2
+        ..['company_name'] = '다른 행사장'
+        ..['confirmation_id'] = 8
+        ..['work_status'] = 'accepted',
+    ]);
+    expect(find.text('갈게요'), findsOneWidget);
+    expect(find.text('못 가요'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
   testWidgets('내일 근무: 답 전엔 할 일에 [갈게요]/[못 가요], 답한 뒤엔 못 가게 됐어요만', (t) async {
     final tomorrow = ymd(today.add(const Duration(days: 1)));
     await show(t, [

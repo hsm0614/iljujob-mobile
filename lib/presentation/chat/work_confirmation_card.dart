@@ -106,7 +106,8 @@ class WorkConfirmationCard extends StatelessWidget {
     if (today && ['accepted', 'scheduled', 'day_before_confirmed'].contains(s)) {
       return ('출발해요', 'day_of_confirmed');
     }
-    if (!today && !isWorkDatePast(confirm.workDate) && ['accepted', 'scheduled'].contains(s)) {
+    if (isWorkDateToday(confirm.workDate, now: DateTime.now().add(const Duration(days: 1))) &&
+        ['accepted', 'scheduled'].contains(s)) {
       return ('갈게요', 'day_before_confirmed');
     }
     return null;
@@ -1079,7 +1080,9 @@ class _ProposeWorkConfirmationSheetState
       _addr.text.trim().isNotEmpty;
 
   // 계약서 붙이기는 서버가 약속 값으로 만든다 — 숨긴 칸(장소·급여)은 보지 않는다. 날짜·시간은 미리보기에 쓴다
-  bool get _canSubmit => _attach
+  bool get _sameTime => _startTime != null && _startTime == _endTime;
+
+  bool get _canSubmit => !_sameTime && (_attach
       ? _date != null && _startTime != null && _endTime != null && _profileLoaded && _profileReady
       : _date != null &&
       _startTime != null &&
@@ -1088,14 +1091,14 @@ class _ProposeWorkConfirmationSheetState
                 ? _scheduleDays.isNotEmpty &&
                       _firstDayMatches &&
                       (_schedulePayType == '협의' || (_wage ?? 0) > 0)
-                : _wageCtrl.text.trim().isNotEmpty);
+                : _wageCtrl.text.trim().isNotEmpty));
 
   // 밤샘 근무(종료 < 시작)는 다음 날 종료로 계산
   double? get _estimatedHours {
-    if (_startTime == null || _endTime == null) return null;
+    if (_startTime == null || _endTime == null || _sameTime) return null;
     var diff = (_endTime!.hour * 60 + _endTime!.minute) -
         (_startTime!.hour * 60 + _startTime!.minute);
-    if (diff <= 0) diff += 24 * 60;
+    if (diff < 0) diff += 24 * 60;
     return diff / 60.0;
   }
 
@@ -1370,6 +1373,14 @@ class _ProposeWorkConfirmationSheetState
                 ),
               ],
             ),
+            if (_sameTime)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  '시작과 종료가 같아요. 시간을 다시 선택해 주세요.',
+                  style: AppTextStyles.body2.copyWith(color: AppColors.textPrimary),
+                ),
+              ),
             const SizedBox(height: 16),
 
             if (_isLong) ...[

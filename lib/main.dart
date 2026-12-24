@@ -640,7 +640,13 @@ bool _openVacancy(NavigatorState? nav, Map<String, dynamic> data) {
     return true;
   }
   final confirmId = int.tryParse('${data['confirmId'] ?? ''}');
-  final recover = type == 'work_d1_no_answer' || type == 'work_no_response_warning' || type == 'vacancy_auto_sent' ||
+  // 미응답은 취소가 아니다. 채팅방이 있으면 일반 채팅 알림 경로를 사용한다.
+  if (type == 'work_d1_no_answer' || type == 'work_no_response_warning') {
+    if (data['chatRoomId'] != null || data['roomId'] != null) return false;
+    nav?.pushNamed('/client_main', arguments: {'initialTabIndex': 1, 'workSubtab': 1});
+    return true;
+  }
+  final recover = type == 'vacancy_auto_sent' ||
       (type == 'work_confirmation_cancelled' && data['vacancy'] == '1');
   if (recover && confirmId != null) {
     nav?.pushNamed('/vacancy-recovery', arguments: confirmId);

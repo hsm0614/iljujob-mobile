@@ -9,6 +9,7 @@ import '../../data/services/ari_service.dart';
 import '../../widget/app_kit.dart';
 import '../../widget/app_ui.dart';
 import 'ari_assignment_screen.dart';
+import 'arrival_prompt.dart';
 import 'ari_attendance_ui.dart';
 import '../contract/contract_change_screen.dart';
 import 'package:geolocator/geolocator.dart';
@@ -215,7 +216,7 @@ class _MyWorkSectionState extends State<MyWorkSection> {
   }
 
 
-  Map<String, dynamic>? get _tomorrow {
+  Iterable<Map<String, dynamic>> get _tomorrow sync* {
     final date = ariYmd(
       DateTime.now().toUtc().add(const Duration(hours: 9, days: 1)),
     );
@@ -223,10 +224,25 @@ class _MyWorkSectionState extends State<MyWorkSection> {
       // [갈게요] 뒤에도 남긴다 — [못 가요]가 사라져 못 가게 돼도 알릴 길이 없었다(12-07 퍼널)
       if (a['status'] == 'active' &&
           a['answer'] != 'no' &&
-          (a['slot'] as Map?)?['work_date'] == date)
-        return a;
+          a['time_mismatch'] != true &&
+          (a['slot'] as Map?)?['work_date'] == date) {
+        yield a;
+      }
     }
-    return null;
+  }
+
+  Future<void> _depart(Map a) async {
+    if (_busy || arrivalPrompt(a) != '출발해요') return;
+    setState(() => _busy = true);
+    try {
+      await WorkConfirmationService.updateStatus((a['confirmation_id'] as num).toInt(), 'day_of_confirmed');
+      if (mounted) showIljuiSnack(context, IljuiMood.fight, '출발을 알렸어요. 도착하면 출근도 기록해 주세요.');
+      if (mounted) await _changed();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _answerTomorrow(Map<String, dynamic> a, bool yes) async {
@@ -467,7 +483,7 @@ class _MyWorkSectionState extends State<MyWorkSection> {
           if (showNow && !widget.calendarOnly) _clockCard(next),
           if (!widget.calendarOnly) ...[
             _todo(all),
-            if (tomorrow != null && _answered(tomorrow)) _tomorrowCard(tomorrow),
+            for (final shift in tomorrow.where(_answered)) _tomorrowCard(shift),
           ],
           if (mixed) ...[
             AppSegment<String>(
@@ -522,8 +538,18 @@ class _MyWorkSectionState extends State<MyWorkSection> {
         }),
       ]));
     }
-    final t = _tomorrow;
-    if (t != null && !_answered(t)) {
+    for (final a in all) {
+      if (a['time_mismatch'] == true && a['status'] == 'active') {
+        items.add(_todoItem(a, '근무 시간을 확인해 주세요', '약속과 근무표가 달라요. 사장님과 먼저 확인해 주세요.', [
+          AppHeadPill('일정 확인', onPressed: () => _open(a)),
+        ]));
+      } else if (arrivalPrompt(a) == '출발해요') {
+        items.add(_todoItem(a, '오늘 출발하셨나요?', '${_span(a['slot'] as Map)} · 도착하면 출근도 기록해 주세요.', [
+          AppHeadPill('출발해요', onPressed: _busy ? null : () => _depart(a)),
+        ]));
+      }
+    }
+    for (final t in _tomorrow.where((row) => !_answered(row))) {
       items.add(
         _todoItem(
           t,
