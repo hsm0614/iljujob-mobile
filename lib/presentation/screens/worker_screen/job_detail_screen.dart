@@ -1,4 +1,5 @@
 import 'package:iljujob/utils/profile_completeness.dart';
+import '../../ari/ari_ask_sheet.dart' show showAriAskSheet;
 import 'dart:convert';
 import 'package:iljujob/presentation/screens/worker_screen/quick_resume_sheet.dart';
 import 'package:flutter/material.dart';
@@ -2074,6 +2075,13 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
             sub: applicantCount > 0 ? '지원 $applicantCount명' : '첫 지원 가능',
             last: true,
           ),
+          // 사장님 본인 공고: 급여·시간을 보는 이 자리에서 아리에게 바로 맡긴다(12-24 #2134 Codex 관문1·2)
+          if (_isOwner && !isClosed) ...[
+            const SizedBox(height: 4),
+            AppTextLink('시급·시간 바꾸기 · 아리가 해 줘요', icon: Icons.edit_outlined,
+                onPressed: () => showAriAskSheet(context,
+                    first: "'${job.title}' 공고(공고 ${job.id}) 시급이나 근무 시간을 바꾸고 싶어")),
+          ],
           if (_replyTimeText() case final t? when !_isOwner) ...[
             const SizedBox(height: 12),
             Container(

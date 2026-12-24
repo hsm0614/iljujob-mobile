@@ -76,7 +76,7 @@ class WorkConfirmationCard extends StatelessWidget {
     final d = DateTime.tryParse(confirm.workDate);
     final day = d == null ? confirm.workDate : '${d.month}/${d.day}';
     await showAriAskSheet(context,
-        first: '${confirm.workerName ?? '이 알바생'}님 $day 근무 계약서 시간을 ${hm(picked.$1)}~${hm(picked.$2)}로 바꿔 줘');
+        first: '${confirm.workerName ?? '이 알바생'}님 $day 근무 계약서 시간을 ${hm(picked.$1)}~${hm(picked.$2)}로 바꿔 줘 (약속 ${confirm.id})');
   }
 
   Future<void> _sign(BuildContext context) async {
