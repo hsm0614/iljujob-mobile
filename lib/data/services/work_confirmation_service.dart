@@ -47,6 +47,8 @@ class WorkConfirmation {
   final String? companyName;
   /// 근로계약서: null(없음) · client_signed(알바생 서명 전) · signed · void
   final String? contractStatus;
+  /// 아리로 보낸 계약서 근무 시간 변경이 알바생 확인을 기다리는 중이면 그 id(12-24 #2122, 서버 contract_change_id)
+  final int? contractChangeId;
   final int? jobPay; // 공고 급여 — 알바생 조건 지킴이가 비교
   final String? jobPayType;
   final String? calendarUrl; // 알바생에게만 — .ics(서명된 링크)
@@ -84,6 +86,7 @@ class WorkConfirmation {
     this.companyName,
     this.proposedAt,
     this.contractStatus,
+    this.contractChangeId,
     this.jobPay,
     this.jobPayType,
     this.calendarUrl,
@@ -135,6 +138,7 @@ class WorkConfirmation {
     companyName: j['company_name']?.toString(),
     proposedAt: _parseUtc(j['proposed_at']),
     contractStatus: j['contract_status']?.toString(),
+    contractChangeId: int.tryParse('${j['contract_change_id'] ?? ''}'),
     jobPay: int.tryParse(
       '${j['job_pay'] ?? ''}'.replaceAll(RegExp(r'[^0-9]'), ''),
     ),

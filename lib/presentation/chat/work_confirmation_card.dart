@@ -13,6 +13,7 @@ import '../../config/app_theme.dart';
 import '../../data/services/work_confirmation_service.dart';
 import '../../data/services/contract_service.dart';
 import '../contract/contract_sheets.dart';
+import '../contract/contract_change_screen.dart';
 import '../ari/ari_assignment_screen.dart';
 import '../../utils/condition_guard.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -361,6 +362,17 @@ class WorkConfirmationCard extends StatelessWidget {
                   onPressed: () => openLaborContract(context, confirm.id),
                 ),
               ),
+              // 아리로 바꾼 근무 시간 — 알바생이 서명해야 바뀐다(그 전엔 지금 계약 그대로)
+              if (confirm.contractChangeId case final changeId?)
+                userType == 'worker'
+                    ? AppTextLink('사장님이 근무 시간을 바꾸자고 해요 · 확인하기',
+                        onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute(builder: (_) => ContractChangeScreen(id: changeId))))
+                    : Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text('바꾼 근무 시간 · 알바생 확인 기다리는 중',
+                            style: AppTextStyles.body2.copyWith(color: AppColors.textSecondary)),
+                      ),
             ],
 
             // 사장님: 확정됐는데 계약서가 없으면 [계약서 보내기] — 제안 시트의 계약서 칸·본인인증을 그대로 쓴다

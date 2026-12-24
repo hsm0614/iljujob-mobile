@@ -87,6 +87,7 @@ import 'package:iljujob/presentation/screens/force_update_screen.dart';
 import 'package:iljujob/presentation/vacancy/vacancy_recovery_screen.dart';
 import 'package:iljujob/presentation/vacancy/vacancy_offers_screen.dart';
 import 'package:iljujob/presentation/ari/ari_assignment_screen.dart';
+import 'package:iljujob/presentation/contract/contract_change_screen.dart';
 import 'package:iljujob/presentation/ari/ari_ask_sheet.dart' show showAriAskSheet;
 import 'package:iljujob/presentation/ari/ari_hiring_screens.dart';
 import 'package:iljujob/presentation/agent/job_rescue_screen.dart';
@@ -580,6 +581,12 @@ int? workerTabForPush(Map<String, dynamic> data) => data['route'] == 'my_work' ?
 /// 결원 복구 푸시 → 화면. 사장님: 취소·미응답 알림 → 대체 후보, 알바생: 제안·마감 → 받은 제안
 bool _openVacancy(NavigatorState? nav, Map<String, dynamic> data) {
   final type = data['type'];
+  // 아리 '말한 대로 바꿔 주기'(12-24 #2122): 사장님이 바꾼 계약서 근무 시간 → 알바생 확인·서명 화면
+  final changeId = int.tryParse('${data['changeId'] ?? ''}');
+  if (data['action'] == 'contract_change' && changeId != null) {
+    nav?.push(MaterialPageRoute(builder: (_) => ContractChangeScreen(id: changeId)));
+    return true;
+  }
   final workerTab = workerTabForPush(data);
   if (workerTab != null) {
     nav?.pushAndRemoveUntil(MaterialPageRoute(builder: (_) => HomeScreen(initialTabIndex: workerTab)), (_) => false);

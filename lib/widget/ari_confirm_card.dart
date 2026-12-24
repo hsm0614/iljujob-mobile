@@ -127,7 +127,7 @@ class _AriConfirmCardState extends State<AriConfirmCard> {
         if (_done)
           _result != null
               ? Text(_result!, style: AppTextStyles.body1)
-              : AppStatusChip(c['action'] == 'phone_interview' ? '요청함' : '보냄')
+              : AppStatusChip(const {'phone_interview': '요청함', 'edit_job': '바꿈', 'change_contract': '보냄 · 알바생 확인 기다림'}[c['action']] ?? '보냄')
         else
           Wrap(
             spacing: 4,

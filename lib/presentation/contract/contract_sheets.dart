@@ -20,7 +20,7 @@ Future<void> openLaborContract(BuildContext context, int confirmId) async {
 }
 
 /// 사장님: 보내기 전 계약서 미리보기(서버가 만든 실제 계약서 화면). 닫고 시트에서 고친다
-Future<void> showContractPreview(BuildContext context, String html) => Navigator.of(context).push(
+Future<void> showContractPreview(BuildContext context, String html, {String closeLabel = '닫고 계속 고치기'}) => Navigator.of(context).push(
       MaterialPageRoute(
         fullscreenDialog: true,
         builder: (ctx) => Scaffold(
@@ -29,7 +29,7 @@ Future<void> showContractPreview(BuildContext context, String html) => Navigator
           bottomNavigationBar: SafeArea(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-              child: AppPrimaryButton(onPressed: () => Navigator.pop(ctx), label: '닫고 계속 고치기'),
+              child: AppPrimaryButton(onPressed: () => Navigator.pop(ctx), label: closeLabel),
             ),
           ),
         ),

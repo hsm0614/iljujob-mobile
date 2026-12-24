@@ -57,6 +57,21 @@ class ContractService {
   static Future<void> sign(int confirmId, {required String identityImpUid}) =>
       _post('$baseUrl/api/contracts/confirm/$confirmId/sign', {'identityImpUid': identityImpUid});
 
+  /// 알바생: 사장님이 아리로 보낸 계약서 근무 시간·날짜 변경(12-24 #2122) — { id, status, lines: [[이름, 값]], html }
+  static Future<Map<String, dynamic>> change(int id) async {
+    final r = await AuthenticatedHttpClient.get(Uri.parse('$baseUrl/api/contracts/changes/$id'));
+    final b = jsonDecode(r.body) as Map<String, dynamic>;
+    if (r.statusCode != 200) throw Exception(b['message'] ?? '바뀐 계약서를 불러오지 못했어요');
+    return ((b['change'] ?? b) as Map).cast<String, dynamic>();
+  }
+
+  /// 바뀐 계약서에 서명(본인인증) — 서명하면 근무 시간도 바뀐다
+  static Future<void> acceptChange(int id, {required String identityImpUid}) =>
+      _post('$baseUrl/api/contracts/changes/$id/accept', {'identityImpUid': identityImpUid});
+
+  /// 안 바꾸기 — 지금 계약 그대로
+  static Future<void> rejectChange(int id) => _post('$baseUrl/api/contracts/changes/$id/reject', {});
+
   static Future<void> _post(String url, Map<String, dynamic> body) async {
     final r = await AuthenticatedHttpClient.postJson(Uri.parse(url), body: body);
     if (r.statusCode == 200 || r.statusCode == 201) return;
