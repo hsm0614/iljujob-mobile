@@ -72,7 +72,7 @@ class _ContractChangeScreenState extends State<ContractChangeScreen> {
     final c = _c;
     final pending = c?['status'] == 'pending';
     final html = '${c?['html'] ?? ''}';
-    final lines = ((c?['lines'] as List?) ?? const []).whereType<List>().where((l) => l.length >= 2);
+    final lines = ((c?['lines'] as List?) ?? const []).whereType<List>().where((l) => l.length >= 2 && l[0] != '알바생'); // 본인 이름 줄은 알바생에게 필요 없다
     return Scaffold(
       appBar: AppBar(title: const Text('바뀐 계약서 확인')),
       body: c == null

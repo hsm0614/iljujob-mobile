@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../config/app_theme.dart';
+import '../../main.dart' show openChatRoomById;
 import '../../data/services/ai_consent.dart';
 import '../../data/services/ari_ask_service.dart';
 import '../../data/services/authenticated_http_client.dart';
@@ -163,6 +164,10 @@ void ariOpenRoute(BuildContext context, String route, Map<String, dynamic> args,
       MaterialPageRoute(builder: (_) => HomeScreen(initialTabIndex: route == 'my_work' ? 0 : 1)),
       (_) => false,
     );
+  } else if (route == 'chat_room') {
+    // 그 지원자 채팅방 — 근무 카드의 [계약서 보내기]·서명이 거기 있다(12-24 #2122 첫 서명 전 계약 변경)
+    final roomId = int.tryParse('${args['roomId'] ?? args['chatRoomId'] ?? ''}');
+    if (roomId != null) openChatRoomById(roomId);
   } else if (route == 'labor_consult') {
     nav.push(MaterialPageRoute(builder: (_) => const LaborConsultScreen()));
   }
