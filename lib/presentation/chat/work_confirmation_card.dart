@@ -15,6 +15,7 @@ import '../../data/services/contract_service.dart';
 import '../contract/contract_sheets.dart';
 import '../contract/contract_change_screen.dart';
 import '../ari/ari_assignment_screen.dart';
+import '../ari/ari_ask_sheet.dart' show showAriAskSheet;
 import '../../utils/condition_guard.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:iljujob/widget/app_ui.dart';
@@ -57,6 +58,26 @@ class WorkConfirmationCard extends StatelessWidget {
       [
         'accepted', 'scheduled', 'day_before_confirmed', 'day_of_confirmed', 'checked_in',
       ].contains(confirm.status);
+
+  // 아리 '말한 대로 바꿔 주기'는 시작 전 단일 근무만(여러 날 묶음은 계약서 화면에서) — 서버 lib/ariChange.js와 같은 선
+  bool get _timeChangeOpen =>
+      confirm.groupId == null &&
+      !isWorkDatePast(confirm.workDate) &&
+      const ['accepted', 'scheduled', 'day_before_confirmed', 'day_of_confirmed'].contains(confirm.status);
+
+  Future<void> _askAriTimeChange(BuildContext context) async {
+    TimeOfDay t(String v, int h) {
+      final p = v.split(':');
+      return TimeOfDay(hour: int.tryParse(p.first) ?? h, minute: p.length > 1 ? int.tryParse(p[1]) ?? 0 : 0);
+    }
+    final picked = await pickTimeRangeSheet(context, start: t(confirm.startTime, 9), end: t(confirm.endTime, 18));
+    if (picked == null || !context.mounted) return;
+    String hm(TimeOfDay x) => '${x.hour.toString().padLeft(2, '0')}:${x.minute.toString().padLeft(2, '0')}';
+    final d = DateTime.tryParse(confirm.workDate);
+    final day = d == null ? confirm.workDate : '${d.month}/${d.day}';
+    await showAriAskSheet(context,
+        first: '${confirm.workerName ?? '이 알바생'}님 $day 근무 계약서 시간을 ${hm(picked.$1)}~${hm(picked.$2)}로 바꿔 줘');
+  }
 
   Future<void> _sign(BuildContext context) async {
     final impUid = await verifyIdentityForSigning(context);
@@ -372,7 +393,10 @@ class WorkConfirmationCard extends StatelessWidget {
                         padding: const EdgeInsets.only(top: 4),
                         child: Text('바꾼 근무 시간 · 알바생 확인 기다리는 중',
                             style: AppTextStyles.body2.copyWith(color: AppColors.textSecondary)),
-                      ),
+                      )
+              // 사장님: 계약 시간을 보는 이 자리에서 바로 바꾸기 → 새 시간 고르면 아리가 전·후 카드를 만든다(12-24 #2134 Codex 관문1·2)
+              else if (userType == 'client' && _timeChangeOpen)
+                AppTextLink('근무 시간 바꾸기', icon: Icons.schedule, onPressed: () => _askAriTimeChange(context)),
             ],
 
             // 사장님: 확정됐는데 계약서가 없으면 [계약서 보내기] — 제안 시트의 계약서 칸·본인인증을 그대로 쓴다

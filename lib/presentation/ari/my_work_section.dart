@@ -10,6 +10,7 @@ import '../../widget/app_kit.dart';
 import '../../widget/app_ui.dart';
 import 'ari_assignment_screen.dart';
 import 'ari_attendance_ui.dart';
+import '../contract/contract_change_screen.dart';
 import 'package:geolocator/geolocator.dart';
 import '../../data/services/attendance_checkin.dart';
 import '../../data/services/work_confirmation_service.dart';
@@ -509,6 +510,17 @@ class _MyWorkSectionState extends State<MyWorkSection> {
           [AppHeadPill(missing ? '퇴근 시간 적기' : '확인하기', onPressed: () => _open(a, missing: missing))],
         ),
       );
+    }
+    // 사장님이 아리로 바꾼 근무 시간 — 서명 전엔 지금 시간 그대로(12-24 #2134, 서버 contract_change_id)
+    for (final a in all) {
+      final changeId = int.tryParse('${a['contract_change_id'] ?? ''}');
+      if (changeId == null) continue;
+      items.add(_todoItem(a, '사장님이 근무 시간을 바꾸자고 해요', '${_long(_date(a))} · 서명 전엔 지금 시간 그대로예요', [
+        AppHeadPill('확인하기', onPressed: () async {
+          await Navigator.of(context).push(MaterialPageRoute(builder: (_) => ContractChangeScreen(id: changeId)));
+          if (mounted) _loadMonth(_month, quiet: true);
+        }),
+      ]));
     }
     final t = _tomorrow;
     if (t != null && !_answered(t)) {
