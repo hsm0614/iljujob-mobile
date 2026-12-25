@@ -1,8 +1,12 @@
 // lib/presentation/screens/applicant_management_screen.dart
+import 'client_home_screen.dart';
+import 'package:iljujob/utils/work_days.dart';
+import 'package:iljujob/data/services/ai_api.dart';
 import 'dart:convert';
 import 'dart:math' show max;
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:iljujob/utils/applicant_contact.dart';
 import 'package:iljujob/widget/app_ui.dart';
 import 'package:iljujob/widget/app_kit.dart';
 import 'package:iljujob/presentation/screens/worker_screen/worker_profile_screen.dart';
@@ -69,6 +73,9 @@ class ApplicantModel {
   /// 최신 근무 약속 상태 (proposed/accepted/…/completed/no_show)
   final String? workStatus;
 
+  /// 날짜별 상태. null이면 서버가 주지 않았다(짐작하지 않는다)
+  final List<WorkDay>? workDays;
+
   /// 'phone' = 공고의 [전화로 지원]으로 들어온 지원(#270)
   final String? applyChannel;
   // AI 응대(유료 공고) — asking·complete·handed_off·capped·failed·declined_minor
@@ -99,6 +106,7 @@ class ApplicantModel {
     this.lastSentAt,
     this.lastSenderType,
     this.workStatus,
+    this.workDays,
     this.applyChannel,
     this.aiStatus,
     this.aiSummary,
@@ -140,6 +148,7 @@ class ApplicantModel {
               : null,
       lastSenderType: j['last_sender_type']?.toString(),
       workStatus: j['work_status']?.toString(),
+      workDays: parseWorkDays(j['work_days']),
       applyChannel: j['apply_channel']?.toString(),
       aiStatus: j['ai_status']?.toString(),
       aiSummary: j['ai_summary']?.toString(),
@@ -175,6 +184,17 @@ class ApplicantModel {
     if (workStatus == 'proposed') return 'proposed';
     return 'pending';
   }
+
+  /// 여러 날을 제안해 일부만 수락한 상태 — 확정된 날과 답을 기다리는 날이 같이 있다
+  bool get partlyConfirmed {
+    if (workDays?.isNotEmpty != true) return stage == 'confirmed' && workStatus == 'proposed';
+    final s = splitWorkDays(workDays);
+    return s.hired.isNotEmpty && s.open.isNotEmpty;
+  }
+
+  /// 그날 확정도 제안도 없는 지원 — 그날 되는지는 아직 모른다(제안으로 묻는다)
+  bool canOfferOn(String day) =>
+      !isCanceled && workDays != null && !workDays!.any((d) => d.date == day && (d.status == 'proposed' || hiredDayStatus.contains(d.status)));
 
   /// 사장님이 답할 차례 — 안 읽은 게 있거나 마지막 말이 알바생
   bool get needsReply =>
@@ -230,6 +250,7 @@ class JobApplicantGroup {
   final String jobTitle;
   final String? locationCity;
   final String? startDate;
+  final String? endDate;
   final String jobStatus;
   final List<ApplicantModel> applicants;
   // 출근 확정 제안 시트 기본값
@@ -249,6 +270,7 @@ class JobApplicantGroup {
     required this.jobTitle,
     this.locationCity,
     this.startDate,
+    this.endDate,
     required this.jobStatus,
     required this.applicants,
     this.location,
@@ -276,7 +298,8 @@ class JobApplicantGroup {
       jobId: j['job_id'] ?? 0,
       jobTitle: j['job_title'] ?? '공고 없음',
       locationCity: j['location_city'],
-      startDate: j['start_date'],
+      startDate: j['start_date']?.toString(),
+      endDate: j['end_date']?.toString(),
       jobStatus: j['job_status'] ?? '',
       applicants: list,
       location: j['location']?.toString(),
@@ -356,13 +379,20 @@ final ariOpenApplicantsJob = ValueNotifier<int?>(null);
 /// 홈 공고 카드 [지원자] → 이 탭을 그 공고만 골라 연다(12-14 리팩: 옛 ApplicantListScreen과 두 벌이던 것 하나로)
 final openApplicantsForJob = ValueNotifier<int?>(null);
 
+/// 홈의 '답장할 사람 보기'·'새 지원' → 이 탭을 그 보기로 연다
+final openApplicantsFilter = ValueNotifier<ApplicantFilter?>(null);
+
+/// 부족한 날('yyyy-MM-dd') → 그 공고에서 그날 제안하지 않은 지원자만
+final openApplicantsForDay = ValueNotifier<String?>(null);
+
 class ApplicantManagementScreen extends StatefulWidget {
   final VoidCallback? onGoWork;
   final ValueChanged<int>? onTurnCount;
   const ApplicantManagementScreen({super.key, this.onGoWork, this.onTurnCount});
 
-  static Future<int> loadTurnCount() async =>
-      _Turns(await _loadApplicants()).mine;
+  /// 홈과 하단 배지도 같은 목록·같은 셈법을 쓴다
+  static Future<List<JobApplicantGroup>> loadGroups() => _loadApplicants();
+  static Future<int> loadTurnCount() async => newApplicationCount(await _loadApplicants());
 
   @override
   State<ApplicantManagementScreen> createState() =>
@@ -382,7 +412,8 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
   int? _selectingJob;
   bool _jobsView = false;
   int? _jobId;
-  final _answered = <_MessageKey>{};
+  ApplicantFilter? _filter;
+  ApplicantFilter? _jobFilter;
   Set<String> _folded = {}; // 접어 둔 답장(SharedPreferences applicant_folded_v1)
 
   Future<void> _loadFolded() async {
@@ -394,11 +425,11 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
   Future<void> _setFolded(_Entry e, bool fold) async {
     final k = _foldKey(e);
     setState(() => fold ? _folded.add(k) : _folded.remove(k));
-    widget.onTurnCount?.call(_Turns(_groups, answered: _answered, folded: _folded).mine);
     final list = _folded.toList();
     final p = await SharedPreferences.getInstance();
     await p.setStringList('applicant_folded_v1', list.length > 300 ? list.sublist(list.length - 300) : list);
   }
+  String? _day; // 부족한 날 하나만 보는 중
   final _proposalTimes = <int, Future<DateTime?>>{};
   int _fetchGeneration = 0;
   final Map<int, String> _visiblePhones = {};
@@ -414,6 +445,10 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
     _fetch();
     ariOpenApplicantsJob.addListener(_openAriFromHome);
     openApplicantsForJob.addListener(_focusJob);
+    // 홈에서 넘어올 때 이 화면은 새로 만들어진다 — 한 번 쓰고 비운다
+    _filter = openApplicantsFilter.value;
+    if (openApplicantsForJob.value != null) _jobFilter = _filter; // 공고를 골라 온 길이면 목록이 온 뒤에도 지킨다
+    openApplicantsFilter.value = null;
     // 아리 시범 가게면 공고별 지원자 카드 길을 연다(아니면 서버가 꺼짐 → 안 보임)
     AriService.today().then((t) {
       if (!mounted || t['enabled'] != true) return;
@@ -452,10 +487,17 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
     // 전체 공고 목록을 아직 읽는 중이면 요청을 남겨 두고, 목록이 오면 다시 부른다
     if (known == null && _ownerJobs == null && !_jobsFailed) return;
     openApplicantsForJob.value = null;
+    final filter = openApplicantsFilter.value ?? _jobFilter;
+    final day = openApplicantsForDay.value;
+    openApplicantsForDay.value = null;
+    openApplicantsFilter.value = null;
+    _jobFilter = null;
     setState(() {
       _jobsView = false;
       if (known != null && !_groups.any((g) => g.jobId == id)) _groups.add(known);
       _jobId = known?.jobId;
+      _day = known == null ? null : day;
+      _filter = filter;
       _currentPage = 1;
     });
   }
@@ -499,10 +541,6 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
           );
         }
         _groups = groups;
-        _answered.retainAll({
-          for (final g in groups)
-            for (final a in g.applicants) _messageKey((a, g)),
-        });
         _proposalTimes.clear();
         // 고른 공고는 지원자가 없어도 위에서 다시 넣었다 — 없을 때만(바로 위 selected가 없던 경우) 푼다
         if (!groups.any((g) => g.jobId == _jobId)) _jobId = null;
@@ -569,8 +607,9 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
   // 행에서 바로 [채용 제안] → 조건 확인 카드. 채팅방이 없으면 서버가 만든다(방 단위로 약속을 묶는다)
   Future<void> _proposeFromRow(
     ApplicantModel applicant,
-    JobApplicantGroup group,
-  ) async {
+    JobApplicantGroup group, {
+    String? day,
+  }) async {
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -594,7 +633,13 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
                   jobLocation: group.location,
                   defaultWage: group.pay, // 시트가 시급으로 바꾼다(일급 ÷ 근무시간)
                   payType: group.payType,
-                  defaultDate: group.startDate,
+                  defaultDate: day ?? group.startDate,
+                  defaultEndDate: day ?? group.endDate,
+                  takenDates: {
+                    for (final d in applicant.workDays ?? const <WorkDay>[])
+                      if (d.status == 'proposed') d.date: '답변 대기' else if (hiredDayStatus.contains(d.status)) d.date: '확정',
+                  },
+                  workerName: applicant.workerName,
                   defaultStartTime: group.startTime,
                   defaultEndTime: group.endTime,
                   weekdays: group.weekdays,
@@ -717,47 +762,20 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
     Navigator.of(context).pushNamedAndRemoveUntil('/onboarding', (_) => false);
   }
 
-  String _formatPhone(String raw) {
-    final digits = raw.replaceAll(RegExp(r'\D'), '');
-    if (digits.length == 11) {
-      return '${digits.substring(0, 3)}-${digits.substring(3, 7)}-${digits.substring(7)}';
-    }
-    if (digits.length == 10) {
-      return '${digits.substring(0, 3)}-${digits.substring(3, 6)}-${digits.substring(6)}';
-    }
-    return raw;
-  }
-
   Future<void> _showApplicantPhone(ApplicantModel applicant) async {
     if (applicant.applicationId <= 0 ||
         _phoneLoading.contains(applicant.applicationId)) {
       return;
     }
 
-    final agreed = await showAppSheet(
-      context,
-      title: '지원자 연락처 보기',
-      message: '채용 연락, 일정 조율, 출근확정, 분쟁 및 노쇼 확인 목적에 한해 이용해 주세요.',
-      cancelLabel: '취소',
-      confirmLabel: '확인하고 보기',
-    );
-    if (agreed != true || !mounted) return;
+    final agreed = await confirmApplicantPhone(context, applicant.workerName);
+    if (!agreed || !mounted) return;
 
     setState(() => _phoneLoading.add(applicant.applicationId));
     try {
-      final res = await AuthenticatedHttpClient.get(
-        Uri.parse('$baseUrl/api/applicants/contact/${applicant.applicationId}'),
-      ).timeout(const Duration(seconds: 10));
+      final phone = await fetchApplicantPhone(applicant.applicationId);
       if (!mounted) return;
-      final body = jsonDecode(res.body) as Map<String, dynamic>;
-      if (res.statusCode != 200) {
-        throw Exception(body['message']?.toString() ?? '연락처 조회 실패');
-      }
-      final phone = body['worker_phone']?.toString() ?? '';
-      if (phone.isEmpty) throw Exception('등록된 연락처가 없어요.');
-      setState(() {
-        _visiblePhones[applicant.applicationId] = _formatPhone(phone);
-      });
+      setState(() => _visiblePhones[applicant.applicationId] = phone);
     } on AuthSessionExpiredException {
       _redirectToOnboarding();
     } catch (e) {
@@ -902,7 +920,7 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
     final selecting = _selectingJob != null;
     final selectedCount = selecting ? _selectedSet(_selectingJob!).length : 0;
     return Scaffold(
-      backgroundColor: AppColors.bgPage,
+      backgroundColor: _jobsView ? AppColors.bgPage : AppColors.bgCard,
       appBar: AlbailjuAppBar(
         title: '지원자', // 채팅·마이와 같은 탭 제목(12-07 대표)
         brand: true,
@@ -910,41 +928,14 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
           if (!_jobsView)
             Padding(
               padding: const EdgeInsets.only(right: 12),
-              child: TextButton(
-                style: TextButton.styleFrom(
-                  foregroundColor:
-                      _jobId == null
-                          ? AppColors.textPrimary
-                          : AppColors.primaryDark,
-                  backgroundColor:
-                      _jobId == null
-                          ? AppColors.bgCard
-                          : AppColors.primaryLight,
-                  side: const BorderSide(color: AppColors.border),
-                  shape: const StadiumBorder(),
-                  // 근무 칸 알약과 같은 36(기본 48이라 탭 제목보다 컸다, 12-08)
-                  minimumSize: const Size(0, 36),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  padding: const EdgeInsets.fromLTRB(14, 0, 8, 0),
-                  textStyle: AppTextStyles.body2.copyWith(fontWeight: FontWeight.w600),
-                ),
-                onPressed: _loading ? null : _pickJob,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxWidth: MediaQuery.sizeOf(context).width * .42,
-                      ),
-                      child: Text(
-                        _selectedJob?.jobTitle ?? '모든 공고',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    const Icon(Icons.arrow_drop_down),
-                  ],
-                ),
+              child: AppTextLink(
+                '내 공고',
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (ctx) => ClientHomeScreen(api: AiApi(baseUrl), listOnly: true, onOpenApplicants: () => Navigator.pop(ctx)),
+                  ),
+                ).then((_) => _fetch()),
               ),
             ),
         ],
@@ -966,7 +957,7 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
                         padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
                         children: [
                           AppTextLink(
-                            '사람별로 보기',
+                            '지원자 모아 보기',
                             onPressed:
                                 () => setState(() {
                                   _jobsView = false;
@@ -1011,7 +1002,7 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
       _groups.where((g) => g.jobId == _jobId).firstOrNull;
 
   void _reportCount() =>
-      widget.onTurnCount?.call(_Turns(_groups, answered: _answered, folded: _folded).mine);
+      widget.onTurnCount?.call(newApplicationCount(_groups));
 
   Future<List<JobApplicantGroup>> _jobChoices() async {
     final byId = {for (final g in _groups) g.jobId: g};
@@ -1056,7 +1047,6 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
   }) => showModalBottomSheet<T>(
     context: context,
     useSafeArea: true,
-    showDragHandle: true,
     builder:
         (ctx) => SafeArea(
           child: SingleChildScrollView(
@@ -1071,6 +1061,9 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
           ),
         ),
   );
+
+  String _countText(List<JobApplicantGroup> groups) =>
+      '지원 ${groups.fold<int>(0, (n, g) => n + g.activeApplicants.length)}건';
 
   Future<void> _pickJob() async {
     final jobs = await _jobChoices();
@@ -1091,16 +1084,16 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
       );
       return [
         item(
-          '모든 공고',
+          '전체 공고',
           'all',
-          count: '${_Turns(_groups).people.length}명',
+          count: _countText(_groups),
           checked: _jobId == null,
         ),
         for (final g in jobs)
           item(
             g.jobTitle,
             g,
-            count: '${_Turns([g]).people.length}명',
+            count: _countText([g]),
             checked: _jobId == g.jobId,
           ),
         if (selected != null) ...[
@@ -1120,6 +1113,8 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
           _groups.add(choice);
         }
         _jobId = choice is JobApplicantGroup ? choice.jobId : null;
+        _day = null;
+        _filter = null;
       });
     } else if (choice == 'jobs') {
       setState(() => _jobsView = true);
@@ -1170,30 +1165,53 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
     }
   }
 
-  Future<void> _offer(_Person person) async {
-    final eligible =
-        person.entries
-            .where((e) => e.$1.stage == 'pending' && e.$2.jobStatus == 'active')
-            .toList();
-    final pick =
-        eligible.length == 1
-            ? eligible.first
-            : await _sheet<_Entry>(
-              '채용 제안할 공고 고르기',
-              (ctx) => [
-                for (final e in eligible)
-                  ListTile(
-                    title: Text(e.$2.jobTitle),
-                    onTap: () => Navigator.pop(ctx, e),
-                  ),
-              ],
-            );
-    if (!mounted || pick == null) return;
-    ClientTrackingService.instance.track(
-      'work_promise_nudge_tap',
-      properties: {'surface': 'applicant_row'},
+  Future<void> _open(_Entry e) async {
+    final (a, g) = e;
+    final go = await _showApplication(context, e, canOffer: a.stage == 'pending' && g.jobStatus == 'active');
+    if (!mounted) return;
+    switch (go) {
+      case 'offer':
+        ClientTrackingService.instance.track('work_promise_nudge_tap', properties: {'surface': 'applicant_row'});
+        await _proposeFromRow(a, g);
+      case 'chat':
+        await _goToChat(a, g);
+      case 'profile':
+        _goToWorkerProfile(a, g);
+      case 'menu':
+        await _menu(e);
+    }
+  }
+
+  /// 열람 동의 → 번호 → 걸기·복사. 내 번호를 알바생에게 남기는 일과는 다르다
+  Future<void> _phone(_Entry e) async {
+    final a = e.$1;
+    if (!_visiblePhones.containsKey(a.applicationId)) {
+      await _showApplicantPhone(a);
+    }
+    final number = _visiblePhones[a.applicationId];
+    if (!mounted || number == null) return;
+    await _sheet<void>(
+      '${a.workerName}님 전화번호',
+      (ctx) => [
+        // '전화 걸기'인데 복사만 됐다(12-15 검토) — 바로 걸기를 위에, 복사는 아래
+        ListTile(
+          leading: const Icon(Icons.call_rounded),
+          title: Text('$number 전화 걸기'),
+          onTap: () {
+            Navigator.pop(ctx);
+            launchUrl(Uri(scheme: 'tel', path: number.replaceAll(RegExp(r'[^0-9+]'), '')));
+          },
+        ),
+        ListTile(
+          leading: const Icon(Icons.copy),
+          title: const Text('번호 복사'),
+          onTap: () {
+            Navigator.pop(ctx);
+            _copyApplicantPhone(number);
+          },
+        ),
+      ],
     );
-    await _proposeFromRow(pick.$1, pick.$2);
   }
 
   Future<void> _menu(_Entry e) async {
@@ -1201,41 +1219,16 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
     final action = await _sheet<String>(
       a.workerName,
       (ctx) => [
-        for (final label in ['프로필 보기', '전화 걸기', if (_ariPilot) '대기로 두기'])
+        for (final label in [if (a.workerPhoneMasked.isNotEmpty) '전화번호 보기', if (_ariPilot) '대기로 두기', '이 공고 지원자만 보기'])
           ListTile(title: Text(label), onTap: () => Navigator.pop(ctx, label)),
       ],
     );
     if (!mounted) return;
-    if (action == '프로필 보기') _goToWorkerProfile(a, e.$2);
-    if (action == '전화 걸기') {
-      if (!_visiblePhones.containsKey(a.applicationId)) {
-        await _showApplicantPhone(a);
-      }
-      final number = _visiblePhones[a.applicationId];
-      if (!mounted || number == null) return;
-      await _sheet<void>(
-        '지원자 연락처',
-        (ctx) => [
-          // '전화 걸기'인데 복사만 됐다(12-15 검토) — 바로 걸기를 위에, 복사는 아래
-          ListTile(
-            leading: const Icon(Icons.call_rounded),
-            title: Text('$number 전화 걸기'),
-            onTap: () {
-              Navigator.pop(ctx);
-              launchUrl(Uri(scheme: 'tel', path: number.replaceAll(RegExp(r'[^0-9+]'), '')));
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.copy),
-            title: const Text('번호 복사'),
-            onTap: () {
-              Navigator.pop(ctx);
-              _copyApplicantPhone(number);
-            },
-          ),
-        ],
-      );
-    }
+    if (action == '이 공고 지원자만 보기') setState(() {
+        _jobId = e.$2.jobId;
+        _day = null;
+      });
+    if (action == '전화번호 보기') await _phone(e);
     if (action == '대기로 두기') {
       try {
         await AriService.hold(e.$2.jobId, a.workerId, true);
@@ -1327,13 +1320,19 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
     }
   }
 
-  Widget _peopleView() => _TurnBoard(
-    turns: _Turns(
+  Widget _peopleView() => _ApplicationBoard(
+    data: _Applications(
       _selectedJob == null ? _groups : [_selectedJob!],
-      answered: _answered,
       folded: _folded,
       single: _selectedJob != null,
     ),
+    picked: _filter,
+    day: _selectedJob == null ? null : _day,
+    onDay: () => setState(() => _day = null),
+    onOffer: (e) => _proposeFromRow(e.$1, e.$2, day: _day),
+    onPick: (f) => setState(() => _filter = f),
+    jobLabel: _selectedJob?.jobTitle ?? '전체 공고',
+    onPickJob: _pickJob,
     onRefresh: _fetch,
     // 근무 칸은 시범 가게만 — 아닌데 누르면 안내만 뜨고 막혔다
     onWork: AriService.attendanceTab.value ? widget.onGoWork : null,
@@ -1343,8 +1342,9 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
     onPublish: _emptyAction,
     showRegulars: _noJobs == false,
     onChat: (e) => _goToChat(e.$1, e.$2),
-    onOffer: _offer,
-    onMenu: _menu,
+    onPhone: _phone,
+    onOpen: _open,
+    phoneLoading: (a) => _phoneLoading.contains(a.applicationId),
     proposalTime: _proposalTime,
     onFold: _setFolded,
   );

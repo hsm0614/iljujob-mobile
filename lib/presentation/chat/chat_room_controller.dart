@@ -304,6 +304,7 @@ class ChatRoomController extends ChangeNotifier {
         final i = messages.indexWhere((m) => m['id'] == id);
         if (i >= 0) return i;
       }
+      if (incoming['localPath'] != null) return -1; // 잇달아 고른 사진 두 장은 글·주소가 같아 하나로 합쳐졌다
       final s = incoming['sender'];
       final txt = incoming['message'] ?? '';
       final img = incoming['imageUrl'] ?? '';
@@ -547,7 +548,19 @@ class ChatRoomController extends ChangeNotifier {
     messages[idx].remove('error');
     _notify();
 
+    // 아직 못 올린 사진이면 올리기부터 다시
+    if (messages[idx]['localPath'] != null && messages[idx]['imageUrl'] == null) {
+      _uploadImage(clientTempId);
+      return;
+    }
     _emitSend(clientTempId);
+  }
+
+  /// 보내지 못한 메시지 지우기 — 서버에 간 적 없는 것만
+  void discardFailed(Map<String, dynamic> msg) {
+    if (_disposed) return;
+    messages.removeWhere((m) => m['failed'] == true && m['clientTempId'] != null && m['clientTempId'] == msg['clientTempId']);
+    _notify();
   }
 
   void _emitSend(String clientTempId) {
@@ -1269,49 +1282,47 @@ class ChatRoomController extends ChangeNotifier {
 
   Future<void> sendImage(File imageFile) async {
     if (_disposed) return;
-    final sender = userType == 'worker' ? 'worker' : 'client';
-
-    final streamedResp = await AuthenticatedHttpClient.sendMultipart((
-      token,
-    ) async {
-      final request = http.MultipartRequest(
-        'POST',
-        Uri.parse('$baseUrl/api/chat/upload-image'),
-      );
-      request.headers['Authorization'] = 'Bearer $token';
-      request.fields['roomId'] = chatRoomId.toString();
-      request.fields['sender'] = sender;
-      request.files.add(
-        await http.MultipartFile.fromPath('image', imageFile.path),
-      );
-      return request;
+    final clientTempId = _uuid.v4();
+    // 먼저 말풍선으로 남긴다 — 올리다 실패하면 고른 사진이 사라지고 안내만 떴다(12-25)
+    upsertMessage({
+      'clientTempId': clientTempId,
+      'sender': userType == 'worker' ? 'worker' : 'client',
+      'message': '[이미지]',
+      'localPath': imageFile.path,
+      'createdAt': DateTime.now().toUtc().toIso8601String(),
+      'pending': true,
     });
-    final resp = await http.Response.fromStream(streamedResp);
-    if (_disposed) return;
+    onScrollToBottom?.call(force: true);
+    await _uploadImage(clientTempId);
+  }
 
-    if (resp.statusCode == 200) {
-      final resData = jsonDecode(resp.body);
-      final imageUrl = resData['imageUrl'];
-      if (imageUrl == null || imageUrl.isEmpty) {
-        onShowSnackbar?.call(Msg.server);
+  Future<void> _uploadImage(String clientTempId) async {
+    final msg = messages.where((m) => m['clientTempId'] == clientTempId).firstOrNull;
+    if (msg == null) return;
+    try {
+      final streamedResp = await AuthenticatedHttpClient.sendMultipart((token) async {
+        final request = http.MultipartRequest('POST', Uri.parse('$baseUrl/api/chat/upload-image'));
+        request.headers['Authorization'] = 'Bearer $token';
+        request.fields['roomId'] = chatRoomId.toString();
+        request.fields['sender'] = '${msg['sender']}';
+        request.files.add(await http.MultipartFile.fromPath('image', '${msg['localPath']}'));
+        return request;
+      });
+      final resp = await http.Response.fromStream(streamedResp);
+      if (_disposed) return;
+      final imageUrl = resp.statusCode == 200 ? jsonDecode(resp.body)['imageUrl']?.toString() ?? '' : '';
+      if (imageUrl.isEmpty) {
+        debugPrint('이미지 업로드 실패 (${resp.statusCode})');
+        _markFailed(clientTempId, '사진을 올리지 못했어요');
         return;
       }
-      // 텍스트와 같은 경로(ack·실패 표시·재전송). 예전엔 응답 확인 없이 쏴서
-      // 연결이 끊겨 있으면 화면엔 보이는데 상대에겐 안 가는 이미지가 생겼다.
-      final clientTempId = _uuid.v4();
-      upsertMessage({
-        'clientTempId': clientTempId,
-        'sender': sender,
-        'message': '[이미지]',
-        'imageUrl': imageUrl,
-        'createdAt': DateTime.now().toUtc().toIso8601String(),
-        'pending': true,
-      });
-      onScrollToBottom?.call(force: true);
-      _emitSend(clientTempId);
-    } else {
-      debugPrint('이미지 업로드 실패 (${resp.statusCode})');
-      onShowSnackbar?.call(Msg.server);
+      final idx = messages.indexWhere((m) => m['clientTempId'] == clientTempId);
+      if (idx == -1) return;
+      messages[idx]['imageUrl'] = imageUrl;
+      _emitSend(clientTempId); // 텍스트와 같은 경로(ack·실패 표시·재전송)
+    } catch (e) {
+      debugPrint('이미지 업로드 오류: $e');
+      _markFailed(clientTempId, '사진을 올리지 못했어요');
     }
   }
 }

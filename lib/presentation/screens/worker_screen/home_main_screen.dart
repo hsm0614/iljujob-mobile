@@ -80,23 +80,26 @@ class _HomeMainScreenState extends State<HomeMainScreen>
   bool _firstHomeRead = false;
   int _itemsToShow = 10;
   bool isLoading = true;
+  bool _loadFailed = false; // 못 불러온 것과 공고가 없는 것은 다르다
   // ── 필터 규칙 (2026-10) ────────────────────────────────────
   // 기본값 = 조건 없음 + 추천순. 정렬은 칩 줄 한 곳에서만 바꾼다.
   // 필터는 실제 공고 값으로 정확히 걸리는 것만: 급여 유형·업종·당일지급.
-  // 근무일은 넣지 않는다 — 입력된 공고가 적어 날짜를 고르면 목록이 거의 빈다(2026-10-26 재확인·삭제)
+  // 근무일은 '공고가 있는 날'만 개수와 함께 고르게 한다(12-25 시안) — 빈 날을 골라 목록이 비던 게 10-26에 뺀 이유
   static const _defaultSort = '추천순';
   final Set<String> _payTypes = {}; // 시급·일급·주급·월급
   final Set<String> _categories = {}; // 업종 이름('이벤트·행사 > 행사스태프' → '행사스태프')
   bool _onlySameDayPay = false;
+  DateTime? _workDay; // 일할 날짜(한국 날짜 자정)
   int get _sheetFilterCount => _payTypes.length + _categories.length;
   bool get _hasConditions =>
-      _sheetFilterCount > 0 || _onlySameDayPay || searchQuery.trim().isNotEmpty;
+      _sheetFilterCount > 0 || _onlySameDayPay || _workDay != null || searchQuery.trim().isNotEmpty;
 
   /// 업종 표기가 두 가지('행사스태프' / '이벤트·행사 > 행사스태프')라 마지막 이름으로 맞춘다
   static String _leafCategory(String c) => c.split('>').last.trim();
 
   /// 목록·필터 시트 개수·빈 화면 힌트가 모두 이 한 함수로 거른다 (결과가 서로 어긋나지 않게)
-  bool _passes(Job j, {Set<String>? pay, Set<String>? cat, bool? sameDay}) {
+  bool _passes(Job j, {Set<String>? pay, Set<String>? cat, bool? sameDay, bool anyDay = false}) {
+    if (!anyDay && _workDay != null && !worksOn(j.startDate, j.endDate, _workDay!)) return false;
     pay ??= _payTypes;
     cat ??= _categories;
     sameDay ??= _onlySameDayPay;
@@ -116,6 +119,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
       _payTypes.clear();
       _categories.clear();
       _onlySameDayPay = false;
+      _workDay = null;
       searchQuery = '';
     });
     _applyFiltersThrottled();
@@ -936,6 +940,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
 
       if (req != _jobsReqSeq || !mounted) return;
       allJobs = validJobs;
+      _loadFailed = false;
       // 정렬·당일지급·급여형 칩이 첫 로드에도 먹도록 같은 필터를 탄다
       _applyFilters();
       if (_firstHomeNearby && hasLocation && !_firstHomeNearbyLogged) {
@@ -962,6 +967,14 @@ class _HomeMainScreenState extends State<HomeMainScreen>
       }
     } catch (e) {
       debugPrint('_loadJobs 오류: $e');
+      if (mounted && req == _jobsReqSeq) {
+        setState(() => _loadFailed = true);
+        if (allJobs.isNotEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('새 공고를 불러오지 못했어요. 조금 전 목록이에요.')),
+          );
+        }
+      }
     } finally {
       if (req == _jobsReqSeq) _isLoadingJobs = false;
     }
@@ -1286,7 +1299,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                   button: true,
                   selected: on,
                   child: Material(
-                    color: on ? AppColors.primary : AppColors.bgMuted,
+                    color: on ? AppColors.primaryDark : AppColors.bgMuted,
                     shape: const StadiumBorder(),
                     child: InkWell(
                       customBorder: const StadiumBorder(),
@@ -1495,7 +1508,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
         ),
         body: SafeArea(
           child: RefreshIndicator(
-            color: AppColors.primary,
+            color: AppColors.primaryDark,
             onRefresh: () async {
               await _init();
               await _loadJobs();
@@ -1554,6 +1567,21 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                 ],
                 if (isLoading)
                   _buildSkeletonList()
+                else if (_loadFailed && allJobs.isEmpty)
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: AppEmptyState(
+                      icon: Icons.wifi_off_rounded,
+                      title: '공고를 불러오지 못했어요',
+                      message: '인터넷 연결을 확인하고 다시 불러와 주세요.',
+                      actionLabel: '다시 불러오기',
+                      onAction: () async {
+                        setState(() => isLoading = true);
+                        await _loadJobs();
+                        if (mounted) setState(() => isLoading = false);
+                      },
+                    ),
+                  )
                 else if (filteredJobs.isEmpty && _nearEmptyCase)
                   // 첫 홈은 '공고가 없어요' 대신 아래 '가장 가까운 공고 Nkm'부터
                   SliverToBoxAdapter(
@@ -1952,6 +1980,13 @@ class _HomeMainScreenState extends State<HomeMainScreen>
         '당일지급',
         base.where((j) => _passes(j, sameDay: false)).length,
         () => _onlySameDayPay = false,
+      ));
+    }
+    if (_workDay != null) {
+      hints.add((
+        '근무일',
+        base.where((j) => _passes(j, anyDay: true)).length,
+        () => _workDay = null,
       ));
     }
     for (final t in _payTypes) {
@@ -2701,14 +2736,16 @@ class _HomeMainScreenState extends State<HomeMainScreen>
     final schedule = [
       if (formatWeekdays(job.weekdays, short: true) case final w?) w,
       if (job.startDate != null && job.endDate != null)
-        _formatDate(job.startDate!) == _formatDate(job.endDate!)
-            ? dayWord(job.startDate!, DateTime.now()) ?? _formatDate(job.startDate!) // 하루짜리는 '오늘'·'내일'·'10.19' 한 번만
-            : '${dayWord(job.startDate!, DateTime.now()) ?? _formatDate(job.startDate!)} ~ ${_formatDate(job.endDate!)}',
+        // 하루짜리는 '오늘'·'내일', 나머지는 '1월 9일(토) ~ 10일(일)' — 앱 어디서나 같은 날짜 모양
+        (DateUtils.isSameDay(job.startDate!.toLocal(), job.endDate!.toLocal())
+                ? dayWord(job.startDate!, DateTime.now())
+                : null) ??
+            formatWorkDays(job.startDate, job.endDate, null)!,
       // 날짜·요일 둘 다 없으면 시간만 덩그러니 남아 언제인지 비교가 안 됐다(재채점 12-06)
       if (job.startDate == null && formatWeekdays(job.weekdays, short: true) == null) '날짜 협의',
       // 시간 미입력 공고는 "~"만 노출되던 문제 — 값 있을 때만 표시
       if (job.workingHours.replaceAll('~', '').trim().isNotEmpty)
-        job.workingHours,
+        job.workingHours.replaceAll(' ~ ', '~'), // 좁은 화면에서 '11:00 ~ / 18:00'로 갈라지지 않게
     ].join(' · ');
     final rawImage = job.imageUrls.isEmpty ? null : job.imageUrls.first;
 
@@ -2768,7 +2805,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
           const SizedBox(width: 2),
           const Icon(
             Icons.keyboard_arrow_down_rounded,
-            color: AppColors.primary,
+            color: AppColors.primaryDark,
           ),
         ],
       ),
@@ -2834,7 +2871,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                         _scope == 'region'
                             ? const Icon(
                               Icons.check_rounded,
-                              color: AppColors.primary,
+                              color: AppColors.primaryDark,
                             )
                             : const Icon(Icons.chevron_right_rounded),
                     onTap: () {
@@ -2849,7 +2886,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                         _scope == 'nationwide'
                             ? const Icon(
                               Icons.check_rounded,
-                              color: AppColors.primary,
+                              color: AppColors.primaryDark,
                             )
                             : null,
                     onTap: () {
@@ -2954,6 +2991,43 @@ class _HomeMainScreenState extends State<HomeMainScreen>
     await _setScope('near');
   }
 
+  /// 일할 날짜 — 지금 목록에 공고가 있는 날만, 몇 개인지와 함께(14일 안)
+  void _openWorkDaySheet() {
+    final base = _baseJobs().where((j) => _passes(j, anyDay: true)).toList();
+    final now = DateTime.now();
+    final days = [
+      for (var i = 0; i < 14; i++) DateTime(now.year, now.month, now.day + i),
+    ];
+    void pick(BuildContext ctx, DateTime? d) {
+      Navigator.pop(ctx);
+      setState(() => _workDay = d);
+      _applyFiltersThrottled();
+    }
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => AppSheetFrame(
+        title: '언제 일할까요?',
+        subtitle: '근무일을 적은 공고만 나와요.',
+        bodyPadding: const EdgeInsets.only(bottom: 12),
+        body: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AppSheetTile(title: '전체 날짜', selected: _workDay == null, onTap: () => pick(ctx, null)),
+            for (final d in days)
+              if (base.where((j) => worksOn(j.startDate, j.endDate, d)).length case final n when n > 0)
+                AppSheetTile(
+                  title: '${formatWorkDays(d, null, null)} · 공고 $n개',
+                  selected: _workDay == d,
+                  onTap: () => pick(ctx, d),
+                ),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _openSortSheet() {
     showModalBottomSheet(
       context: context,
@@ -3008,6 +3082,13 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                 label: sortType,
                 trailing: Icons.keyboard_arrow_down_rounded,
                 onTap: _openSortSheet,
+              ),
+              const SizedBox(width: 6),
+              _pill(
+                label: _workDay == null ? '근무일' : formatWorkDays(_workDay, null, null)!,
+                trailing: Icons.keyboard_arrow_down_rounded,
+                selected: _workDay != null,
+                onTap: _openWorkDaySheet,
               ),
               const SizedBox(width: 6),
               // 빠른 조건: 한 번 누르면 바로 걸리고 다시 누르면 풀린다
@@ -3166,12 +3247,12 @@ class _HomeMainScreenState extends State<HomeMainScreen>
     IconData? icon,
     IconData? trailing,
   }) {
-    final fg = selected ? AppColors.primary : AppColors.textSecondary;
+    final fg = selected ? AppColors.primaryDark : AppColors.textSecondary;
     return _hitArea(
       onTap,
       Material(
         color: selected ? AppColors.primaryLight : AppColors.bgCard,
-        shape: StadiumBorder(side: BorderSide(color: selected ? AppColors.primary : AppColors.border)),
+        shape: StadiumBorder(side: BorderSide(color: selected ? AppColors.primaryDark : AppColors.border)),
         child: InkWell(
           borderRadius: BorderRadius.circular(AppRadius.full),
           onTap: onTap,
@@ -3195,7 +3276,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                     style: AppTextStyles.btnSm.copyWith(
                       fontSize: AppFontSize.body2,
                       color:
-                          selected ? AppColors.primary : AppColors.textPrimary,
+                          selected ? AppColors.primaryDark : AppColors.textPrimary,
                     ),
                   ),
                 ),
@@ -3208,12 +3289,12 @@ class _HomeMainScreenState extends State<HomeMainScreen>
     );
   }
 
-  /// 보이는 칩은 34 그대로, 위아래 5px 투명 영역까지 눌리게 (터치 44)
+  /// 보이는 칩은 34 그대로, 위아래 7px 투명 영역까지 눌리게 (터치 48)
   Widget _hitArea(VoidCallback onTap, Widget child) => GestureDetector(
     behavior: HitTestBehavior.opaque,
     onTap: onTap,
     child: Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
+      padding: const EdgeInsets.symmetric(vertical: 7),
       child: child,
     ),
   );
@@ -3335,10 +3416,6 @@ class _HomeMainScreenState extends State<HomeMainScreen>
     );
   }
 
-  String _formatDate(DateTime date) {
-    final d = date.toLocal();
-    return '${d.month.toString().padLeft(2, '0')}.${d.day.toString().padLeft(2, '0')}';
-  }
 }
 
 // ─────────────────────────────────────────────

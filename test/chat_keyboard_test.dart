@@ -221,12 +221,12 @@ void main() {
       expect(find.text('근무 확정'), findsOneWidget); // 앱바 상태 칩
       expect(find.text('정하늘 님이 가능하다고 했어요'), findsNothing); // 확정 뒤엔 권유 없음
       // ＋를 열기 전에도 입력창 위 한 줄로 계약서(12-16 사용성 검사)
-      expect(find.text('정하늘 님이 근무를 수락했어요'), findsOneWidget);
+      expect(find.text('정하늘 님이 1/1(목) 근무를 수락했어요'), findsOneWidget);
       expect(find.text('계약서 보내기'), findsOneWidget);
       if (width == 320) {
         await t.tap(find.text('나중에'));
         await t.pumpAndSettle();
-        expect(find.text('정하늘 님이 근무를 수락했어요'), findsNothing);
+        expect(find.text('정하늘 님이 1/1(목) 근무를 수락했어요'), findsNothing);
         expect((await SharedPreferences.getInstance()).getBool('contract_nudge_off_1'), isTrue);
         await t.pump(const Duration(seconds: 5)); // 안내 스낵바가 ＋ 버튼을 덮지 않게
         await t.pumpAndSettle();
@@ -234,7 +234,7 @@ void main() {
       await t.tap(find.byTooltip('첨부하기'));
       await t.pumpAndSettle();
       expect(find.text('계약서 보내기'), findsOneWidget);
-      expect(find.text('정하늘 님이 근무를 수락했어요'), findsOneWidget);
+      expect(find.text('정하늘 님이 1/1(목) 근무를 수락했어요'), findsOneWidget);
       expect(find.text('다른 날 제안'), findsOneWidget);
       expect(t.getTopLeft(find.text('계약서 보내기')).dy, lessThan(t.getTopLeft(find.text('사진')).dy));
       expect(t.takeException(), isNull);

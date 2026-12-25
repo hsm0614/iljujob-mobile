@@ -553,6 +553,7 @@ class _ClientMainScreenState extends State<ClientMainScreen>
       ClientHomeScreen(
         api: _api,
         onOpenApplicants: () => setState(() => _selectedIndex = 0),
+        onOpenWork: () => _ariOpen('work_today', const {}),
       ),
       ChatListScreen(isClient: true, onMessagesRead: _fetchUnreadCount, onAriOpen: _ariOpen),
       const ClientMyPageScreen(),
@@ -580,6 +581,12 @@ class _ClientMainScreenState extends State<ClientMainScreen>
           height: 60,
           child: Row(
             children: [
+              _navItem(
+                index: 2,
+                icon: Icons.home_outlined,
+                activeIcon: Icons.home_rounded,
+                label: '홈', // 12-25 시안: 홈이 맨 왼쪽. 번호(2)는 알림·딥링크가 쓰고 있어 그대로 둔다
+              ),
               // 탭 칸은 Expanded라 아리 테두리(AriSpot) 바깥에서 폭을 나눈다(12-12 '지원자·근무' 칸 쏠림)
               Expanded(child: AriSpot('nav_applicants', child: Row(children: [_navItem(
                 index: 0,
@@ -599,12 +606,6 @@ class _ClientMainScreenState extends State<ClientMainScreen>
                     activeIcon: Icons.location_on_rounded,
                     label: '공고 지도',
                   ),
-              _navItem(
-                index: 2,
-                icon: Icons.home_outlined,
-                activeIcon: Icons.home_rounded,
-                label: '홈', // 2026-11 홈 시안 — 공고 관리 목록은 홈의 '전체 보기'
-              ),
               _navItemChat(),
               _navItem(
                 index: 4,

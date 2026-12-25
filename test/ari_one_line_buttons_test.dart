@@ -44,7 +44,7 @@ void main() {
   });
 
   ChatRoomJobPanel panel(String userType, {VoidCallback? clockOut, VoidCallback? confirm}) => ChatRoomJobPanel(
-    jobSource: const {'title': '홀 서빙', 'start_date': '2099-01-01', 'start_time': '09:00', 'end_time': '18:00'},
+    jobSource: {'title': '홀 서빙', 'start_date': DateTime.now().toIso8601String().substring(0, 10), 'end_date': '2099-01-01', 'start_time': '09:00', 'end_time': '18:00'},
     userType: userType,
     isConfirmed: true,
     isCompleted: false,
@@ -73,7 +73,7 @@ void main() {
     await t.pumpWidget(small(PinnedWorkCard(group: [wc('proposed')], userType: 'worker', onOpen: (_) {}, onAccept: () {}, onReject: () {})));
     expect(t.takeException(), isNull);
     expect(find.textContaining('근로계약서'), findsNothing);
-    expectOneLine(t, '할게요');
+    expectOneLine(t, '1/1(목) 할게요');
 
     await t.pumpWidget(small(panel('worker')));
     expect(t.takeException(), isNull);

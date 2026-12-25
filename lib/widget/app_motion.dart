@@ -381,6 +381,7 @@ class _AppSuccessPageState extends State<_AppSuccessPage>
     final hop = own ? kAlwaysDismissedAnimation : _seg(0.45, 0.8, AppMotion.out);
     final text = _seg(0.35, 0.8);
     final rest = _seg(0.55, 1);
+    final face = MediaQuery.sizeOf(context).height < 640 ? 72.0 : 120.0; // 짧은 화면은 근무 내용이 먼저 보이게
 
     Widget rise(Animation<double> a, Widget child) => FadeTransition(
       opacity: a,
@@ -408,7 +409,15 @@ class _AppSuccessPageState extends State<_AppSuccessPage>
                   onPressed: () => Navigator.pop(context),
                 ),
               ),
-              const Spacer(flex: 2),
+              // 글자가 크거나 날짜가 많으면 가운데만 스크롤, 버튼은 늘 아래에(12-25: 320·큰 글씨에서 급여·버튼이 잘렸다)
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (_, box) => SingleChildScrollView(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(minHeight: box.maxHeight, minWidth: box.maxWidth),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
               // 신남 일주이가 튀어나와 한 번 깡충 + 체크 배지 (2026-11 리브랜딩)
               ScaleTransition(
                 scale: pop,
@@ -420,18 +429,18 @@ class _AppSuccessPageState extends State<_AppSuccessPage>
                         child: child,
                       ),
                   child: SizedBox(
-                    width: 120,
-                    height: 120,
+                    width: face,
+                    height: face,
                     child: Stack(
                       clipBehavior: Clip.none,
                       children: [
-                        Iljui(size: 120, mood: widget.mood, motion: widget.motion),
+                        Iljui(size: face, mood: widget.mood, motion: widget.motion),
                         if (!own) Positioned(
                           right: 0,
                           bottom: 4,
                           child: Container(
-                            width: 36,
-                            height: 36,
+                            width: face * 0.3,
+                            height: face * 0.3,
                             decoration: BoxDecoration(
                               color: AppColors.primary,
                               shape: BoxShape.circle,
@@ -451,11 +460,11 @@ class _AppSuccessPageState extends State<_AppSuccessPage>
                   ),
                 ),
               ),
-              const SizedBox(height: 28),
+              SizedBox(height: face < 100 ? 16 : 28),
               rise(
                 text,
                 Text(
-                  widget.title,
+                  keepWords(widget.title),
                   textAlign: TextAlign.center,
                   style: AppTextStyles.h1,
                 ),
@@ -474,7 +483,7 @@ class _AppSuccessPageState extends State<_AppSuccessPage>
                 ),
               ],
               if (widget.facts.isNotEmpty) ...[
-                const SizedBox(height: 28),
+                SizedBox(height: face < 100 ? 16 : 28),
                 rise(
                   rest,
                   Container(
@@ -513,15 +522,21 @@ class _AppSuccessPageState extends State<_AppSuccessPage>
                   ),
                 ),
               ],
-              const Spacer(flex: 3),
+                          const SizedBox(height: 16),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
               FadeTransition(
                 opacity: rest,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     AppPressScale(
-                      child: SizedBox(
-                        height: 54,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 54),
                         child: FilledButton(
                           onPressed: () => Navigator.pop(context, 'primary'),
                           child: Text(widget.primaryLabel),

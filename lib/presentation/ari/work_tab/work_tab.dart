@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../config/app_theme.dart';
+import '../../../data/services/ari_ask_service.dart';
 import '../../../data/services/ari_board_service.dart';
 import '../../../data/services/ari_service.dart';
 import '../../../data/services/work_confirmation_service.dart';
@@ -28,6 +29,7 @@ part 'actions.dart';
 part 'week_records.dart';
 part 'record_export.dart';
 part 'month.dart';
+part 'assistant.dart';
 
 String _won(num n) => '${NumberFormat('#,###').format(n)}원';
 String _timeRange(BoardJson slot) {
@@ -55,7 +57,7 @@ String _status(Map r) => switch (r['status']) {
   'late' => (r['late_min'] ?? 0) > 0 ? '지각 ${r['late_min']}분' : '지각',
   'no' => '기록 없음',
   'done' => '퇴근',
-  'ok' => '정상',
+  'ok' => r['in_at'] != null && r['out_at'] == null ? '근무 중' : '정상',
   'missing_out' => '퇴근 기록 없음',
   'pending_fix' => '확인 중',
   'not_in' || 'absent' => '기록 없음',
@@ -131,7 +133,7 @@ class _WorkTabState extends State<WorkTab> {
   int weekOffset = 0;
   int monthOffset = 0;
   int? selectedSite;
-  bool formerStaff = false;
+  bool formerStaff = false, fixedOnly = false;
   String? clockFilter;
   BoardJson? monthData;
   List<BoardJson> currentSites = [];
@@ -187,6 +189,7 @@ class _WorkTabState extends State<WorkTab> {
       'sites': api.sites(),
       'week': api.week(dateAt(0)),
       // 홈 '무료 기간 D-N' — 옛 서버·실패면 빈 맵(한 줄 안 보임)
+      if (tab == 0) 'records': api.records(ariYmd(widget.date ?? DateTime.parse(ariTodayYmd())), selectedSite).catchError((Object _) => <String, dynamic>{}),
       if (tab == 0) 'plan': api.plan().catchError((Object _) => <String, dynamic>{}),
     };
     if (tab == 1) requests['today'] = api.today(ariYmd(day));
@@ -198,9 +201,6 @@ class _WorkTabState extends State<WorkTab> {
           ariYmd(gridStart.add(Duration(days: 7 * i))),
         );
       }
-    }
-    if (tab == 2) {
-      requests['attendance'] = api.attendance(dateAt(0));
     }
     if (tab == 1) {
       requests['slotsToday'] = api.request(
@@ -223,14 +223,11 @@ class _WorkTabState extends State<WorkTab> {
       final month = payPeriod == '이번 달';
       final (from, to) = payRange();
       // 급여 참고가 막혀도(402) 탭은 열고, 그 자리에 구독 안내를 둔다
-      requests['pay'] = api.pay(from, to, payBySite).catchError(
+      requests['pay'] = api.pay(from, to, payBySite && selectedSite == null, selectedSite).catchError(
         (Object e) => <String, dynamic>{'paid_block': (e as WorkTabPaid).data},
         test: (e) => e is WorkTabPaid,
       );
-      requests['attendance'] =
-          month
-              ? api.request('GET', '/attendance?range=month&date=$from')
-              : api.attendance(from);
+      requests['attendance'] = api.attendance(month ? 'month' : 'week', from, selectedSite);
     }
     final values = await Future.wait(requests.values);
     return Map.fromIterables(requests.keys, values);
@@ -274,7 +271,12 @@ class _WorkTabState extends State<WorkTab> {
       await action();
     } catch (e) {
       // 근무 칸 유료 막힘(402)은 문구 대신 구독 시트(12-08 근무 칸 가격)
-      if (mounted && !await handleWorkTabPaid(context, e) && mounted) notice('$e');
+      if (!mounted || await handleWorkTabPaid(context, e) || !mounted) return;
+      if (e is AriException && e.conflicts.isNotEmpty) {
+        await showShiftOverlap(context, e);
+      } else {
+        notice('$e');
+      }
     } finally {
       if (mounted) {
         busy = false;
@@ -367,13 +369,13 @@ class _WorkTabState extends State<WorkTab> {
                         final m = DateTime.utc(base.year, base.month + o);
                         return '${m.year}년 ${m.month}월${o == 0 ? ' · 이번 달' : ''}';
                       }(),
-                      titleColor: o == monthOffset ? AppColors.primary : null,
+                      titleColor: o == monthOffset ? AppColors.primaryDark : null,
                       trailing:
                           o == monthOffset
                               ? const Icon(
                                 Icons.check_rounded,
                                 size: 20,
-                                color: AppColors.primary,
+                                color: AppColors.primaryDark,
                               )
                               : null,
                       onTap: () => Navigator.pop(ctx, o),
@@ -387,6 +389,30 @@ class _WorkTabState extends State<WorkTab> {
     if (picked == null) return;
     monthOffset = picked;
     goTab(0);
+  }
+
+  /// 아리 — 보던 현장·날짜의 확인할 일. 답을 고르고 오면 이 칸의 그 탭으로(현장 유지)
+  Future<void> openAri() async {
+    final picked = await Navigator.push<(String, BoardJson?)>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => WorkAriScreen(
+          service: api,
+          day: day,
+          site: selectedSite,
+          siteName: currentSites.length > 1 && selectedSite == null ? '모든 현장' : siteName,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    final slot = picked?.$2;
+    if (slot != null) {
+      final d = DateTime.parse('${slot['date']}');
+      return run(() async => fill(slot, await api.week(ariYmd(d.subtract(Duration(days: d.weekday - 1)))), currentSites));
+    }
+    final to = workAriTabs[picked?.$1];
+    if (to != null) return goTab(to);
+    refresh();
   }
 
   /// ☰ — 보기·설정 모음(칸마다 있던 안내·버튼을 여기로).
@@ -471,9 +497,9 @@ class _WorkTabState extends State<WorkTab> {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       position: RelativeRect.fromLTRB(
         size.width - 220,
-        at.dy - 176,
+        at.dy + box.size.height,
         16,
-        size.height - at.dy + 8,
+        0,
       ),
       items: [
         for (final (key, icon, label) in [
@@ -510,6 +536,15 @@ class _WorkTabState extends State<WorkTab> {
     title: '근무',
     brand: true,
     actions: [
+      TextButton(
+        onPressed: openAri,
+        style: TextButton.styleFrom(minimumSize: const Size(48, 48), padding: const EdgeInsets.symmetric(horizontal: 8)),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 4,
+          children: [const ExcludeSemantics(child: Iljui(size: 24, mood: IljuiMood.happy)), Text('아리', style: KitText.name)],
+        ),
+      ),
       IconButton(
         tooltip: '확인할 출퇴근 기록',
         icon: const Icon(Icons.notifications_none_rounded),
@@ -554,15 +589,15 @@ class _WorkTabState extends State<WorkTab> {
     ),
   );
 
-  // 달은 근무표에서만 쓴다. 현장은 근무표·출퇴근이 같은 값(selectedSite)을 본다.
+  // 달은 근무표에서만 쓴다. 현장은 근무표·출퇴근·급여가 같은 값(selectedSite)을 본다.
   Widget filterRow() {
     final multi = currentSites.length > 1;
-    if (tab > 1 || (tab == 1 && !multi)) return const SizedBox.shrink();
+    if (tab == 3 || (tab > 0 && !multi)) return const SizedBox.shrink();
     final m = DateTime.utc(day.year, day.month + monthOffset);
     return Container(
       width: double.infinity,
       // 출퇴근은 회색 바탕 — 아래 상태 알약과 한 띠로
-      color: tab == 1 ? AppColors.bgPage : AppColors.bgCard,
+      color: tab > 0 ? AppColors.bgPage : AppColors.bgCard,
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
       child: Wrap(
         spacing: 8,
@@ -587,7 +622,8 @@ class _WorkTabState extends State<WorkTab> {
       border: Border(bottom: BorderSide(color: AppColors.borderSub)),
     ),
     padding: const EdgeInsets.symmetric(horizontal: 8),
-    child: SingleChildScrollView(
+    child: Row(children: [
+      Expanded(child: SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
         children: [
@@ -621,7 +657,22 @@ class _WorkTabState extends State<WorkTab> {
             ),
         ],
       ),
-    ),
+    )),
+      // 떠 있는 ＋가 토·일 칸을 덮었다(12-25 Codex) → 탭 줄 오른쪽
+      if (tab == 0)
+        Builder(
+          builder: (at) => IconButton(
+            tooltip: '근무 넣기 메뉴',
+            onPressed: () => openPlus(at),
+            icon: Container(
+              width: 34,
+              height: 34,
+              decoration: const BoxDecoration(color: AppColors.primaryDark, shape: BoxShape.circle),
+              child: const Icon(Icons.add_rounded, color: Colors.white, size: 22),
+            ),
+          ),
+        ),
+    ]),
   );
 
   @override
@@ -664,8 +715,17 @@ class _WorkTabState extends State<WorkTab> {
               alignment: Alignment.centerLeft,
               child: TextButton.icon(
                 icon: const Icon(Icons.how_to_reg_outlined),
-                label: const Text('오늘·내일 출근 확인과 미응답자 보기'),
-                onPressed: () => showAriAskSheet(context, first: '오늘 내일 출근 확인'),
+                label: const Text('오늘·내일 출근 확인하기'),
+                onPressed: () => showAriAskSheet(
+                  context,
+                  first: '오늘 내일 출근 확인',
+                  onOpen: (route, _) {
+                    final to = workAriTabs[route];
+                    if (to == null || !mounted) return false;
+                    goTab(to); // 앱을 처음부터 다시 열지 않고 고른 현장을 지킨다
+                    return true;
+                  },
+                ),
               ),
             );
             if (tab == 0 && staffRows.isEmpty) {
@@ -724,6 +784,8 @@ class _WorkTabState extends State<WorkTab> {
               0 => [WorkTabFreeLine(data['plan'] as Map?), ...monthSections(data, sites)],
               1 => recordSections(data, sites),
               2 when data['pay']?['paid_block'] is Map => [_payLocked(WorkTabPaid(data['pay']['paid_block'] as Map))],
+              // 서버가 고른 현장만 줬다고 답해야 그 현장 급여로 보인다. 옛 서버는 전체를 준다
+              2 when selectedSite != null && !_siteConfirmed(data) => [_siteUnknown()],
               2 => paySections(data, sites, shifts),
               3 => peopleSections(data, sites),
               _ => <Widget>[],
@@ -749,44 +811,11 @@ class _WorkTabState extends State<WorkTab> {
                               tab == 0 ? 4 : 12,
                               12,
                               tab == 0 ? 4 : 12,
-                              tab == 0 ? 88 : 24,
+                              24,
                             ),
                             children: [if (tab == 0 || tab == 1) arrivalButton(), ...sections],
                           ),
                         ),
-                        if (tab == 0)
-                          Positioned(
-                            right: 16,
-                            bottom: 16,
-                            child: Builder(
-                              builder:
-                                  (fab) => Semantics(
-                                    button: true,
-                                    label: '근무 넣기 메뉴',
-                                    child: AppPressScale(
-                                      child: Material(
-                                        color: AppColors.primary,
-                                        shape: const CircleBorder(),
-                                        elevation: 3,
-                                        shadowColor: Colors.black26,
-                                        child: InkWell(
-                                          customBorder: const CircleBorder(),
-                                          onTap: () => openPlus(fab),
-                                          child: const SizedBox(
-                                            width: 54,
-                                            height: 54,
-                                            child: Icon(
-                                              Icons.add_rounded,
-                                              color: Colors.white,
-                                              size: 28,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                            ),
-                          ),
                       ],
                     ),
                   ),
@@ -806,7 +835,7 @@ class _WorkTabState extends State<WorkTab> {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               Text(
-                                '바꾼 근무 $unpublished건 · 아직 직원에게 안 갔어요',
+                                '${selectedSite == null ? '' : '모든 현장에서 '}바꾼 근무 $unpublished건 · 아직 직원에게 안 갔어요',
                                 style: KitText.meta,
                               ),
                               const SizedBox(height: 8),
@@ -869,6 +898,8 @@ class _WorkTabState extends State<WorkTab> {
     }
     if (mounted) notice('연결할 채팅방이나 연락처가 없어요.');
   }
+
+  bool _needsCheck(BoardJson r) => const {'missing_out', 'no', 'absent', 'not_in'}.contains(r['status']);
 
   String _clockGroup(BoardJson row) {
     if (row['in_at'] == null)
@@ -938,14 +969,15 @@ class _WorkTabState extends State<WorkTab> {
             : '';
     final time =
         r['in_at'] == null
-            ? '${r['start']} – ${r['end'] ?? ''} 예정'
+            ? '${r['start']}–${r['end'] ?? ''} 예정'
             : '${ariHm(r['in_at'])} 출근${r['out_at'] != null ? ' · ${ariHm(r['out_at'])} 퇴근' : ''}';
     String? label;
     VoidCallback? onAction;
     if (absent) {
       label = contact ? '연락해 보기' : '대타 찾기';
       onAction = () => run(() => _absentAction(r, date, data, sites, contact));
-    } else if (r['in_at'] != null && r['out_at'] == null) {
+    } else if (r['status'] == 'missing_out') {
+      // 아직 일하는 중인 사람 줄에는 안 둔다(누르면 상세에서 적을 수 있다)
       label = '퇴근 적기';
       onAction = () => run(() => detail(r['assignment_id'], missing: true));
     }
@@ -1002,10 +1034,10 @@ class _WorkTabState extends State<WorkTab> {
               onTap: () => setState(() => clockFilter = null),
             ),
             for (final entry in const [
-              ('plan', '출근 전'),
+              ('missing', '기록 없음'), // 먼저 볼 것 — 끝에 있어 좁은 화면에서 잘렸다
               ('work', '일하는 중'),
+              ('plan', '출근 전'),
               ('done', '퇴근'),
-              ('missing', '기록 없음'),
             ])
               AppFilterPill(
                 '${entry.$2} ${rows.where((r) => _clockGroup(r) == entry.$1).length}',
@@ -1049,7 +1081,7 @@ class _WorkTabState extends State<WorkTab> {
                   children: [
                     Expanded(
                       child: Text(
-                        '확인할 것 $review건',
+                        selectedSite == null ? '확인할 것 $review건' : '모든 현장 지난주 확인할 것 $review건',
                         style: const TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
@@ -1174,6 +1206,37 @@ class _WorkTabState extends State<WorkTab> {
                     _clockGroup(r) == clockFilter)
                   r,
             ];
+            // 확인할 사람(퇴근 기록 없음 → 출근 기록 없음)이 앞날 빈자리나 잘 일하는 사람보다 먼저
+            final check = [
+              ...shown.where((r) => r['status'] == 'missing_out'),
+              ...shown.where((r) => r['status'] != 'missing_out' && _needsCheck(r)),
+            ];
+            if (check.isNotEmpty && clockFilter == null) {
+              final rest = shown.where((r) => !check.contains(r)).toList();
+              final label = key == 'records' ? '오늘 ${ariDay(ariYmd(day))}' : '어제';
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  AppCard(
+                    title: '$label 확인할 기록 ${check.length}건',
+                    padding: const EdgeInsets.fromLTRB(16, 14, 12, 6),
+                    children: [
+                      for (var i = 0; i < check.length; i++)
+                        _recordCard(check[i], key, data, sites, first: i == 0),
+                    ],
+                  ),
+                  if (rest.isNotEmpty)
+                    AppCard(
+                      title: '$label 그 외 근무 ${rest.length}명',
+                      padding: const EdgeInsets.fromLTRB(16, 14, 12, 6),
+                      children: [
+                        for (var i = 0; i < rest.length; i++)
+                          _recordCard(rest[i], key, data, sites, first: i == 0),
+                      ],
+                    ),
+                ],
+              );
+            }
             return AppCard(
               title: key == 'records' ? '오늘 ${ariDay(ariYmd(day))}' : '어제',
               padding: const EdgeInsets.fromLTRB(16, 14, 12, 6),
@@ -1285,6 +1348,7 @@ class _WorkTabState extends State<WorkTab> {
     bool usesApp(BoardJson p) =>
         (staffById[p['staff_id']]?['worker_id'] ?? p['worker_id']) != null;
     final weekShifts = weekSlots(data['week']).toList();
+    final fixedIds = {for (final v in weekShifts) if (v['schedule_id'] != null) v['staff_id']};
     String phone(Object? v) => '$v'.replaceFirstMapped(
       RegExp(r'^(01\d)(\d{3,4})(\d{4})$'),
       (m) => '${m[1]}-${m[2]}-${m[3]}',
@@ -1314,7 +1378,16 @@ class _WorkTabState extends State<WorkTab> {
             style: KitText.meta,
           ),
         ),
-      for (final (i, p) in people.indexed)
+      // 이번 주에 매주 반복 근무가 실제로 들어 있는 사람만
+      if (!formerStaff && fixedIds.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+          child: Wrap(spacing: 6, children: [
+            AppFilterPill('전체 ${people.length}', selected: !fixedOnly, onTap: () => setState(() => fixedOnly = false)),
+            AppFilterPill('이번 주 고정 근무 ${people.where((p) => fixedIds.contains(p['staff_id'])).length}', selected: fixedOnly, onTap: () => setState(() => fixedOnly = true)),
+          ]),
+        ),
+      for (final (i, p) in people.where((p) => formerStaff || !fixedOnly || fixedIds.isEmpty || fixedIds.contains(p['staff_id'])).indexed)
         Builder(
           builder: (_) {
             final s = staffById[p['staff_id']];
@@ -1327,6 +1400,8 @@ class _WorkTabState extends State<WorkTab> {
             );
             final name = p['name'] as String;
             final app = usesApp(p);
+            // 이번 주에 매주 반복 근무가 있는 사람. 이번 주 근무가 없으면 알 수 없어 붙이지 않는다
+            final fixed = slots.any((v) => v['schedule_id'] != null);
             return Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
               child: AppRow(
@@ -1341,7 +1416,7 @@ class _WorkTabState extends State<WorkTab> {
                 titleTail:
                     formerStaff
                         ? null
-                        : Text(app ? '앱' : '링크로 출근', style: KitText.label),
+                        : Text(fixed ? '고정 근무' : app ? '앱' : '링크로 출근', style: KitText.label), // 링크로 출근은 [출근 링크] 버튼이 이미 말한다
                 subtitle: [
                   if (p['role'] != null) p['role'],
                   // 직원 시급이 비어도 제안 시급(근무에 붙은 시급)이 있으면 그걸로(12-07 퍼널 04e)
@@ -1821,6 +1896,7 @@ class _WorkTabState extends State<WorkTab> {
                   shift['out_at'] == null
               ? '오늘 근무 중'
               : '출퇴근 기록 확인 필요';
+      if (reason == '출퇴근 기록 확인 필요') continue; // 아래 _excludedRows가 이름과 날짜로 보여 준다
       reasons.update(reason, (n) => n + 1, ifAbsent: () => 1);
     }
     return [
@@ -1895,6 +1971,31 @@ class _WorkTabState extends State<WorkTab> {
     ];
   }
 
+  /// 지난 근무 중 기록 때문에 금액에서 빠진 사람 — 숫자만 있어 누구를 고쳐야 하는지 몰랐다. 누르면 그 기록으로
+  List<Widget> _excludedRows(List<BoardJson> shifts) {
+    final rows = shifts.where((s) =>
+        confirmedBase(s) == null &&
+        s['assignment_id'] != null &&
+        s['state'] != 'upcoming' &&
+        !const {'no_wage', 'not_hourly'}.contains(s['pay_status']) &&
+        !(s['work_ymd'] == ariYmd(day) && s['in_at'] != null && s['out_at'] == null)).toList()
+      ..sort((a, b) => '${a['work_ymd']}'.compareTo('${b['work_ymd']}'));
+    return [
+      for (final s in rows)
+        AppRow(
+          divider: true,
+          title: '${s['worker_name'] ?? '직원'} · ${_shortDay(s['work_ymd'])}',
+          subtitle: s['in_at'] == null
+              ? '출근 기록 없음'
+              : s['out_at'] == null
+              ? '퇴근 기록 없음'
+              : '기록 확인 전',
+          chevron: true,
+          onTap: () => run(() => detail(s['assignment_id'], missing: s['in_at'] != null && s['out_at'] == null)),
+        ),
+    ];
+  }
+
   /// 급여 참고가 구독 범위일 때 — 서버 문구 + [구독 보기](12-08 근무 칸 가격)
   Widget _payLocked(WorkTabPaid e) => AppCard(
     margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
@@ -1952,12 +2053,30 @@ class _WorkTabState extends State<WorkTab> {
     }
   }
 
+  bool _siteConfirmed(BoardJson data) =>
+      data['pay']?['site_id'] == selectedSite && data['attendance']?['site_id'] == selectedSite;
+
+  Widget _siteUnknown() => AppCard(
+    children: [
+      Text(keepWords('$siteName 급여만 따로 확인하지 못했어요'), style: KitText.cardTitle),
+      const SizedBox(height: 4),
+      Text(keepWords('다른 현장 금액이 섞일 수 있어 보여 드리지 않아요.'), style: KitText.meta),
+      const SizedBox(height: 14),
+      AppGrayButton(label: '모든 현장 급여 보기', height: 48, onPressed: () {
+        selectedSite = null;
+        refresh();
+      }),
+      Center(child: AppTextLink('다시 불러오기', gray: true, onPressed: refresh)),
+    ],
+  );
+
   List<Widget> paySections(
     BoardJson data,
     List<BoardJson> sites,
     List<BoardJson> shifts,
   ) {
-    final bySite = sites.length > 1 && payBySite;
+    final one = selectedSite != null;
+    final bySite = sites.length > 1 && payBySite && !one;
     final location = {
       for (final s in weekSlots(data['week']))
         if (s['assignment_id'] != null) s['assignment_id']: s['site_id'],
@@ -2002,7 +2121,7 @@ class _WorkTabState extends State<WorkTab> {
         trailing: AppHeadPill(
           '기록 받기',
           filled: false,
-          onPressed: () => showRecordExport(context, api),
+          onPressed: () => showRecordExport(context, api, site: selectedSite, siteName: siteName),
         ),
         children: [
           Align(
@@ -2010,12 +2129,18 @@ class _WorkTabState extends State<WorkTab> {
             child: AppStatusChip('일한 시간 ${ariMinutes(totalMinutes)}'),
           ),
           const SizedBox(height: 8),
-          const Text('기본급 참고', style: KitText.meta),
+          Text(
+            '${one ? '$siteName만 · ' : sites.length > 1 ? '전체 현장 ${sites.length}곳 · ' : ''}기본급 참고 · ${amounts.length}건 더함',
+            style: KitText.meta,
+          ),
           Text(
             amounts.isNotEmpty ? _won(total) : '아직 계산할 기록이 없어요',
             style: amounts.isNotEmpty ? KitText.big : KitText.cardTitle,
           ),
-          if (sites.length > 1) ...[
+          const Text('수당·공제 전이에요. 실제 지급액과 다를 수 있어요.', style: KitText.meta),
+          // 주휴는 한 사람이 모든 현장에서 일한 시간으로 정해져 현장 하나로는 말할 수 없다
+          if (one) Text(keepWords('주휴수당은 모든 현장을 합쳐 보기 때문에 여기에는 나오지 않아요.'), style: KitText.meta),
+          if (sites.length > 1 && !one) ...[
             const SizedBox(height: 12),
             toggle(bySite, (v) {
               payBySite = v;
@@ -2071,8 +2196,8 @@ class _WorkTabState extends State<WorkTab> {
                         : amounts.fold<int>(0, (a, b) => a + b),
                     id: entry.key,
                     divider: true,
-                    juhu: !bySite && server?['juhu'] is Map ? server!['juhu'] as Map : null,
-                    onTap: !bySite && server?['juhu'] is Map ? () => juhuSheet(server!) : null,
+                    juhu: !one && !bySite && server?['juhu'] is Map ? server!['juhu'] as Map : null,
+                    onTap: !one && !bySite && server?['juhu'] is Map ? () => juhuSheet(server!) : null,
                     reason: rows
                         .where((r) => confirmedBase(r) == null)
                         .map(
@@ -2095,8 +2220,11 @@ class _WorkTabState extends State<WorkTab> {
       ),
       if (missing > 0)
         AppCard(
-          title: '계산 안 된 $missing건',
-          children: payReasons(shifts, data['week'], sites),
+          title: '계산에서 빠진 $missing건',
+          children: [
+            ...payReasons(shifts, data['week'], sites),
+            ..._excludedRows(shifts),
+          ],
         ),
     ];
   }

@@ -142,8 +142,8 @@ void main() {
         width: 320,
       ));
       expect(find.text('근무 제안 · 3일'), findsOneWidget);
-      expect(find.text('할게요'), findsNWidgets(2)); // 확정된 날은 버튼 없음
-      await t.tap(find.text('할게요').first);
+      expect(find.textContaining(') 할게요'), findsNWidgets(2)); // 확정된 날은 버튼 없음
+      await t.tap(find.textContaining(') 할게요').first);
       expect(accepted, [6]);
       await t.tap(find.text('모두 할게요 (2일)'));
       expect(all?.map((c) => c.id), [6, 7]);

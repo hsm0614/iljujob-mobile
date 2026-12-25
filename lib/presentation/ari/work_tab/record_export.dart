@@ -3,19 +3,22 @@ part of 'work_tab.dart';
 const recordExportNotice =
     '임금명세서가 아니에요. 실제 지급액·지급일·주휴·가산수당·공제는 반영되지 않았어요. 확인 전·계산 안 된 건이 섞여 있을 수 있어요.';
 
-Future<void> showRecordExport(BuildContext context, AriBoardService service) =>
+Future<void> showRecordExport(BuildContext context, AriBoardService service, {int? site, String? siteName}) =>
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (_) => RecordExportSheet(service: service),
+      builder: (_) => RecordExportSheet(service: service, site: site, siteName: siteName),
     );
 
 String _ko(DateTime d) => '${d.month}월 ${d.day}일';
 
 class RecordExportSheet extends StatefulWidget {
   final AriBoardService service;
-  const RecordExportSheet({super.key, required this.service});
+  /// 고른 현장만 받을 때. null이면 모든 현장
+  final int? site;
+  final String? siteName;
+  const RecordExportSheet({super.key, required this.service, this.site, this.siteName});
   @override
   State<RecordExportSheet> createState() => _RecordExportSheetState();
 }
@@ -23,7 +26,8 @@ class RecordExportSheet extends StatefulWidget {
 class _RecordExportSheetState extends State<RecordExportSheet> {
   DateTime from = DateTime(DateTime.now().year, DateTime.now().month);
   DateTime to = DateTime(DateTime.now().year, DateTime.now().month + 1, 0);
-  String period = '이번 달', by = 'person';
+  String period = '이번 달';
+  String by = 'person';
   bool busy = false;
   String? error;
 
@@ -71,7 +75,7 @@ class _RecordExportSheetState extends State<RecordExportSheet> {
     final start = DateFormat('yyyy-MM-dd').format(from);
     final end = DateFormat('yyyy-MM-dd').format(to);
     try {
-      final bytes = await widget.service.exportRecords(start, end, by);
+      final bytes = await widget.service.exportRecords(start, end, by, widget.site);
       final file = File(
         '${Directory.systemTemp.path}/albailju-records-${start}_$end.csv',
       );
@@ -104,6 +108,11 @@ class _RecordExportSheetState extends State<RecordExportSheet> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (widget.site != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(keepWords('${widget.siteName ?? '고른 현장'} 기록만 받아요.'), style: AppTextStyles.body2.copyWith(color: AppColors.textPrimary)),
+          ),
         Text('기간', style: AppTextStyles.body2),
         const SizedBox(height: 6),
         AppSegment<String>(
@@ -134,13 +143,15 @@ class _RecordExportSheetState extends State<RecordExportSheet> {
             ),
           ),
         const SizedBox(height: 16),
-        Text('묶음', style: AppTextStyles.body2),
-        const SizedBox(height: 6),
-        AppSegment<String>(
-          items: const [('person', '사람별'), ('site', '현장별')],
-          value: by,
-          onChanged: (v) => setState(() => by = v),
-        ),
+        if (widget.site == null) ...[
+          Text('묶음', style: AppTextStyles.body2),
+          const SizedBox(height: 6),
+          AppSegment<String>(
+            items: const [('person', '사람별'), ('site', '현장별')],
+            value: by,
+            onChanged: (v) => setState(() => by = v),
+          ),
+        ],
         if (error != null)
           Text(
             error!,

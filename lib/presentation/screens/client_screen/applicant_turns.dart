@@ -1,16 +1,8 @@
 part of 'applicant_management_screen.dart';
 
 typedef _Entry = (ApplicantModel, JobApplicantGroup);
-typedef _MessageKey = (int, int, DateTime?, String?);
 /// 일부러 안 읽고 접어 둔 답장(12-16 대표). 그 사람이 새 메시지를 보내면 키가 바뀌어 다시 '답장할 사람'으로 올라온다
 String _foldKey(_Entry e) => '${e.$2.jobId}:${e.$1.workerId}:${e.$1.lastSentAt?.toIso8601String()}';
-_MessageKey _messageKey(_Entry e) => (
-  e.$2.jobId,
-  e.$1.workerId,
-  e.$1.lastSentAt,
-  e.$1.lastMessage,
-);
-
 Future<List<JobApplicantGroup>> _loadApplicants() async {
   final prefs = await SharedPreferences.getInstance();
   final id = prefs.getInt('userId');
@@ -24,78 +16,79 @@ Future<List<JobApplicantGroup>> _loadApplicants() async {
       .toList();
 }
 
-enum _Turn {
-  reply('답장할 사람', '지원하고 사장님 답을 기다려요. 누르면 채팅이 열려요.'),
-  decide('뽑을 사람', '마음에 드는 분께 [제안]을 보내요. 수락하면 근무표에 들어가요.'),
-  wait('제안 보낸 사람', '알바생이 수락하면 근무 칸에 들어가요.');
+/// 지원자 탭에서 고르는 보기. 한 줄 = 지원 한 건 — 같은 사람이 두 공고에 지원하면 두 줄이다(12-25 시안).
+enum ApplicantFilter {
+  fresh('새 지원', '새 지원이 없어요'),
+  reply('답장 필요', '답장을 기다리는 지원이 없어요'),
+  wait('제안 답변 대기', '답을 기다리는 제안이 없어요'),
+  confirmed('근무 확정', '근무가 확정된 지원이 없어요'),
+  all('전체', '아직 지원자가 없어요');
 
-  final String title, hint;
-  const _Turn(this.title, this.hint);
+  final String title, empty;
+  const ApplicantFilter(this.title, this.empty);
 }
 
-class _Person {
-  final List<_Entry> entries;
-  final _Entry target;
-  _Person(this.entries, this.target);
-  String get jobs => entries.map((e) => e.$2.jobTitle).join(' · ');
+bool _matches(_Entry e, ApplicantFilter f) {
+  final (a, g) = e;
+  if (a.isCanceled) return f == ApplicantFilter.all;
+  return switch (f) {
+    // 모집 중인 공고에서 아직 제안하지 않은 지원
+    ApplicantFilter.fresh => a.stage == 'pending' && g.jobStatus == 'active',
+    ApplicantFilter.reply => a.needsReply,
+    // 여러 날 가운데 일부만 수락한 사람도 남은 날의 답을 기다리는 중이다
+    ApplicantFilter.wait => a.stage == 'proposed' || a.partlyConfirmed,
+    ApplicantFilter.confirmed => a.stage == 'confirmed',
+    ApplicantFilter.all => true,
+  };
 }
 
-class _Turns {
-  final people = <int, List<_Entry>>{};
-  final sections = {for (final t in _Turn.values) t: <_Person>[]};
-  final foldedReply = <_Person>[]; // 접어 둔 답장 — 숫자·배지에 안 센다
-  final confirmed = <int>{}, worked = <int>{};
-  int get mine =>
-      sections[_Turn.reply]!.length + sections[_Turn.decide]!.length;
+/// 홈·하단 배지·지원자 탭이 같은 숫자를 쓰도록 세는 곳은 여기 하나다.
+int newApplicationCount(Iterable<JobApplicantGroup> groups) => [
+  for (final g in groups)
+    for (final a in g.applicants)
+      if (_matches((a, g), ApplicantFilter.fresh)) a,
+].length;
 
+class _Applications {
+  final List<JobApplicantGroup> groups;
+  final Set<String> folded;
   final bool single; // 공고 하나를 골라 보는 중 — 빈 화면 말이 달라진다
-  _Turns(
-    List<JobApplicantGroup> groups, {
-    Set<_MessageKey> answered = const {},
-    Set<String> folded = const {},
-    this.single = false,
-  }) {
-    for (final group in groups) {
-      for (final a in group.activeApplicants) {
-        (people[a.workerId] ??= []).add((a, group));
-        if (a.stage == 'confirmed') confirmed.add(a.workerId);
-        if (a.stage == 'completed') worked.add(a.workerId);
-      }
-    }
-    for (final entries in people.values) {
-      entries.sort((a, b) => b.$1.appliedAt.compareTo(a.$1.appliedAt));
-      // 같은 단계에서는 최근 지원을 쓴다. 답장 내용과 보낼 방은 항상 한 쌍이다.
-      for (final turn in _Turn.values) {
-        final target =
-            entries
-                .where(
-                  (e) => switch (turn) {
-                    _Turn.reply =>
-                      e.$1.needsReply && !answered.contains(_messageKey(e)),
-                    _Turn.decide =>
-                      e.$1.stage == 'pending' && e.$2.jobStatus == 'active',
-                    _Turn.wait => e.$1.stage == 'proposed',
-                  },
-                )
-                .firstOrNull;
-        if (target == null) continue;
-        if (turn == _Turn.reply && folded.contains(_foldKey(target))) {
-          foldedReply.add(_Person(entries, target));
-          break;
-        }
-        sections[turn]!.add(_Person(entries, target));
-        break;
-      }
-    }
-    sections[_Turn.reply]!.sort((a, b) {
-      final x = a.target.$1.lastSentAt, y = b.target.$1.lastSentAt;
-      return x == null
-          ? (y == null ? 0 : 1)
-          : y == null
-          ? -1
-          : x.compareTo(y);
+  _Applications(this.groups, {this.folded = const {}, this.single = false});
+
+  Iterable<_Entry> get _entries => [
+    for (final g in groups)
+      for (final a in g.applicants) (a, g),
+  ];
+  bool get isEmpty => !_entries.any((e) => !e.$1.isCanceled);
+
+  List<_Entry> of(ApplicantFilter f) {
+    final out = _entries
+        .where((e) => _matches(e, f) && (f != ApplicantFilter.reply || !folded.contains(_foldKey(e))))
+        .toList();
+    out.sort(switch (f) {
+      // 오래 기다린 사람이 먼저
+      ApplicantFilter.reply => (a, b) => (a.$1.lastSentAt ?? DateTime(9999)).compareTo(b.$1.lastSentAt ?? DateTime(9999)),
+      _ => (a, b) {
+        if (a.$1.isCanceled != b.$1.isCanceled) return a.$1.isCanceled ? 1 : -1;
+        return b.$1.appliedAt.compareTo(a.$1.appliedAt);
+      },
     });
+    return out;
   }
+
+  List<_Entry> get foldedReply =>
+      _entries.where((e) => _matches(e, ApplicantFilter.reply) && folded.contains(_foldKey(e))).toList();
+
+  int people(String stage) => {
+    for (final e in _entries)
+      if (e.$1.stage == stage) e.$1.workerId,
+  }.length;
+
+  /// 고르지 않았을 때 — 사람이 있는데 빈 목록부터 보이지 않게
+  ApplicantFilter get first => const [ApplicantFilter.fresh, ApplicantFilter.reply].firstWhere(
+    (f) => of(f).isNotEmpty,
+    orElse: () => ApplicantFilter.all,
+  );
 }
 
 /// 지원자 빈 화면 버튼의 대상 공고: 하나 보는 중이면 그 공고, 모든 공고면 모집 중·지원 0명 중 가장 최근(id 큰 것).
@@ -136,58 +129,93 @@ String emptyBody({required bool? noJobs, InstantAction? action}) {
   };
 }
 
-class _TurnBoard extends StatefulWidget {
-  final _Turns turns;
+class _ApplicationBoard extends StatefulWidget {
+  final _Applications data;
+  final ApplicantFilter? picked;
+  /// 부족한 날 하나를 골라 온 길 — 그날 제안하지 않은 지원자와 [제안하기]만
+  final String? day;
+  final VoidCallback onDay;
+  final ValueChanged<_Entry> onOffer;
+  final ValueChanged<ApplicantFilter> onPick;
   final Future<void> Function() onRefresh;
   final VoidCallback? onWork;
-  final VoidCallback onRegulars;
+  final VoidCallback onRegulars, onPickJob;
+  final String jobLabel;
   // 빈 화면 단일 버튼: label이 null이면 버튼 없음(쓸 수 있는 일이 없는 공고)
   final String? publishLabel;
   final VoidCallback? onPublish;
   final bool showRegulars;
   final String emptyText;
-  final ValueChanged<_Entry> onChat, onMenu;
-  final void Function(_Entry, bool fold)? onFold;
-  final ValueChanged<_Person> onOffer;
+  final ValueChanged<_Entry> onChat, onPhone, onOpen;
+  final bool Function(ApplicantModel) phoneLoading;
+  final void Function(_Entry, bool fold) onFold;
   final Future<DateTime?> Function(ApplicantModel) proposalTime;
-  const _TurnBoard({
-    required this.turns,
+  const _ApplicationBoard({
+    required this.data,
+    required this.picked,
+    this.day,
+    required this.onDay,
+    required this.onOffer,
+    required this.onPick,
     required this.onRefresh,
     this.onWork,
     required this.onRegulars,
+    required this.onPickJob,
+    required this.jobLabel,
     this.publishLabel,
     this.onPublish,
     this.showRegulars = true,
     this.emptyText = '',
     required this.onChat,
-    required this.onMenu,
-    required this.onOffer,
+    required this.onPhone,
+    required this.onOpen,
+    required this.phoneLoading,
+    required this.onFold,
     required this.proposalTime,
-    this.onFold,
   });
   @override
-  State<_TurnBoard> createState() => _TurnBoardState();
+  State<_ApplicationBoard> createState() => _ApplicationBoardState();
 }
 
-// 12-08 대표 승인 시안(design/2026-12-08-applicants): 위 큰 숫자 칸·접기·카드 안 빠른 답장을 없애고
-// 탭 셋(답장할·뽑을·제안 보낸) + 한 사람 한 줄. 줄을 누르면 답장=채팅, 뽑을 사람=정보 시트
-class _TurnBoardState extends State<_TurnBoard> {
-  _Turn? picked;
+class _ApplicationBoardState extends State<_ApplicationBoard> {
   bool showFolded = false;
 
-  _Turn get tab =>
-      picked ??
-      _Turn.values.firstWhere(
-        (t) => widget.turns.sections[t]!.isNotEmpty,
-        orElse: () => _Turn.reply,
-      );
+  Future<void> _pickFilter(ApplicantFilter now) async {
+    final v = await showModalBottomSheet<ApplicantFilter>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => AppSheetFrame(
+        title: '어떤 지원을 볼까요?',
+        bodyPadding: const EdgeInsets.fromLTRB(0, 0, 0, 24),
+        body: Column(
+          children: [
+            for (final f in ApplicantFilter.values)
+              AppSheetTile(
+                title: '${f.title} ${widget.data.of(f).length}건',
+                selected: f == now,
+                onTap: () => Navigator.pop(ctx, f),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (v != null) widget.onPick(v);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final data = widget.turns;
-    final rows = data.sections[tab]!;
-    // 전체 보기에서는 이 단계의 첫 공고 한 곳만 조회한다. 다른 공고는 공고 필터로 접근한다.
-    final job = tab == _Turn.wait ? null : rows.map((p) => p.target.$2).where(_showInterview).firstOrNull;
+    final data = widget.data;
+    final filter = widget.picked ?? data.first;
+    final day = widget.day;
+    final rows = day == null ? data.of(filter) : data.of(ApplicantFilter.all).where((e) => e.$1.canOfferOn(day)).toList();
+    final waiting = data.of(ApplicantFilter.reply).length;
+    final folded = filter == ApplicantFilter.reply ? data.foldedReply : const <_Entry>[];
+    // 전체 보기에서는 첫 공고 한 곳만 조회한다. 다른 공고는 공고 필터로 접근한다.
+    final job = filter == ApplicantFilter.wait || filter == ApplicantFilter.confirmed
+        ? null
+        : rows.map((e) => e.$2).where(_showInterview).firstOrNull;
+    final tight = MediaQuery.sizeOf(context).width / MediaQuery.textScalerOf(context).scale(1) < 330;
+    final jobPick = _PickButton(widget.jobLabel, onTap: widget.onPickJob);
     return Column(
       children: [
         Container(
@@ -196,10 +224,20 @@ class _TurnBoardState extends State<_TurnBoard> {
             color: AppColors.bgCard,
             border: Border(bottom: BorderSide(color: AppColors.borderSub)),
           ),
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(children: [for (final t in _Turn.values) tabLabel(t)]),
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+          // 좁거나 글씨가 크면 위아래로 — 한 줄이면 '전체 …'처럼 잘려 무엇을 고르는지 모른다
+          child: Flex(
+            direction: tight ? Axis.vertical : Axis.horizontal,
+            mainAxisSize: tight ? MainAxisSize.min : MainAxisSize.max,
+            crossAxisAlignment: tight ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+            children: [
+              if (tight) jobPick else Flexible(child: jobPick),
+              const SizedBox(width: 8, height: 8),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: (MediaQuery.sizeOf(context).width - 48) * (tight ? 1 : .65)),
+                child: _PickButton(day != null ? '${shortDay(day)}만' : '${filter.title} ${rows.length}건', onTap: day != null ? widget.onDay : () => _pickFilter(filter)),
+              ),
+            ],
           ),
         ),
         Expanded(
@@ -207,66 +245,54 @@ class _TurnBoardState extends State<_TurnBoard> {
             onRefresh: widget.onRefresh,
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 96), // 떠 있는 아리가 마지막 버튼을 덮지 않게
               children: [
-                if (data.people.isEmpty)
-                  AppCard(
-                    title: data.single ? '이 공고엔 아직 지원자가 없어요' : '아직 지원자가 없어요',
-                    children: [
-                      Text(
-                        widget.emptyText,
-                        style: AppTextStyles.body2,
-                      ),
-                      const SizedBox(height: 12),
-                      if (widget.publishLabel != null) ...[
-                        AppPrimaryButton(
-                          label: widget.publishLabel!,
-                          onPressed: widget.onPublish,
-                          height: 46,
-                        ),
-                        const SizedBox(height: 8),
-                      ],
-                      if (widget.showRegulars)
-                        AppGrayButton(
-                          label: '전에 일한 분께 묻기',
-                          onPressed: widget.onRegulars,
-                        ),
-                    ],
-                  )
-                else ...[
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
-                    child: Text(tab.hint, style: AppTextStyles.body2),
-                  ),
-                  if (job != null)
+                if (data.isEmpty) ...[
+                  const SizedBox(height: 28),
+                  Text(data.single ? '이 공고엔 아직 지원자가 없어요' : '아직 지원자가 없어요', style: AppTextStyles.h2),
+                  const SizedBox(height: 6),
+                  Text(widget.emptyText, style: AppTextStyles.body1.copyWith(color: AppColors.textBody)),
+                  const SizedBox(height: 20),
+                  if (widget.publishLabel != null) ...[
+                    AppPrimaryButton(label: widget.publishLabel!, onPressed: widget.onPublish),
+                    const SizedBox(height: 8),
+                  ],
+                  if (widget.showRegulars)
+                    AppGrayButton(label: '전에 일한 분께 묻기', height: 48, onPressed: widget.onRegulars),
+                ] else ...[
+                  if (day != null) _dayHead(day, rows.length),
+                  if (day == null && filter != ApplicantFilter.reply && waiting > 0)
+                    AppRow(
+                      leading: const Icon(Icons.schedule_rounded, size: 20, color: AppColors.warningText),
+                      title: '답장을 기다리는 지원 $waiting건',
+                      chevron: true,
+                      onTap: () => widget.onPick(ApplicantFilter.reply),
+                    ),
+                  if (day == null && job != null)
                     ApplicantInterviewPanel(
                       key: ValueKey(job), group: job, onRefresh: widget.onRefresh,
                       onChat: (a) => widget.onChat((a, job)),
                     ),
-                  AppCard(
-                    padding: const EdgeInsets.fromLTRB(16, 2, 12, 2),
-                    children: [
-                      if (rows.isEmpty)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 24),
-                          child: Text(
-                            '${tab.title}이 없어요 · 새 지원자가 오면 알려 드려요',
-                            textAlign: TextAlign.center,
-                            style: AppTextStyles.body2,
-                          ),
-                        ),
-                      for (var i = 0; i < rows.length; i++)
-                        row(rows[i], divider: i > 0),
-                    ],
-                  ),
-                  if (tab == _Turn.reply && data.foldedReply.isNotEmpty) ...[
+                  if (rows.isEmpty && day == null)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 32),
+                      child: Column(
+                        children: [
+                          Text(filter.empty,
+                              textAlign: TextAlign.center, style: AppTextStyles.body1.copyWith(color: AppColors.textBody)),
+                          AppTextLink('전체 지원 보기', onPressed: () => widget.onPick(ApplicantFilter.all)),
+                        ],
+                      ),
+                    ),
+                  for (final (i, e) in rows.indexed) _row(e, divider: i > 0, foldable: filter == ApplicantFilter.reply),
+                  if (folded.isNotEmpty) ...[
                     InkWell(
                       onTap: () => setState(() => showFolded = !showFolded),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 48),
                         child: Row(
                           children: [
-                            Text('접어 둔 ${data.foldedReply.length}명', style: AppTextStyles.body2),
+                            Text('접어 둔 ${folded.length}건', style: AppTextStyles.body2),
                             Icon(showFolded ? Icons.expand_less_rounded : Icons.expand_more_rounded,
                                 size: 20, color: AppColors.textSecondary),
                           ],
@@ -274,28 +300,17 @@ class _TurnBoardState extends State<_TurnBoard> {
                       ),
                     ),
                     if (showFolded)
-                      AppCard(
-                        padding: const EdgeInsets.fromLTRB(16, 2, 12, 2),
-                        children: [
-                          for (var i = 0; i < data.foldedReply.length; i++)
-                            row(data.foldedReply[i], divider: i > 0, folded: true),
-                        ],
-                      ),
+                      for (final (i, e) in folded.indexed) _row(e, divider: i > 0, foldable: true, folded: true),
                   ],
                 ],
                 if (widget.onWork != null)
-                AppCard(
-                  padding: const EdgeInsets.fromLTRB(16, 2, 12, 2),
-                  children: [
-                    AppRow(
-                      title:
-                          '확정 ${data.confirmed.length}명 · 함께 일한 ${data.worked.length}명',
-                      subtitle: '뽑은 다음은 근무 칸에서 봐요',
-                      chevron: true,
-                      onTap: widget.onWork,
-                    ),
-                  ],
-                ),
+                  AppRow(
+                    divider: true,
+                    title: '확정 ${data.people('confirmed')}명 · 함께 일한 ${data.people('completed')}명',
+                    subtitle: '확정된 일정은 근무에서 봐요',
+                    chevron: true,
+                    onTap: widget.onWork,
+                  ),
               ],
             ),
           ),
@@ -304,253 +319,317 @@ class _TurnBoardState extends State<_TurnBoard> {
     );
   }
 
-  Widget tabLabel(_Turn t) {
-    final on = t == tab;
-    final n = widget.turns.sections[t]!.length;
-    return InkWell(
-      onTap: () => setState(() => picked = t),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(8, 12, 8, 10),
-        margin: const EdgeInsets.only(right: 6),
-        decoration: BoxDecoration(
-          border: Border(
-            bottom: BorderSide(
-              color: on ? AppColors.textPrimary : Colors.transparent,
-              width: 2,
-            ),
-          ),
-        ),
-        child: Text.rich(
-          TextSpan(
-            text: t.title,
-            children: [
-              TextSpan(
-                text: ' $n',
-                style: TextStyle(
-                  fontWeight: FontWeight.w700,
-                  color: t == _Turn.reply && n > 0 ? AppColors.error : null,
-                ),
-              ),
-            ],
-          ),
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: on ? FontWeight.w700 : FontWeight.w500,
-            color: on ? AppColors.textPrimary : AppColors.textTertiary,
-          ),
-        ),
+  Widget _dayHead(String day, int n) => Padding(
+    padding: const EdgeInsets.fromLTRB(0, 16, 0, 4),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(keepWords(n == 0 ? '${shortDay(day)}에 새로 제안할 지원자가 없어요' : '${shortDay(day)}에 제안할 수 있는 지원 $n건'), style: AppTextStyles.h3),
+        const SizedBox(height: 4),
+        Text(keepWords(n == 0 ? '지원자 모두에게 이미 제안했거나 확정된 날이에요.' : '이날 되는지는 아직 몰라요. 제안을 보내면 답이 와요.'), style: AppTextStyles.body2),
+        AppTextLink('이 공고 지원자 모두 보기', onPressed: widget.onDay),
+      ],
+    ),
+  );
+
+  Widget? _status(ApplicantModel a) {
+    if (a.partlyConfirmed) return const AppStatusChip('일부 확정 · 답변 대기');
+    return switch (a.stage) {
+      'proposed' => FutureBuilder<DateTime?>(
+        future: widget.proposalTime(a),
+        initialData: a.proposedAt,
+        builder: (_, snap) {
+          final h = snap.data == null ? null : DateTime.now().difference(snap.data!).inHours;
+          return AppStatusChip(h == null ? '제안 보냄' : h <= 0 ? '방금 제안' : '제안 $h시간 전');
+        },
       ),
-    );
+      'confirmed' => const AppStatusChip('근무 확정', tone: AppTone.green),
+      'completed' => const AppStatusChip('근무 완료'),
+      // 기록에 남은 상태만 — 출근 기록이 없다고 노쇼로 적지 않는다(서버가 노쇼로 확정한 건만)
+      'no_show' => const AppStatusChip('노쇼 기록'),
+      'canceled' => const AppStatusChip('지원 취소'),
+      _ => null,
+    };
   }
 
-  /// 공고 하나 + 여러 개면 '외 N개'(이름 아래 공고 제목이 줄줄이 꺾이던 것)
-  String jobText(_Person p) {
-    final titles = {for (final e in p.entries) e.$2.jobTitle};
-    final first = p.target.$2.jobTitle;
-    return titles.length > 1 ? '$first 외 ${titles.length - 1}개' : first;
-  }
-
-  String? factLine(ApplicantModel a) {
-    final f = a.facts;
-    if (f == null) return null;
-    dynamic field(String key, String name) =>
-        f[key] is Map ? f[key][name] : null;
-    final km = double.tryParse('${field('distance_km', 'value')}');
-    final total = int.tryParse('${field('attendance', 'total')}');
-    final attended = int.tryParse('${field('attendance', 'attended')}');
-    final parts = [
-      if (km != null) '${km.toStringAsFixed(1)}km',
-      if (total == 0) '첫 근무',
-      if (total != null && total > 0 && attended != null)
-        '지난 출근 $attended/$total',
-    ];
-    return parts.isEmpty ? null : parts.join(' · ');
-  }
-
-  Widget row(_Person person, {bool divider = false, bool folded = false}) {
-    final a = person.target.$1;
-    final Widget trailing;
-    switch (tab) {
-      case _Turn.reply:
-        final minutes =
-            a.lastSentAt == null
-                ? null
-                : max(0, DateTime.now().difference(a.lastSentAt!).inMinutes);
-        final chip = minutes == null || folded
-            ? null
-            : AppStatusChip(
-                minutes >= 60 ? '${minutes ~/ 60}시간째' : '$minutes분째',
-                tone: minutes >= 30 ? AppTone.orange : AppTone.gray,
-              );
-        trailing = Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            if (chip != null) chip,
-            if (widget.onFold != null)
-              InkWell(
-                onTap: () => widget.onFold!(person.target, !folded),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 8, 0, 4),
-                  child: Text(folded ? '펴기' : '접기', style: KitText.meta),
-                ),
-              ),
-          ],
-        );
-      case _Turn.decide:
-        trailing = SizedBox(
-          width: 64,
-          child: AppPrimaryButton(
-            label: '제안',
-            height: 36,
-            onPressed: () => widget.onOffer(person),
-          ),
-        );
-      case _Turn.wait:
-        trailing = FutureBuilder<DateTime?>(
-          future: widget.proposalTime(a),
-          initialData: a.proposedAt,
-          builder: (_, snap) {
-            final h =
-                snap.data == null
-                    ? null
-                    : DateTime.now().difference(snap.data!).inHours;
-            return AppStatusChip(
-              h == null
-                  ? '제안 보냄'
-                  : h <= 0
-                  ? '방금 제안'
-                  : '제안 $h시간 전',
-            );
-          },
-        );
-    }
-    return InkWell(
-      key: ValueKey('applicant-${a.workerId}'),
-      onTap:
-          () =>
-              tab == _Turn.decide
-                  ? openDecide(person)
-                  : widget.onChat(person.target),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        decoration:
-            divider
-                ? const BoxDecoration(
-                  border: Border(top: BorderSide(color: AppColors.borderSub)),
-                )
-                : null,
-        child: Row(
-          children: [
-            AppPersonAvatar(a.workerName, id: a.workerId, size: 40),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text.rich(
-                    TextSpan(
-                      text: a.workerName,
-                      style: KitText.name,
-                      children: [
-                        if (a.age > 0)
-                          TextSpan(
-                            text: '  ${a.age}세',
-                            style: AppTextStyles.body2,
-                          ),
-                      ],
-                    ),
-                  ),
-                  Text(
-                    jobText(person),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: KitText.meta,
-                  ),
-                  if (tab == _Turn.reply && (a.lastMessage ?? '').isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 2),
-                      child: Text(
-                        a.lastMessage!,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.body2.copyWith(
-                          color: AppColors.textBody,
-                          fontSize: 14,
-                        ),
-                      ),
-                    ),
-                  // 사장님이 먼저 보는 사실 한 줄(12-12 이력서): 요일·경력·기간·보건증 — 모든 칸에서
-                  ApplicantFactsLine(a.facts),
-                  // AI 전화 면접 결과(12-15) — 누르면 답 전체·고치기
-                  for (final e in person.entries)
-                    if (PhoneInterviewLine.has(e.$1.call)) PhoneInterviewLine(e.$1.call!, onChanged: () => widget.onRefresh()),
-                  // 알약에 없는 것 한 줄(12-14, 서버 facts.line): 우리 가게 근무·노쇼·취소·거리·시간대. 없으면 안 그린다
-                  if (a.facts?['line'] case final String line)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Text(
-                        line,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: KitText.meta,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            trailing,
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> openDecide(_Person person) async {
-    final a = person.target.$1;
-    final facts = factLine(a);
-    final go = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      builder:
-          (ctx) => AppSheetFrame(
-            title: a.age > 0 ? '${a.workerName} · ${a.age}세' : a.workerName,
-            subtitle: {
-              for (final e in person.entries) e.$2.jobTitle,
-            }.join('\n'),
-            body: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 10,
+  Widget _row(_Entry e, {required bool divider, required bool foldable, bool folded = false}) {
+    final (a, g) = e;
+    final canceled = a.isCanceled;
+    final minutes = a.needsReply && a.lastSentAt != null
+        ? max(0, DateTime.now().difference(a.lastSentAt!).inMinutes)
+        : null;
+    final status = _status(a);
+    final when = _jobDays(g);
+    final mq = MediaQuery.of(context);
+    // 좁거나 글씨가 크면 버튼을 줄 전체 폭으로 — 사진 옆 폭에서는 글자가 잘린다
+    final tight = mq.size.width < 360 || mq.textScaler.scale(10) > 11.5;
+    final hasPhone = a.workerPhoneMasked.isNotEmpty;
+    final day = widget.day;
+    final days = dayStatusLine(a.workDays, isWorker: false, many: g.endDate != null && g.startDate != g.endDate);
+    final buttons = canceled
+        ? null
+        : Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Row(
               children: [
-                if (applicantFactPills(a.facts).isNotEmpty)
-                  ApplicantFactsLine(a.facts),
-                if (facts != null) Text(facts, style: AppTextStyles.body1),
-                for (final e in person.entries)
-                  if (PhoneInterviewLine.has(e.$1.call)) PhoneInterviewLine(e.$1.call!),
-                if (a.aiSummary?.trim().isNotEmpty == true)
-                  Text(
-                    '아리가 먼저 물어봤어요 · ${a.aiSummary}',
-                    style: AppTextStyles.body2,
+                Expanded(
+                  flex: 6,
+                  child: day != null
+                      ? AppGrayButton(label: '채팅', height: 48, onPressed: () => widget.onChat(e))
+                      : hasPhone
+                      ? AppGrayButton(
+                          label: widget.phoneLoading(a) ? '확인 중' : '전화번호 보기',
+                          icon: tight ? null : Icons.phone_outlined,
+                          height: 48,
+                          onPressed: widget.phoneLoading(a) ? null : () => widget.onPhone(e),
+                        )
+                      : const Center(child: Text('번호 미등록', style: AppTextStyles.body2)),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 5,
+                  child: AppGrayButton(
+                    label: day != null ? '이날 제안' : a.needsReply ? '답장하기' : '채팅',
+                    icon: tight || day != null ? null : Icons.chat_bubble_outline_rounded,
+                    height: 48,
+                    tint: true,
+                    onPressed: () => day != null ? widget.onOffer(e) : widget.onChat(e),
                   ),
-                AppTextLink(
-                  '프로필·전화 더 보기',
-                  gray: true,
-                  onPressed: () => Navigator.pop(ctx, 'menu'),
                 ),
               ],
             ),
-            bottom: AppSheetFrame.actions(
+          );
+    return Container(
+      key: ValueKey('application-${a.applicationId}'),
+      decoration: divider
+          ? const BoxDecoration(border: Border(top: BorderSide(color: AppColors.borderSub)))
+          : null,
+      child: InkWell(
+        onTap: canceled ? null : () => widget.onOpen(e),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _ApplicantPhoto(a),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text.rich(
+                                TextSpan(
+                                  text: a.workerName,
+                                  children: [
+                                    if (a.age > 0) TextSpan(text: '  ${a.age}세', style: AppTextStyles.body2),
+                                    if (!canceled)
+                                      const WidgetSpan(
+                                        alignment: PlaceholderAlignment.middle,
+                                        child: Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.textTertiary),
+                                      ),
+                                  ],
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTextStyles.h3.copyWith(
+                                    fontSize: AppFontSize.buttonLg,
+                                    color: canceled ? AppColors.textSecondary : AppColors.textPrimary),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(_ago(a.appliedAt), style: AppTextStyles.body2),
+                          ],
+                        ),
+                        Text.rich(
+                          TextSpan(
+                            text: g.jobTitle,
+                            style: const TextStyle(fontWeight: FontWeight.w600, color: AppColors.textBody),
+                            children: [
+                              if (when != null)
+                                TextSpan(text: ' · $when', style: const TextStyle(fontWeight: FontWeight.w400)),
+                            ],
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyles.body2,
+                        ),
+                        if (status != null) Padding(padding: const EdgeInsets.only(top: 6), child: status),
+                        if (days != null) Text(keepWords(days), style: AppTextStyles.body2.copyWith(color: AppColors.textBody)),
+                        if (a.needsReply && (a.lastMessage ?? '').isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: Text(a.lastMessage!, maxLines: 1, overflow: TextOverflow.ellipsis,
+                                style: AppTextStyles.body1.copyWith(height: 1.4)),
+                          ),
+                        if (minutes != null && !folded)
+                          Text(
+                            '${minutes >= 60 ? '${minutes ~/ 60}시간' : '$minutes분'}째 답장을 기다려요',
+                            style: AppTextStyles.body2.copyWith(
+                                color: minutes >= 30 ? AppColors.warningText : AppColors.textSecondary,
+                                fontWeight: FontWeight.w500),
+                          ),
+                        if (!canceled) ...[
+                          // 고르기 전에 보는 사실: 요일·경력·기간·보건증
+                          ApplicantFactsLine(a.facts),
+                          // AI 전화 면접 결과 — 누르면 답 전체·고치기
+                          if (PhoneInterviewLine.has(a.call)) PhoneInterviewLine(a.call!, onChanged: () => widget.onRefresh()),
+                          if (a.facts?['line'] case final String line)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: Text(line, maxLines: 2, overflow: TextOverflow.ellipsis, style: AppTextStyles.body2),
+                            ),
+                        ],
+                        if (buttons != null && !tight) buttons,
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              if (buttons != null && tight) buttons,
+              if (foldable)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: AppTextLink(folded ? '다시 꺼내기' : '나중에 볼게요', gray: true,
+                      onPressed: () => widget.onFold(e, !folded)),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+String _ago(DateTime t) {
+  if (t.millisecondsSinceEpoch == 0) return ''; // 서버가 시각을 안 준 지원
+  final d = DateTime.now().difference(t);
+  if (d.inMinutes < 1) return '방금 전';
+  if (d.inMinutes < 60) return '${d.inMinutes}분 전';
+  if (d.inHours < 24) return '${d.inHours}시간 전';
+  if (d.inDays < 7) return '${d.inDays}일 전';
+  return '${t.month}월 ${t.day}일';
+}
+
+DateTime? _ymd(String? v) => v == null || v.length < 10 ? null : DateTime.tryParse(v.substring(0, 10));
+
+/// 공고에 적힌 근무 날짜 — 지원자가 '할 수 있다'고 답한 날짜가 아니다
+String? _jobDays(JobApplicantGroup g) => formatWorkDays(_ymd(g.startDate), _ymd(g.endDate), g.weekdays);
+
+class _PickButton extends StatelessWidget {
+  final String label;
+  final VoidCallback onTap;
+  const _PickButton(this.label, {required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    child: Material(
+      color: AppColors.bgMuted,
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 0, 10, 0),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w600)),
+                ),
+                const SizedBox(width: 2),
+                const Icon(Icons.keyboard_arrow_down_rounded, size: 20, color: AppColors.textSecondary),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _ApplicantPhoto extends StatelessWidget {
+  final ApplicantModel a;
+  const _ApplicantPhoto(this.a);
+
+  @override
+  Widget build(BuildContext context) {
+    final url = a.profileImageUrl ?? '';
+    const empty = Icon(Icons.person_rounded, size: 30, color: AppColors.textTertiary);
+    return ExcludeSemantics(
+      child: Opacity(
+        opacity: a.isCanceled ? 0.45 : 1,
+        child: ClipOval(
+          child: Container(
+            width: 48,
+            height: 48,
+            color: AppColors.bgMuted,
+            child: url.isEmpty
+                ? empty
+                : Image.network(url, fit: BoxFit.cover, cacheWidth: 144, errorBuilder: (_, __, ___) => empty),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 지원자 한 명을 눌렀을 때 — 고르는 데 필요한 사실과 다음 행동 하나
+Future<String?> _showApplication(BuildContext context, _Entry e, {required bool canOffer}) {
+  final (a, g) = e;
+  final facts = _factLine(a);
+  final when = _jobDays(g);
+  return showModalBottomSheet<String>(
+    context: context,
+    isScrollControlled: true,
+    builder: (ctx) => AppSheetFrame(
+      title: a.age > 0 ? '${a.workerName} · ${a.age}세' : a.workerName,
+      subtitle: [g.jobTitle, if (when != null) when].join(' · '),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 10,
+        children: [
+          if (applicantFactPills(a.facts).isNotEmpty) ApplicantFactsLine(a.facts),
+          if (facts != null) Text(facts, style: AppTextStyles.body1),
+          if (PhoneInterviewLine.has(a.call)) PhoneInterviewLine(a.call!),
+          if (a.aiSummary?.trim().isNotEmpty == true)
+            Text('아리가 먼저 물어봤어요 · ${a.aiSummary}', style: AppTextStyles.body2),
+          AppRow(title: '프로필 보기', chevron: true, onTap: () => Navigator.pop(ctx, 'profile')),
+          AppRow(title: '더 보기', divider: true, chevron: true, onTap: () => Navigator.pop(ctx, 'menu')),
+        ],
+      ),
+      bottom: canOffer
+          ? AppSheetFrame.actions(
               cancelLabel: '채팅 보기',
               onCancel: () => Navigator.pop(ctx, 'chat'),
               confirmLabel: '채용 제안하기',
               onConfirm: () => Navigator.pop(ctx, 'offer'),
-            ),
-          ),
-    );
-    if (!mounted) return;
-    if (go == 'offer') widget.onOffer(person);
-    if (go == 'chat') widget.onChat(person.target);
-    if (go == 'menu') widget.onMenu(person.target);
-  }
+            )
+          : AppPrimaryButton(label: '채팅 보기', onPressed: () => Navigator.pop(ctx, 'chat')),
+    ),
+  );
+}
+
+String? _factLine(ApplicantModel a) {
+  final f = a.facts;
+  if (f == null) return null;
+  dynamic field(String key, String name) => f[key] is Map ? f[key][name] : null;
+  final km = double.tryParse('${field('distance_km', 'value')}');
+  final total = int.tryParse('${field('attendance', 'total')}');
+  final attended = int.tryParse('${field('attendance', 'attended')}');
+  final parts = [
+    if (km != null) '${km.toStringAsFixed(1)}km',
+    if (total == 0) '첫 근무',
+    if (total != null && total > 0 && attended != null) '지난 출근 $attended/$total',
+  ];
+  return parts.isEmpty ? null : parts.join(' · ');
 }

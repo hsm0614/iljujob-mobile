@@ -211,7 +211,6 @@ void main() {
           await t.pumpAndSettle();
           expect(screens, [client ? 'client_chat_list' : 'worker_chat_list']);
           for (final text in [
-            '확인해 주세요 2',
             '아리 면접 끝 · 일부 가능',
             '아리 19:05 전화 예정',
           ]) {
@@ -220,9 +219,9 @@ void main() {
               client ? findsOneWidget : findsNothing,
             );
           }
+          expect(find.text('답할 일 2'), client ? findsOneWidget : findsNothing);
           if (client) await shot(t, 'owner-list');
-          await t.drag(find.text('채팅').first, const Offset(0, -90));
-          await t.drag(find.byType(ListView).first, const Offset(0, -400));
+          await t.drag(find.byType(ListView).last, const Offset(0, -400));
           await t.pumpAndSettle();
           expect(
             find.text('아리 · 채팅으로 물어보는 중'),

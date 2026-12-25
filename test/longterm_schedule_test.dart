@@ -92,7 +92,10 @@ void main() {
         await t.pumpWidget(proposal());
         await t.tap(find.text('시트 열기'));
         await t.pumpAndSettle();
-        await t.tap(find.text('보내기'));
+        await t.tap(find.text('보낼 조건 확인'));
+        await t.pumpAndSettle();
+        expect(find.text('월·수·금'), findsOneWidget);
+        await t.tap(find.text('제안 보내기'));
         await t.pumpAndSettle();
       },
       () => MockClient((request) async {

@@ -12,6 +12,7 @@ import '../../widget/app_kit.dart';
 import '../../widget/app_ui.dart';
 import '../../widget/picker_sheets.dart';
 import '../widgets/albailju_common.dart';
+import '../screens/mypagescreen/inquiry_screen.dart';
 import 'ari_attendance_ui.dart';
 import 'ari_guide.dart';
 import 'my_work_section.dart' show ariBigTime, ariTrack;
@@ -270,7 +271,7 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
         if (guide != null) ...{'source': 'ari', 'ari_summary': '${guide.name}님 출퇴근을 적었어요'}, // '아리가 한 일'에 남는다
       });
       link = r['link_url'] as String?;
-      return '고쳤어요. 상대가 [맞아요] 하면 반영돼요.';
+      return '정정 요청을 보냈어요. ${_owner ? '알바생' : '사장님'}이 동의하면 바뀌어요.';
     });
     ok ? guide?.saved() : guide?.end();
     if (link != null && mounted) {
@@ -334,9 +335,22 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
                   if (hm != null) set(() => on(hm));
                 },
               );
+              final newBreak = int.tryParse(breakCtl.text.trim()) ?? (_rec['break_min'] as num?)?.toInt();
+              final diff = [
+                if (inHm != origIn && inHm != null) ('출근', origIn ?? '없음', inHm!),
+                if (outHm != origOut && outHm != null) ('퇴근', origOut ?? '없음', outHm!),
+                if (breakCtl.text.trim() != origBreak && breakCtl.text.trim().isNotEmpty)
+                  ('쉰 시간', _rec['break_min'] == null ? '없음' : ariBreak(_rec['break_min']), ariBreak(newBreak)),
+              ];
+              int? worked(String? i, String? o, int? b) => i == null || o == null || b == null
+                  ? null
+                  : ariWorkedMin(_kstIso(ariAt(_slot, i)), _kstIso(ariAt(_slot, o)), b);
+              final before = worked(origIn, origOut, (_rec['break_min'] as num?)?.toInt());
+              final after = worked(inHm, outHm, newBreak);
+              final bad = after != null && after <= 0; // 퇴근이 출근보다 빠르거나 쉰 시간이 더 길다
               return AppSheetFrame(
-                title: missingOut ? '퇴근 시간' : '기록 고치기',
-                subtitle: '상대가 [맞아요] 하면 반영돼요.', // 처음 찍힌 기록은 그대로 남는다
+                title: missingOut ? '퇴근 시간' : '근무시간 정정',
+                subtitle: keepWords('${_owner ? '알바생' : '사장님'}이 동의하면 바뀌어요. 그 전까진 지금 기록이 그대로예요.'),
                 bodyPadding: const EdgeInsets.fromLTRB(0, 0, 0, 16),
                 body: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -349,6 +363,7 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
                         controller: breakCtl,
                         keyboardType: TextInputType.number,
                         inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                        onChanged: (_) => set(() {}),
                         decoration: const InputDecoration(labelText: '쉰 시간(분)', hintText: '못 쉬었으면 0'),
                       ),
                     ),
@@ -358,15 +373,40 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
                         controller: reasonCtl,
                         maxLength: 300,
                         onChanged: (_) => set(() {}),
-                        decoration: const InputDecoration(labelText: '고치는 이유(꼭 적어 주세요)', hintText: '예) 퇴근 버튼을 늦게 눌렀어요'),
+                        decoration: const InputDecoration(labelText: '정정 이유(꼭 적어 주세요)', hintText: '예) 퇴근 버튼을 늦게 눌렀어요'),
                       )),
                     ),
+                    if (!missingOut && diff.isNotEmpty)
+                      Container(
+                        margin: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                        decoration: BoxDecoration(color: AppColors.bgSoft, borderRadius: BorderRadius.circular(AppRadius.md)),
+                        child: Column(children: [
+                          for (final (label, a, b) in [
+                            ...diff,
+                            if (before != null && after != null && before != after && !bad) ('일한 시간', ariWorkTime(before), ariWorkTime(after)),
+                          ])
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 3),
+                              child: Row(children: [
+                                Text(label, style: AppTextStyles.body2),
+                                const SizedBox(width: 12),
+                                Expanded(child: Text(keepWords('$a → $b'), textAlign: TextAlign.right, style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700))),
+                              ]),
+                            ),
+                        ]),
+                      ),
+                    if (!missingOut && bad)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                        child: Text('퇴근이 출근보다 늦어야 해요. 시각을 다시 봐 주세요.', style: AppTextStyles.body2.copyWith(color: AppColors.error)),
+                      ),
                   ],
                 ),
                 bottom: AriSpot('fix_ok', child: AppSheetFrame.actions(
-                  confirmLabel: missingOut ? '확인 요청' : '고치기',
+                  confirmLabel: missingOut ? '확인 요청' : '정정 요청 보내기',
                   onConfirm:
-                      (missingOut ? outHm == null : reasonCtl.text.trim().isEmpty)
+                      (missingOut ? outHm == null : reasonCtl.text.trim().isEmpty || diff.isEmpty || bad)
                           ? null
                           : () => Navigator.pop(ctx, <String, dynamic>{
                             if (inHm != origIn && inHm != null) 'in_at': ariAt(_slot, inHm!),
@@ -455,6 +495,15 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
   Widget _note(String s, {bool strong = false}) => _Note(s, strong: strong);
   static const _gap = SizedBox(height: 10);
 
+  /// 출근만 남은 채 예정 퇴근을 지난 분(12시간 안). 아니면 0
+  int _lateMin() {
+    final start = DateTime.tryParse('${_rec['in_at']}');
+    if (start == null || _rec['out_at'] != null || _slot['end_time'] == null) return 0;
+    final end = DateTime.parse(_kstIso(ariAt(_slot, '${_slot['end_time']}')));
+    final m = DateTime.now().toUtc().difference(end).inMinutes;
+    return m > 0 && m < 720 ? m : 0;
+  }
+
   List<Widget> _workerActions(Map a) {
     final steps = ariWorkerSteps(a, _punches);
     final out = <Widget>[];
@@ -505,15 +554,31 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
         case AriStep.review when _rec['owner_ok_at'] != null && a['open_correction'] == null:
           out.add(_note('근무가 끝났어요.'));
         case AriStep.review:
-          // 알바생은 기록을 확인하지 않는다(사장님 [기록이 맞아요] 하나, 12-06 대표). 사장님이 고친 값에 답하기·고치기만
-          out.addAll(
-            _corrections(a, 'worker') ??
-                [
-                  _outline('시간이 달라요', _correct),
-                  Center(child: Text('출근·퇴근·쉰 시간이 실제와 다르면 눌러 주세요', style: KitText.meta)),
-                ],
-          );
+          // [네, 맞아요]는 내 확인만 남긴다(worker_ok_at). 근무가 끝나는 건 지금처럼 사장님 [기록이 맞아요]
+          final corr = _corrections(a, 'worker');
+          if (corr != null) {
+            out.addAll(corr);
+          } else if (_rec['worker_ok_at'] != null) {
+            out
+              ..add(_note('기록이 맞다고 알렸어요. 사장님이 확인하면 끝나요.'))
+              ..add(_link('시간 정정 요청하기', _correct));
+          } else if (_rec['in_at'] != null && _rec['out_at'] != null) {
+            // 둘 다 같은 무게 — 어느 쪽도 부추기지 않는다
+            out
+              ..add(_note('실제로 일한 시간이 맞나요?', strong: true))
+              ..add(Row(children: [
+                Expanded(child: _outline('시간이 달라요', _correct)),
+                const SizedBox(width: 8),
+                Expanded(child: _outline('네, 맞아요', _workerOk)),
+              ]));
+          } else {
+            out.add(_outline('시간이 달라요', _correct));
+          }
       }
+    }
+    final late = _lateMin();
+    if (late >= 10) {
+      out.insert(0, _note('예정보다 ${ariMinutes(late)} 지났어요. 일이 먼저 끝났다면 퇴근을 남긴 뒤 실제 시각으로 정정해 주세요.'));
     }
     if (out.isEmpty) out.add(_note('근무일에 채팅에서 [출근 확인]을 눌러 주세요.'));
     return out;
@@ -558,10 +623,12 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
             : _note('앱이 없는 분이라 아리가 물어볼 수 없어요. 링크를 보내 주세요.'))
         ..add(_gap);
     }
+    if (r['worker_ok_at'] != null && r['owner_ok_at'] == null && a['open_correction'] == null) {
+      out.add(_note('알바생이 이 기록이 맞다고 했어요.'));
+    }
     final corr = _corrections(a, 'owner');
-    if (corr != null) {
-      out.addAll(corr);
-    } else if (r['in_at'] != null && r['out_at'] != null) {
+    if (corr != null) return out..addAll(corr); // 열린 정정이 있으면 그 답이 먼저 — 새로 고치기는 겹쳐 두지 않는다
+    if (r['in_at'] != null && r['out_at'] != null) {
       out
         ..add(_primary('기록이 맞아요', _confirm))
         ..add(_gap);
@@ -593,6 +660,24 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
     return out;
   }
 
+  Future<void> _workerOk() => _run(() async {
+    await AriService.confirm(widget.id, _rec);
+    return '기록이 맞다고 사장님께 알렸어요.';
+  });
+
+  /// 상대가 답이 없을 때 — 근무일·가게를 적어 둔 1:1 문의(보내기는 본인이)
+  Future<void> _inquiry() => Navigator.push(
+    context,
+    MaterialPageRoute<void>(
+      builder: (_) => InquiryScreen(
+        title: '근무시간 정정 요청',
+        content: '근무일: ${ariWhen(_slot)}\n'
+            '${_owner ? '직원: ${(_a?['staff'] as Map?)?['name'] ?? ''}' : '가게: ${_a?['company_name'] ?? ''}'}\n\n'
+            '정정 요청에 답이 없어요. 확인 부탁드려요.',
+      ),
+    ),
+  );
+
   Future<void> _askMissing() => _run(() async {
     await AriService.askMissing(widget.id);
     return '아리가 알바생에게 퇴근 시각을 물어봤어요.';
@@ -606,15 +691,34 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
     final outside = (pay?['outside_min'] as num?)?.toInt() ?? 0;
     bool? include;
     if (outside > 0) {
-      include = await showAriChoiceSheet(
-        context,
-        title: '일정 밖 ${ariWorkTime(outside)}도 넣을까요?',
-        message: '일정보다 일찍 오거나 늦게까지 일한 시간이에요. 빼면 일정 안 ${ariWorkTime(pay?['scheduled_min'])}만 급여 시간으로 남아요.',
-        cancelLabel: '빼기',
-        confirmLabel: '넣기',
+      final pick = await showModalBottomSheet<bool>(
+        context: context,
+        isScrollControlled: true,
+        builder: (ctx) => AppSheetFrame(
+          title: '일정 밖 ${ariWorkTime(outside)}도 일했나요?',
+          subtitle: keepWords(
+            '예정은 ${_slot['start_time']}~${_slot['end_time']}, 기록은 ${ariHm(_rec['in_at'])}~${ariHm(_rec['out_at'])}예요.'
+            '${_rec['worker_ok_at'] != null ? ' 알바생은 이 기록이 맞다고 했어요.' : ''}',
+          ),
+          bodyPadding: const EdgeInsets.only(bottom: 8),
+          body: Column(mainAxisSize: MainAxisSize.min, children: [
+            AppSheetTile(
+              title: '네, 그 시간도 일했어요',
+              subtitle: '급여 시간에 ${ariWorkTime(outside)}을 더해요',
+              onTap: () => Navigator.pop(ctx, true),
+            ),
+            AppSheetTile(
+              title: '아니요, 정정을 요청할게요',
+              subtitle: '알바생이 동의해야 시간이 바뀌어요',
+              onTap: () => Navigator.pop(ctx, false),
+            ),
+          ]),
+        ),
       );
       // 바깥 누르기·뒤로 가기 = 답 안 함 → 확정하지 않고 기록 화면에 남는다(돈이 걸린 선택, 12-06 디자인 검토)
-      if (!mounted || include == null) return;
+      if (!mounted || pick == null) return;
+      if (!pick) return _correct();
+      include = true;
     }
     await _run(() async {
       final res = await AriService.confirm(widget.id, _rec, includeOutside: include);
@@ -629,29 +733,59 @@ class _AriAssignmentScreenState extends State<AriAssignmentScreen> {
     final oc = a['open_correction'] as Map?;
     if (oc == null) return null;
     final other = me == 'owner' ? '알바생' : '사장님';
+    final disputed = oc['status'] == 'disputed';
     if (oc['by_side'] == me) {
       return [
-        _note(oc['status'] == 'disputed' ? '$other이 달라요라고 했어요. 일치하는 시간까지는 인정되고, 차이만 확인 중이에요.' : '$other 확인을 기다려요. 맞다고 하면 반영돼요.'),
+        _note(disputed ? '$other이 시간이 다르다고 했어요.' : '$other 확인을 기다려요.', strong: true),
+        _note(disputed ? '채팅으로 시간을 맞춘 뒤 다시 요청해 주세요. 지금 기록은 그대로예요.' : '동의하기 전까지 지금 기록이 그대로예요. 답이 늦어도 자동으로 바뀌지 않아요.'),
+        if (disputed && _a?['confirmation_id'] != null) _primary('채팅으로 시간 맞추기', _openWorkChat),
+        Row(children: [
+          if (!disputed && _a?['confirmation_id'] != null) ...[
+            Expanded(child: _outline('채팅 열기', _openWorkChat)),
+            const SizedBox(width: 8),
+          ],
+          Expanded(child: _outline('1:1 문의하기', _inquiry)),
+        ]),
+        if (disputed) _link('다시 정정 요청하기', _correct),
       ];
     }
     return [
-      _note(oc['status'] == 'disputed' ? '확인 중이에요. 고친 값이 맞으면 [맞아요]' : '$other이 고친 값이 맞나요?', strong: true),
-      oc['status'] == 'open'
-          ? _pair(_outline('달라요', () => _answerCorr(oc, false)), _primary('맞아요', () => _answerCorr(oc, true)))
-          : _primary('맞아요', () => _answerCorr(oc, true)),
-      _gap,
+      _note(disputed ? '기록이 서로 달라요.' : '$other이 정정을 요청했어요.', strong: true),
+      _note(disputed ? '채팅으로 시간을 맞춰 주세요. 동의하기 전까지 지금 기록이 그대로예요.' : '동의하면 요청한 시간으로 바뀌어요.'),
+      if (!disputed) ...[
+        _primary('요청대로 반영하기', () => _answerCorr(oc, true)),
+        _link('시간이 달라요', () => _answerCorr(oc, false)),
+      ] else ...[
+        // 이미 다르다고 한 뒤다 — 대화가 먼저, 동의는 글자 링크에 한 번 더 묻는다(12-25 Codex)
+        if (_a?['confirmation_id'] != null) ...[
+          _primary('채팅으로 시간 맞추기', _openWorkChat),
+          _outline('다시 정정 요청하기', _correct),
+        ] else
+          _primary('다시 정정 요청하기', _correct),
+        _link('요청한 시간에 동의하기', () => _agreeDisputed(oc)),
+      ],
     ];
+  }
+
+  Future<void> _agreeDisputed(Map oc) async {
+    final changes = ariChanges(oc);
+    final ok = await showAppSheet(context,
+        title: '요청한 시간으로 바꿀까요?',
+        message: changes.isEmpty ? '동의하면 지금 기록이 요청한 시간으로 바뀌어요.' : '${changes.join('\n')}\n동의하면 지금 기록이 바뀌어요.',
+        cancelLabel: '취소',
+        confirmLabel: '동의하고 바꾸기');
+    if (ok && mounted) await _answerCorr(oc, true);
   }
 
   Future<void> _answerCorr(Map oc, bool agree) => _run(() async {
     await AriService.answerCorrection((oc['id'] as num).toInt(), agree);
-    return agree ? '고친 값을 반영했어요.' : '달라요를 남겼어요. 일치하는 시간까지는 인정돼요.';
+    return agree ? '요청한 시간으로 바꿨어요.' : '시간이 다르다고 알렸어요. 지금 기록은 그대로예요.';
   });
 
   Widget _history(List list) {
-    const st = {'open': '확인 전', 'disputed': '확인 중', 'agreed': '반영', 'superseded': '새로 고쳐서 대체'};
+    const st = {'open': '답 기다리는 중', 'disputed': '서로 달라요', 'agreed': '반영됨', 'superseded': '새 요청으로 바뀜'};
     return TossCard(
-      title: '고친 기록',
+      title: '정정 내역',
       children: [
         for (final c in list.whereType<Map>())
           Padding(
@@ -886,14 +1020,14 @@ Future<bool> _askAriBreak(BuildContext context, int assignmentId) async {
     isScrollControlled: true,
     builder:
         (ctx) => AppSheetFrame(
-          title: '얼마나 쉬었어요?',
-          subtitle: '실제로 쉰 시간만 골라 주세요.',
+          title: '실제로 얼마나 쉬었나요?',
+          subtitle: keepWords('식사와 휴식 시간을 모두 더해 주세요.'),
           bodyPadding: const EdgeInsets.only(bottom: 8),
           // 고르기 시트 = 손가락 하나로 누르는 큰 줄(56)
           body: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final (v, label) in const [('30', '30분'), ('none', '못 쉬었어요'), ('other', '다른 시간 적기')])
+              for (final (v, label) in const [('none', '못 쉬었어요'), ('30', '30분'), ('other', '직접 적기')])
                 AppSheetTile(
                   title: label,
                   trailing: v == 'other' ? const Icon(Icons.chevron_right_rounded, color: AppColors.textTertiary) : null,
@@ -918,6 +1052,74 @@ Future<bool> _askAriBreak(BuildContext context, int assignmentId) async {
     m?.showSnackBar(SnackBar(content: Text('$e')));
     return false;
   }
+}
+
+String ariWon(num v) => v.round().toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+$)'), (_) => ',');
+
+/// KST 'YYYY-MM-DD HH:mm'(서버에 보내는 모양) → 절대시각 ISO
+String _kstIso(String kst) =>
+    DateTime.parse('${kst.replaceFirst(' ', 'T')}:00Z').subtract(const Duration(hours: 9)).toIso8601String();
+
+/// 출근~퇴근에서 쉰 시간을 뺀 분(서버와 같이 1분 미만은 버림). 하나라도 없으면 null
+int? ariWorkedMin(Object? inAt, Object? outAt, Object? breakMin) {
+  final i = DateTime.tryParse('${inAt ?? ''}'), o = DateTime.tryParse('${outAt ?? ''}');
+  return i == null || o == null || breakMin is! num ? null : o.difference(i).inMinutes - breakMin.toInt();
+}
+
+/// 정정 요청 비교: 항목 · 지금 기록 · 요청 내용. 바뀌는 칸만 주황
+class AriCorrectionTable extends StatelessWidget {
+  final Map record, oc;
+  const AriCorrectionTable({super.key, required this.record, required this.oc});
+
+  @override
+  Widget build(BuildContext context) {
+    final before = (oc['before'] as Map?) ?? const {}, after = (oc['after'] as Map?) ?? const {};
+    // 정정은 바꾼 칸만 반영한다 — 나머지는 지금 기록 그대로(서버 answerCorrection과 같은 규칙)
+    Object? next(String k) => before[k] == after[k] ? record[k] : after[k];
+    String hm(Object? v) => v == null ? '없음' : ariHm(v);
+    String brk(Object? v) => v == null ? '답 전' : v == 0 ? '없음' : ariMinutes((v as num).toInt());
+    String min(int? v) => v == null ? '—' : ariWorkTime(v);
+    final now = ariWorkedMin(record['in_at'], record['out_at'], record['break_min']);
+    final then = ariWorkedMin(next('in_at'), next('out_at'), next('break_min'));
+    TableRow line(String label, String a, String b, {bool head = false}) {
+      final base = head ? AppTextStyles.caption : AppTextStyles.body1;
+      final changed = !head && a != b;
+      return TableRow(children: [
+        Padding(padding: const EdgeInsets.symmetric(vertical: 7), child: Text(label, style: head ? base : AppTextStyles.body2)),
+        Center(child: FittedBox(fit: BoxFit.scaleDown, child: Text(a, maxLines: 1, style: base))),
+        Center(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            decoration: changed ? BoxDecoration(color: _orangeBg, borderRadius: BorderRadius.circular(AppRadius.xs)) : null,
+            child: FittedBox(fit: BoxFit.scaleDown, child: Text(b, maxLines: 1, style: changed ? base.copyWith(fontWeight: FontWeight.w700, color: _orangeFg) : base)),
+          ),
+        ),
+      ]);
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Table(
+          columnWidths: const {0: FlexColumnWidth(3), 1: FlexColumnWidth(4), 2: FlexColumnWidth(4)},
+          defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+          children: [
+            line('항목', '지금 기록', '요청 내용', head: true),
+            line('출근', hm(record['in_at']), hm(next('in_at'))),
+            line('퇴근', hm(record['out_at']), hm(next('out_at'))),
+            line('쉰 시간', brk(record['break_min']), brk(next('break_min'))),
+            line('일한 시간', min(now), min(then)),
+          ],
+        ),
+        if ('${oc['reason'] ?? ''}'.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(keepWords('이유: ${oc['reason']}'), style: AppTextStyles.body2.copyWith(color: AppColors.textBody)),
+        ],
+      ],
+    );
+  }
+
+  static const _orangeBg = Color(0xFFFDF1DF), _orangeFg = Color(0xFFB45309);
 }
 
 /// 정정 전 → 후 바뀐 줄만
@@ -969,7 +1171,7 @@ class AriRecordCard extends StatelessWidget {
     final state = '${a['state'] ?? r['state']}'; // 배정 state가 있으면 그것(못 와요·대타 찾는 중·닫힘)
     final tone = switch (state) {
       'confirmed' => TossBadgeTone.green,
-      'finding' => TossBadgeTone.blue,
+      'finding' => TossBadgeTone.orange,
       'cant_come' || 'disputed' => TossBadgeTone.orange,
       _ => TossBadgeTone.neutral,
     };
@@ -982,8 +1184,8 @@ class AriRecordCard extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(20, 7, 20, 7),
       child: Row(
         children: [
-          Text(label, style: AppTextStyles.body1.copyWith(color: AppColors.textSecondary)),
-          const Spacer(),
+          Expanded(child: Text(keepWords(label), style: AppTextStyles.body1.copyWith(color: AppColors.textSecondary))),
+          const SizedBox(width: 8),
           Text(
             value ?? '—',
             style: TextStyle(
@@ -1030,12 +1232,19 @@ class AriRecordCard extends StatelessWidget {
         row('퇴근', hm(r['out_at'])),
         row('쉰 시간', r['break_min'] == null ? null : ariBreak(r['break_min'])),
         if (r['pay'] is Map) ...[
-          row('급여 시간', ariWorkTime(r['pay']['paid_min'])),
+          row((r['pay']['outside_min'] ?? 0) > 0 && r['pay']['outside_ok'] == null ? '급여 시간 · 검토 중' : '급여 시간', ariWorkTime(r['pay']['paid_min'])),
+          if (r['pay_krw'] is num) ...[
+            row('기본급 참고', '${ariWon(r['pay_krw'] as num)}원'),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+              child: Text(keepWords('수당·공제 전이에요. 실제 입금액과 다를 수 있어요.'), style: sub),
+            ),
+          ],
           if ((r['pay']['outside_min'] ?? 0) > 0 && r['pay']['outside_ok'] != true)
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
               child: Text(
-                '일정 밖 ${ariWorkTime(r['pay']['outside_min'])}은 ${r['pay']['outside_ok'] == false ? '빼고 계산했어요' : '사장님이 [넣기]를 누르면 급여 시간에 더해져요'}',
+                '일정 밖 ${ariWorkTime(r['pay']['outside_min'])}은 ${r['pay']['outside_ok'] == false ? '빼고 계산했어요' : '아직 급여 시간에 넣지 않았어요. 기록을 확인할 때 정해요'}',
                 style: sub,
               ),
             ),
@@ -1049,11 +1258,11 @@ class AriRecordCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '${oc['by_side'] == 'owner' ? '사장님' : '알바생'}이 고쳤어요',
+                  oc['status'] == 'disputed' ? '기록이 서로 달라요' : '${oc['by_side'] == 'owner' ? '사장님' : '알바생'}이 정정을 요청했어요',
                   style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w600),
                 ),
-                for (final d in ariChanges(oc)) Text(d, style: AppTextStyles.body1),
-                Text('이유: ${oc['reason']}', style: AppTextStyles.body2),
+                const SizedBox(height: 4),
+                AriCorrectionTable(record: r, oc: oc),
               ],
             ),
           ),
@@ -1110,13 +1319,23 @@ Future<int?> _askMinutes(BuildContext context, String title) {
 }
 
 /// 공고 근무(근무 카드에 붙음)의 채팅방을 연다 — 출근·퇴근은 채팅 한 길(12-06 대표). 방을 못 찾으면 false
-Future<bool> openAriWorkChat(BuildContext context, Map a, {bool owner = false}) async {
+/// 계정·방마다 따로인 채팅 초안 자리(채팅방과 같이 쓴다)
+String chatDraftKey(SharedPreferences p, Object roomId) => 'chat_draft_${p.getString('userType')}_${p.getInt('userId')}_$roomId';
+
+Future<bool> openAriWorkChat(BuildContext context, Map a, {bool owner = false, String? draft}) async {
   final me = owner ? null : (await SharedPreferences.getInstance()).getInt('userId');
   final roomId = await AriService.workChatRoom(a, workerId: me).catchError((_) => null);
   if (roomId == null || !context.mounted) return false;
   // 이름 없이 열면 머리에 '상대방'만 보였다(12-05 시험) — 푸시로 여는 길처럼 방 정보를 받아 넘긴다
   final info = await AriService.chatJobInfo(roomId);
   if (!context.mounted) return false;
+  if (draft != null) {
+    // 채팅방이 여는 초안 자리에 넣는다. 쓰던 글이 있으면 그 글을 지키고 건드리지 않는다
+    final p = await SharedPreferences.getInstance();
+    final key = chatDraftKey(p, roomId);
+    if ((p.getString(key) ?? '').isEmpty) await p.setString(key, draft);
+    if (!context.mounted) return false;
+  }
   await Navigator.of(context, rootNavigator: true).pushNamed(
     '/chat-room',
     arguments: <String, dynamic>{
@@ -1148,6 +1367,7 @@ class _WorkerRecord extends StatelessWidget {
     final oc = a['open_correction'] as Map?;
     final ok = r['owner_ok_at'] != null && oc == null;
     final ownerFixed = oc != null && oc['by_side'] == 'owner';
+    final disputed = oc?['status'] == 'disputed';
     final before = r['in_at'] == null, working = !before && r['out_at'] == null;
     final inHm = before ? '' : ariHm(r['in_at']), outHm = before || working ? '' : ariHm(r['out_at']);
     final worked = before
@@ -1155,6 +1375,8 @@ class _WorkerRecord extends StatelessWidget {
         : (working ? DateTime.now() : DateTime.parse('${r['out_at']}')).difference(DateTime.parse('${r['in_at']}')).inMinutes;
     final paid = (pay['paid_min'] as num?)?.toInt();
     final outside = (pay['outside_min'] as num?)?.toInt() ?? 0;
+    // 일정 밖 시간을 넣을지 사장님이 아직 안 정했다 — 급여 시간은 서버 값 그대로, 확정이 아님만 말한다
+    final reviewing = outside > 0 && pay['outside_ok'] == null;
     final brk = (r['break_min'] as num?)?.toInt();
     // 일찍·늦게 나눠 보이기 — 계산이 서버 값과 맞을 때만
     final s0 = _min('${slot['start_time']}'), e0 = _min('${slot['end_time']}'), i0 = _min(inHm), o0 = _min(outHm);
@@ -1171,25 +1393,29 @@ class _WorkerRecord extends StatelessWidget {
         ? (ariStateLabel[state] ?? (working ? '일하는 중' : '출근 전'),
            switch (state) {
              'confirmed' => TossBadgeTone.green,
-             'finding' => TossBadgeTone.blue,
+             'finding' => TossBadgeTone.orange,
              'cant_come' || 'disputed' => TossBadgeTone.orange,
-             _ => working ? TossBadgeTone.blue : TossBadgeTone.neutral,
+             _ => working ? TossBadgeTone.green : TossBadgeTone.neutral,
            })
         : ok
         ? ('확인 끝', TossBadgeTone.green)
+        : oc?['status'] == 'disputed'
+        ? ('서로 달라요', TossBadgeTone.orange)
         : ownerFixed
         ? ('답해 주세요', TossBadgeTone.orange)
         : oc != null
-        ? ('고쳐 달라고 보냄', TossBadgeTone.blue)
+        ? ('정정 요청 보냄', TossBadgeTone.neutral)
         : ('사장님 확인 전', TossBadgeTone.neutral);
-    final sub = before
+    final sub = disputed
+        ? '채팅으로 시간을 맞춰 주세요'
+        : before
         ? '출근하면 여기서 시간이 쌓여요'
         : working
         ? '$inHm 출근 · 퇴근하면 사장님께 확인을 보내요'
         : ok
         ? '사장님이 ${ariHm(r['owner_ok_at'])}에 확인했어요'
         : ownerFixed
-        ? '사장님이 시간을 고쳤어요'
+        ? '동의하기 전까지 지금 기록이 그대로예요'
         : oc != null
         ? '사장님이 답하면 알려 드릴게요'
         : '사장님이 확인하면 기록이 끝나요';
@@ -1233,16 +1459,20 @@ class _WorkerRecord extends StatelessWidget {
       children: [
         if (oc != null)
           box(
-            color: ownerFixed ? const Color(0xFFFFF4E8) : const Color(0xFFEEF5FF),
+            color: ownerFixed || disputed ? const Color(0xFFFFF4E8) : AppColors.bgCard,
             child: SizedBox(
               width: double.infinity,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(ownerFixed ? '사장님이 고쳤어요' : '고쳐 달라고 보냈어요', style: KitText.name),
+                  Text(
+                    disputed ? '기록이 서로 달라요' : ownerFixed ? '사장님이 정정을 요청했어요' : '정정 요청을 보냈어요',
+                    style: KitText.name,
+                  ),
+                  if (disputed)
+                    Text(keepWords('${ownerFixed ? '사장님이 요청한' : '내가 요청한'} 시간과 비교해 보세요. 지금 기록은 그대로예요.'), style: AppTextStyles.body2),
                   const SizedBox(height: 4),
-                  for (final d in ariChanges(oc)) Text(d, style: AppTextStyles.body1),
-                  if ('${oc['reason'] ?? ''}'.isNotEmpty) Text('이유: ${oc['reason']}', style: KitText.meta),
+                  AriCorrectionTable(record: r, oc: oc),
                 ],
               ),
             ),
@@ -1260,16 +1490,17 @@ class _WorkerRecord extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        TossBadge(chip, tone: tone), // 옆에 두면 큰 글씨에서 날짜가 네 줄로 꺾였다
+                        const SizedBox(height: 4),
                         Text('${a['company_name'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: KitText.name),
                         Text('${ariDay('${slot['work_date']}')} · ${slot['start_time']}–${slot['end_time']}', style: KitText.meta),
                       ],
                     ),
                   ),
-                  TossBadge(chip, tone: tone),
                 ],
               ),
               const SizedBox(height: 16),
-              Text(before ? '근무 시간' : working ? '일한 시간' : '급여 시간', style: KitText.meta.copyWith(fontWeight: FontWeight.w700)),
+              Text(before ? '근무 시간' : working ? '출근부터 지금까지' : reviewing ? '급여 시간 · 일정 밖 검토 중' : '급여 시간', style: KitText.meta.copyWith(fontWeight: FontWeight.w700)),
               if (before && planned != null)
                 Text.rich(ariBigTime(planned, '', ink))
               else if (working)
@@ -1278,6 +1509,7 @@ class _WorkerRecord extends StatelessWidget {
                 Text.rich(ariBigTime(paid, '', ink))
               else
                 Text('계산 전', style: KitText.name),
+              if (!before && !working && r['pay_krw'] is num) Text('기본급 참고 ${ariWon(r['pay_krw'] as num)}원', style: KitText.name),
               Text(sub, style: AppTextStyles.body2.copyWith(color: AppColors.textSecondary)),
               const SizedBox(height: 18),
               if (before || working)
@@ -1292,7 +1524,7 @@ class _WorkerRecord extends StatelessWidget {
                 ariTrack(
                   ('출근', inHm, 'done'),
                   ('퇴근', outHm, 'done'),
-                  ('사장님 확인', ok ? ariHm(r['owner_ok_at']) : ownerFixed ? '내 답 기다림' : '기다리는 중', ok ? 'done' : ownerFixed ? 'late' : 'now'),
+                  ('사장님 확인', ok ? ariHm(r['owner_ok_at']) : disputed ? '시간 맞추는 중' : ownerFixed ? '내 답 기다림' : '기다리는 중', ok ? 'done' : ownerFixed || disputed ? 'late' : 'now'),
                   1,
                   ok ? 1 : 0,
                 ),
@@ -1307,14 +1539,23 @@ class _WorkerRecord extends StatelessWidget {
               children: [
                 Text('어떻게 계산했나요', style: KitText.name),
                 const SizedBox(height: 4),
-                calc('일한 시간', ariWorkTime(worked), small: '$inHm – $outHm'),
-                calc('쉰 시간', brk == null ? '답 전' : brk == 0 ? '없음' : '−${ariWorkTime(brk)}', minus: true),
+                calc('출근부터 퇴근까지', ariWorkTime(worked), small: '$inHm – $outHm'),
+                calc('쉰 시간', brk == null ? '답 전' : brk == 0 ? '없음' : '-${ariWorkTime(brk)}', minus: true),
                 if (outside > 0)
                   pay['outside_ok'] == true
                       ? calc('일정 밖 ${ariWorkTime(outside)}', '포함', small: '사장님이 넣었어요')
-                      : calc('일정 밖', '−${ariWorkTime(outside)}', small: split, minus: true),
+                      : calc(reviewing ? '일정 밖 · 검토 중' : '일정 밖', '-${ariWorkTime(outside)}', small: split, minus: true),
                 const Divider(height: 20, color: AppColors.border),
-                calc('급여 시간', ariWorkTime(paid), total: true),
+                calc(reviewing ? keepWords('급여 시간 · 검토 중') : '급여 시간', ariWorkTime(paid), total: true),
+                if (r['pay_krw'] is! num && (reviewing || oc != null)) ...[
+                  const SizedBox(height: 10),
+                  calc('기본급 참고', reviewing ? '검토 뒤 계산' : '정정 뒤 계산', total: true),
+                ],
+                if (r['pay_krw'] is num) ...[
+                  const SizedBox(height: 10),
+                  calc('기본급 참고', '${ariWon(r['pay_krw'] as num)}원', total: true),
+                  Text(keepWords('수당·공제 전이에요. 실제 입금액과 다를 수 있어요.'), style: AppTextStyles.body2),
+                ],
                 if (outside > 0 && pay['outside_ok'] != true)
                   Container(
                     width: double.infinity,
@@ -1324,7 +1565,7 @@ class _WorkerRecord extends StatelessWidget {
                     child: Text(
                       pay['outside_ok'] == false
                           ? '일정 밖 ${ariWorkTime(outside)}은 사장님이 빼기로 했어요.'
-                          : '일정 밖 ${ariWorkTime(outside)}은 빼고 계산했어요. 사장님이 넣으면 ${ariWorkTime(paid + outside)}이 돼요.',
+                          : '일정 밖 ${ariWorkTime(outside)}은 사장님이 아직 검토 중이라 빼고 계산했어요. 넣으면 ${ariWorkTime(paid + outside)}이 돼요.',
                       style: AppTextStyles.body2.copyWith(color: AppColors.textPrimary),
                     ),
                   ),

@@ -140,8 +140,8 @@ void main() {
 
   testWidgets('급여: 확인된 시급 기본급만 표시', (tester) async {
     await pumpOwner(tester, FixtureService(), initialTab: 4);
-    expect(find.text('기본급 참고'), findsOneWidget);
-    expect(find.textContaining('계산 안 된'), findsWidgets);
+    expect(find.textContaining('기본급 참고 ·'), findsOneWidget);
+    expect(find.textContaining('계산에서 빠진'), findsWidgets);
     expect(find.textContaining('시급제 아님'), findsWidgets);
     expect(find.textContaining('주휴'), findsNothing);
     expect(find.textContaining('명세서'), findsNothing);

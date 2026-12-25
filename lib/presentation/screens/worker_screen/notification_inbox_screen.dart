@@ -10,6 +10,15 @@ import '../../../data/services/job_service.dart';
 import '../../../widget/app_ui.dart';
 import 'job_detail_screen.dart';
 
+/// 'YYYY-MM-DD HH:mm'(한국 시각) → 오늘 · 어제 · 12월 23일
+String inboxDay(String kst, {DateTime? now}) {
+  final d = DateTime.tryParse(kst.split(' ').first);
+  if (d == null) return '';
+  final t = (now ?? DateTime.now()).toUtc().add(const Duration(hours: 9));
+  final ago = DateTime.utc(t.year, t.month, t.day).difference(DateTime.utc(d.year, d.month, d.day)).inDays;
+  return ago == 0 ? '오늘' : ago == 1 ? '어제' : '${d.month}월 ${d.day}일';
+}
+
 /// 받은 알림 (최근 14일, 서버 push_logs). 공고 알림이면 탭해서 공고로.
 class NotificationInboxScreen extends StatefulWidget {
   const NotificationInboxScreen({super.key});
@@ -49,7 +58,7 @@ class _NotificationInboxScreenState extends State<NotificationInboxScreen> {
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('마감됐거나 삭제된 공고예요.')),
+        const SnackBar(content: Text('공고를 열지 못했어요. 마감됐거나 연결이 불안정할 수 있어요.')),
       );
     }
   }
@@ -105,11 +114,14 @@ class _NotificationInboxScreenState extends State<NotificationInboxScreen> {
               separatorBuilder: (_, __) => const Divider(),
               itemBuilder: (context, i) {
                 final it = items[i];
-                return InkWell(
-                  onTap: it['job_id'] == null && it['chat_room_id'] == null ? null : () => _open(it),
+                final day = inboxDay('${it['sent_at_kst'] ?? ''}');
+                final head = i == 0 || day != inboxDay('${items[i - 1]['sent_at_kst'] ?? ''}');
+                final opens = it['job_id'] != null || it['chat_room_id'] != null;
+                final row = InkWell(
+                  onTap: opens ? () => _open(it) : null,
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
-                    child: Column(
+                    child: Row(children: [Expanded(child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
@@ -130,13 +142,21 @@ class _NotificationInboxScreenState extends State<NotificationInboxScreen> {
                         const SizedBox(height: 6),
                         // 서버가 KST 문자열로 준다 (push_logs.sent_at 은 KST 컬럼)
                         Text(
-                          '${it['sent_at_kst'] ?? ''}',
-                          style: AppTextStyles.caption,
+                          '${it['sent_at_kst'] ?? ''}'.split(' ').last,
+                          style: AppTextStyles.body2,
                         ),
                       ],
-                    ),
+                    )),
+                    // 눌러서 갈 곳이 있는 알림만 화살표
+                    if (opens) const Icon(Icons.chevron_right_rounded, color: AppColors.textTertiary),
+                    ]),
                   ),
                 );
+                if (!head || day.isEmpty) return row;
+                return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Padding(padding: const EdgeInsets.fromLTRB(20, 16, 20, 4), child: Text(day, style: AppTextStyles.h3)),
+                  row,
+                ]);
               },
             );
           },

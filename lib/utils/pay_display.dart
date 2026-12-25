@@ -85,6 +85,30 @@ String? formatWorkDays(DateTime? start, DateTime? end, String? weekdays) {
   return '${md(s)} ~ ${md(e, month: e.month != s.month)}';
 }
 
+/// 공고 기간(start~end)에 [day]가 들어가나. 근무일이 없는 공고(장기·협의)는 아니다
+bool worksOn(DateTime? start, DateTime? end, DateTime day) {
+  if (start == null) return false;
+  DateTime d(DateTime x) {
+    final l = x.toLocal();
+    return DateTime(l.year, l.month, l.day);
+  }
+
+  return !day.isBefore(d(start)) && !day.isAfter(d(end ?? start));
+}
+
+/// 공고 달력에서 [tap]을 눌렀을 때의 새 (시작, 끝). 하루를 고른 뒤 다른 날을 누르면 그 사이 며칠,
+/// 이미 며칠이거나 14일을 넘으면 누른 날부터 다시, 고른 하루를 또 누르면 지운다.
+(DateTime?, DateTime?) nextWorkRange(DateTime? start, DateTime? end, DateTime tap) {
+  DateTime day(DateTime d) => DateTime(d.year, d.month, d.day);
+  final t = day(tap);
+  if (start == null) return (t, t);
+  final s = day(start), e = day(end ?? start);
+  if (s != e) return (t, t);
+  if (t == s) return (null, null);
+  final (a, b) = t.isBefore(s) ? (t, s) : (s, t);
+  return b.difference(a).inDays < 14 ? (a, b) : (t, t);
+}
+
 /// 급여 단위 오입력 의심 — 서버 utils/jobPay.js PAY_UNIT_LIMITS와 같은 기준(바꾸면 둘 다).
 /// 끝(등록 방식 선택 뒤)에서야 서버가 되묻던 걸 급여 입력 자리에서 먼저 묻는다.
 /// 60일간 되물음 10건 중 5건이 거기서 등록을 포기했다(2026-10-29).

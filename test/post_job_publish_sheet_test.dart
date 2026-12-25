@@ -99,7 +99,7 @@ void main() {
             for (var i = 0; i < 10; i++) {
               await t.pump(const Duration(milliseconds: 200));
             }
-            await t.tap(find.text('다 적었어요').last);
+            await t.tap(find.text('올리기 전 확인하기').last);
             await t.pump(); // 첫 프레임: 이용권 불러오는 중(회색 줄)
             expect(t.takeException(), isNull);
             for (var i = 0; i < 10; i++) {

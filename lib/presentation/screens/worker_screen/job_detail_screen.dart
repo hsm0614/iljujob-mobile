@@ -42,7 +42,7 @@ import 'recent_jobs_screen.dart';
 import 'package:iljujob/utils/pay_display.dart';
 import '../../../config/messages.dart';
 
-const kBrand = AppColors.primary;
+const kBrand = AppColors.primaryDark;
 
 class JobDetailScreen extends StatefulWidget {
   final Job job;
@@ -1658,13 +1658,17 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                     child: AppPrimaryButton(
                       loading: _applying,
                       onPressed:
-                          isButtonDisabled
+                          hasApplied && !hasExternalApply
+                              ? () => _busy(_openAppliedChat)
+                              : isButtonDisabled
                               ? null
                               : hasExternalApply
                               ? _openExternalApplyPage
                               : _applyToJob,
                       label:
-                          (isClosed
+                          (hasApplied && !hasExternalApply
+                              ? '채팅 열기'
+                              : isClosed
                               ? _closedLabel
                               : hasExternalApply
                               ? ((widget.job.externalApplyLabel
@@ -1673,8 +1677,6 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                                       false)
                                   ? widget.job.externalApplyLabel!.trim()
                                   : '자세히 보고 신청하기')
-                              : hasApplied
-                              ? '지원 완료'
                               : isBlocked
                               ? '차단된 기업'
                               : isSuspended
@@ -1726,7 +1728,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
       text = '아리(AI)가 곧 전화해요. 070 번호로 오면 받아 주세요.';
       icon = Icons.call_outlined;
     } else if (hasApplied) {
-      text = '이미 지원한 공고예요. 채팅에서 사장님 답변을 확인해보세요.';
+      text = '지원했어요. 사장님 답은 채팅으로 와요.';
       icon = Icons.check_circle_rounded;
     } else if (isClosed) {
       text = _notOpenYet ? '아직 공개 전 공고라 지원할 수 없어요.' : '마감된 공고라 새 지원을 받을 수 없어요.';
@@ -1741,7 +1743,10 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
       text = '지원하면 사장님과 대화할 채팅방이 바로 열려요.';
       icon = Icons.chat_bubble_outline_rounded;
     }
+    return _applyHintBox(text, icon);
+  }
 
+  Widget _applyHintBox(String text, IconData icon) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
@@ -1755,7 +1760,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              text,
+              keepWords(text),
               style: TextStyle(
                 fontSize: AppFontSize.body2,
                 height: 1.25,
@@ -2071,7 +2076,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
           _factCell('위치', _distanceOrLocationText()),
           _factCell(
             '모집',
-            job.headcount != null ? '${job.headcount}명' : '인원 협의',
+            job.headcountPerDay != null ? '하루 ${job.headcountPerDay}명' : job.headcount != null ? '${job.headcount}명' : '인원 협의',
             sub: applicantCount > 0 ? '지원 $applicantCount명' : '첫 지원 가능',
             last: true,
           ),
@@ -2320,7 +2325,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
               const Icon(
                 Icons.auto_awesome_rounded,
                 size: 18,
-                color: AppColors.primary,
+                color: AppColors.primaryDark,
               ),
               const SizedBox(width: 8),
               Expanded(
@@ -2995,7 +3000,7 @@ const _phoneNotice = Padding(
   child: Row(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Icon(Icons.phone_in_talk_rounded, size: 18, color: AppColors.primary),
+      Icon(Icons.phone_in_talk_rounded, size: 18, color: AppColors.primaryDark),
       SizedBox(width: 8),
       Expanded(
         child: Text(

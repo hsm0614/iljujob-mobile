@@ -343,7 +343,9 @@ const _friendly = {
 class AriException implements Exception {
   final String message;
   final String? code;
-  AriException(this.message, [this.code]);
+  /// 409 SHIFT_OVERLAP — 겹치는 근무 [{date, site, start, end}] (12-25 #2265)
+  final List<Map<String, dynamic>> conflicts;
+  AriException(this.message, [this.code, this.conflicts = const []]);
   @override
   String toString() => message;
 }

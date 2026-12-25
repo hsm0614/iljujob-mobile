@@ -111,7 +111,7 @@ class _AriLine extends StatelessWidget {
           padding: const EdgeInsets.only(left: 8, right: 6),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(AppRadius.full)),
+            decoration: BoxDecoration(color: AppColors.primaryDark, borderRadius: BorderRadius.circular(AppRadius.full)),
             child: Text(button!, style: AppTextStyles.captionBold.copyWith(color: Colors.white)),
           ),
         ),
@@ -176,7 +176,7 @@ class _AriWorkerLineState extends State<AriWorkerLine> {
   @override
   Widget build(BuildContext context) {
     if (_loadFailed && widget.strip) return const SizedBox.shrink();
-    if (_loadFailed) return _AriLine(label: '내 근무', title: '근무를 불러오지 못했어요', button: '다시 불러오기', onTap: _load);
+    if (_loadFailed) return _AriLine(label: '내 근무', title: '근무를 못 불러왔어요', button: '다시 불러오기', onTap: _load);
     final a = _a;
     if (a == null) return const SizedBox.shrink();
     final r = a['record'] as Map;

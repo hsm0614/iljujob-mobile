@@ -107,13 +107,13 @@ void main() {
     await _pump(tester, {'completedAmount': 0, 'expectedAmount': 0});
     expect(tester.takeException(), isNull);
     expect(find.text('일한 횟수'), findsNothing);
-    expect(find.text('정산 예정'), findsOneWidget);
+    expect(find.text('예정 금액'), findsOneWidget);
     expect(find.text('0원'), findsNWidgets(2));
   });
 
-  testWidgets('돈이 0원이면 정산 완료 대신 일한 횟수', (tester) async {
+  testWidgets('돈이 0원이면 금액 대신 일한 횟수', (tester) async {
     await _pump(tester, {'completedAmount': 0, 'expectedAmount': 0, 'completedCount': 3});
-    expect(find.textContaining('정산 완료'), findsNothing);
+    expect(find.textContaining('급여 참고'), findsNothing);
     expect(find.text('3회 일했어요'), findsOneWidget);
     expect(find.text('0원'), findsNothing);
   });

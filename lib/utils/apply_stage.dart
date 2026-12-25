@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../config/app_theme.dart';
+import 'work_days.dart';
 
 /// 지원 한 건의 지금 상태와 다음 할 일.
 /// 내 활동 · 지원 완료 안내 · 채팅 출근확정 카드가 **같은 이름**을 쓴다.
@@ -61,12 +62,23 @@ ApplyStage applyStageOf({
   bool clientReplied = false,
   DateTime? appliedAt,
   DateTime? now,
+  bool multiDay = false, // 여러 날 공고 — 서버는 마지막 하루의 상태만 준다
+  List<WorkDay>? workDays, // 날짜별 상태. null이면 서버가 주지 않았다
   Object? lastWorkDay, // end_date ?? start_date (my-jobs). 장기(날짜 없음)는 null
 }) {
+  if (workDays != null && workDays.isNotEmpty && (multiDay || workDays.length > 1)) {
+    final s = splitWorkDays(workDays, now: now);
+    if (s.hired.isNotEmpty && s.open.isNotEmpty) return const ApplyStage('일부 확정', '남은 날 답하기', AppColors.badgeUrgent);
+    if (s.open.isNotEmpty) return ApplyStage(workStatusLabel('proposed'), '채팅에서 답하기', AppColors.badgeUrgent);
+    if (s.hired.isNotEmpty) return ApplyStage(workStatusLabel('accepted'), '채팅에서 일정 확인', AppColors.badgeSameDay);
+    if (workDays.any((d) => hiredDayStatus.contains(d.status))) return const ApplyStage('지난 근무', null, AppColors.textSecondary);
+  }
   switch (workStatus) {
     case 'proposed':
       return ApplyStage(workStatusLabel(workStatus!), '채팅에서 답하기', AppColors.badgeUrgent);
     case 'accepted' || 'scheduled' || 'day_before_confirmed' || 'day_of_confirmed':
+      // 하루만 확정이고 다른 날은 답 전일 수 있다 — 묶음 전체를 '확정'이라 하지 않는다
+      if (multiDay) return const ApplyStage('날짜별 확인', '채팅에서 일정 확인', AppColors.textPrimary);
       return ApplyStage(workStatusLabel(workStatus!), '채팅에서 일정 확인', AppColors.textPrimary);
     case 'checked_in' || 'completed':
       return ApplyStage(workStatusLabel(workStatus!), null, AppColors.badgeSameDay);

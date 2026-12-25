@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:iljujob/data/services/ai_api.dart';
 import 'package:iljujob/presentation/screens/client_screen/client_home_screen.dart';
+import 'package:iljujob/widget/app_ui.dart' show keepWords;
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -47,10 +48,10 @@ void main() {
           await t.pumpWidget(MaterialApp(home: ClientHomeScreen(api: AiApi(''))));
           await t.pump();
           await t.pump(const Duration(milliseconds: 300));
-          expect(find.text(c.key), findsOneWidget);
+          expect(find.text(keepWords(c.key)), findsOneWidget);
           // 한 칸만 — 다른 상태 제목은 없다
           for (final other in cases.keys.where((k) => k != c.key)) {
-            expect(find.text(other), findsNothing);
+            expect(find.text(keepWords(other)), findsNothing);
           }
           expect(find.text('오늘 할 일'), findsNothing);
           expect(t.takeException(), isNull);
@@ -90,9 +91,8 @@ void main() {
         await t.pumpWidget(MaterialApp(home: ClientHomeScreen(api: AiApi(''))));
         await t.pump();
         await t.pump(const Duration(milliseconds: 300));
-        expect(find.text('다음 지원자부터 아리가 먼저 전화할까요?'), findsOneWidget);
+        expect(find.text(keepWords('다음 지원자부터 아리가 먼저 전화할까요?')), findsOneWidget);
         expect(find.text('일정·경력을 물어 채팅에 정리해요'), findsOneWidget);
-        expect(find.byTooltip('퍼뜨리기'), findsOneWidget);
         expect(t.takeException(), isNull);
         await t.pumpWidget(const SizedBox());
         await t.pump(const Duration(seconds: 15));

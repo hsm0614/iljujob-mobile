@@ -362,7 +362,7 @@ void main() {
       expect(t.takeException(), isNull);
     });
 
-    testWidgets('알바생: 여러 날 제안은 카드에서 바로 [모두 할게요 (N일)]·총액, 누르면 시트', (t) async {
+    testWidgets('알바생: 여러 날 제안은 카드에서 [날짜별로 답하기]·총액, 누르면 시트', (t) async {
       await t.binding.setSurfaceSize(const Size(320, 568));
       addTearDown(() => t.binding.setSurfaceSize(null));
       await t.pumpWidget(
@@ -382,11 +382,11 @@ void main() {
         ),
       );
       await t.pump();
-      expect(find.text('모두 할게요 (2일)'), findsOneWidget);
+      expect(find.text('날짜별로 답하기'), findsOneWidget);
       expect(find.text('2일 총 140,000원'), findsOneWidget);
       expect(find.text('어려워요'), findsNothing);
-      expect(find.textContaining('외 1일'), findsOneWidget);
-      await t.tap(find.textContaining('외 1일'));
+      expect(find.textContaining('외 1일'), findsNothing); // 두 날을 뭉치지 않는다
+      await t.tap(find.text('날짜별로 답하기'));
       await t.pumpAndSettle();
       expect(find.byType(WorkConfirmationGroupCard), findsOneWidget);
       expect(t.takeException(), isNull);
@@ -425,7 +425,7 @@ void main() {
       ));
       await t.pump();
       expect(find.text('총 70,000원'), findsOneWidget); // 일급
-      await t.tap(find.text('할게요'));
+      await t.tap(find.textContaining(') 할게요'));
       expect(accepted, same(c));
       await t.tap(find.text('어려워요'));
       expect(rejected, same(c));

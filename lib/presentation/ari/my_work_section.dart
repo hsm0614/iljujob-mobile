@@ -45,6 +45,16 @@ String _span(Map slot) {
   return e != '—' && e.compareTo(s) <= 0 ? '$s–다음 날 $e' : '$s–$e';
 }
 
+/// 앞 근무 끝 → 다음 근무 시작 사이(분). 겹치면 음수, 순서가 거꾸로이거나 시간을 모르면 null
+int? shiftGap(Map before, Map after) {
+  DateTime? at(Map s, String k) => DateTime.tryParse('${s['work_date']}T${s[k]}:00Z');
+  final b0 = at(before, 'start_time'), a0 = at(after, 'start_time');
+  var b1 = at(before, 'end_time');
+  if (b0 == null || a0 == null || b1 == null || a0.isBefore(b0)) return null;
+  if (!b1.isAfter(b0)) b1 = b1.add(const Duration(days: 1));
+  return a0.difference(b1).inMinutes;
+}
+
 /// 가게 이름 + 현장 — 단기를 여러 곳 다니면 어느 가게인지 헷갈린다(12-08 대표)
 String _shop(Map a) => [a['company_name'] ?? '가게', a['site_name']]
     .where((s) => s != null && '$s'.isNotEmpty)
@@ -62,6 +72,10 @@ bool _answered(Map a) =>
         ? !const {'accepted', 'scheduled'}.contains(a['work_status'])
         : a['answer'] == 'yes';
 
+/// 내 근무 화면의 지금 — 시험에서만 고정한다(자정 무렵에 돌리면 23시간 일한 것으로 찍혔다)
+@visibleForTesting
+DateTime Function() myWorkNow = DateTime.now;
+
 /// 한 근무의 상태: ok 확정 · waiting 확인 중 · missing 퇴근 빠짐 · check 확인 필요 · working 일하는 중
 /// · ask 내일 답해 주세요 · plan 예정 · none 기록 없음(회색 — 결근으로 단정하지 않는다)
 String _kindOf(Map a) {
@@ -77,7 +91,7 @@ String _kindOf(Map a) {
   if (st == 'waiting') return 'waiting';
   if (st == 'working') return 'working';
   final tomorrow = ariYmd(
-    DateTime.now().toUtc().add(const Duration(hours: 9, days: 1)),
+    myWorkNow().toUtc().add(const Duration(hours: 9, days: 1)),
   );
   if (_date(a) == tomorrow && !_answered(a)) return 'ask';
   return 'plan';
@@ -112,6 +126,9 @@ class MyWorkSection extends StatefulWidget {
 
   /// 근무 달력 화면 — 달력만 크게(12-08 대표 "캘린더 확대"). 내 근무에는 한 주만 보인다
   final bool calendarOnly;
+
+  /// 'clock' 출퇴근 · 'plan' 근무표 · 'pay' 급여(12-25 #2265). 고른 달·날짜는 보기를 바꿔도 남는다
+  final String view;
   const MyWorkSection({
     super.key,
     required this.assignments,
@@ -120,6 +137,7 @@ class MyWorkSection extends StatefulWidget {
     this.loadMonth,
     this.streak = const {},
     this.calendarOnly = false,
+    this.view = 'clock',
   });
 
   @override
@@ -139,8 +157,8 @@ class _MyWorkSectionState extends State<MyWorkSection> {
   Map<String, Color> _inks = const {};
   Color _shopInk(Map a) => _inks[_shop(a)] ?? personColor(null, _shop(a)).$1;
   late DateTime _month = DateTime(
-    DateTime.now().toUtc().add(const Duration(hours: 9)).year,
-    DateTime.now().toUtc().add(const Duration(hours: 9)).month,
+    myWorkNow().toUtc().add(const Duration(hours: 9)).year,
+    myWorkNow().toUtc().add(const Duration(hours: 9)).month,
   );
 
   @override
@@ -218,7 +236,7 @@ class _MyWorkSectionState extends State<MyWorkSection> {
 
   Iterable<Map<String, dynamic>> get _tomorrow sync* {
     final date = ariYmd(
-      DateTime.now().toUtc().add(const Duration(hours: 9, days: 1)),
+      myWorkNow().toUtc().add(const Duration(hours: 9, days: 1)),
     );
     for (final a in widget.assignments) {
       // [갈게요] 뒤에도 남긴다 — [못 가요]가 사라져 못 가게 돼도 알릴 길이 없었다(12-07 퍼널)
@@ -283,7 +301,7 @@ class _MyWorkSectionState extends State<MyWorkSection> {
   }
 
   Map<String, dynamic>? get _next {
-    final today = DateTime.now().toUtc().add(const Duration(hours: 9));
+    final today = myWorkNow().toUtc().add(const Duration(hours: 9));
     final ymd =
         '${today.year.toString().padLeft(4, '0')}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}';
     // 밤을 넘기는 근무(전날 시작, 아직 일하는 중)도 '다음 근무'로 잡아야 [퇴근했어요]가 보인다
@@ -293,7 +311,9 @@ class _MyWorkSectionState extends State<MyWorkSection> {
             final slot = a['slot'] as Map? ?? const {};
             final record = a['record'] as Map? ?? const {};
             final working = record['in_at'] != null && record['out_at'] == null;
+            // 어제 퇴근을 안 찍은 기록은 '내가 할 일'에 있다 — 오늘 근무 자리를 빼앗지 않는다(12-25 Codex)
             return a['status'] == 'active' &&
+                !(_kindOf(a) == 'missing' && _date(a).compareTo(ymd) < 0) &&
                 a['answer'] != 'no' &&
                 (a['replaces_id'] == null || a['answer'] == 'yes') &&
                 (slot['work_date']?.toString() ?? '').compareTo(working ? yesterday : ymd) >= 0 &&
@@ -306,6 +326,13 @@ class _MyWorkSectionState extends State<MyWorkSection> {
               '${sb['work_date']} ${sb['start_time']}',
             );
           });
+    // 같은 날 두 곳: 앞 근무를 퇴근했으면 아직 안 끝난 다음 현장이 먼저다(사장님 확인 전인 앞 근무가 카드를 잡고 있었다)
+    // 지금 일하는 근무(밤샘 포함) → 오늘 남은 근무 → 오늘 퇴근이 빠진 근무 순
+    final notOut = rows.where((a) => (a['record'] as Map?)?['out_at'] == null);
+    final open = notOut.where((a) => _kindOf(a) == 'working').firstOrNull ??
+        notOut.where((a) => _kindOf(a) != 'missing').firstOrNull ??
+        notOut.firstOrNull;
+    if (open != null && (_date(open) == ymd || _kindOf(open) == 'working')) return open;
     if (rows.isNotEmpty) return rows.first;
     final recent =
         widget.assignments
@@ -324,7 +351,7 @@ class _MyWorkSectionState extends State<MyWorkSection> {
     if (record['state'] == 'needs_check' || record['state'] == 'disputed')
       return '기록 보기';
     if (record['in_at'] != null && record['out_at'] == null) return '퇴근했어요';
-    final now = DateTime.now().toUtc();
+    final now = myWorkNow().toUtc();
     final day = slot['work_date']?.toString() ?? '';
     final start = slot['start_time']?.toString() ?? '';
     final end = slot['end_time']?.toString() ?? '';
@@ -365,8 +392,8 @@ class _MyWorkSectionState extends State<MyWorkSection> {
     await _changed();
   }
 
-  Future<void> _chat(Map a) async {
-    if (!await openAriWorkChat(context, a) && mounted) {
+  Future<void> _chat(Map a, {String? draft}) async {
+    if (!await openAriWorkChat(context, a, draft: draft) && mounted) {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('채팅 목록에서 이 가게 채팅을 열어 주세요.')));
@@ -475,17 +502,22 @@ class _MyWorkSectionState extends State<MyWorkSection> {
     final tomorrow = _tomorrow;
     final mixed = all.any(_isFixed) && all.any((a) => !_isFixed(a));
     final view = all.where(_keep).toList();
+    final clock = !widget.calendarOnly && widget.view == 'clock', pay = !widget.calendarOnly && widget.view == 'pay';
+    final plan = !clock && !pay;
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (showNow && !widget.calendarOnly) _clockCard(next),
-          if (!widget.calendarOnly) ...[
+          if (clock) ...[
+            if (showNow) ...[_clockCard(next), ..._otherToday(next, all)],
             _todo(all),
             for (final shift in tomorrow.where(_answered)) _tomorrowCard(shift),
+            if (!showNow) _restDay(all),
+            _groups(all, const ['wait', 'done']),
           ],
-          if (mixed) ...[
+          if (pay) ..._pay(all),
+          if (plan && mixed) ...[
             AppSegment<String>(
               items: const [('all', '전체'), ('fixed', '고정 근무'), ('day', '하루 근무')],
               value: _term,
@@ -496,10 +528,12 @@ class _MyWorkSectionState extends State<MyWorkSection> {
             ),
             const SizedBox(height: 10),
           ],
-          if (_term != 'day' && !widget.calendarOnly) ..._fixedCards(all),
-          _sum(view),
-          _calendar(view, all),
-          if (!widget.calendarOnly) _groups(view),
+          if (plan) ...[
+            if (_term != 'day' && !widget.calendarOnly) ..._fixedCards(all),
+            if (widget.calendarOnly) _sum(view),
+            _calendar(view, all),
+            if (!widget.calendarOnly) _groups(view, const ['next']),
+          ],
           const SizedBox(height: 4),
         ],
       ),
@@ -533,7 +567,7 @@ class _MyWorkSectionState extends State<MyWorkSection> {
       if (changeId == null) continue;
       items.add(_todoItem(a, '사장님이 근무 시간을 바꾸자고 해요', '${_long(_date(a))} · 서명 전엔 지금 시간 그대로예요', [
         AppHeadPill('확인하기', onPressed: () async {
-          await Navigator.of(context).push(MaterialPageRoute(builder: (_) => ContractChangeScreen(id: changeId)));
+          await Navigator.of(context).push(MaterialPageRoute(builder: (_) => ContractChangeScreen(id: changeId, onChat: () => _chat(a))));
           if (mounted) _loadMonth(_month, quiet: true);
         }),
       ]));
@@ -594,26 +628,29 @@ class _MyWorkSectionState extends State<MyWorkSection> {
     );
   }
 
-  Widget _todoItem(Map a, String text, String small, List<Widget> buttons) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 8),
-    child: Row(
+  Widget _todoItem(Map a, String text, String small, List<Widget> buttons) {
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _shopName(a, style: KitText.label.copyWith(fontWeight: FontWeight.w700, color: AppColors.textSecondary)),
-              const SizedBox(height: 2),
-              Text(text, style: KitText.name),
-              Text(small, maxLines: 1, overflow: TextOverflow.ellipsis, style: KitText.meta),
-            ],
-          ),
-        ),
-        const SizedBox(width: 8),
-        ...buttons,
+        _shopName(a, style: KitText.label.copyWith(fontWeight: FontWeight.w700, color: AppColors.textSecondary)),
+        const SizedBox(height: 2),
+        Text(keepWords(text), style: KitText.name),
+        Text(small, maxLines: 2, overflow: TextOverflow.ellipsis, style: KitText.meta),
       ],
-    ),
-  );
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: LayoutBuilder(
+        // 좁은 화면·큰 글씨: 버튼 옆에서 날짜가 꺾이고 설명이 잘려 버튼을 아랫줄로
+        builder: (context, box) => box.maxWidth < 300
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [body, const SizedBox(height: 8), Row(mainAxisAlignment: MainAxisAlignment.end, children: buttons)],
+              )
+            : Row(children: [Expanded(child: body), const SizedBox(width: 8), ...buttons]),
+      ),
+    );
+  }
 
   /// 가게 색 점 + 이름(+ 고정/하루 표)
   Widget _shopName(Map a, {TextStyle style = KitText.name, bool tag = false, bool shrink = false}) => Row(
@@ -625,7 +662,7 @@ class _MyWorkSectionState extends State<MyWorkSection> {
         margin: const EdgeInsets.only(right: 6),
         decoration: BoxDecoration(color: _shopInk(a), shape: BoxShape.circle),
       ),
-      Flexible(child: Text(_shop(a), maxLines: 1, overflow: TextOverflow.ellipsis, style: style)),
+      Flexible(child: Text(_shop(a), maxLines: 2, overflow: TextOverflow.ellipsis, style: style)),
       if (tag) ...[const SizedBox(width: 6), _tag(_isFixed(a))],
     ],
   );
@@ -694,13 +731,13 @@ class _MyWorkSectionState extends State<MyWorkSection> {
   }
 
   Widget _fs(String label, String value) => Expanded(
-    child: Column(
+    child: Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: Column(
       children: [
         Text(label, style: KitText.label),
         const SizedBox(height: 2),
-        Text(value, maxLines: 1, style: KitText.value.copyWith(fontSize: 15)),
+        FittedBox(fit: BoxFit.scaleDown, child: Text(value, maxLines: 1, style: KitText.value.copyWith(fontSize: 15))),
       ],
-    ),
+    )),
   );
 
   String? _rule(Map a) {
@@ -776,6 +813,110 @@ class _MyWorkSectionState extends State<MyWorkSection> {
     );
   }
 
+  // ── 급여: 사장님이 확인한 근무만 더하고, 빠진 근무는 까닭과 함께 바로 그 기록으로 ──
+  List<Widget> _pay(List<Map<String, dynamic>> all) {
+    final rows = all.where((a) => _date(a).startsWith(_monthKey)).toList()
+      ..sort((a, b) => '${_date(a)} ${(a['slot'] as Map?)?['start_time']}'.compareTo('${_date(b)} ${(b['slot'] as Map?)?['start_time']}'));
+    num? payOf(Map a) => _kindOf(a) == 'ok' ? ((a['record'] as Map?)?['pay_krw'] as num?) : null;
+    final ok = rows.where((a) => _kindOf(a) == 'ok').toList();
+    final paid = ok.map(payOf).whereType<num>();
+    final won = NumberFormat('#,###');
+    int hours(Iterable<Map> l) => l.fold<int>(0, (n, a) => n + _workMin(a));
+    String? why(Map a) {
+      if (_date(a).compareTo(ariTodayYmd()) > 0) return null;
+      final r = a['record'] as Map? ?? const {};
+      return switch (_kindOf(a)) {
+        'missing' => '눌러서 퇴근 시간을 적어 주세요',
+        'check' => r['state'] == 'disputed' ? '시간을 고치는 중이에요' : '기록을 확인해 주세요',
+        'waiting' => r['next'] == 'worker' ? '내가 확인할 차례예요' : '사장님 확인 중이에요',
+        'none' => '기록이 없어요',
+        'ok' when paid.isNotEmpty && payOf(a) == null => '시급이 정해지지 않아 금액은 뺐어요',
+        _ => null,
+      };
+    }
+
+    final out = [for (final a in rows) if (why(a) != null) a];
+    final byShop = <String, List<Map<String, dynamic>>>{};
+    for (final a in ok) {
+      byShop.putIfAbsent(_shop(a), () => []).add(a);
+    }
+    return [
+      AppCard(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.fromLTRB(8, 6, 8, 14),
+        children: [
+          _monthMover(),
+          if (_monthLoading) const LinearProgressIndicator(minHeight: 2),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (paid.isNotEmpty) ...[
+                  const Text('기본급 참고', style: AppTextStyles.body2),
+                  Text('${won.format(paid.fold<num>(0, (n, v) => n + v).round())}원', style: KitText.big),
+                  Text('확인된 시간 ${_hours(hours(ok))}', style: KitText.meta),
+                ] else ...[
+                  const Text('확인된 시간', style: AppTextStyles.body2),
+                  Text(_hours(hours(ok)), style: KitText.big),
+                ],
+                for (final e in byShop.entries) ...[
+                  const Divider(height: 24, color: AppColors.border),
+                  _shopName(e.value.first, tag: true),
+                  const SizedBox(height: 2),
+                  Text(
+                    [
+                      '${e.value.length}번 · ${_hours(hours(e.value))}',
+                      if (e.value.map(payOf).whereType<num>() case final p when p.isNotEmpty) '${won.format(p.fold<num>(0, (n, v) => n + v).round())}원',
+                    ].join(' · '),
+                    style: KitText.meta,
+                  ),
+                ],
+                const SizedBox(height: 12),
+                Text(keepWords(paid.isEmpty ? '사장님이 확인한 근무만 더해요.' : '수당·공제 전 금액이에요. 실제 입금액은 사장님께 확인해 주세요.'), style: KitText.meta),
+              ],
+            ),
+          ),
+        ],
+      ),
+      if (out.isNotEmpty)
+        AppCard(
+          margin: const EdgeInsets.only(bottom: 10),
+          children: [
+            Text('아직 더하지 않은 ${out.length}건', style: KitText.cardTitle),
+            for (final (i, a) in out.indexed) _record(a, first: i == 0, note: why(a)),
+          ],
+        ),
+    ];
+  }
+
+  Widget _monthMover() => Row(
+    children: [
+      IconButton(tooltip: '이전 달', onPressed: () => _moveMonth(-1), icon: const Icon(Icons.chevron_left)),
+      Expanded(
+        child: Text('${_month.year}년 ${_month.month}월', textAlign: TextAlign.center, style: KitText.value.copyWith(fontSize: 17)),
+      ),
+      IconButton(tooltip: '다음 달', onPressed: () => _moveMonth(1), icon: const Icon(Icons.chevron_right)),
+    ],
+  );
+
+  /// 출퇴근 보기에서 오늘 근무가 없을 때 — 다음 근무만 한 줄
+  Widget _restDay(List<Map<String, dynamic>> all) {
+    final today = ariTodayYmd();
+    final nx = (all.where((a) => _date(a).compareTo(today) > 0).toList()..sort((a, b) => '${_date(a)} ${(a['slot'] as Map?)?['start_time']}'.compareTo('${_date(b)} ${(b['slot'] as Map?)?['start_time']}'))).firstOrNull;
+    return AppCard(
+      margin: const EdgeInsets.only(bottom: 10),
+      children: [
+        const Text('오늘은 근무가 없어요', style: KitText.cardTitle),
+        const SizedBox(height: 4),
+        Text(
+          keepWords(nx == null ? '새 근무가 잡히면 여기에 나와요.' : '다음 근무 ${_when(_date(nx))} ${_span(nx['slot'] as Map? ?? const {})} · ${_shop(nx)}'),
+          style: KitText.meta,
+        ),
+      ],
+    );
+  }
+
   Widget _pill(String text, Color bg, Color fg) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
     decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)),
@@ -807,19 +948,7 @@ class _MyWorkSectionState extends State<MyWorkSection> {
       padding: const EdgeInsets.fromLTRB(8, 6, 8, 12),
       children: [
         if (full)
-          Row(
-            children: [
-              IconButton(tooltip: '이전 달', onPressed: () => _moveMonth(-1), icon: const Icon(Icons.chevron_left)),
-              Expanded(
-                child: Text(
-                  '${_month.year}년 ${_month.month}월',
-                  textAlign: TextAlign.center,
-                  style: KitText.value.copyWith(fontSize: 17),
-                ),
-              ),
-              IconButton(tooltip: '다음 달', onPressed: () => _moveMonth(1), icon: const Icon(Icons.chevron_right)),
-            ],
-          )
+          _monthMover()
         else
           Padding(
             padding: const EdgeInsets.fromLTRB(8, 4, 0, 6),
@@ -944,7 +1073,7 @@ class _MyWorkSectionState extends State<MyWorkSection> {
           rows.length > 1
               ? '${rows.length}건'
               : switch (pri) {
-                'ok' || 'waiting' || 'working' => mins <= 0 ? '근무' : mins < 60 ? '$mins분' : '${(mins / 60).round()}시간',
+                'ok' || 'waiting' || 'working' => mins <= 0 ? '근무' : mins < 60 ? '$mins분' : '${(mins / 60).toStringAsFixed(mins % 60 == 0 ? 0 : 1)}시간',
                 'missing' => '빠짐',
                 'check' => '확인',
                 'ask' => '답?',
@@ -983,7 +1112,7 @@ class _MyWorkSectionState extends State<MyWorkSection> {
               width: 22,
               height: 22,
               alignment: Alignment.center,
-              decoration: BoxDecoration(color: isToday ? AppColors.primary : null, shape: BoxShape.circle),
+              decoration: BoxDecoration(color: isToday ? AppColors.primaryDark : null, shape: BoxShape.circle),
               child: Text(
                 '$day',
                 style: KitText.meta.copyWith(
@@ -1043,16 +1172,16 @@ class _MyWorkSectionState extends State<MyWorkSection> {
   }
 
   // ── 기록 접기: 사장님 확인 중(펼침) · 다가오는 근무(3건) · 끝난 근무(접힘) ──
-  Widget _groups(List<Map<String, dynamic>> view) {
+  Widget _groups(List<Map<String, dynamic>> view, List<String> keys) {
     final today = ariTodayYmd();
     int asc(Map a, Map b) => '${_date(a)} ${(a['slot'] as Map?)?['start_time']}'.compareTo('${_date(b)} ${(b['slot'] as Map?)?['start_time']}');
     final wait = view.where((a) => _kindOf(a) == 'waiting').toList()..sort(asc);
     final next = view.where((a) => _date(a).compareTo(today) > 0 && _kindOf(a) != 'ask').toList()..sort(asc);
     final done = view.where((a) => _date(a).compareTo(today) < 0 && _kindOf(a) == 'ok').toList()..sort((a, b) => asc(b, a));
     final groups = [
-      _group('wait', '사장님 확인 중', wait, wait.length),
-      _group('next', '다가오는 근무', next, 3, moreLabel: '${next.length - 3}건 더 보기'),
-      _group('done', '끝난 근무', done, 5, moreLabel: '전체 기록 보기 (${done.length}건)'),
+      if (keys.contains('wait')) _group('wait', '사장님 확인 중', wait, wait.length),
+      if (keys.contains('next')) _group('next', '다가오는 근무', next, 3, moreLabel: '${next.length - 3}건 더 보기'),
+      if (keys.contains('done')) _group('done', '끝난 근무', done, 5, moreLabel: '전체 기록 보기 (${done.length}건)'),
     ].whereType<Widget>().toList();
     if (groups.isEmpty) return const SizedBox.shrink();
     return AppCard(
@@ -1107,11 +1236,12 @@ class _MyWorkSectionState extends State<MyWorkSection> {
   }
 
   /// 기록 한 줄: 날짜 | 가게 점·이름·[고정]/[하루] / 시간 | 상태
-  Widget _record(Map a, {required bool first}) {
+  Widget _record(Map a, {required bool first, String? note}) {
     final slot = a['slot'] as Map? ?? const {};
     final record = a['record'] as Map? ?? const {};
     final kind = _kindOf(a);
-    final (label, bg, fg, _) = _look(kind);
+    final (look, bg, fg, _) = _look(kind);
+    final label = note != null && kind == 'ok' ? '시간 확정' : look; // 금액이 빠진 줄에 '확정'만 있으면 돈까지 정해진 것으로 읽힌다
     final inAt = record['in_at'], outAt = record['out_at'];
     final meta = switch (kind) {
       'missing' => '출근 ${_hm(inAt)} · 퇴근 기록 없음',
@@ -1126,27 +1256,17 @@ class _MyWorkSectionState extends State<MyWorkSection> {
         decoration: BoxDecoration(
           border: first ? null : const Border(top: BorderSide(color: AppColors.border)),
         ),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 62,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text(_when(_date(a)), maxLines: 1, style: KitText.name.copyWith(fontSize: 13)),
-              ),
-            ),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _shopName(a, tag: true),
-                  Text(meta, maxLines: 1, overflow: TextOverflow.ellipsis, style: KitText.meta),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            Container(
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final date = Text(_when(_date(a)), maxLines: 1, style: KitText.name.copyWith(fontSize: 13));
+            final body = Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _shopName(a, tag: true),
+                Text(note == null ? meta : keepWords(note), maxLines: 2, overflow: TextOverflow.ellipsis, style: KitText.meta),
+              ],
+            );
+            final status = Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(
                 color: bg == Colors.white ? const Color(0xFFF2F3F6) : bg,
@@ -1157,13 +1277,38 @@ class _MyWorkSectionState extends State<MyWorkSection> {
                 maxLines: 1,
                 style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: bg == Colors.white ? AppColors.textSecondary : fg),
               ),
-            ),
-          ],
+            );
+            // 좁은 화면·큰 글씨: 가게·종류·상태 한 줄, 날짜와 까닭은 다음 줄. 이름이 길면 상태가 내려가고 이름은 줄이지 않는다
+            if (box.maxWidth < 300) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [_shopName(a, tag: true, shrink: true), status],
+                  ),
+                  const SizedBox(height: 4),
+                  Text('${_when(_date(a))} · ${note == null ? meta : keepWords(note)}', style: KitText.meta),
+                ],
+              );
+            }
+            return Row(
+              children: [
+                SizedBox(width: 62, child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: date)),
+                const SizedBox(width: 6),
+                Expanded(child: body),
+                const SizedBox(width: 8),
+                status,
+              ],
+            );
+          },
         ),
       ),
     );
   }
-
 
   /// 오늘 출퇴근 카드(12-08 대표 승인 시안 design/2026-12-08-clock-card)
   /// 일주이 얼굴 + 가게 → 큰 숫자 하나(출근까지·늦음·일한 시간) → 출근·퇴근·사장님 확인 세 칸 → 버튼 → 현장 한 줄
@@ -1201,13 +1346,13 @@ class _MyWorkSectionState extends State<MyWorkSection> {
             IljuiMood.happy,
           ),
           _ when working => (
-            '일한 시간',
+            '출근부터 지금까지',
             now.difference(inAt).inMinutes,
             '',
             ends == null
                 ? '퇴근할 때 눌러 주세요'
                 : now.isBefore(ends)
-                ? '퇴근까지 ${ariMinutes(ends.difference(now).inMinutes + 1)} · ${slot['end_time']}'
+                ? '퇴근까지 ${ariMinutes((ends.difference(now).inSeconds / 60).ceil())} · ${slot['end_time']}'
                 : '퇴근 시간 ${slot['end_time']}이 지났어요',
             IljuiMood.wink,
           ),
@@ -1215,7 +1360,7 @@ class _MyWorkSectionState extends State<MyWorkSection> {
           _ when late => ('출근 시간이 지났어요', now.difference(begins).inMinutes, ' 지남', '도착했으면 지금 눌러 주세요', IljuiMood.worried),
           _ => (
             '출근까지',
-            begins == null ? 0 : begins.difference(now).inMinutes + 1,
+            begins == null ? 0 : (begins.difference(now).inSeconds / 60).ceil(),
             '',
             '도착하면 눌러 주세요', // 언제부터 누르는지는 버튼이 말한다
             IljuiMood.normal,
@@ -1327,6 +1472,53 @@ class _MyWorkSectionState extends State<MyWorkSection> {
     );
   }
 
+  /// 오늘 다른 현장 — 카드가 하나만 보여 두 번째 근무를 놓쳤다. 앞 근무 중에도 길찾기·늦는다고 말하기를 열어 둔다
+  List<Widget> _otherToday(Map now, List<Map<String, dynamic>> all) {
+    final rows = all
+        .where((a) => a['id'] != now['id'] && _date(a) == ariTodayYmd() && (a['record'] as Map?)?['in_at'] == null)
+        .toList()
+      ..sort((a, b) => '${(a['slot'] as Map)['start_time']}'.compareTo('${(b['slot'] as Map)['start_time']}'));
+    return [
+      for (final a in rows)
+        Builder(builder: (_) {
+          final slot = a['slot'] as Map, before = now['slot'] as Map? ?? const {};
+          final gap = shiftGap(before, slot);
+          final place = '${slot['address'] ?? slot['place'] ?? ''}';
+          return AppCard(
+            title: '오늘 다른 근무',
+            margin: const EdgeInsets.only(bottom: 10),
+            children: [
+              _shopName(a, style: KitText.name, tag: true),
+              const SizedBox(height: 2),
+              Text(
+                [
+                  _span(slot),
+                  if (gap != null) gap < 0 ? '앞 근무와 ${ariMinutes(-gap)} 겹쳐요' : gap == 0 ? '앞 근무가 끝나면 바로' : '앞 근무 끝나고 ${ariMinutes(gap)} 뒤',
+                ].join(' · '),
+                style: KitText.meta.copyWith(color: gap != null && gap < 0 ? _orange.$2 : null),
+              ),
+              if (place.isNotEmpty) Text(place, style: KitText.meta),
+              const SizedBox(height: 12),
+              Row(
+                spacing: 8,
+                children: [
+                  if (place.isNotEmpty) Expanded(child: AppGrayButton(label: '길찾기', height: 48, onPressed: () => _directions(place))),
+                  Expanded(
+                    child: AppGrayButton(
+                      label: '늦을 것 같아요',
+                      height: 48,
+                      // 글만 채운다 — 보내기는 본인이. 출근 시각과 기록은 그대로
+                      onPressed: () => _chat(a, draft: '안녕하세요. ${slot['start_time']} 근무에 조금 늦을 것 같아요. 도착 예정 시각을 다시 알려드릴게요.'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          );
+        }),
+    ];
+  }
+
   Future<void> _directions(String address) async {
     final url = Uri.https('www.google.com', '/maps/dir/', {'api': '1', 'destination': address});
     if (!await launchUrl(url, mode: LaunchMode.externalApplication) && mounted) {
@@ -1364,7 +1556,7 @@ class _EveryMinute extends StatelessWidget {
   @override
   Widget build(BuildContext context) => StreamBuilder<void>(
     stream: Stream<void>.periodic(const Duration(minutes: 1)),
-    builder: (_, __) => builder(DateTime.now().toUtc()),
+    builder: (_, __) => builder(myWorkNow().toUtc()),
   );
 }
 

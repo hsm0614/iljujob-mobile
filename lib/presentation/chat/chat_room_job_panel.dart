@@ -7,11 +7,12 @@
 
 import 'package:iljujob/widget/job_list_tile.dart';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:iljujob/utils/pay_display.dart';
 import 'package:iljujob/utils/chat_stage.dart';
 import 'package:iljujob/config/app_theme.dart';
 import 'chat_room_helpers.dart';
+import 'message_list.dart' show pinnedWorkGroup;
+import 'work_confirmation_card.dart' show workDaysLine;
 import '../../data/services/work_confirmation_service.dart';
 import 'package:iljujob/widget/app_ui.dart' show AppPrimaryButton;
 import 'package:iljujob/widget/app_kit.dart' show AppGrayButton, AppHeadPill, AppTextLink;
@@ -36,15 +37,8 @@ WorkConfirmation? nextAcceptedWork(
   return upcoming.firstOrNull;
 }
 
-String upcomingWorkLine(WorkConfirmation work) {
-  final day = DateTime.tryParse(work.workDate);
-  if (day == null) return '확정됐어요 · 근무일에 알림이 가요';
-  final date = DateFormat('M월 d일(E)', 'ko_KR').format(day);
-  final time = work.startTime.length >= 5
-      ? work.startTime.substring(0, 5)
-      : work.startTime;
-  return '$date $time · 도착하면 여기서 [출근 확인]을 눌러 주세요';
-}
+/// 날짜·시간은 바로 아래 근무 카드에 있어 여기서 되풀이하지 않는다
+const upcomingWorkLine = '도착하면 여기서 [출근 확인]을 눌러 주세요';
 
 String scheduleSummaryLine(WorkSchedule schedule) {
   const days = ['월', '화', '수', '목', '금', '토', '일'];
@@ -207,6 +201,27 @@ class ChatRoomJobPanel extends StatelessWidget {
     return _workDayPassed ? '$md 지난 근무' : md;
   }
 
+  /// 출근을 막을 이유. 서버가 아직 답하지 않았어도(null) 확정한 근무가 지금 시간대가 아니면 [출근 확인]을 먼저 보이지 않는다
+  /// (12-25: 다음 달 근무에 [출근 확인]이 떠 있었다). 장기 일정·날짜 없는 옛 공고는 서버 답을 따른다
+  String? get _checkinBlock {
+    if (checkinBlock != null || schedule != null) return checkinBlock;
+    final accepted = workConfirmations.where((c) => c.progressStep == 2).toList();
+    if (accepted.isEmpty) {
+      final start = DateTime.tryParse('${_pick(['start_date', 'startDate']) ?? ''}'.split('T').first);
+      return start != null && DateUtils.dateOnly(start).isAfter(DateUtils.dateOnly(DateTime.now())) ? 'NO_WORK_TODAY' : null;
+    }
+    if (accepted.any((c) => inShiftWindow(c.workDate, startTime: c.startTime, endTime: c.endTime))) return null;
+    final today = accepted.where((c) => isWorkDateToday(c.workDate)).firstOrNull;
+    if (today == null) return 'NO_WORK_TODAY';
+    return workShiftEnded(today.workDate, startTime: today.startTime, endTime: today.endTime) ? 'ENDED' : 'TOO_EARLY';
+  }
+
+  /// 날짜마다 답이 다를 수 있는 여러 날 제안의 상태 줄
+  String? get _daysLine {
+    final g = pinnedWorkGroup(groupWorkConfirmations(workConfirmations));
+    return g == null || g.length < 2 ? null : workDaysLine(g, worker: userType == 'worker', checkedIn: checkedIn);
+  }
+
   bool get _isWeekdaysJob {
     final s = (_pick(['weekdays', 'weekday', 'days']) ?? '').toString().trim();
     return s.isNotEmpty;
@@ -263,9 +278,12 @@ class ChatRoomJobPanel extends StatelessWidget {
                               TextSpan(
                                 text: [
                                   '',
+                                  // 근무 카드가 아래 붙으면 날짜·시간은 거기서만
+                                  if (nextAcceptedWork(workConfirmations) == null) ...[
                                   if (_workDayLabel case final d?) d,
                                   // 줄바꿈이 '10:00 ~ / 18:00'처럼 시간 가운데서 끊겼다 → 시간은 한 덩어리
                                   if (_timeText.isNotEmpty) _timeText.replaceAll(' ', '\u00A0'),
+                                  ],
                                 ].join(' · '),
                                 style: AppTextStyles.jobMeta,
                               ),
@@ -307,7 +325,7 @@ class ChatRoomJobPanel extends StatelessWidget {
                   hasWorkSession: hasWorkSession,
                   canCancel: canCancel,
                   checkedIn: checkedIn,
-                  checkinBlock: checkinBlock,
+                  checkinBlock: _checkinBlock,
                   checkinRequest: checkinRequest,
                   checkinLoading: checkinLoading,
                   hasReviewed: hasReviewed,
@@ -316,6 +334,7 @@ class ChatRoomJobPanel extends StatelessWidget {
                   workDayPassed: _workDayPassed,
                   workEnded: _workEnded,
                   proposalWaiting: workConfirmationStatus == 'proposed',
+                  answerBelow: workConfirmations.any((c) => c.status == 'proposed' && !c.isExpiredProposal),
                   nextWork: nextAcceptedWork(workConfirmations),
                   onClockOut: onClockOut,
                   onGoMyWork: onGoMyWork,
@@ -382,8 +401,7 @@ extension on ChatRoomJobPanel {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Container(
-            padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
-            decoration: BoxDecoration(color: AppColors.bgMuted, borderRadius: BorderRadius.circular(AppRadius.md)),
+            padding: const EdgeInsets.fromLTRB(4, 6, 4, 4),
             child: Row(
               children: [
                 Expanded(
@@ -423,6 +441,11 @@ extension on ChatRoomJobPanel {
               ],
             ),
           ),
+          if (_daysLine case final line?)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
+              child: Text(line, style: AppTextStyles.body2.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.w600)),
+            ),
           // 오른쪽 버튼이 [근무 끝났어요]·[근무 칸]·[마감 안내]·[근무 제안]으로 바뀌어도 근무 시트(출근 확인·노쇼 신고·계약서)는
           // 늘 열 수 있게 — 끝 시각이 지나 [근무 보기]가 빠지면 출근 확인·노쇼 신고·계약서 길이 없었다(12-16 출시 전 검사)
           if (onOpenWork != null && action?.$2 != onOpenWork)
@@ -467,13 +490,13 @@ class _BarButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-        color: solid ? AppColors.primary : AppColors.primaryLight,
+        color: solid ? AppColors.primaryDark : AppColors.primaryLight,
         borderRadius: BorderRadius.circular(AppRadius.sm),
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(AppRadius.sm),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 40),
+            constraints: const BoxConstraints(minHeight: 48),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               child: Center(
@@ -482,7 +505,7 @@ class _BarButton extends StatelessWidget {
                   label,
                   maxLines: 1,
                   style: AppTextStyles.body2.copyWith(
-                    color: solid ? Colors.white : AppColors.primary,
+                    color: solid ? Colors.white : AppColors.primaryDark,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -528,6 +551,8 @@ class _WorkerActions extends StatelessWidget {
   final bool workEnded;
   /// 사장님 근무 제안이 와서 알바생 답을 기다린다
   final bool proposalWaiting;
+  /// 바로 아래 고정 카드에 날짜별 상태와 답 버튼이 있다 — 누를 게 없으면 안내 줄을 접는다(320에서 대화가 한 줄도 안 보였다, 12-25)
+  final bool answerBelow;
   /// 시범 가게(아리 배정): 출근 뒤 [퇴근했어요]. null이면 예전 그대로
   final VoidCallback? onClockOut;
   /// 근무 칸이 있는 근무(아리 배정) — 출근·퇴근은 채팅이 아니라 '내 근무'에서(12-07 대표)
@@ -557,6 +582,7 @@ class _WorkerActions extends StatelessWidget {
     this.workDayPassed = false,
     this.workEnded = false,
     this.proposalWaiting = false,
+    this.answerBelow = false,
     this.onClockOut,
     this.onGoMyWork,
     this.clockedOut = false,
@@ -639,7 +665,7 @@ class _WorkerActions extends StatelessWidget {
         DateUtils.dateOnly(
           DateTime.parse(nextWork!.workDate),
         ).isAfter(DateUtils.dateOnly(DateTime.now()))) {
-      line = upcomingWorkLine(nextWork!);
+      line = upcomingWorkLine;
       icon = Icons.event_available_rounded;
     } else if (wouldCheckin) {
       // 서버가 지금 출근을 막았다 — 버튼 없이 이유만
@@ -656,11 +682,12 @@ class _WorkerActions extends StatelessWidget {
     } else if (_hireConfirmed) {
       line = nextWork == null
           ? '확정됐어요 · 근무일에 알림이 가요'
-          : upcomingWorkLine(nextWork!);
+          : upcomingWorkLine;
       icon = Icons.event_available_rounded;
     } else {
-      line = '사장님이 근무 제안을 보내면 여기서 [할게요]로 확정해요';
+      line = '아직 확정 전이에요. 제안이 오면 조건을 확인하세요';
     }
+    if (answerBelow && action == null && !_isCancelled && !ended) return const SizedBox.shrink();
     // 옛 [캘린더에 추가](/chat/confirm-work, work_sessions)는 없앴다(묶음 2a) — 캘린더는 근무 카드의 [캘린더에 추가]
 
     final links = <(String, VoidCallback?)>[

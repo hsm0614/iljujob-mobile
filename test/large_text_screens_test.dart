@@ -74,7 +74,7 @@ void main() {
     'client_home': '공고 올리기',
     'applicants': '김일주',
     'client_my': '3개',
-    'chat': '메시지 보내기',
+    'chat': '메시지 입력',
   };
   for (final screen in screens.entries) {
     testWidgets('320×640 큰 글씨 — ${screen.key}', (t) async {
@@ -171,7 +171,7 @@ void main() {
             ).scale(10),
             13,
           );
-          expect(find.text(expectedText[screen.key]!), findsWidgets);
+          expect(find.textContaining(expectedText[screen.key]!, findRichText: true), findsWidgets);
           final scroll = find.byType(Scrollable);
           if (scroll.evaluate().isNotEmpty) {
             await t.drag(scroll.first, const Offset(0, -360));

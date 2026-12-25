@@ -36,8 +36,6 @@ void main() {
       final first = wc('accepted', date: '2099-12-07');
       final later = wc('accepted', date: '2099-12-09');
       expect(nextAcceptedWork([later, first], now: DateTime(2099, 12, 6))?.workDate, '2099-12-07');
-      expect(upcomingWorkLine(first), contains('12월 7일'));
-      expect(upcomingWorkLine(first), contains('17:00 · 도착하면 여기서 [출근 확인]'));
       expect(nextAcceptedWork([later, first], now: DateTime(2099, 12, 9))?.workDate, '2099-12-09');
       expect(nextAcceptedWork([first], now: DateTime(2099, 12, 7))?.workDate, '2099-12-07');
     });
@@ -227,10 +225,11 @@ void main() {
     });
 
     testWidgets('서버가 출근을 막으면(can_checkin=false) [출근 확인] 없이 이유 한 줄(12-06 §4·§7-7)', (t) async {
-      Widget panel({String? block}) => MaterialApp(
+      final today = DateTime.now().toIso8601String().substring(0, 10);
+      Widget panel({String? block, String? date}) => MaterialApp(
         home: Scaffold(
           body: ChatRoomJobPanel(
-            jobSource: {'title': '홀', 'start_date': '2099-01-01', 'start_time': '09:00', 'end_time': '18:00'},
+            jobSource: {'title': '홀', 'start_date': date ?? today, 'end_date': '2099-01-01', 'start_time': '09:00', 'end_time': '18:00'},
             userType: 'worker',
             isConfirmed: true,
             isCompleted: false,
@@ -242,6 +241,9 @@ void main() {
       );
       await t.pumpWidget(panel());
       expect(find.text('출근 확인'), findsOneWidget);
+      // 서버 답이 아직 없어도 앞날 근무면 먼저 띄우지 않는다(12-25)
+      await t.pumpWidget(panel(date: '2099-01-01'));
+      expect(find.text('출근 확인'), findsNothing);
       for (final (reason, line) in const [
         ('NO_WORK_TODAY', '오늘 근무가 없어요'),
         ('TOO_EARLY', '근무 2시간 전부터 출근할 수 있어요'),

@@ -66,16 +66,19 @@ class AppGrayButton extends StatelessWidget {
   final double height;
   /// 글자 앞 작은 선 아이콘(길찾기·전화·공유처럼 무엇을 하는지 아이콘이 돕는 버튼만)
   final IconData? icon;
+  /// 연파랑 — 회색 버튼 옆에서 먼저 누를 쪽(채팅)
+  final bool tint;
   const AppGrayButton({
     super.key,
     required this.label,
     required this.onPressed,
     this.height = 44,
     this.icon,
+    this.tint = false,
   });
 
   Color get _fg =>
-      onPressed == null ? AppColors.textDisabled : AppColors.textBody;
+      onPressed == null ? AppColors.textTertiary : tint ? AppColors.primaryDark : AppColors.textBody;
 
   @override
   Widget build(BuildContext context) => AppPressScale(
@@ -84,7 +87,7 @@ class AppGrayButton extends StatelessWidget {
       width: double.infinity,
       height: height,
       child: Material(
-        color: AppColors.bgMuted,
+        color: tint && onPressed != null ? AppColors.primaryLight : AppColors.bgMuted,
         borderRadius: BorderRadius.circular(10),
         child: InkWell(
           borderRadius: BorderRadius.circular(10),
@@ -141,7 +144,7 @@ class AppTextLink extends StatelessWidget {
             ? AppColors.textDisabled
             : gray
             ? AppColors.textSecondary
-            : AppColors.primary;
+            : AppColors.primaryDark;
     return Semantics(
       button: true,
       child: AppPressScale(
@@ -201,7 +204,7 @@ class AppHeadPill extends StatelessWidget {
         onPressed == null
             ? AppColors.bgMuted
             : filled
-            ? AppColors.primary
+            ? AppColors.primaryDark
             : AppColors.bgMuted;
     final fg =
         onPressed == null
@@ -250,8 +253,10 @@ class AppSegment<T> extends StatelessWidget {
   final List<(T, String)> items;
   final T value;
   final ValueChanged<T> onChanged;
+  final double height; // 화면을 나누는 자리면 44(테두리까지 50)
   const AppSegment({
     super.key,
+    this.height = 34,
     required this.items,
     required this.value,
     required this.onChanged,
@@ -276,7 +281,7 @@ class AppSegment<T> extends StatelessWidget {
                 onTap: () => onChanged(v),
                 child: AnimatedContainer(
                   duration: AppMotion.fast,
-                  height: 34,
+                  height: height,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: v == value ? AppColors.bgCard : Colors.transparent,

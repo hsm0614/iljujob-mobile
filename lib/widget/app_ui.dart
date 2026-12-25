@@ -326,7 +326,7 @@ class AppBottomNavItem extends StatelessWidget {
                         size: 21,
                         color:
                             isActive
-                                ? AppColors.primary
+                                ? AppColors.primaryDark
                                 : AppColors.textSecondary,
                       ),
                     ),
@@ -364,7 +364,7 @@ class AppBottomNavItem extends StatelessWidget {
                 style: TextStyle(
                   fontSize: AppFontSize.caption,
                   fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
-                  color: isActive ? AppColors.primary : AppColors.textSecondary,
+                  color: isActive ? AppColors.primaryDark : AppColors.textSecondary,
                 ),
               ),
             ],
@@ -570,35 +570,39 @@ class AppSheetFrame extends StatelessWidget {
     bool destructive = false,
     bool loading = false,
   }) {
+    final cancel = cancelLabel == null
+        ? null
+        : SizedBox(
+            height: 48,
+            // 좁은 폭에서 '직원 넣기'가 두 줄로 깨졌다(12-06 점검) — 한 줄로
+            child: OutlinedButton(
+              style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 12)),
+              onPressed: onCancel,
+              child: Text(cancelLabel, maxLines: 1, softWrap: false, overflow: TextOverflow.fade),
+            ),
+          );
+    final confirm = destructive
+        ? SizedBox(
+            height: 48,
+            child: FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: AppColors.error),
+              onPressed: loading ? null : onConfirm,
+              child: oneLine(confirmLabel),
+            ),
+          )
+        : AppPrimaryButton(height: 48, label: confirmLabel, onPressed: onConfirm, loading: loading);
+    // '시간 다시 고르기'처럼 긴 보조 버튼은 1/3 폭에서 글자가 잘린다 → 위아래로
+    if (cancel != null && cancelLabel!.length > 6) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [confirm, const SizedBox(height: 8), cancel],
+      );
+    }
     return Row(
       children: [
-        if (cancelLabel != null) ...[
-          Expanded(
-            child: SizedBox(
-              height: 48,
-              // 좁은 폭에서 '직원 넣기'가 두 줄로 깨졌다(12-06 점검) — 한 줄로
-              child: OutlinedButton(
-                style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 12)),
-                onPressed: onCancel,
-                child: Text(cancelLabel, maxLines: 1, softWrap: false, overflow: TextOverflow.fade),
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-        ],
-        Expanded(
-          flex: cancelLabel == null || destructive ? 1 : 2,
-          child: destructive
-              ? SizedBox(
-                  height: 48,
-                  child: FilledButton(
-                    style: FilledButton.styleFrom(backgroundColor: AppColors.error),
-                    onPressed: loading ? null : onConfirm,
-                    child: oneLine(confirmLabel),
-                  ),
-                )
-              : AppPrimaryButton(height: 48, label: confirmLabel, onPressed: onConfirm, loading: loading),
-        ),
+        if (cancel != null) ...[Expanded(child: cancel), const SizedBox(width: 8)],
+        Expanded(flex: cancel == null || destructive ? 1 : 2, child: confirm),
       ],
     );
   }

@@ -394,7 +394,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       1 => MyAppliedJobsScreen(onGoHome: () => _onItemTapped(2)),
       3 => ChatListScreen(onMessagesRead: _fetchUnreadCount, onAriOpen: _ariOpen),
-      4 => WorkerMyPageScreen(onGoCalendar: () => _onItemTapped(0)),
+      4 => WorkerMyPageScreen(onGoCalendar: () => _onItemTapped(0), onGoApplied: () => _onItemTapped(1)),
       _ => const SizedBox.shrink(),
     };
   }

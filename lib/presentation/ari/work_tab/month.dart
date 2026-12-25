@@ -102,32 +102,73 @@ extension _WorkMonth on _WorkTabState {
           ],
         ),
     ];
+    final noRecord = boardRows(data['records']?['rows']).where(_needsCheck).length;
+    final todaySlots = _slotsOn(slots, day).toList();
+    final todayPeople = {for (final s in todaySlots) if (s['staff_id'] != null) s['staff_id']};
+    final bySite = <String, Set<Object?>>{};
+    for (final s in todaySlots) {
+      if (s['staff_id'] == null) continue;
+      final site = sites.where((x) => x['id'] == s['site_id']).firstOrNull?['name'] ?? '현장 미정';
+      bySite.putIfAbsent('$site', () => {}).add(s['staff_id']);
+    }
     return [
-      if (firstVacant != null)
+      if (todaySlots.isNotEmpty) ...[
+        InkWell(
+          key: const ValueKey('work-today-summary'),
+          onTap: () => _daySheet(day, todaySlots, sites, staff),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text.rich(
+                    TextSpan(children: [
+                      TextSpan(text: '오늘 ${todayPeople.length}명', style: AppTextStyles.h3),
+                      if (todaySlots.any((s) => s['staff_id'] == null))
+                        TextSpan(text: '  빈자리 ${todaySlots.where((s) => s['staff_id'] == null).length}곳', style: KitText.name.copyWith(color: const Color(0xFFB45309))),
+                    ]),
+                  ),
+                ),
+                const Icon(Icons.chevron_right_rounded, size: 20, color: AppColors.textTertiary),
+              ],
+            ),
+          ),
+        ),
+        // 현장마다 몇 명 — 누르면 그 현장만. 이름이 길어도 인원은 잘리지 않는다
+        if (selectedSite == null && sites.length > 1)
+          SingleChildScrollView(
+            key: const ValueKey('work-today-sites'),
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+            child: Row(
+              spacing: 6,
+              children: [
+                for (final e in bySite.entries)
+                  AppFilterPill('${e.key} ${e.value.length}명', selected: false, onTap: () {
+                    final id = sites.where((x) => x['name'] == e.key).firstOrNull?['id'];
+                    if (id is! int) return;
+                    selectedSite = id;
+                    refresh();
+                  }),
+              ],
+            ),
+          ),
+      ],
+      // 확인할 것 둘은 한 줄에 — 작은 폰 첫 화면에 달력이 남게
+      if (noRecord > 0 || firstVacant != null)
         Padding(
           padding: const EdgeInsets.only(bottom: 8),
-          child: InkWell(
-            key: const ValueKey('work-vacant-strip'),
-            borderRadius: BorderRadius.circular(10),
-            onTap: () {
-              final d = DateTime.parse('${firstVacant['date']}');
-              _daySheet(d, _slotsOn(slots, d), sites, staff);
-            },
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFDF1DF),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Text(
-                '${DateTime.parse('${firstVacant['date']}').month}월 ${DateTime.parse('${firstVacant['date']}').day}일 빈자리 ${vacant.length}곳',
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: Color(0xFFB45309),
-                ),
-              ),
-            ),
+          child: Row(
+            spacing: 8,
+            children: [
+              if (noRecord > 0) _strip('work-missing-strip', '기록 확인 $noRecord건', () => goTab(1)),
+              if (firstVacant != null)
+                _strip('work-vacant-strip', '${_shortDay(firstVacant['date'])} 빈자리 ${vacant.length}곳', () {
+                  final d = DateTime.parse('${firstVacant['date']}');
+                  _daySheet(d, _slotsOn(slots, d), sites, staff);
+                }),
+            ],
           ),
         ),
       Row(
@@ -148,6 +189,24 @@ extension _WorkMonth on _WorkTabState {
       ...rows,
     ];
   }
+
+  Widget _strip(String key, String text, VoidCallback onTap) => Expanded(
+    child: InkWell(
+      key: ValueKey(key),
+      borderRadius: BorderRadius.circular(10),
+      onTap: onTap,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 48),
+        alignment: Alignment.centerLeft,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(color: const Color(0xFFFDF1DF), borderRadius: BorderRadius.circular(10)),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(text, maxLines: 1, style: KitText.name.copyWith(color: const Color(0xFFB45309))),
+        ),
+      ),
+    ),
+  );
 
   Widget _monthDay(
     DateTime date,
@@ -186,7 +245,7 @@ extension _WorkMonth on _WorkTabState {
                 height: 20,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: today ? AppColors.primary : null,
+                  color: today ? AppColors.primaryDark : null,
                   shape: BoxShape.circle,
                 ),
                 child: Text(
@@ -299,9 +358,10 @@ extension _WorkMonth on _WorkTabState {
   ) async {
     final ymd = ariYmd(date);
     // 하루 보기는 안 막는다 — 급여 참고가 구독 범위(402)면 금액만 빼고 연다
-    final pay = await api.pay(ymd, ymd, false).catchError((Object _) => <String, dynamic>{}, test: (e) => e is WorkTabPaid);
+    final pay = await api.pay(ymd, ymd, false, selectedSite).catchError((Object _) => <String, dynamic>{}, test: (e) => e is WorkTabPaid);
     if (!mounted) return;
-    final total = (pay['total'] as num?) ?? 0;
+    // 고른 현장 금액이라고 서버가 답했을 때만
+    final total = selectedSite == null || pay['site_id'] == selectedSite ? (pay['total'] as num?) ?? 0 : 0;
     final hours = slots.fold<double>(0, (a, s) => a + _slotHours(s));
     void move(BuildContext ctx, int delta) {
       final next = date.add(Duration(days: delta));

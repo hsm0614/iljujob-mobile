@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:iljujob/data/services/job_insight_service.dart';
 import 'package:iljujob/presentation/screens/client_screen/applicant_management_screen.dart';
 import 'package:iljujob/presentation/screens/client_screen/client_home_screen.dart';
+import 'package:iljujob/widget/app_ui.dart' show keepWords;
 import 'package:iljujob/presentation/screens/worker_screen/job_detail_screen.dart';
 import 'package:iljujob/presentation/screens/worker_screen/job_insight_sheet.dart';
 
@@ -26,13 +27,13 @@ void main() {
           await t.pump();
           await t.pump(const Duration(milliseconds: 300));
           if (!hasJobs) {
-            expect(find.text('공고를 올리고, 지원자와 근무 조건을 정하세요'), findsOneWidget);
+            expect(find.text('공고를 올린 다음에는'), findsOneWidget);
             expect(find.text('이렇게 진행돼요'), findsNothing);
           }
           // 12-14: 공고가 있으면 홈의 '채용 홍보 신청' 링크와 공고·광고 고르기 창이 없어졌다 — [공고 올리기]는 바로 작성, 광고는 작성 첫 화면 아래
           if (!hasJobs) expect(find.text('광고 하기'), findsOneWidget);
           expect(find.text('채용 홍보 신청'), findsNothing);
-          await t.tap(find.text('공고 올리기').first);
+          await t.tap(find.text(hasJobs ? '공고 올리기' : '첫 공고 올리기').first);
           await t.pumpAndSettle();
           expect(find.text('작성 첫 단계'), findsOneWidget);
           expect(find.text('무엇을 올릴까요?'), findsNothing);
@@ -121,7 +122,7 @@ void main() {
     for (final incomplete in [false, true]) {
       final result = showJobApplyDone(context, incomplete: incomplete);
       await t.pumpAndSettle();
-      expect(find.text('사장님께 전했어요!'), findsOneWidget);
+      expect(find.text(keepWords('사장님께 전했어요!')), findsOneWidget);
       expect(find.text('급여'), findsNothing);
       expect(find.text('내 프로필 채우기'), incomplete ? findsOneWidget : findsNothing);
       await t.tap(find.text('사장님에게 메시지 보내기'));

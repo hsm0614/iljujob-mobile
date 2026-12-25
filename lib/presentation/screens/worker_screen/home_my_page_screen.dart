@@ -14,6 +14,8 @@ import '../../../data/services/screen_analytics_service.dart';
 
 import 'edit_worker_profile_screen.dart';
 import 'labor_consult_screen.dart';
+import 'work_requests_screen.dart';
+import 'worker_profile_screen.dart';
 import '../../../config/app_theme.dart';
 import '../../../widget/dev_account_switch.dart';
 import '../../../config/messages.dart';
@@ -27,7 +29,8 @@ import '../../../widget/app_motion.dart';
 class WorkerMyPageScreen extends StatefulWidget {
   /// 정산 박스를 누르면 캘린더 탭으로 (월별 정산이 거기 있다)
   final VoidCallback? onGoCalendar;
-  const WorkerMyPageScreen({super.key, this.onGoCalendar});
+  final VoidCallback? onGoApplied;
+  const WorkerMyPageScreen({super.key, this.onGoCalendar, this.onGoApplied});
 
   @override
   State<WorkerMyPageScreen> createState() => _WorkerMyPageScreenState();
@@ -62,6 +65,8 @@ class _WorkerMyPageScreenState extends State<WorkerMyPageScreen> {
   int _responseScore = 0;
   int _cancelPenalty = 0;
 
+  int _answerNeeded = 0; // 답을 기다리는 근무 제안 수 — 못 불러오면 숫자를 안 붙인다
+
 
 
   @override
@@ -80,7 +85,16 @@ class _WorkerMyPageScreenState extends State<WorkerMyPageScreen> {
       _refreshProfileFromServer(),
       _refreshSettlementSummary(),
       _refreshActivityScore(),
+      _refreshRequests(),
     ]);
+  }
+
+  Future<void> _refreshRequests() async {
+    var n = 0;
+    try {
+      n = (await fetchWorkRequests()).where(needsAnswer).length;
+    } catch (_) {}
+    if (mounted) setState(() => _answerNeeded = n);
   }
 
   // =========================
@@ -368,6 +382,12 @@ class _WorkerMyPageScreenState extends State<WorkerMyPageScreen> {
     await _bootstrap();
   }
 
+  Future<void> _goPreview() async {
+    final id = await _userId();
+    if (id == null || !mounted) return;
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => WorkerProfileScreen(workerId: id, preview: true)));
+  }
+
   Future<void> _confirmLogout() async {
     final ok = await showAppSheet(
       context,
@@ -509,15 +529,17 @@ class _WorkerMyPageScreenState extends State<WorkerMyPageScreen> {
                     // '17%'만 있으면 무엇의 비율인지 몰랐다 → '프로필 17%'(12-05 디자인 점수)
                     TossRow(
                       icon: c.next!.contains('사진') ? AppColorIcon.photo : AppColorIcon.person,
-                      label: '${c.next} 넣기',
+                      label: keepWords('${c.next} 넣기'),
                       trailing: tossValue('프로필 ${c.percent}%', color: AppColors.primary),
                       onTap: _goEditProfile,
                     ),
                   ],
+                  tossDivider,
+                  TossRow(icon: AppColorIcon.detail, label: '사장님에게 보이는 모습', onTap: _goPreview),
                 ]),
                 // 돈이 0원이면 '정산 완료 0원'이 새 근무 기록(내 활동)과 겹쳐 헷갈렸다 → 일한 횟수만(12-07 퍼널)
                 TossCard(
-                  title: '${DateTime.now().month}월 ${_noMoney ? '일한 기록' : '정산 완료'}',
+                  title: '${DateTime.now().month}월 ${_noMoney ? '일한 기록' : '급여 참고'}',
                   action: widget.onGoCalendar == null ? null : TossHeaderLink('캘린더', onTap: widget.onGoCalendar),
                   children: [
                     Padding(
@@ -536,10 +558,15 @@ class _WorkerMyPageScreenState extends State<WorkerMyPageScreen> {
                     // 돈 숫자 칸에 신뢰도 점수가 섞여 '150점'과 'S 최고 신뢰'의 관계가 안 보였다 → 돈은 돈끼리,
                     // 신뢰도는 점수·등급·다음 등급을 한 줄로(12-05 디자인 점수)
                     if (_settledAmount != null && !_noMoney) TossStats([
-                      TossStat.text('정산 예정', '${money.format(_pendingAmount)}원'),
+                      TossStat.text('예정 금액', '${money.format(_pendingAmount)}원'),
                       // 서버가 안 주면(옛 응답) 이 칸은 뺀다
                       if (_completedCount case final n?) TossStat.text('일한 횟수', '$n회'),
                     ]),
+                    if (_settledAmount != null && !_noMoney)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+                        child: Text(keepWords('수당·공제 전이에요. 실제 입금액은 사장님께 확인해 주세요.'), style: AppTextStyles.body2),
+                      ),
                     const SizedBox(height: 4),
                     InkWell(
                       onTap: _loadingScore ? null : _showScoreSheet,
@@ -565,7 +592,22 @@ class _WorkerMyPageScreenState extends State<WorkerMyPageScreen> {
                     ),
                   ],
                 ),
+                TossCard(title: '내 근무 기록', children: [
+                  TossRow(
+                    icon: AppColorIcon.terms,
+                    label: '근무 제안과 계약서',
+                    trailing: _answerNeeded == 0 ? null : TossBadge('답변 필요 $_answerNeeded', tone: TossBadgeTone.orange),
+                    onTap: () async {
+                      await Navigator.push(context, MaterialPageRoute(builder: (_) => const WorkRequestsScreen()));
+                      _refreshRequests();
+                    },
+                  ),
+                  if (widget.onGoCalendar != null)
+                    TossRow(icon: AppColorIcon.clock, label: '출퇴근 기록', onTap: widget.onGoCalendar),
+                ]),
                 TossCard(title: '내 알바', children: [
+                  if (widget.onGoApplied != null)
+                    TossRow(icon: AppColorIcon.applicants, label: '지원 내역', onTap: widget.onGoApplied),
                   TossRow(icon: AppColorIcon.bookmark, label: '관심 공고', onTap: () => Navigator.pushNamed(context, '/bookmarked-jobs')),
                   TossRow(icon: AppColorIcon.notice, label: '알림 설정', onTap: () => Navigator.pushNamed(context, '/notifications')),
                   const AiConsentRow(), // 외부 AI 사용 켜기·끄기(12-08 Apple 5.1.2(i))

@@ -114,7 +114,7 @@ void main() {
     final group = {'work_date': '2026-12-08', 'work_dates': ['2026-12-06', '2026-12-07', '2026-12-08']};
     expect(chatWorkDayText(group, now: now), '12/6 외 2일');
     expect(chatWorkDayText({...group, 'work_dates': '2026-12-08,2026-12-06,2026-12-07'}, now: now), '12/6 외 2일');
-    expect(chatWorkDayText(group, now: DateTime(2026, 12, 7, 9)), '12/7 외 1일'); // 지난 날은 빼고
+    expect(chatWorkDayText(group, now: DateTime(2026, 12, 7, 9)), '12/7·12/8'); // 지난 날은 빼고, 이틀이면 둘 다
     expect(chatWorkDayText(group, now: DateTime(2026, 12, 9)), '12/8'); // 모두 지나면 마지막 날
     expect(chatWorkDayText({'work_date': '2026-11-16'}, now: now), '11/16'); // 하루(서버가 날짜들을 안 줄 때)
     expect(chatWorkDayText({}, now: now), '');

@@ -15,7 +15,8 @@ class AppColors {
 
   // ── Brand ──────────────────────────────────────────────
   static const primary      = Color(0xFF3B8AFF); // 브랜드 블루 (메인 액션)
-  static const primaryDark  = Color(0xFF1D68E5); // Hover/Pressed
+  static const primaryDark  = Color(0xFF1D68E5); // 누르는 것(흰 글씨 버튼·글자 링크·선택) — 흰 글씨 대비 5:1
+  static const primaryPressed = Color(0xFF1552BA); // 누르는 동안
   static const primaryLight = Color(0xFFEEF5FF); // 배경 틴트
   static const primaryMid   = Color(0xFFBDD9FF); // 포커스 링/구분선
 
@@ -44,6 +45,7 @@ class AppColors {
   static const success = Color(0xFF10B981);
   static const warning = Color(0xFFF59E0B);
   static const warningDark = Color(0xFF92400E);
+  static const warningText = Color(0xFF8C440C); // 시간이 급한 글(DESIGN.md) — 흰 바탕 7:1
   static const warningLight = Color(0xFFFFF7ED);
   static const warningBorder = Color(0xFFFED7AA);
   static const info    = Color(0xFF3B8AFF);
@@ -324,7 +326,7 @@ class AppTheme {
   );
 
   static final ButtonStyle _primaryButtonStyle = ElevatedButton.styleFrom(
-    backgroundColor: AppColors.primary,
+    backgroundColor: AppColors.primaryDark,
     foregroundColor: Colors.white,
     // 비활성 = 회색 바탕 + 힌트 글씨(DESIGN.md). 연파랑은 '눌러도 되는 버튼'으로 읽혔다(11-15 대표 결정)
     disabledBackgroundColor: AppColors.bgMuted,
@@ -335,6 +337,14 @@ class AppTheme {
     padding: const EdgeInsets.symmetric(horizontal: 20),
     textStyle: const TextStyle(fontFamily: _font, fontSize: AppFontSize.buttonLg, fontWeight: FontWeight.w600),
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md)),
+  ).copyWith(
+    // 누르는 동안 한 단계 진하게(DESIGN.md) — 검정 막을 덮는 대신 색을 바꾼다
+    overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+    backgroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.disabled)
+        ? AppColors.bgMuted
+        : s.contains(WidgetState.pressed)
+        ? AppColors.primaryPressed
+        : AppColors.primaryDark),
   );
 
   static ThemeData get theme => ThemeData(
@@ -425,7 +435,7 @@ class AppTheme {
         ),
         textButtonTheme: TextButtonThemeData(
           style: TextButton.styleFrom(
-            foregroundColor: AppColors.primary,
+            foregroundColor: AppColors.primaryDark,
             textStyle: const TextStyle(fontFamily: _font, fontSize: AppFontSize.body1, fontWeight: FontWeight.w600),
           ),
         ),

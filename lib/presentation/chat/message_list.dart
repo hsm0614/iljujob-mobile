@@ -55,6 +55,8 @@ class ChatMessageList extends StatelessWidget {
 
   /// 전송 실패 메시지 탭 → 재전송
   final void Function(Map<String, dynamic> msg)? onRetryMessage;
+  /// 전송 실패 메시지 [지우기] — 이 휴대폰에만 있던 것이라 상대에겐 간 적이 없다
+  final void Function(Map<String, dynamic> msg)? onDeleteMessage;
 
   /// 근무가 끝난 방 — 마지막 아리 안내('내일 첫 출근 안내')도 접는다. 지난 지시가 가장 크게 남아 있었다(재채점 12-06)
   final bool foldAllBots;
@@ -80,6 +82,7 @@ class ChatMessageList extends StatelessWidget {
     this.inputOverlayHeight = 112,
     this.checkedIn = false,
     this.onRetryMessage,
+    this.onDeleteMessage,
     this.foldAllBots = false,
     this.hideWorkCard = false,
   });
@@ -306,6 +309,7 @@ class ChatMessageList extends StatelessWidget {
           targetName: targetName ?? (userType == 'worker' ? '기업' : '알바생'),
           onProfileTap: onProfileTap,
           onRetry: onRetryMessage == null ? null : () => onRetryMessage!(msg),
+          onDelete: onDeleteMessage == null ? null : () => onDeleteMessage!(msg),
         );
       case _RowKind.ariFold:
         return _AriFold(
@@ -394,7 +398,7 @@ String proposalTotalText(List<WorkConfirmation> open) {
 }
 
 /// 한 줄 요약 카드. 누르면 근무 카드 전체를 시트로 연다.
-/// 알바생에게 답할 제안이 있으면 총액과 [어려워요][할게요](여러 날은 [모두 할게요])를 카드에서 바로 — 한 번에 답하게(12-06 대표)
+/// 알바생에게 답할 제안이 하루면 [어려워요][1/17(일) 할게요]를 카드에서 바로, 여러 날이면 [날짜별로 답하기]로 시트를 연다(12-25)
 class PinnedWorkCard extends StatelessWidget {
   final List<WorkConfirmation> group;
   final String userType;
@@ -426,10 +430,18 @@ class PinnedWorkCard extends StatelessWidget {
       return d == null ? raw : DateFormat('M월 d일(E)', 'ko_KR').format(d);
     }
     String hm(String t) => t.length >= 5 ? t.substring(0, 5) : t;
-    final when = group.length > 1 ? '${day(c.workDate)} 외 ${group.length - 1}일' : day(c.workDate);
     final open = group.where((x) => x.status == 'proposed' && !x.isExpiredProposal).toList();
+    final days = open.isNotEmpty && userType == 'worker' ? open : group.where(_live).toList();
+    final many = group.length > 1;
+    final when = !many || days.isEmpty
+        ? day(c.workDate)
+        : days.length <= 3
+        ? days.map((x) => shortDay(x.workDate)).join('·')
+        : '${shortDay(days.first.workDate)} 외 ${days.length - 1}일';
     final answer = userType == 'worker' && open.isNotEmpty && (onAccept != null || onAcceptAll != null);
-    final total = answer ? proposalTotalText(open) : '';
+    final amount = answer ? proposalTotalText(open) : '';
+    // 확정된 날과 섞이면 어느 날 금액인지 같이
+    final total = amount.isNotEmpty && many && open.length == 1 ? '${shortDay(open.first.workDate)} $amount' : amount;
     // 계약서가 붙은 제안 — [할게요]가 곧 서명 동의다. 카드에서 바로 눌러도 알게(§7-15)
     final contract = answer && onAcceptAll == null && open.any((x) => x.contractStatus == 'client_signed');
     final totalText = Text(
@@ -458,15 +470,15 @@ class PinnedWorkCard extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            '근무 · $when',
+                            '${answer ? '근무 제안' : '근무'} · $when',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: AppTextStyles.body2.copyWith(fontWeight: FontWeight.w700, color: AppColors.textPrimary),
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            '${hm(c.startTime)}~${hm(c.endTime)} · $label',
-                            maxLines: 1,
+                            '${hm(c.startTime)}~${hm(c.endTime)} · ${many ? workDaysLine(group, worker: userType == 'worker', checkedIn: checkedIn) : label}',
+                            maxLines: many ? 3 : 1,
                             overflow: TextOverflow.ellipsis,
                             style: AppTextStyles.caption.copyWith(
                               fontWeight: FontWeight.w600,
@@ -493,9 +505,9 @@ class PinnedWorkCard extends StatelessWidget {
                     const SizedBox(height: 8),
                     Row(
                       children: [
-                        Expanded(child: AppGrayButton(label: '어려워요', height: 40, onPressed: onReject)),
+                        Expanded(child: AppGrayButton(label: '어려워요', height: 48, onPressed: onReject)),
                         const SizedBox(width: 6),
-                        Expanded(flex: 2, child: AppPrimaryButton(label: '동의하고 할게요', height: 40, onPressed: onAccept)),
+                        Expanded(flex: 2, child: AppPrimaryButton(label: '동의하고 할게요', height: 48, onPressed: onAccept)),
                       ],
                     ),
                     const SizedBox(height: 6),
@@ -509,18 +521,23 @@ class PinnedWorkCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Expanded(child: totalText),
-                        if (onAcceptAll != null)
-                          AppHeadPill('모두 할게요 (${open.length}일)', onPressed: onAcceptAll)
-                        else ...[
-                          AppHeadPill('어려워요', onPressed: onReject, filled: false),
-                          const SizedBox(width: 6),
-                          AppHeadPill('할게요', onPressed: onAccept),
+                    if (total.isNotEmpty) ...[totalText, const SizedBox(height: 8)],
+                    if (onAcceptAll != null)
+                      SizedBox(
+                        width: double.infinity,
+                        child: AppPrimaryButton(label: '날짜별로 답하기', height: 48, onPressed: () => onOpen(context)),
+                      )
+                    else
+                      Row(
+                        children: [
+                          Expanded(child: AppGrayButton(label: '어려워요', height: 48, onPressed: onReject)),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            flex: 2,
+                            child: AppPrimaryButton(label: '${shortDay(open.first.workDate)} 할게요', height: 48, onPressed: onAccept),
+                          ),
                         ],
-                      ],
-                    ),
+                      ),
                     const SizedBox(height: 6),
                     Text(keepWords(_cancelNote), style: AppTextStyles.caption),
                   ],
@@ -620,6 +637,7 @@ class _MessageBubble extends StatelessWidget {
   final String targetName;
   final VoidCallback? onProfileTap;
   final VoidCallback? onRetry;
+  final VoidCallback? onDelete;
 
   const _MessageBubble({
     required this.msg,
@@ -630,13 +648,15 @@ class _MessageBubble extends StatelessWidget {
     this.targetThumbnailUrl,
     this.onProfileTap,
     this.onRetry,
+    this.onDelete,
   });
 
   @override
   Widget build(BuildContext context) {
     final messageText = msg['message']?.toString() ?? '';
+    final localPath = msg['localPath']?.toString(); // 방금 고른 사진 — 올라가기 전에도, 실패해도 남는다
     final hasImage =
-        msg['imageUrl'] != null && msg['imageUrl'].toString().isNotEmpty;
+        localPath != null || (msg['imageUrl'] != null && msg['imageUrl'].toString().isNotEmpty);
     final isPending = msg['pending'] == true;
     final isFailed = msg['failed'] == true;
 
@@ -715,9 +735,9 @@ class _MessageBubble extends StatelessWidget {
                       decoration: BoxDecoration(
                         color:
                             hasImage
-                                ? (isMe ? AppColors.primary : Colors.white)
+                                ? Colors.transparent
                                 : (isMe
-                                    ? AppColors.primary
+                                    ? AppColors.primaryLight
                                     : AppColors.bgMuted),
                         borderRadius: BorderRadius.only(
                           topLeft: const Radius.circular(14),
@@ -742,7 +762,8 @@ class _MessageBubble extends StatelessWidget {
                       child:
                           hasImage
                               ? ChatImageBubble(
-                                imageUrl: msg['imageUrl'].toString(),
+                                imageUrl: '${msg['imageUrl'] ?? ''}',
+                                localPath: localPath,
                                 heroTag: 'img_${when.millisecondsSinceEpoch}',
                               )
                               // 사장님이 보내는 건 대개 주소·계좌번호·담당자
@@ -752,10 +773,7 @@ class _MessageBubble extends StatelessWidget {
                                 messageText,
                                 style: TextStyle(
                                   fontSize: AppFontSize.button,
-                                  color:
-                                      isMe
-                                          ? Colors.white
-                                          : AppColors.textPrimary,
+                                  color: AppColors.textPrimary,
                                 ),
                                 // 길게 눌러 [번역] — 외국인 알바생과 사장님 사이 (상대 메시지만)
                                 contextMenuBuilder: (ctx, st) => AdaptiveTextSelectionToolbar.buttonItems(
@@ -789,28 +807,29 @@ class _MessageBubble extends StatelessWidget {
                     duration: AppMotion.fast,
                     child:
                       isFailed
-                          ? GestureDetector(
+                          ? Wrap(
                             key: const ValueKey('failed'),
-                            onTap: onRetry,
-                            child: const Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.error_outline_rounded,
-                                  size: 12,
-                                  color: AppColors.error,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            alignment: WrapAlignment.end,
+                            children: [
+                              const Text(
+                                '전송 실패',
+                                style: TextStyle(
+                                  fontSize: AppFontSize.meta, fontWeight: FontWeight.w600, color: AppColors.error,
                                 ),
-                                SizedBox(width: 3),
-                                Text(
-                                  '전송 안 됨 · 탭해서 재전송',
-                                  style: TextStyle(
-                                    fontSize: AppFontSize.caption,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.error,
-                                  ),
+                              ),
+                              if (onDelete != null)
+                                TextButton(
+                                  onPressed: onDelete,
+                                  style: TextButton.styleFrom(foregroundColor: AppColors.textSecondary, minimumSize: const Size(48, 48)),
+                                  child: const Text('지우기'),
                                 ),
-                              ],
-                            ),
+                              TextButton(
+                                onPressed: onRetry,
+                                style: TextButton.styleFrom(foregroundColor: AppColors.primaryDark, minimumSize: const Size(48, 48)),
+                                child: const Text('다시 보내기'),
+                              ),
+                            ],
                           )
                           : isPending
                           ? const Text(
@@ -848,8 +867,8 @@ class _MessageBubble extends StatelessWidget {
                                     color:
                                         (msg['is_read'] == 1 ||
                                                 msg['is_read'] == true)
-                                            ? AppColors.primary
-                                            : AppColors.textTertiary,
+                                            ? AppColors.textTertiary
+                                            : AppColors.textSecondary,
                                   ),
                                 ),
                               ],
@@ -1048,4 +1067,4 @@ class _AriFoldState extends State<_AriFold> {
 }
 
 /// [할게요] 아래 한 줄 — 감점 안내는 지원할 때가 아니라 수락하는 자리에서(12-06 대표 결정)
-const _cancelNote = '[어려워요]를 눌러도 감점은 없어요 · 수락 뒤 취소하면 매너 −3점·활동 −15점'; // 근무 카드와 같은 말
+const _cancelNote = '[어려워요]를 눌러도 감점은 없어요'; // 수락 뒤 취소 감점은 [할게요] 다음 확인 창에서

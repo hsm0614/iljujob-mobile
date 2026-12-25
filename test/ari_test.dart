@@ -157,14 +157,16 @@ void main() {
       ),
     );
     expect(t.takeException(), isNull);
-    expect(find.text('09:02'), findsOneWidget); // KST
-    expect(find.text('15:05'), findsOneWidget);
-    expect(find.text('30분'), findsOneWidget);
+    expect(find.text('09:02'), findsNWidgets(3)); // KST — 카드 + 비교 표 두 칸(안 바뀜)
+    expect(find.text('15:05'), findsNWidgets(2)); // 카드 + 지금 기록
+    expect(find.text('30분'), findsNWidgets(3));
     expect(find.textContaining('일치'), findsNothing);
     expect(find.textContaining('적어 준 시각'), findsNothing);
     expect(find.textContaining('확인 차례'), findsNothing);
-    expect(find.text('사장님이 고쳤어요'), findsOneWidget);
-    expect(find.text('퇴근 15:05 → 14:35'), findsOneWidget);
+    expect(find.text('사장님이 정정을 요청했어요'), findsOneWidget);
+    expect(find.text('14:35'), findsOneWidget); // 요청 내용
+    expect(find.text('5시간 33분'), findsOneWidget); // 지금 일한 시간
+    expect(find.text('5시간 3분'), findsOneWidget); // 요청대로면
   });
 
   testWidgets('기록 카드 뱃지: 배정 state(못 와요·대타 찾는 중·닫힘)가 기록 상태보다 먼저, 사장님 기록 전은 확정(12-06)', (t) async {

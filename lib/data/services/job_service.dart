@@ -269,6 +269,7 @@ class JobService {
     // 선택 항목 (2026-11) — 상세 주소·모집 인원·휴게시간(분)
     String? locationDetail,
     int? headcount,
+    int? headcountPerDay, // 단기 여러 날에서만, headcount와 같은 값
     int? breakMinutes,
   }) async {
     final uri = Uri.parse('$baseUrl/api/job/post_job');
@@ -310,6 +311,7 @@ class JobService {
               if (locationDetail != null && locationDetail.trim().isNotEmpty)
                 'location_detail': locationDetail.trim(),
               if (headcount != null) 'headcount': '$headcount',
+              if (headcountPerDay != null) 'headcount_per_day': '$headcountPerDay',
               if (breakMinutes != null) 'break_minutes': '$breakMinutes',
               // 추가 근무지. 서버가 job_locations로 저장해 각 지역 목록에 노출한다.
               if (locations.isNotEmpty)

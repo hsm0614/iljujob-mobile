@@ -1,6 +1,7 @@
 // MyAppliedJobsScreen.dart
 import 'dart:convert';
 
+import 'package:iljujob/utils/work_days.dart';
 import 'package:flutter/material.dart';
 import 'package:iljujob/widget/app_motion.dart';
 import 'package:http/http.dart' as http;
@@ -25,7 +26,7 @@ import '../../../config/messages.dart';
 import '../../widgets/albailju_common.dart';
 import '../../ari/ari_assignment_screen.dart';
 
-const kBrandBlue = AppColors.primary;
+const kBrandBlue = AppColors.primaryDark;
 
 class MyAppliedJobsScreen extends StatefulWidget {
   /// 빈 화면 '공고 보러 가기' — 탭 안이라 pop 으로는 홈에 못 간다. 탭 컨테이너가 넘겨준다
@@ -38,8 +39,11 @@ class MyAppliedJobsScreen extends StatefulWidget {
 
 class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
   final Map<String, ApplyStage> _stageByJob = {};
+  final Map<String, List<WorkDay>?> _daysByJob = {};
   final Map<String, String> _replySpeedByJob = {};
   final Map<String, int> _assignmentByJob = {};
+  final Map<String, DateTime> _appliedAt = {};
+  bool _appliedFailed = false, _bookmarkFailed = false; // 못 불러온 것과 없는 것은 다르다
   final Set<String> _reviewableJobs = {};
   final Set<String> _ownerReadJobs = {}; // 사장님이 내 지원을 본 공고(서버 owner_read)
   ApplyStage _stage(Job j) =>
@@ -188,11 +192,20 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
                   isCompleted: '${r['is_completed']}' == '1',
                   clientReplied: '${r['client_replied']}' == '1',
                   appliedAt: DateTime.tryParse('${r['applied_at']}'),
+                  multiDay: r['start_date'] != null && r['end_date'] != null && '${r['start_date']}' != '${r['end_date']}',
+                  workDays: parseWorkDays(r['work_days']),
                   lastWorkDay: r['end_date'] ?? r['start_date'],
                 ),
               ),
             ),
           );
+        _appliedAt.clear();
+        _daysByJob.clear();
+        for (final r in raw.whereType<Map>()) {
+          _daysByJob['${r['id']}'] = parseWorkDays(r['work_days']);
+          final at = DateTime.tryParse('${r['applied_at']}');
+          if (at != null) _appliedAt['${r['id']}'] = at.toLocal();
+        }
         _assignmentByJob
           ..clear()
           ..addEntries(
@@ -250,14 +263,19 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
         ]);
 
         appliedJobs = jobs;
+        _appliedFailed = false;
       } else {
-        appliedJobs = [];
-        _showErrorSnackbar('지원 내역을 불러오지 못했어요. 잠시 후 다시 해 주세요.');
+        _onAppliedFail();
       }
     } catch (_) {
-      appliedJobs = [];
-      _showErrorSnackbar('지원 내역을 불러오지 못했어요. 잠시 후 다시 해 주세요.');
+      _onAppliedFail();
     }
+  }
+
+  /// 전에 불러온 목록이 있으면 그대로 두고 알린다. 처음이면 화면이 '다시 불러오기'를 보여 준다
+  void _onAppliedFail() {
+    _appliedFailed = true;
+    if (appliedJobs.isNotEmpty) _showErrorSnackbar('지원 내역을 새로 불러오지 못했어요. 조금 전 목록이에요.');
   }
 
   Future<bool> _checkIfReviewed({
@@ -342,10 +360,8 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
         }
       }
 
-      if (resp200 == null) {
-        bookmarkedJobs = [];
-        return;
-      }
+      _bookmarkFailed = resp200 == null;
+      if (resp200 == null) return;
 
       final decoded = jsonDecode(resp200.body);
       final list = _extractBookmarkList(decoded);
@@ -374,7 +390,7 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
       bookmarkedJobs = jobs;
     } catch (e, st) {
       debugPrint('❌ _loadBookmarkedJobs error: $e\n$st');
-      bookmarkedJobs = [];
+      _bookmarkFailed = true;
     }
   }
 
@@ -627,7 +643,7 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
             alignment: Alignment.center,
             decoration: BoxDecoration(
               border: Border(
-                bottom: BorderSide(color: selected ? AppColors.primary : Colors.transparent, width: 2),
+                bottom: BorderSide(color: selected ? AppColors.primaryDark : Colors.transparent, width: 2),
               ),
             ),
             child: Text(
@@ -661,9 +677,38 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
 
   /// 숫자 칸: 할 일 · 답장 대기 · 지난 지원. 누르면 그 묶음만(고른 칸만 파랑), 다시 누르면 전체
   /// 맨 위 '다음 근무' — 확정된 근무 중 가장 가까운 한 건 (디자인 점수 12-05 다음 단계 1)
+  DateTime? _hiredDay(Job j) =>
+      DateTime.tryParse(splitWorkDays(_daysByJob['${j.id}']).hired.firstOrNull ?? '');
+
+  /// 다음 근무 카드가 커서 답할 제안이 화면 밖으로 밀렸다 — 카드 위 한 줄. 하나면 바로 대화방, 여럿이면 할 일만
+  Widget _offersRow(List<Job> offers) => TossCard(
+    children: [
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: AppRow(
+          title: '답할 근무 제안 ${offers.length}건',
+          subtitle: offers.length == 1 ? offers.first.title : null,
+          chevron: true,
+          onTap: () {
+            if (offers.length == 1) {
+              _openChatRoom(offers.first);
+              return;
+            }
+            setState(() => filterStatus = 'todo');
+            _applyFilters();
+          },
+        ),
+      ),
+    ],
+  );
+
   Widget _nextShiftCard(Job job) {
-    final d = job.startDate?.toLocal();
-    final day = d == null
+    final hired = _hiredDay(job); // 서버가 확정했다고 준 날
+    final d = hired ?? job.startDate?.toLocal();
+    final manyDays = hired == null && d != null && job.endDate != null && !DateUtils.isSameDay(d, job.endDate!.toLocal());
+    final day = manyDays
+        ? formatWorkDays(job.startDate, job.endDate, null)!
+        : d == null
         ? (formatWeekdays(job.weekdays) ?? '일정은 채팅에서')
         : (dayWord(d, DateTime.now()) ??
               DateFormat('M월 d일 (E)', 'ko').format(d));
@@ -683,7 +728,7 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                [day, if (hours.isNotEmpty) hours].join(' · '),
+                [keepWords(day), if (hours.isNotEmpty) hours].join(manyDays ? '\n' : ' · '),
                 style: const TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.w700,
@@ -711,6 +756,10 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
                     color: AppColors.textBody,
                   ),
                 ),
+              if (manyDays) ...[
+                const SizedBox(height: 4),
+                Text(keepWords('공고에 적힌 기간이에요. 확정한 날은 채팅에서 확인해 주세요.'), style: AppTextStyles.body2),
+              ],
               const SizedBox(height: 12),
               AppPrimaryButton(
                 label: '채팅에서 일정 확인',
@@ -766,6 +815,22 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
       _visibleApplied.where((job) => _matchesActivityFilter(job, key)).length;
 
   Widget _emptyView({required bool forBookmark}) {
+    if (forBookmark ? _bookmarkFailed && bookmarkedJobs.isEmpty : _appliedFailed && appliedJobs.isEmpty) {
+      return AppEmptyState(
+        icon: Icons.wifi_off_rounded,
+        title: forBookmark ? '관심 공고를 못 불러왔어요' : '지원 내역을 못 불러왔어요',
+        message: '인터넷 연결을 확인하고 다시 불러와 주세요.',
+        actionLabel: '다시 불러오기',
+        onAction: _loadAll,
+      );
+    }
+    if (searchQuery.trim().isNotEmpty) {
+      return AppEmptyState(
+        icon: Icons.search_off_rounded,
+        title: '찾는 공고가 없어요',
+        message: '공고 제목이나 지역을 다시 적어 주세요.',
+      );
+    }
     return AppEmptyState(
       icon:
           forBookmark
@@ -787,7 +852,7 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
   /// 상태 색 → 뱃지 색 (apply_stage.dart가 정한 색을 그대로 따른다)
   static TossBadgeTone _toneOf(ApplyStage s) => switch (s.color) {
     AppColors.badgeUrgent => TossBadgeTone.orange,
-    AppColors.primary => TossBadgeTone.blue,
+    AppColors.primaryDark => TossBadgeTone.blue,
     AppColors.badgeSameDay => TossBadgeTone.green,
     AppColors.error => TossBadgeTone.red,
     _ => TossBadgeTone.neutral,
@@ -797,15 +862,7 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
     final reviewKey = '${job.clientId}-${job.title}';
     final reviewed = reviewStatusMap[reviewKey] == true;
     final isDeleted = job.status == 'deleted';
-    final fmt = DateFormat('MM.dd');
-    // startDate 는 UTC(KST 자정) — toLocal 없이 쓰면 하루 앞 날짜가 찍힌다
-    final start = job.startDate != null ? fmt.format(job.startDate!.toLocal()) : '';
-    final end = job.endDate != null ? fmt.format(job.endDate!.toLocal()) : '';
-    // 하루짜리는 '06.09 ~ 06.09' 대신 '06.09', 날짜 없는 장기는 요일
-    final period =
-        start.isEmpty
-            ? (formatWeekdays(job.weekdays) ?? '')
-            : (end.isEmpty || end == start ? start : '$start ~ $end');
+    final period = formatWorkDays(job.startDate, job.endDate, job.weekdays) ?? '';
     final hours =
         job.workingHours.replaceAll('~', '').trim().isEmpty
             ? ''
@@ -824,17 +881,15 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
             : _replySpeedByJob['${job.id}'];
     final negotiable = isNegotiablePayType(job.payType);
 
-    // 회사 · 날짜 · 시간 한 줄, 급여는 다음 줄에 끝까지 — 한 줄에 다 넣으면 '120,000…'로 잘렸다(교차 검토 #7)
     final when = [if (period.isNotEmpty) period, if (hours.isNotEmpty) hours].join(' · ');
-    final rest = <InlineSpan>[if (when.isNotEmpty) TextSpan(text: when)];
 
-    Widget link(String text, VoidCallback? onTap, {Color color = AppColors.primary}) => GestureDetector(
+    Widget link(String text, VoidCallback? onTap, {Color color = AppColors.primaryDark}) => GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.only(top: 8),
         // 누를 곳이 없으면(onGoHome 없음 등) 파랗게 두지 않는다(CTA Blue — 12-15 디자인 점검)
-        child: Text(text, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: onTap == null && color == AppColors.primary ? AppColors.textTertiary : color)),
+        child: Text(text, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: onTap == null && color == AppColors.primaryDark ? AppColors.textTertiary : color)),
       ),
     );
 
@@ -859,30 +914,36 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // 제목 · 오른쪽에 지금 상태 뱃지
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            job.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: -0.2,
-                              color: done ? AppColors.textSecondary : AppColors.textPrimary,
-                            ),
-                          ),
-                        ),
-                        if (!bookmarkedTab) ...[
-                          const SizedBox(width: 8),
+                    // 지금 상태와 지원한 날이 먼저, 제목은 두 줄까지
+                    if (!bookmarkedTab) ...[
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
                           TossBadge(stage.label, tone: _toneOf(stage)),
+                          if (_appliedAt['${job.id}'] case final at?)
+                            Text('${at.month}월 ${at.day}일 지원', style: AppTextStyles.body2),
                         ],
-                      ],
+                      ),
+                      const SizedBox(height: 6),
+                    ],
+                    Text(
+                      keepWords(job.title),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.body1.copyWith(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: done ? AppColors.textSecondary : AppColors.textPrimary,
+                      ),
                     ),
                     const SizedBox(height: 4),
-                    CompanyMetaLine(company: head, rest: rest),
+                    Text(head, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTextStyles.body2),
+                    if (when.isNotEmpty) Text(when, style: AppTextStyles.body2.copyWith(color: AppColors.textBody)),
+                    if (!bookmarkedTab)
+                      if (dayStatusLine(_daysByJob['${job.id}'], isWorker: true, many: !DateUtils.isSameDay(job.startDate, job.endDate)) case final line?)
+                        Text(keepWords(line), style: AppTextStyles.body2.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.w600)),
                     if (job.pay.isNotEmpty)
                       Text.rich(
                         TextSpan(children: [
@@ -892,7 +953,7 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
                           ),
                           if (!negotiable && job.payType.isNotEmpty) TextSpan(text: ' ${job.payType}'),
                         ]),
-                        style: CompanyMetaLine._style,
+                        style: AppTextStyles.body2.copyWith(color: AppColors.textBody),
                       ),
                     // 답장 전(waiting)인 지원만: 사장님이 봤는지
                     if (!bookmarkedTab && stage.group == 'waiting') ...[
@@ -925,12 +986,23 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
                         ),
                       ),
 
-                    // 지금 해야 할 일 — 상태와 같은 기준(apply_stage.dart). 누르는 것이라 파랑
-                    if (!bookmarkedTab && stage.next != null)
-                      link(
-                        '${stage.next} ›',
-                        stage == ApplyStage.waitingLong ? widget.onGoHome : () => _openChatRoom(job),
-                      ),
+                    // 지금 할 일 하나를 버튼으로 — 상태와 같은 기준(apply_stage.dart)
+                    if (!bookmarkedTab) ...[
+                      const SizedBox(height: 10),
+                      if (stage == ApplyStage.waitingLong && widget.onGoHome != null)
+                        Row(children: [
+                          Expanded(child: AppGrayButton(label: '다른 공고', height: 48, onPressed: widget.onGoHome)),
+                          const SizedBox(width: 8),
+                          Expanded(child: AppGrayButton(label: '채팅 열기', height: 48, tint: true, onPressed: () => _openChatRoom(job))),
+                        ])
+                      else
+                        AppGrayButton(
+                          label: stage.group == 'todo' ? stage.next! : '채팅 열기',
+                          height: 48,
+                          tint: !done,
+                          onPressed: () => _openChatRoom(job),
+                        ),
+                    ],
                     // 끝난 지원 중 사장님과 이야기했고 근무일이 지난 것만 후기 (지원 취소·숨기기는 ⋯ 더보기).
                     // 작성한 후기는 기준과 상관없이 '작성 완료'로 보여준다
                     if (done && (reviewed || _reviewableJobs.contains('${job.id}')))
@@ -948,7 +1020,7 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
                                 'companyName': job.company,
                               },
                             ),
-                        color: reviewed ? AppColors.textTertiary : AppColors.primary,
+                        color: reviewed ? AppColors.textTertiary : AppColors.primaryDark,
                       ),
                   ],
                 ),
@@ -966,16 +1038,6 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
                       onPressed: () => _removeBookmark(job),
                     )
                   else ...[
-                    IconButton(
-                      icon: const Icon(
-                        Icons.chat_bubble_outline_rounded,
-                        size: 20,
-                      ),
-                      color: AppColors.textSecondary,
-                      tooltip: '채팅하기',
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () => _openChatRoom(job),
-                    ),
                     IconButton(
                       icon: const Icon(Icons.more_horiz_rounded, size: 22),
                       color: AppColors.textTertiary,
@@ -1001,9 +1063,11 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
     final list = _tabIndex == 0 ? filteredApplied : filteredBookmarked;
     final showStats = _tabIndex == 0 && appliedJobs.isNotEmpty;
     final listTitle = _tabIndex == 1 || filterStatus == '전체' ? null : _groups[filterStatus];
+    final offers = _visibleApplied.where((j) => const {'채팅에서 답하기', '남은 날 답하기'}.contains(_stage(j).next)).toList();
     final nextShift = nearestShift(
-      _visibleApplied.where((j) => _stage(j).next == '채팅에서 일정 확인'),
+      _visibleApplied.where((j) => _stage(j).next == '채팅에서 일정 확인' || _hiredDay(j) != null),
       DateTime.now(),
+      hiredDay: _hiredDay,
     );
 
     return GestureDetector(
@@ -1040,7 +1104,10 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
                               : ListView(
                                 padding: const EdgeInsets.only(bottom: 24),
                                 children: [
-                                  if (_tabIndex == 0 && nextShift != null) _nextShiftCard(nextShift),
+                                  if (_tabIndex == 0 && filterStatus == '전체') ...[
+                                    if (nextShift != null && offers.isNotEmpty) _offersRow(offers),
+                                    if (nextShift != null) _nextShiftCard(nextShift),
+                                  ],
                                   if (showStats) _statusStats(),
                                   if (list.isEmpty)
                                     SizedBox(height: 360, child: _emptyView(forBookmark: false))
@@ -1075,14 +1142,14 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
 }
 
 /// 확정 근무 중 가장 가까운 한 건. 근무가 끝난 날짜는 빼고, 날짜 없는(장기·협의) 것은 맨 뒤
-Job? nearestShift(Iterable<Job> confirmed, DateTime now) {
+Job? nearestShift(Iterable<Job> confirmed, DateTime now, {DateTime? Function(Job)? hiredDay}) {
   final today = DateTime(now.year, now.month, now.day);
   DateTime? day(DateTime? d) => d == null ? null : DateUtils.dateOnly(d.toLocal());
   final list = confirmed.where((j) {
     final last = day(j.endDate ?? j.startDate);
     return last == null || !last.isBefore(today);
   }).toList()
-    ..sort((a, b) => (day(a.startDate) ?? DateTime(9999)).compareTo(day(b.startDate) ?? DateTime(9999)));
+    ..sort((a, b) => (hiredDay?.call(a) ?? day(a.startDate) ?? DateTime(9999)).compareTo(hiredDay?.call(b) ?? day(b.startDate) ?? DateTime(9999)));
   return list.isEmpty ? null : list.first;
 }
 

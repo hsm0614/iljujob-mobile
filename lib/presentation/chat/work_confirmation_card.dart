@@ -1,5 +1,6 @@
 import 'dart:convert';
 // lib/presentation/chat/work_confirmation_card.dart
+import 'package:iljujob/utils/work_days.dart' show shortDay;
 import 'package:flutter/material.dart';
 import 'package:iljujob/widget/picker_sheets.dart';
 import 'package:iljujob/utils/chat_stage.dart';
@@ -22,6 +23,7 @@ import 'package:iljujob/widget/app_ui.dart';
 import 'package:iljujob/widget/app_kit.dart';
 import 'package:iljujob/data/services/ai_consent.dart';
 import '../../widget/app_motion.dart';
+export 'package:iljujob/utils/work_days.dart' show shortDay;
 
 // ── 채팅 내 출근 확정 카드 ──────────────────────────────────
 class WorkConfirmationCard extends StatelessWidget {
@@ -389,7 +391,7 @@ class WorkConfirmationCard extends StatelessWidget {
                 userType == 'worker'
                     ? AppTextLink('사장님이 근무 시간을 바꾸자고 해요 · 확인하기',
                         onPressed: () => Navigator.of(context).push(
-                            MaterialPageRoute(builder: (_) => ContractChangeScreen(id: changeId))))
+                            MaterialPageRoute(builder: (_) => ContractChangeScreen(id: changeId, onChat: () => Navigator.of(context).pop()))))
                     : Padding(
                         padding: const EdgeInsets.only(top: 4),
                         child: Text('바꾼 근무 시간 · 알바생 확인 기다리는 중',
@@ -725,6 +727,59 @@ String workPlainLabel(
   return workStatusLabel(c.status);
 }
 
+/// '1/17(일)'
+/// 여러 날 묶음의 날짜별 상태 한 줄 — '1/16(토) 확정 · 1/17(일) 답변 필요'(사장님은 '답변 대기').
+/// 나흘부터는 '확정 3일 · 답변 필요 2일'. 하루라도 확정이라고 전체를 확정으로 뭉치지 않는다(12-25)
+String workDaysLine(List<WorkConfirmation> group, {required bool worker, bool checkedIn = false}) {
+  final shown = group.where((c) => c.status != 'cancelled' || (!worker && c.isDeclinedProposal)).toList();
+  String label(WorkConfirmation c) => c.status == 'proposed' && !c.isExpiredProposal
+      ? (worker ? '답변 필요' : '답변 대기')
+      : workPlainLabel(c, worker: worker, arrived: isArrived(c, checkedIn: checkedIn));
+  if (shown.length <= 3) return shown.map((c) => '${shortDay(c.workDate)} ${label(c)}').join(' · ');
+  final n = <String, int>{};
+  for (final c in shown) {
+    n[label(c)] = (n[label(c)] ?? 0) + 1;
+  }
+  return n.entries.map((e) => '${e.key} ${e.value}일').join(' · ');
+}
+
+/// 답을 기다리는 날과 확정된 날이 같이 있는 묶음
+bool isPartlyAccepted(List<WorkConfirmation> group) =>
+    group.any((c) => c.status == 'proposed' && !c.isExpiredProposal) && group.any((c) => c.progressStep >= 2);
+
+/// 알바생 [할게요] 전 마지막 확인 — 확정되는 날짜를 말한다(12-25 시안). 계약서가 붙었으면 이어서 본인인증
+Future<bool> confirmAcceptProposal(BuildContext context, List<WorkConfirmation> days, {bool othersOpen = false}) {
+  final c = days.first;
+  final one = days.length == 1;
+  String hm(String t) => t.length >= 5 ? t.substring(0, 5) : t;
+  final signs = days.any((d) => d.contractStatus == 'client_signed');
+  final total = proposalTotalText(days);
+  return showAppSheet(
+    context,
+    title: one ? '${shortDay(c.workDate)} 근무를 확정할까요?' : '${days.length}일 모두 확정할까요?',
+    message: [
+      if (one && othersOpen) '선택한 날짜만 확정돼요. 다른 날짜는 답변 전으로 남아요.',
+      if (signs) '확정하면 본인인증 후 근로계약서에 서명해요.',
+      '수락 뒤 취소하면 매너 점수 3점, 활동 점수 15점이 깎여요.',
+    ].join('\n'),
+    child: Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: AppColors.bgMuted, borderRadius: BorderRadius.circular(AppRadius.md)),
+      child: Text(
+        [
+          if (!one) days.map((d) => shortDay(d.workDate)).join(' · '),
+          '${hm(c.startTime)}~${hm(c.endTime)} · ${c.payUnit} ${NumberFormat('#,###').format(c.hourlyWage)}원',
+          if (total.isNotEmpty) '$total · 수당·공제 전',
+          if ((c.location ?? '').trim().isNotEmpty) c.location!.trim(),
+        ].join('\n'),
+        style: AppTextStyles.body2.copyWith(color: AppColors.textPrimary, height: 1.6),
+      ),
+    ),
+    confirmLabel: one ? '${shortDay(c.workDate)} 확정' : '${days.length}일 확정',
+    cancelLabel: '취소',
+  );
+}
+
 /// 알바생 제안 카드 '총 N원' — 시간 × 시급(법정 휴게 뺌, 제안 시트 proposalPayText와 같은 기준).
 /// 일급은 그대로(단위는 payUnit). 셈할 수 없으면 null
 String? workTotalPayText(WorkConfirmation c) {
@@ -854,6 +909,10 @@ class ProposeWorkConfirmationSheet extends StatefulWidget {
   final int? defaultWage; // 공고 급여 그대로 — 시급이 아니면 시트가 시급으로 바꾼다
   final String? payType; // 시급·일급·주급·월급
   final String? defaultDate; // 공고 start_date
+  final String? defaultEndDate; // 공고 end_date — 여러 날 공고면 날짜를 하나씩 고른다
+  final String? workerName;
+  /// 이미 보냈거나 확정된 날('yyyy-MM-dd' → '확정'·'답변 대기') — 다시 고를 수 없다
+  final Map<String, String> takenDates;
   final String? defaultStartTime; // "09:00"
   final String? defaultEndTime; // "18:00"
   final String? weekdays; // 장기 공고 여부 ("월화수" 등, 있으면 장기)
@@ -872,6 +931,9 @@ class ProposeWorkConfirmationSheet extends StatefulWidget {
     this.defaultWage,
     this.payType,
     this.defaultDate,
+    this.defaultEndDate,
+    this.workerName,
+    this.takenDates = const {},
     this.defaultStartTime,
     this.defaultEndTime,
     this.weekdays,
@@ -896,6 +958,19 @@ class _ProposeWorkConfirmationSheetState
   /// 고른 날 전부(날짜순, 중복 없음)
   List<DateTime> get _allDates => {if (_date != null) _date!, ..._moreDates}.toList()..sort();
   bool get _multi => _allDates.length > 1;
+  void _setDates(Iterable<DateTime> days) {
+    final sorted = days.toSet().toList()..sort();
+    _date = sorted.firstOrNull;
+    _moreDates
+      ..clear()
+      ..addAll(sorted.skip(1));
+  }
+
+  /// 여러 날 공고의 날짜들. 공고에 있는 날이지 지원자가 된다고 한 날이 아니라 미리 고르지 않는다(12-25)
+  List<DateTime> _postingDays = const [];
+  bool _review = false; // 보내기 전 조건 확인
+  String? _taken(DateTime d) => widget.takenDates[DateFormat('yyyy-MM-dd').format(d)];
+
   // 제안 시트엔 계약서 칸이 없다(12-06 대표 '채용 제안하기는 날짜·시간·급여·보내기만') — 확정 뒤 카드 [계약서 보내기]에서만
   bool get _contractOn => _attach;
   TimeOfDay? _startTime;
@@ -959,6 +1034,21 @@ class _ProposeWorkConfirmationSheetState
       final now = DateTime.now();
       if (!day.isBefore(DateTime(now.year, now.month, now.day))) _date = day;
     }
+    final end = DateTime.tryParse((widget.defaultEndDate ?? '').trim());
+    if (d != null && end != null && !_attach && !_isLong) {
+      final now = DateTime.now(), wd = widget.weekdays ?? '';
+      final today = DateTime(now.year, now.month, now.day);
+      var day = DateTime(d.year, d.month, d.day);
+      if (day.isBefore(today)) day = today;
+      final days = <DateTime>[
+        for (; !day.isAfter(end) && day.difference(today).inDays <= 60; day = DateTime(day.year, day.month, day.day + 1))
+          if (wd.trim().isEmpty || wd.contains(_weekdays[day.weekday - 1])) day,
+      ];
+      // 14일이 넘는 공고는 줄이 너무 길다 — 달력에서 고른다
+      if (days.length > 1 && days.length <= maxProposalDays) _postingDays = days;
+      if (end.isAfter(d)) _date = null;
+    }
+    if (_date != null && _taken(_date!) != null) _date = null;
     // 요일 공고면 공고 요일 중 가장 가까운 날로 — 월~금 공고에 '11월 15일(일)'이 채워져 있었다(11-15)
     final wd = widget.weekdays ?? '';
     if (_date != null && wd.trim().isNotEmpty && !_isLong) {
@@ -1232,8 +1322,98 @@ class _ProposeWorkConfirmationSheetState
     }
   }
 
+  String _payPreview(double hours, int wage) => _daily
+      ? dailyPayText(workHours: _workHours(hours), breakMinutes: _breakFor(hours), daily: wage, days: _allDates.length)
+      : proposalPayText(workHours: _workHours(hours), breakMinutes: _breakFor(hours), wage: wage, days: _allDates.length);
+
+  /// 보낼 조건 확인 — 누구에게 어느 날을 보내는지 한 번 더(12-25 시안). 창을 겹치지 않고 같은 시트에서 바뀐다
+  Widget _reviewSheet() {
+    final name = (widget.workerName ?? '').trim();
+    final hours = _estimatedHours, wage = _wage;
+    Widget row(String k, String v) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(width: MediaQuery.textScalerOf(context).scale(76), child: Text(k, style: AppTextStyles.body2)),
+          Expanded(
+            child: Text(v, style: AppTextStyles.body2.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.w600, height: 1.5)),
+          ),
+        ],
+      ),
+    );
+    final amount = NumberFormat('#,###').format(wage ?? 0);
+    return AppSheetFrame(
+      title: '${name.isEmpty ? '알바생' : '$name님'}에게 보낼까요?',
+      subtitle: _isLong ? '알바생이 [할게요]를 누르면 근무표에 들어가요.' : '수락한 날짜만 근무표에 들어가요.',
+      bottom: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AppPrimaryButton(
+            loading: _loading,
+            onPressed: _canSubmit ? _submit : null,
+            label: _isLong ? '제안 보내기' : '${_allDates.length}일 제안 보내기',
+          ),
+          AppTextLink('조건 수정하기', onPressed: _loading ? null : () => setState(() { _review = false; _error = null; })),
+        ],
+      ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SizedBox(height: 4),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(color: AppColors.bgMuted, borderRadius: BorderRadius.circular(AppRadius.md)),
+            child: Column(
+              children: [
+                row(_isLong ? '첫 근무' : '날짜', [for (final d in _allDates) DateFormat('M월 d일(E)', 'ko_KR').format(d)].join('\n')),
+                if (_isLong) row('요일', (_scheduleDays.toList()..sort()).map((i) => _weekdays[i - 1]).join('·')),
+                row('시간', '${_hm(_startTime!).substring(0, 5)} ~ ${_hm(_endTime!).substring(0, 5)}'),
+                row(_isLong ? _schedulePayType : _daily ? '일급' : '시급', _isLong && _schedulePayType == '협의' ? '협의' : '$amount원'),
+                if (!_isLong && hours != null && wage != null) row('기본급 참고', '${_payPreview(hours, wage)}\n수당과 공제 전'),
+                if ((_location ?? '').isNotEmpty) row('모이는 곳', _location!),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(keepWords('근무만 제안해요. 계약서는 수락한 뒤 따로 보낼 수 있어요.'), style: AppTextStyles.body2),
+          if (_error != null) ...[
+            const SizedBox(height: 12),
+            Text(_error!, style: AppTextStyles.body2.copyWith(color: AppColors.error)),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _postingDayRows() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      for (final d in {..._postingDays, ..._allDates}.toList()..sort())
+        CheckboxListTile(
+          value: _allDates.contains(d),
+          enabled: _taken(d) == null,
+          onChanged: _taken(d) != null
+              ? null
+              : (on) => setState(() => _setDates(on == true ? [..._allDates, d] : _allDates.where((x) => x != d))),
+          controlAffinity: ListTileControlAffinity.leading,
+          contentPadding: EdgeInsets.zero,
+          visualDensity: VisualDensity.compact,
+          activeColor: AppColors.primaryDark,
+          title: Text(
+            DateFormat('M월 d일(E)', 'ko_KR').format(d),
+            style: AppTextStyles.body1.copyWith(color: _taken(d) == null ? AppColors.textPrimary : AppColors.textTertiary, fontWeight: FontWeight.w600),
+          ),
+          secondary: _taken(d) == null ? null : Text(_taken(d)!, style: AppTextStyles.body2),
+        ),
+      Text(keepWords('공고에 올린 날짜예요. 지원자가 가능한 날인지 먼저 확인해 주세요.'), style: AppTextStyles.caption),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
+    if (_review) return _reviewSheet();
     final hours = _estimatedHours;
     final wage = _wage;
     // 일급은 쉬는 시간 뺀 시간으로 나눠 최저시급과 비교
@@ -1259,7 +1439,7 @@ class _ProposeWorkConfirmationSheetState
 
     // 공용 시트 틀(제목 · 회색 한 줄 · 본문 스크롤 · 아래 [보내기] 고정, 12-06 대표 '바텀시트 실망')
     return AppSheetFrame(
-      title: _attach ? '근로계약서 보내기' : '이 조건으로 보낼까요?',
+      title: _attach ? '근로계약서 보내기' : '근무 제안',
       subtitle: _attach
           ? '알바생이 휴대폰으로 서명해요.'
           : _isLong
@@ -1269,13 +1449,17 @@ class _ProposeWorkConfirmationSheetState
           : '알바생이 [할게요]를 누르면 채용이 확정돼요.',
       bottom: AppPrimaryButton(
         loading: _loading,
-        onPressed: _canSubmit ? _submit : null,
+        onPressed: !_canSubmit
+            ? null
+            : _attach
+            ? _submit
+            : () { FocusScope.of(context).unfocus(); setState(() { _review = true; _error = null; }); },
         // 계약서가 같이 간다는 걸 버튼에서 보이게(#576 — 30일 계약서 보낸 사장님 1명)
         label: _attach
             ? '계약서 보내기'
-            : _multi
-            ? '${_allDates.length}일 보내기'
-            : '보내기',
+            : _date == null && !_isLong
+            ? '날짜를 골라 주세요'
+            : '보낼 조건 확인',
       ),
       body: Column(
           mainAxisSize: MainAxisSize.min,
@@ -1286,7 +1470,7 @@ class _ProposeWorkConfirmationSheetState
             if (!_attach) ...[
             _FieldLabel('근무 날짜'),
             const SizedBox(height: 6),
-            _Tile(
+            if (_postingDays.isNotEmpty) _postingDayRows() else _Tile(
               text: _date == null
                   ? '날짜를 선택하세요'
                   : DateFormat('M월 d일(E)', 'ko_KR').format(_date!),
@@ -1434,19 +1618,7 @@ class _ProposeWorkConfirmationSheetState
             if (!_isLong && hours != null && wage != null && wage > 0) ...[
               const SizedBox(height: 2),
               Text(
-                _daily
-                    ? dailyPayText(
-                        workHours: _workHours(hours),
-                        breakMinutes: _breakFor(hours),
-                        daily: wage,
-                        days: _allDates.length,
-                      )
-                    : proposalPayText(
-                        workHours: _workHours(hours),
-                        breakMinutes: _breakFor(hours),
-                        wage: wage,
-                        days: _allDates.length,
-                      ),
+                _payPreview(hours, wage),
                 style: AppTextStyles.body2.copyWith(
                   color: AppColors.textPrimary,
                   fontWeight: FontWeight.w600,
@@ -1529,8 +1701,8 @@ class _ProposeWorkConfirmationSheetState
 
   // 여러 날 제안: 더 고른 날 칩(빼기) + [다른 날도 추가](최대 14일). 하루면 버튼만
   Widget _moreDatesRow() {
-    if (_date == null) return const SizedBox.shrink();
-    final extra = _allDates.where((d) => d != _date).toList();
+    if (_date == null && _postingDays.isEmpty) return const SizedBox.shrink();
+    final extra = _postingDays.isNotEmpty ? const <DateTime>[] : _allDates.where((d) => d != _date).toList();
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: Wrap(
@@ -1547,7 +1719,7 @@ class _ProposeWorkConfirmationSheetState
           // 작은 글자 링크 하나 — 누르기 전엔 칸이 없다(12-06 대표)
           if (_allDates.length < maxProposalDays)
             AppTextLink(
-              extra.isEmpty ? '다른 날도 함께 보내기' : '날짜 더하기 (${_allDates.length}/$maxProposalDays)',
+              _postingDays.isNotEmpty ? '공고에 없는 날 고르기' : extra.isEmpty ? '다른 날도 함께 보내기' : '날짜 더하기 (${_allDates.length}/$maxProposalDays)',
               gray: true,
               onPressed: () async {
                 final now = DateTime.now();
@@ -1560,12 +1732,7 @@ class _ProposeWorkConfirmationSheetState
                   title: '함께 제안할 날',
                 );
                 if (days == null || days.isEmpty) return;
-                setState(() {
-                  _date = days.first; // 정렬돼 온다 — 첫날이 근무 날짜 칸
-                  _moreDates
-                    ..clear()
-                    ..addAll(days.skip(1));
-                });
+                setState(() => _setDates(days.where((d) => _taken(d) == null)));
               },
             ),
         ],
@@ -1966,7 +2133,7 @@ class WorkConfirmationGroupCard extends StatelessWidget {
           ],
           const SizedBox(height: 12),
           const Divider(height: 1, color: AppColors.bgMuted),
-          for (final c in items)
+          for (final c in items) ...[
             InkWell(
               onTap: _open(c) && worker ? null : () => _openDay(context, c),
               child: Padding(
@@ -1978,43 +2145,45 @@ class WorkConfirmationGroupCard extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            DateFormat('M월 d일(E)', 'ko_KR').format(
-                              DateTime.parse(c.workDate.split('T').first),
-                            ),
-                              style: AppTextStyles.body2.copyWith(
-                              fontWeight: FontWeight.w600, color: AppColors.textPrimary,
-                            ),
+                            DateFormat('M월 d일(E)', 'ko_KR').format(DateTime.parse(c.workDate.split('T').first)),
+                            style: AppTextStyles.body2.copyWith(fontWeight: FontWeight.w600, color: AppColors.textPrimary),
                           ),
                           Text(
-                            workPlainLabel(
-                              c, worker: worker, arrived: isArrived(c, checkedIn: checkedIn),
-                            ),
-                            style: AppTextStyles.caption,
+                            workPlainLabel(c, worker: worker, arrived: isArrived(c, checkedIn: checkedIn)),
+                            style: AppTextStyles.body2,
                           ),
                         ],
                       ),
                     ),
-                    if (worker && _open(c)) ...[
-                      AppHeadPill(
-                        '어려워요', filled: false, onPressed: onReject == null ? null : () => onReject!(c),
-                      ),
-                      const SizedBox(width: 6),
-                      AppHeadPill(
-                        '할게요', onPressed: onAccept == null ? null : () => onAccept!(c),
-                      ),
-                    ] else
-                      const Icon(
-                        Icons.chevron_right_rounded, color: AppColors.textTertiary,
-                      ),
+                    if (!worker || !_open(c)) const Icon(Icons.chevron_right_rounded, color: AppColors.textTertiary),
                   ],
                 ),
               ),
             ),
+            // 어느 날에 답하는지 버튼에 쓴다 — 작은 화면에서도 안 잘리게 날짜 아래 한 줄
+            if (worker && _open(c))
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Row(
+                  children: [
+                    Expanded(child: AppGrayButton(label: '어려워요', height: 48, onPressed: onReject == null ? null : () => onReject!(c))),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      flex: 2,
+                      child: AppPrimaryButton(
+                        label: '${shortDay(c.workDate)} 할게요', height: 48,
+                        onPressed: onAccept == null ? null : () => onAccept!(c),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
           if (worker && open.isNotEmpty) ...[
             if (open.length > 1 && onAcceptAll != null) ...[
               const SizedBox(height: 12),
-              AppPrimaryButton(
-                label: '모두 할게요 (${open.length}일)', height: 40, onPressed: () => onAcceptAll!(open),
+              AppGrayButton(
+                label: '모두 할게요 (${open.length}일)', height: 48, onPressed: () => onAcceptAll!(open),
               ),
             ],
             const SizedBox(height: 8),

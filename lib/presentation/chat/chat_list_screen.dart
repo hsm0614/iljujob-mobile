@@ -1,8 +1,10 @@
+import 'package:iljujob/utils/work_days.dart';
 import 'package:iljujob/data/services/ari_ask_service.dart';
 import 'package:iljujob/presentation/ari/ari_ask_sheet.dart' show showAriAskSheet;
 import 'package:flutter/material.dart';
 import 'package:iljujob/widget/app_motion.dart';
 import 'package:iljujob/utils/chat_stage.dart';
+import 'package:iljujob/widget/app_kit.dart' show AppFilterPill, AppStatusChip, AppTone;
 import 'package:iljujob/widget/app_ui.dart';
 import 'package:iljujob/utils/apply_cancel.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -58,6 +60,8 @@ class _ChatListScreenState extends State<ChatListScreen>
   Timer? _listRefreshTimer;
   Timer? _interviewRefresh;
   String _query = '';
+  ChatFilter _filter = ChatFilter.all;
+  bool _loadFailed = false; // 못 불러온 것을 '채팅이 없어요'로 보이지 않게
   final Set<int> _leavingRoomIds = {};
   bool _ariOn = false;
 
@@ -97,7 +101,12 @@ class _ChatListScreenState extends State<ChatListScreen>
   }
 
   Future<void> _checkNotificationBannerNeeded() async {
-    final settings = await FirebaseMessaging.instance.getNotificationSettings();
+    final NotificationSettings settings;
+    try {
+      settings = await FirebaseMessaging.instance.getNotificationSettings();
+    } catch (_) {
+      return; // 알림 상태를 모르면 배너를 띄우지 않는다
+    }
     if (!mounted) return;
     setState(() {
       _showNotificationBanner =
@@ -278,10 +287,12 @@ class _ChatListScreenState extends State<ChatListScreen>
         final data = jsonDecode(response.body);
         setState(() {
           chatRooms = List.from(data)..sort(compareChatRooms);
+          _loadFailed = false;
         });
       } else {
         debugPrint('채팅방 목록 불러오기 실패 (${response.statusCode})');
-        _showSnackbar(Msg.chatListFailed);
+        _loadFailed = true;
+        if (chatRooms.isNotEmpty) _showSnackbar(Msg.chatListFailed);
       }
     } on AuthSessionExpiredException {
       _showSnackbar(Msg.loginRequired);
@@ -289,7 +300,8 @@ class _ChatListScreenState extends State<ChatListScreen>
         Navigator.pushNamedAndRemoveUntil(context, '/onboarding', (_) => false);
       }
     } catch (e) {
-      _showSnackbar(Msg.network);
+      _loadFailed = true;
+      if (chatRooms.isNotEmpty) _showSnackbar(Msg.network);
     } finally {
       if (mounted) {
         setState(() => isLoading = false);
@@ -578,18 +590,11 @@ class _ChatListScreenState extends State<ChatListScreen>
             ? (chat['unread_count_worker'] ?? 0)
             : (chat['unread_count_client'] ?? 0);
     final hasUnread = unreadCount > 0;
-    final isUrgent =
-        chat['is_urgent_call'] == 1 || chat['is_urgent_call'] == true;
-    // 방마다 '지금 단계' 하나 — 긴급호출 수락이 '출근확정'으로 보이던 것(상태 문자열에 accepted만 있어도 확정)
-    final stage = chatStageOf(
-      isWorker: userType == 'worker',
-      workStatus: chat['work_status']?.toString(),
-      workDate: chat['work_date']?.toString(),
-      urgentStatus: chat['direct_message_status']?.toString(),
-      isUrgent: isUrgent,
-      applicationStatus: chat['application_status']?.toString(),
-    );
-    final workDay = chatWorkDayText(chat);
+    final isClient = widget.isClient;
+    final stage = chatListStage(chat, isWorker: !isClient);
+    final days = dayStatusLine(parseWorkDays(chat['work_days']), isWorker: !isClient);
+    final workDay = days == null ? chatWorkDayText(chat) : '';
+    final todo = chatHasTodo(chat, isWorker: !isClient);
 
     String resolveProfileImageUrl(String? url) {
       if (url == null || url.trim().isEmpty) return '';
@@ -735,59 +740,61 @@ class _ChatListScreenState extends State<ChatListScreen>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Expanded(
-                            child: Row(
+                            // 누구와 말하는지 먼저(12-25 시안), 무슨 일인지는 바로 아랫줄 — 큰 글씨면 상태가 다음 줄로
+                            child: Wrap(
+                              spacing: 6,
+                              runSpacing: 2,
+                              crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
-                          Flexible(
-                            // 첫 줄은 무슨 일 대화인지(공고명) — 상대 이름이 먼저면 방 넷이 다 '123'으로 시작했다(12-05 디자인 점수)
-                            child: Text(
-                              '$jobTitle',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTextStyles.jobTitle,
-                            ),
-                          ),
-                          if (userType == 'client' &&
-                              chat['user_available_today'] == 1) ...[
-                            const SizedBox(width: 6),
-                            const JobSignalBadge(
-                              label: '오늘 가능',
-                              signal: JobSignal.time,
-                            ),
-                          ],
+                                Text(
+                                  '$otherParty',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTextStyles.jobTitle,
+                                ),
+                                if (stage != null)
+                                  AppStatusChip(
+                                    stage.label,
+                                    tone: stage.needsAction
+                                        ? AppTone.orange
+                                        : stage.color == AppColors.badgeSameDay
+                                        ? AppTone.green
+                                        : AppTone.gray,
+                                  ),
+                                if (isClient && chat['user_available_today'] == 1)
+                                  const JobSignalBadge(label: '오늘 가능', signal: JobSignal.time),
                               ],
                             ),
                           ),
-                          if (lastTime.isNotEmpty)
+                          if (lastTime.isNotEmpty) ...[
+                            const SizedBox(width: 8),
                             Text(lastTime, style: AppTextStyles.caption),
+                          ],
                         ],
                       ),
                       const SizedBox(height: 2),
-                      // 단계(색) · 근무일 · 공고 — 같은 사장님 방이 여러 개여도 구별되게
-                      Text.rich(
-                        TextSpan(
-                          children: [
-                            if (stage != null)
-                              TextSpan(
-                                text: '${stage.label} · ',
-                                style: AppTextStyles.jobMeta.copyWith(
-                                  color: stage.color,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            if (workDay.isNotEmpty)
-                              TextSpan(text: '$workDay 근무 · '),
-                            TextSpan(text: '$otherParty'),
-                          ],
-                        ),
+                      Text(
+                        [if (workDay.isNotEmpty) workDay, '$jobTitle'].join(' · '),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: AppTextStyles.jobMeta,
                       ),
+                      if (days != null)
+                        Text(keepWords(days), style: AppTextStyles.jobMeta.copyWith(color: AppColors.textBody)),
                       const SizedBox(height: 4),
                       Row(
                         children: [
+                          if (todo)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: Text(
+                                '답할 일',
+                                style: AppTextStyles.body2.copyWith(color: AppColors.warningText, fontWeight: FontWeight.w700),
+                              ),
+                            ),
                           Expanded(
                             child: Text(
                               previewText,
@@ -816,8 +823,8 @@ class _ChatListScreenState extends State<ChatListScreen>
                                 vertical: 2,
                               ),
                               decoration: BoxDecoration(
-                                // 안읽음은 '빨리 봐야 함' — 주황(시간 신호). 파랑은 누르는 것에만
-                                color: AppColors.badgeUrgent,
+                                // 주황은 '답할 일'에만 — 안 읽은 수는 누르면 열리는 파랑(12-25 시안)
+                                color: AppColors.primaryDark,
                                 borderRadius: BorderRadius.circular(
                                   AppRadius.full,
                                 ),
@@ -860,10 +867,8 @@ class _ChatListScreenState extends State<ChatListScreen>
                             chat['client_company_name'] ?? '기업',
                         'client_thumbnail_url':
                             chat['client_thumbnail_url'] ?? '',
-                        'client_phone': chat['client_phone'] ?? '',
                         'user_name': chat['user_name'] ?? '알바생',
                         'user_thumbnail_url': chat['user_thumbnail_url'] ?? '',
-                        'user_phone': chat['user_phone'] ?? '',
                         'client_id': chat['client_id'],
                         'worker_id': chat['worker_id'],
                         'lat': double.tryParse(chat['lat'].toString()) ?? 0.0,
@@ -874,8 +879,8 @@ class _ChatListScreenState extends State<ChatListScreen>
                       },
                     ),
               ),
-            ).then((result) {
-              if (mounted && (result == 'updated' || widget.isClient)) {
+            ).then((_) {
+              if (mounted) {
                 _fetchChatRooms();
                 widget.onMessagesRead?.call();
               }
@@ -906,161 +911,141 @@ class _ChatListScreenState extends State<ChatListScreen>
           return title.contains(q) || other.contains(q) || lastMsg.contains(q);
         }).toList();
 
-    // 사장님: 답장이나 아리 면접 확인이 필요한 방을 맨 위로.
-    // 30일 방 353개 중 사장님이 한 번이라도 답한 방 44%(11-04) — 묻히지 않게 따로 묶는다.
-    var awaitingCount = 0;
-    if (userType == 'client' && q.isEmpty) {
-      bool awaiting(dynamic c) => chatAwaitingReply(c);
-      final waiting = filtered.where(awaiting).toList();
-      awaitingCount = waiting.length;
-      if (awaitingCount > 0) {
-        filtered = [...waiting, ...filtered.where((c) => !awaiting(c))];
-      }
-    }
+    final worker = !widget.isClient;
+    final todoCount = filtered.where((c) => chatHasTodo(c, isWorker: worker)).length;
+    filtered = filtered.where((c) => _filter.matches(c, isWorker: worker)).toList();
+    final showAll = q.isEmpty && _filter == ChatFilter.all;
+    final wide = MediaQuery.textScalerOf(context).scale(1) > 1.15;
 
-    final unreadOnly =
-        filtered.where((c) {
-          final unread =
-              userType == 'worker'
-                  ? (c['unread_count_worker'] ?? 0)
-                  : (c['unread_count_client'] ?? 0);
-          return (unread) > 0;
-        }).toList();
-
-    // 탭별 안읽음 총합
-    final totalUnread = filtered.fold<int>(0, (sum, c) {
-      final n =
-          userType == 'worker'
-              ? (c['unread_count_worker'] ?? 0)
-              : (c['unread_count_client'] ?? 0);
-      return sum + (n as int);
-    });
-
-    return DefaultTabController(
-      length: 2,
-      child: Scaffold(
-        backgroundColor: AppColors.bgCard,
-        body: RefreshIndicator(
-          onRefresh: () async {
-            await _fetchChatRooms();
-          },
-          color: AppColors.primary,
-          // 예전엔 CustomScrollView 의 SliverFillRemaining(hasScrollBody: true)
-          // 안에 TabBarView 를 넣었다. 그러면 안쪽 ListView 가 제스처를 먹어
-          // 바깥 스크롤이 움직이지 않았고, 광고 배너를 스크롤로 치울 수 없었다.
-          // NestedScrollView 는 헤더와 본문 스크롤을 이어 준다 —
-          // 검색바·탭은 고정으로 남고 탭 스와이프도 유지된다.
-          child: NestedScrollView(
-            headerSliverBuilder:
-                (context, innerBoxIsScrolled) => [
-                  SliverAppBar(
-                    pinned: true,
-                    elevation: 0,
-                    backgroundColor: AppColors.bgCard,
-                    surfaceTintColor: Colors.transparent,
-                    foregroundColor: AppColors.textPrimary,
-                    // 흰 앱바 52 + 검색창 56. 예전 파란 헤더는 130이었다.
-                    expandedHeight: 108,
-                    toolbarHeight: 52,
-                    titleSpacing: 20,
-                    title: const Text('채팅', style: AppTextStyles.tabTitle),
-                    flexibleSpace: FlexibleSpaceBar(
-                      background: Container(
-                        color: AppColors.bgCard,
-                        child: SafeArea(
-                          bottom: false,
-                          child: Align(
-                            alignment: Alignment.bottomCenter,
-                            child: Padding(
-                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-                              child: _SearchField(
-                                onChanged: (q) => setState(() => _query = q),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  SliverToBoxAdapter(child: _buildNotificationBanner()),
-                  if (!isLoading && chatRooms.isEmpty)
-                    const SliverToBoxAdapter(
-                      child: AdBannerWidget(placement: 'app_chat_list'),
-                    ),
-                  SliverPersistentHeader(
-                    pinned: true,
-                    delegate: _TabHeaderDelegate(
-                      TabBar(
-                        indicatorColor: AppColors.primary, // 활성 탭은 파랑(DESIGN.md) — 화면마다 검정·파랑이 섞였다
-                        indicatorSize: TabBarIndicatorSize.tab,
-                        dividerColor: AppColors.border,
-                        labelColor: AppColors.textPrimary,
-                        unselectedLabelColor: AppColors.textTertiary,
-                        labelStyle: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                        ),
-                        tabs: [
-                          _BadgeTab(label: '전체', count: totalUnread),
-                          _BadgeTab(label: '안읽음', count: unreadOnly.length),
-                        ],
-                      ),
-                      // 안 쓰던 '긴급' 자리 = 아리(12-11 대표). 누르면 목록 대신 아리 대화가 화면 가득 열린다
-                      ari: _ariOn ? _openAri : null,
-                    ),
-                  ),
+    return Scaffold(
+      backgroundColor: AppColors.bgCard,
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 2, 8, 2),
+              child: Row(
+                children: [
+                  const Expanded(child: Text('채팅', style: AppTextStyles.tabTitle)),
+                  if (_ariOn) _AriButton(onTap: _openAri) else const SizedBox(height: 48),
                 ],
-            body:
-                isLoading
-                    ? const AppSkeletonList(avatar: true)
-                    : chatRooms.isEmpty
-                    ? (userType == 'client' ? const _EmptyState.client() : const _EmptyState())
-                    : TabBarView(
-                      children: [
-                        _PrettyListView(
-                          items: filtered,
-                          itemBuilder: (c) => _buildChatItem(c),
-                          sections: awaitingCount == 0
-                              ? const {}
-                              : {
-                                  0: _SectionHeader(
-                                    title: '확인해 주세요',
-                                    count: awaitingCount,
-                                  ),
-                                  if (awaitingCount < filtered.length)
-                                    awaitingCount: const _SectionHeader(title: '대화 중', divider: true),
-                                },
-                          afterFirst:
-                              q.isEmpty
-                                  ? const AdBannerWidget(
-                                    placement: 'app_chat_list',
-                                  )
-                                  : null,
-                          emptyState:
-                              q.isEmpty
-                                  ? (userType == 'client' ? const _EmptyState.client() : const _EmptyState())
-                                  : _EmptyState.search(query: _query),
-                        ),
-                        _PrettyListView(
-                          items: unreadOnly,
-                          itemBuilder: (c) => _buildChatItem(c),
-                          emptyState:
-                              q.isEmpty
-                                  ? const _EmptyState.unread()
-                                  : _EmptyState.unreadSearch(query: _query),
-                        ),
-                      ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+              child: _SearchField(
+                hint: wide
+                    ? '채팅 검색'
+                    : worker
+                    ? '근무지, 공고, 메시지 검색'
+                    : '이름, 공고, 메시지 검색',
+                onChanged: (q) => setState(() => _query = q),
+              ),
+            ),
+            SizedBox(
+              height: 48,
+              child: ListView(
+                key: const ValueKey('chat_filters'),
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                children: [
+                  for (final f in ChatFilter.values)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: AppFilterPill(
+                        f == ChatFilter.todo && todoCount > 0 ? '답할 일 $todoCount' : f.title(worker),
+                        selected: _filter == f,
+                        onTap: () {
+                          setState(() => _filter = f);
+                          ScreenAnalyticsService.instance.logEvent('chat_list_filter', params: {'filter': f.name, 'user_type': userType});
+                        },
+                      ),
                     ),
-          ),
+                ],
+              ),
+            ),
+            _buildNotificationBanner(),
+            const Divider(height: 1, color: AppColors.borderSub),
+            Expanded(
+              child: RefreshIndicator(
+                onRefresh: _fetchChatRooms,
+                color: AppColors.primary,
+                child: isLoading
+                    ? const AppSkeletonList(avatar: true)
+                    : _PrettyListView(
+                        items: filtered,
+                        itemBuilder: _buildChatItem,
+                        afterFirst: showAll && !_loadFailed ? const AdBannerWidget(placement: 'app_chat_list') : null,
+                        emptyState: chatRooms.isEmpty && _loadFailed
+                            ? AppEmptyState(
+                                icon: Icons.wifi_off_rounded,
+                                title: '채팅을 불러오지 못했어요',
+                                message: '연결을 확인하고 다시 시도해 주세요.',
+                                actionLabel: '다시 불러오기',
+                                secondaryAction: true,
+                                onAction: _fetchChatRooms,
+                              )
+                            : chatRooms.isEmpty
+                            ? (worker ? const _EmptyState() : const _EmptyState.client())
+                            : q.isNotEmpty
+                            ? _EmptyState.search(query: _query)
+                            : _EmptyState.filter(_filter, worker: worker),
+                      ),
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
+/// 목록 위 아리 — 누르면 아리 대화가 화면 가득 열린다(예전 탭 자리, 12-11 대표)
+class _AriButton extends StatelessWidget {
+  const _AriButton({required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      child: Container(
+        height: 48,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Iljui(size: 24),
+            const SizedBox(width: 6),
+            Text('아리', style: AppTextStyles.body1.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.w700)),
+            ValueListenableBuilder<int>(
+              valueListenable: AriAskService.todoCount,
+              builder: (_, n, __) => n <= 0
+                  ? const SizedBox.shrink()
+                  : Padding(
+                      padding: const EdgeInsets.only(left: 4),
+                      child: Text(
+                        n > 99 ? '99+' : '$n',
+                        style: AppTextStyles.body1.copyWith(color: AppColors.badgeUrgent, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 /* ---------- Search Field ---------- */
 class _SearchField extends StatefulWidget {
   final ValueChanged<String> onChanged;
-  const _SearchField({required this.onChanged});
+  final String hint;
+  const _SearchField({required this.onChanged, required this.hint});
 
   @override
   State<_SearchField> createState() => _SearchFieldState();
@@ -1068,6 +1053,12 @@ class _SearchField extends StatefulWidget {
 
 class _SearchFieldState extends State<_SearchField> {
   final controller = TextEditingController();
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1084,8 +1075,8 @@ class _SearchFieldState extends State<_SearchField> {
           Expanded(
             child: TextField(
               controller: controller,
-              decoration: const InputDecoration(
-                hintText: '채팅 검색',
+              decoration: InputDecoration(
+                hintText: widget.hint,
                 filled: false,
                 border: InputBorder.none,
                 enabledBorder: InputBorder.none,
@@ -1117,114 +1108,32 @@ class _SearchFieldState extends State<_SearchField> {
   }
 }
 
-/* ---------- Badge Tab ---------- */
-class _BadgeTab extends StatelessWidget {
-  final String label;
-  final int count;
-  const _BadgeTab({required this.label, required this.count});
-
-  @override
-  Widget build(BuildContext context) {
-    return Tab(
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(label),
-          if (count > 0) ...[
-            const SizedBox(width: 5),
-            Text(
-              count > 99 ? '99+' : '$count',
-              style: const TextStyle(
-                fontSize: AppFontSize.body2,
-                fontWeight: FontWeight.w700,
-                color: AppColors.badgeUrgent,
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-/* ---------- Tab Header Delegate ---------- */
-class _TabHeaderDelegate extends SliverPersistentHeaderDelegate {
-  final TabBar tabBar;
-  final VoidCallback? ari;
-  _TabHeaderDelegate(this.tabBar, {this.ari});
-
-  @override
-  Widget build(
-    BuildContext context,
-    double shrinkOffset,
-    bool overlapsContent,
-  ) {
-    return Container(
-      color: AppColors.bgCard,
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      child:
-          ari == null
-              ? tabBar
-              : Row(
-                children: [
-                  Expanded(flex: 2, child: tabBar),
-                  Expanded(
-                    child: InkWell(
-                      onTap: ari,
-                      child: Container(
-                        height: 48,
-                        alignment: Alignment.center,
-                        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.border))),
-                        child: DefaultTextStyle.merge(
-                          style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.textTertiary),
-                          child: Semantics(
-                            button: true,
-                            child: ValueListenableBuilder<int>(
-                              valueListenable: AriAskService.todoCount,
-                              builder: (_, n, __) => _BadgeTab(label: '아리', count: n),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-    );
-  }
-
-  @override
-  double get maxExtent => 48;
-
-  @override
-  double get minExtent => 48;
-
-  @override
-  bool shouldRebuild(covariant _TabHeaderDelegate oldDelegate) => true; // 숫자·아리 자리가 바뀐다(false라 숫자가 안 바뀌었다)
-}
-
 /* ---------- Pretty ListView Wrapper ---------- */
 class _PrettyListView extends StatelessWidget {
   final List<dynamic> items;
   final Widget Function(Map chat) itemBuilder;
   final Widget emptyState;
   final Widget? afterFirst;
-  /// 대화 목록 위치 → 그 대화 앞에 붙는 묶음 제목
-  final Map<int, Widget> sections;
   const _PrettyListView({
     required this.items,
     required this.itemBuilder,
     this.emptyState = const _EmptyState(),
     this.afterFirst,
-    this.sections = const {},
   });
 
   @override
   Widget build(BuildContext context) {
     if (items.isEmpty) {
-      return emptyState;
+      // 비어 있어도 당겨서 새로고침이 되게
+      return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.only(top: 40, bottom: 120),
+        children: [emptyState, if (afterFirst != null) afterFirst!],
+      );
     }
     return ListView.builder(
+      physics: const AlwaysScrollableScrollPhysics(),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsets.only(bottom: 120),
       itemBuilder: (_, i) {
         // 배너는 세 번째 대화 뒤 — 첫 대화 바로 뒤에 끼면 흐름이 끊겼다. 대화가 3개 미만이면 맨 끝
@@ -1235,43 +1144,13 @@ class _PrettyListView extends StatelessWidget {
         }
         final itemIndex = afterFirst != null && i > slot ? i - 1 : i;
         final chat = items[itemIndex] as Map;
-        final row = AppFadeSlideIn(
+        return AppFadeSlideIn(
           key: ValueKey('room_in_${chat['id']}'),
           index: itemIndex,
           child: itemBuilder(chat),
         );
-        final header = sections[itemIndex];
-        return header == null ? row : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [header, row]);
       },
       itemCount: items.length + (afterFirst == null ? 0 : 1),
-    );
-  }
-}
-
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.title, this.count, this.divider = false});
-  final String title;
-  final int? count;
-  final bool divider;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (divider) Container(height: 8, margin: const EdgeInsets.only(top: 8), color: AppColors.bgMuted),
-        Padding(
-          padding: EdgeInsets.fromLTRB(20, divider ? 18 : 12, 20, 4),
-          child: Text.rich(
-            TextSpan(children: [
-              TextSpan(text: title),
-              if (count != null)
-                TextSpan(text: ' $count', style: const TextStyle(color: AppColors.textSecondary)), // 누르는 게 아니라 회색(CTA Blue)
-            ]),
-            style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700, color: AppColors.textPrimary),
-          ),
-        ),
-      ],
     );
   }
 }
@@ -1298,15 +1177,15 @@ class _EmptyState extends StatelessWidget {
       title = '검색 결과가 없어요',
       message = '"$query"와 일치하는 채팅이 없어요.';
 
-  const _EmptyState.unread()
-    : icon = Icons.mark_chat_read_outlined,
-      title = '안읽은 채팅이 없어요',
-      message = '확인하지 않은 새 메시지가 생기면 여기에 모여요.';
-
-  const _EmptyState.unreadSearch({required String query})
-    : icon = Icons.search_off_rounded,
-      title = '안읽은 채팅 검색 결과가 없어요',
-      message = '"$query"와 일치하는 안읽은 채팅이 없어요.';
+  _EmptyState.filter(ChatFilter f, {required bool worker})
+    : icon = f == ChatFilter.unread || f == ChatFilter.todo ? Icons.mark_chat_read_outlined : Icons.chat_bubble_outline,
+      title = switch (f) {
+        ChatFilter.unread => '안 읽은 채팅이 없어요',
+        ChatFilter.before => worker ? '지원 중인 채팅이 없어요' : '채용 전 채팅이 없어요',
+        ChatFilter.work => '근무가 잡힌 채팅이 없어요',
+        _ => '지금 답할 일이 없어요',
+      },
+      message = '[전체]에서 다른 채팅을 볼 수 있어요.';
 
   @override
   Widget build(BuildContext context) {
@@ -1339,14 +1218,112 @@ bool chatAwaitingReply(dynamic c, {DateTime? now}) {
   return !replied || c['last_sender_type'] == 'worker';
 }
 
-/// 목록 근무일 — 여러 날 묶음이면 다가오는 첫날 + '외 N일'(12-05 시험: 12/6~8 묶음에 마지막 날 12/8만 보였다).
-/// 서버 `work_dates`(그 방 최신 묶음 날짜들, 배열 또는 쉼표 문자열)가 없으면 `work_date` 하루만
-String chatWorkDayText(Map chat, {DateTime? now}) {
+/// 목록 위 고르기(12-25 시안). 답할 일은 양쪽 같은 뜻 — 상대 말에 답하거나 제안·호출에 답해야 하는 방
+enum ChatFilter {
+  all, todo, unread, before, work; // 답할 일이 두 번째 — 320 큰 글씨에서도 보이게
+
+  String title(bool isWorker) => switch (this) {
+    all => '전체',
+    unread => '안 읽음',
+    before => isWorker ? '지원 중' : '채용 전',
+    work => '근무',
+    todo => '답할 일',
+  };
+
+  bool matches(dynamic c, {required bool isWorker}) => switch (this) {
+    all => true,
+    unread => ((c[isWorker ? 'unread_count_worker' : 'unread_count_client'] ?? 0) as num) > 0,
+    before => (int.tryParse('${c['job_id'] ?? ''}') ?? 0) > 0 && c['application_status'] != 'cancelled' && !_hasWork(c),
+    work => _hasWork(c),
+    todo => chatHasTodo(c, isWorker: isWorker),
+  };
+}
+
+/// 근무가 하루라도 잡혔던 방. 여러 날 묶음은 서버가 마지막 날 상태만 주지만 is_confirmed(application_status)는 하루만 수락해도 confirmed다
+bool _hasWork(dynamic c) =>
+    const {'accepted', 'scheduled', 'day_before_confirmed', 'day_of_confirmed', 'checked_in', 'completed', 'no_show'}
+        .contains(c['work_status']) ||
+    const {'confirmed', 'completed'}.contains(c['application_status']);
+
+/// 내가 답할 일이 있는 방인가(목록 표시·필터·숫자 공통)
+bool chatHasTodo(dynamic c, {required bool isWorker, DateTime? now}) {
+  if (chatListStage(c, isWorker: isWorker, now: now)?.needsAction ?? false) return true;
+  if (!isWorker) {
+    if (!chatAwaitingReply(c, now: now)) return false;
+    // 채용 전엔 지원자의 말이 모두 사장님 차례(홈 '답장을 기다려요'와 같은 수). 확정 뒤 '알겠습니다'는 끝난 말
+    return c['application_status'] != 'confirmed' || asksReply('${c['last_message'] ?? ''}');
+  }
+  if ((int.tryParse('${c['job_id'] ?? ''}') ?? 0) <= 0 || c['last_sender_type'] != 'client') return false;
+  if (const {'cancelled', 'completed'}.contains(c['application_status'])) return false;
+  final at = parseServerTime(c['last_sent_at']);
+  // '2번 출구 앞으로 오시면 돼요' 같은 안내는 읽으면 끝이다 — 묻거나 답을 부탁한 말만(12-25 Codex)
+  return at != null && (now ?? DateTime.now()).difference(at) <= const Duration(days: 7) && asksReply('${c['last_message'] ?? ''}');
+}
+
+/// 답을 바라는 말인가 — 물음표, 묻는 끝말, 답·연락 부탁
+// ponytail: 글자 규칙 짐작. 놓쳐도 안 읽음 숫자는 그대로 남는다
+bool asksReply(String text) => RegExp(
+  r'[?？]|(나요|까요|을까|신가요|은가요|인가요)(\s|[.~!]|$)|(알려|말씀해|답장|답변|회신|답)\s*(좀\s*)?(해\s*)?(주|부탁)|확인\s*부탁',
+).hasMatch(text);
+
+/// 목록 상태 한 칸. 여러 날 묶음은 서버가 마지막 하루의 상태만 주므로 나머지 날을 추정하지 않는다 —
+/// 답할 날이 확실히 있으면 그 말만, 아니면 '날짜별 확인'으로 방에 들어가 보게 한다(12-25 Codex 검증)
+ChatStage? chatListStage(dynamic chat, {required bool isWorker, DateTime? now}) {
+  if ((int.tryParse('${chat['job_id'] ?? ''}') ?? 0) <= 0) return null; // 운영 안내 방
+  const plain = AppColors.textSecondary;
+  final known = parseWorkDays(chat['work_days']);
+  if ((known?.length ?? 0) > 1 && chat['application_status'] != 'cancelled') {
+    final s = splitWorkDays(known, now: now);
+    if (s.hired.isNotEmpty && s.open.isNotEmpty) {
+      return isWorker
+          ? const ChatStage('남은 날 답변 필요', AppColors.badgeUrgent, needsAction: true)
+          : const ChatStage('일부 확정 · 답변 대기', plain);
+    }
+    if (s.open.isNotEmpty) {
+      return isWorker ? const ChatStage('제안 답변 필요', AppColors.badgeUrgent, needsAction: true) : const ChatStage('제안 답변 대기', plain);
+    }
+    if (s.hired.isNotEmpty) return ChatStage(isWorkDateToday(s.hired.first, now: now) ? '오늘 근무' : '근무 확정', AppColors.badgeSameDay);
+    if (known!.any((d) => hiredDayStatus.contains(d.status))) return const ChatStage('지난 근무', plain);
+  }
+  final dates = _workDates(chat);
+  final many = dates.length > 1;
+  final date = many ? dates.last : chat['work_date']?.toString();
+  final status = chat['work_status']?.toString();
+  if (many && status != null && status != 'proposed' && chat['application_status'] != 'cancelled') {
+    return isWorkDatePast(date, now: now) ? const ChatStage('지난 근무', plain) : const ChatStage('날짜별 확인', plain);
+  }
+  final s = chatStageOf(
+    isWorker: isWorker,
+    workStatus: status,
+    workDate: date,
+    urgentStatus: chat['direct_message_status']?.toString(),
+    isUrgent: chat['is_urgent_call'] == 1 || chat['is_urgent_call'] == true,
+    applicationStatus: chat['application_status']?.toString(),
+    now: now,
+  );
+  return switch (s?.label) {
+    null => ChatStage(isWorker ? '지원 중' : '채용 전', plain),
+    '답해 주세요' => ChatStage('제안 답변 필요', s!.color, needsAction: true),
+    '답 기다리는 중' => const ChatStage('제안 답변 대기', plain),
+    '확정' => ChatStage(isWorkDateToday(date, now: now) ? '오늘 근무' : '근무 확정', s!.color),
+    '근무일 지남' || '끝남' => const ChatStage('지난 근무', plain),
+    _ => s,
+  };
+}
+
+/// 그 방 최신 묶음의 날짜들(배열 또는 쉼표 문자열), 순서대로
+List<String> _workDates(dynamic chat) {
   final raw = chat['work_dates'];
-  final dates = <String>{
+  return <String>{
     for (final d in raw is List ? raw : '${raw ?? ''}'.split(','))
       if ('$d'.trim().length >= 10) '$d'.trim().substring(0, 10),
   }.toList()..sort();
+}
+
+/// 목록 근무일 — 이틀이면 두 날 다, 사흘부터 다가오는 첫날 + '외 N일'(12-05 시험: 12/6~8 묶음에 마지막 날 12/8만 보였다).
+/// 서버 `work_dates`가 없으면 `work_date` 하루만
+String chatWorkDayText(Map chat, {DateTime? now}) {
+  final dates = _workDates(chat);
   final one = '${chat['work_date'] ?? ''}';
   if (dates.isEmpty && one.length >= 10) dates.add(one.substring(0, 10));
   if (dates.isEmpty) return '';
@@ -1354,6 +1331,7 @@ String chatWorkDayText(Map chat, {DateTime? now}) {
   final today = '${t.year}-${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')}';
   final upcoming = dates.where((d) => d.compareTo(today) >= 0).toList();
   final first = upcoming.isEmpty ? dates.last : upcoming.first;
-  final md = '${int.parse(first.substring(5, 7))}/${int.parse(first.substring(8, 10))}';
-  return upcoming.length > 1 ? '$md 외 ${upcoming.length - 1}일' : md;
+  String md(String d) => '${int.parse(d.substring(5, 7))}/${int.parse(d.substring(8, 10))}';
+  if (upcoming.length == 2) return upcoming.map(md).join('·');
+  return upcoming.length > 1 ? '${md(first)} 외 ${upcoming.length - 1}일' : md(first);
 }

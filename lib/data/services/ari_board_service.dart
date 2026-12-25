@@ -62,7 +62,7 @@ class AriBoardService {
     }
     if (response.statusCode >= 300) {
       if (data['code'] == 'WORK_TAB_PAID') throw WorkTabPaid(data);
-      throw AriException(data['message'] ?? '근무 정보를 저장하지 못했어요.', data['code']);
+      throw AriException(data['message'] ?? '근무 정보를 저장하지 못했어요.', data['code'], boardRows(data['conflicts']));
     }
     return data;
   }
@@ -72,22 +72,27 @@ class AriBoardService {
       request('GET', '/board/today?date=$day');
   Future<BoardJson> week(String monday) =>
       request('GET', '/board/week?from=$monday');
-  Future<BoardJson> attendance(String monday) =>
-      request('GET', '/attendance?range=week&date=$monday');
+  Future<BoardJson> attendance(String range, String date, [int? site]) =>
+      request('GET', '/attendance?range=$range&date=$date${_site(site)}');
+  static String _site(int? site) => site == null ? '' : '&site_id=$site';
   Future<BoardJson> records(String day, int? site) => request(
     'GET',
-    '/board/records?date=$day${site == null ? '' : '&site_id=$site'}',
+    '/board/records?date=$day${_site(site)}',
   );
   Future<BoardJson> weekRecords(String monday) =>
       request('GET', '/board/week-records?monday=$monday');
   Future<BoardJson> confirmRecords(List<BoardJson> items) =>
       request('POST', '/records/confirm', {'items': items});
-  String exportPath(String from, String to, String by) =>
-      '/board/export?from=$from&to=$to&by=$by';
-  Future<Uint8List> exportRecords(String from, String to, String by) async {
+  String exportPath(String from, String to, String by, [int? site]) =>
+      '/board/export?from=$from&to=$to&by=$by${_site(site)}';
+  Future<Uint8List> exportRecords(String from, String to, String by, [int? site]) async {
     final response = await AuthenticatedHttpClient.get(
-      Uri.parse('$baseUrl/api/ari${exportPath(from, to, by)}'),
+      Uri.parse('$baseUrl/api/ari${exportPath(from, to, by, site)}'),
     );
+    // 옛 서버는 site_id를 무시하고 모든 현장을 준다 — 확인 머리글이 다르면 파일을 넘기지 않는다
+    if (site != null && response.statusCode < 300 && response.headers['x-site-id'] != '$site') {
+      throw AriException('이 현장 기록만 따로 받지 못했어요. 모든 현장으로 바꾸면 받을 수 있어요.', 'SITE_NOT_CONFIRMED');
+    }
     if (response.statusCode == 402) {
       final m = jsonDecode(utf8.decode(response.bodyBytes));
       if (m is Map && m['code'] == 'WORK_TAB_PAID') throw WorkTabPaid(m);
@@ -100,9 +105,9 @@ class AriBoardService {
 
   /// 근무 칸 요금 상태 {allowed, reason, staff_count, limit, free_days_left, trial_ends_on, plan} — 홈 '무료 기간 D-N'
   Future<BoardJson> plan() => request('GET', '/work-tab/plan');
-  Future<BoardJson> pay(String from, String to, bool bySite) => request(
+  Future<BoardJson> pay(String from, String to, bool bySite, [int? site]) => request(
     'GET',
-    '/board/pay?from=$from&to=$to&by=${bySite ? 'site' : 'person'}',
+    '/board/pay?from=$from&to=$to&by=${bySite ? 'site' : 'person'}${_site(site)}',
   );
   Future<BoardJson> publish(String from) =>
       request('POST', '/week/publish', {'from': from});
@@ -122,20 +127,16 @@ class AriBoardService {
   Future<BoardJson> remove(int id) => request('DELETE', '/slots/$id');
   Future<BoardJson> addSite(String name, String address) =>
       request('POST', '/sites', {'name': name, 'address': address});
-  Future<void> addSlot(BoardJson fields, int? site) async {
-    final created = await request('POST', '/slots', {
-      ...fields,
-      'defer_notify': true,
-    });
-    // createSlot stores place but only PATCH accepts site_id.
-    if (site != null && site > 0) {
-      try {
-        await update(created['slot_id'], {'site_id': site});
-      } catch (_) {
-        throw AriException('근무는 추가했어요. 현장을 저장하지 못했어요. 근무표에서 현장을 다시 골라 주세요.');
-      }
-    }
-  }
+  /// 현장까지 한 번에 — 따로 고치면 반복 근무의 다음 주가 현장 없이 생긴다
+  Future<void> addSlot(BoardJson fields, int? site) => request('POST', '/slots', {
+    ...fields,
+    if (site != null && site > 0) 'site_id': site,
+    'defer_notify': true,
+  });
+
+  /// 반복 근무를 [from]부터 계속 바꾼다. 지난 기록은 서버가 남긴다
+  Future<BoardJson> updateSchedule(int id, String from, BoardJson fields) =>
+      request('PATCH', '/schedules/$id', {'from_date': from, ...fields});
 
   Future<BoardJson> candidates(int assignment) =>
       request('GET', '/assignments/$assignment/candidates');

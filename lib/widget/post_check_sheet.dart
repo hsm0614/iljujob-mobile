@@ -19,7 +19,7 @@ Future<Map<String, String>?> askPostCheck(BuildContext context, String code, Str
       title: '가게 이름을 알려 주세요',
       message: message ?? '알바생은 가게 이름을 보고 지원해요. 한 번 적으면 다음 공고부터 그대로 써요.',
       cancelLabel: '취소',
-      confirmLabel: beforePublish ? '게시 방법 고르기' : '저장하고 올리기',
+      confirmLabel: beforePublish ? '계속하기' : '저장하고 올리기',
       child: TextField(
         controller: ctrl,
         autofocus: true,
@@ -36,8 +36,8 @@ Future<Map<String, String>?> askPostCheck(BuildContext context, String code, Str
     context,
     title: pay ? '급여를 숫자로 적어 볼까요?' : '이 문구 그대로 올릴까요?',
     message: message,
-    cancelLabel: '고칠게요',
-    confirmLabel: '그대로 올리기',
+    cancelLabel: '고치기',
+    confirmLabel: pay && beforePublish ? '협의로 두기' : '그대로 올리기',
   );
   if (!ok) return null;
   return {pay ? 'pay_number_confirmed' : 'fairness_confirmed': '1'};

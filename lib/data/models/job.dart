@@ -2,6 +2,8 @@
 import 'dart:convert'; // jsonDecode용
 import 'dart:math' as math;
 
+import '../../utils/work_days.dart';
+
 // ---------- 파서들: 모두 UTC 반환 ----------
 DateTime? _parseToUtcAssumingKST(dynamic v) {
   if (v == null) return null;
@@ -235,6 +237,8 @@ class Job {
   // 선택 항목 (2026-11) — 옛 공고는 null
   final String? locationDetail; // 상세 주소
   final int? headcount; // 모집 인원
+  final int? headcountPerDay; // 단기 여러 날 — 날마다 같은 인원(12-25)
+  final List<HiringDay>? hiringDays; // 내 공고만. null이면 서버가 날짜별 인원을 모른다
   final int? breakMinutes; // 휴게시간(분)
   /// 답장 대기 — 사장님이 채팅에 한 번도 안 쓴 지원 (내 공고 목록에서만 옴)
   final int unansweredCount;
@@ -298,6 +302,8 @@ class Job {
     this.welfare,
     this.locationDetail,
     this.headcount,
+    this.headcountPerDay,
+    this.hiringDays,
     this.breakMinutes,
     this.unansweredCount = 0,
   });
@@ -503,6 +509,8 @@ class Job {
               ? null
               : json['location_detail'].toString().trim(),
       headcount: int.tryParse('${json['headcount'] ?? ''}'),
+      headcountPerDay: int.tryParse('${json['headcount_per_day'] ?? ''}'),
+      hiringDays: parseHiringDays(json['hiring_days']),
       breakMinutes: int.tryParse('${json['break_minutes'] ?? ''}'),
       unansweredCount: int.tryParse('${json['unanswered_count'] ?? ''}') ?? 0,
     );
@@ -620,6 +628,8 @@ class Job {
       zeroApplicantRefunded: zeroApplicantRefunded,
       locationDetail: locationDetail,
       headcount: headcount,
+      headcountPerDay: headcountPerDay,
+      hiringDays: hiringDays,
       breakMinutes: breakMinutes,
       unansweredCount: unansweredCount,
     );
@@ -675,6 +685,7 @@ class Job {
       'zero_applicant_refunded': zeroApplicantRefunded ? 1 : 0,
       'location_detail': locationDetail,
       'headcount': headcount,
+      'headcount_per_day': headcountPerDay,
       'break_minutes': breakMinutes,
     };
   }

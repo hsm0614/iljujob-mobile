@@ -118,7 +118,7 @@ void main() {
       for (var i = 0; i < 10; i++) {
         await t.pump(const Duration(milliseconds: 200));
       }
-      await t.tap(find.text('다 적었어요').last);
+      await t.tap(find.text('올리기 전 확인하기').last);
       for (var i = 0; i < 10; i++) {
         await t.pump(const Duration(milliseconds: 200));
       }
@@ -126,7 +126,7 @@ void main() {
       expect(find.text('언제 공개할까요?'), findsOneWidget);
       expect(find.text('아리가 먼저 물어봐요'), findsNothing);
       expect(find.text('구독 혜택 보기'), findsNothing);
-      expect(find.text('12시간 뒤 공개'), findsOneWidget);
+      expect(find.text('12시간 뒤 공개'), findsNWidgets(2)); // 선택지 + 버튼 위 '고른 방법';
       expect(find.text('지금 바로 공개'), findsOneWidget);
       await t.pumpWidget(const SizedBox());
       await t.pump(const Duration(seconds: 15));

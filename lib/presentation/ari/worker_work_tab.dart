@@ -27,6 +27,27 @@ class _WorkerWorkTabState extends State<WorkerWorkTab> {
   Map<String, dynamic>? _data = _last;
   bool _loaded = _last != null;
 
+  // 근무표·출퇴근·급여를 바로 오간다(12-25 #2265). 보기마다 보던 자리를 기억한다
+  static const _views = [('clock', '출퇴근'), ('plan', '근무표'), ('pay', '급여')];
+  String _view = 'clock';
+  final _scroll = ScrollController();
+  final _offsets = <String, double>{};
+
+  void _show(String v) {
+    if (v == _view) return;
+    if (_scroll.hasClients) _offsets[_view] = _scroll.offset;
+    setState(() => _view = v);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scroll.hasClients) _scroll.jumpTo((_offsets[v] ?? 0).clamp(0, _scroll.position.maxScrollExtent));
+    });
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -69,9 +90,15 @@ class _WorkerWorkTabState extends State<WorkerWorkTab> {
           const SizedBox(width: 6),
         ],
       ),
-      body: RefreshIndicator(
+      body: Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
+          child: AppSegment<String>(items: _views, value: _view, height: 44, onChanged: _show),
+        ),
+        Expanded(child: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
+          controller: _scroll,
           padding: const EdgeInsets.only(bottom: 24),
           children: [
             MyWorkSection(
@@ -79,9 +106,10 @@ class _WorkerWorkTabState extends State<WorkerWorkTab> {
               week: (_data?['week'] as Map?) ?? const {},
               streak: (_data?['streak'] as Map?) ?? const {},
               onChanged: _load,
+              view: _view,
             ),
             // 아리 근무 밖에서 직접 남긴 개인 근무 기록(옛 캘린더)
-            Center(
+            if (_view == 'plan') Center(
               child: AppTextLink(
                 '내가 남긴 근무 기록 보기 ›',
                 gray: true,
@@ -93,7 +121,8 @@ class _WorkerWorkTabState extends State<WorkerWorkTab> {
             ),
           ],
         ),
-      ),
+      )),
+      ]),
     );
   }
 }

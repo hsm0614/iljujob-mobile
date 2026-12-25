@@ -196,9 +196,9 @@ class TossBadge extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     height: 22,
     padding: const EdgeInsets.symmetric(horizontal: 7),
-    alignment: Alignment.center,
     decoration: BoxDecoration(color: tone.bg, borderRadius: BorderRadius.circular(AppRadius.xs)),
-    child: Text(label, maxLines: 1, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: tone.fg)),
+    // widthFactor 1 — Wrap 안에서도 글자만큼만(가로로 늘어나지 않게)
+    child: Center(widthFactor: 1, child: Text(label, maxLines: 1, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: tone.fg))),
   );
 }
 

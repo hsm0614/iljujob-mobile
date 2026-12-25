@@ -12,7 +12,9 @@ import '../../../config/messages.dart';
 import '../../../config/app_theme.dart';
 
 class InquiryScreen extends StatefulWidget {
-  const InquiryScreen({super.key});
+  /// 다른 화면에서 열 때 미리 적어 둘 제목·내용 — 보내는 건 본인이 확인하고 누른다
+  final String? title, content;
+  const InquiryScreen({super.key, this.title, this.content});
 
   @override
   State<InquiryScreen> createState() => _InquiryScreenState();
@@ -28,9 +30,9 @@ class _InquiryScreenState extends State<InquiryScreen>
 
   // ── UI 상태
   final _formKey = GlobalKey<FormState>();
-  final _titleController = TextEditingController();
-  final _contentController = TextEditingController();
-  String _selectedType = '선택해주세요';
+  late final _titleController = TextEditingController(text: widget.title);
+  late final _contentController = TextEditingController(text: widget.content);
+  late String _selectedType = widget.title == null ? '선택해주세요' : '기타문의';
   final List<String> _inquiryTypes = const ['회원문의', '결제문의', '기타문의'];
   final List<XFile> _images = [];
   final ImagePicker _picker = ImagePicker();

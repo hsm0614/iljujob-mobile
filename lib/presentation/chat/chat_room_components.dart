@@ -6,6 +6,8 @@
 // - AlbailjuChatAppBarTitle   : 앱바 타이틀 (상태 칩 + 이름 + 공고명)
 // - AriChatBand               : 아리가 먼저 묻는 동안 방 맨 위 띠
 
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:iljujob/presentation/chat/chat_image_screen.dart';
@@ -21,8 +23,10 @@ import '../../utils/chat_stage.dart' show ChatStage;
 class ChatImageBubble extends StatelessWidget {
   final String imageUrl;
   final String heroTag;
+  final String? localPath;
 
   const ChatImageBubble({
+    this.localPath,
     super.key,
     required this.imageUrl,
     required this.heroTag,
@@ -30,6 +34,18 @@ class ChatImageBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (localPath case final p?) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: Image.file(
+          File(p), width: 200, height: 200, cacheWidth: 600, fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => Container(
+            width: 200, height: 200, alignment: Alignment.center, color: AppColors.border,
+            child: const Icon(Icons.broken_image),
+          ),
+        ),
+      );
+    }
     return GestureDetector(
       onTap: () {
         Navigator.push(
@@ -96,6 +112,9 @@ class AlbailjuChatAppBarTitle extends StatelessWidget {
     // 평소엔 이름만, 차단일 때만 한 줄. 대기·취소는 공고 줄·취소 띠가 이미 말한다(12-06 대표 "난잡해" — 같은 말 4번)
     final String? note = status == 'blocked' ? '차단된 채팅' : null;
 
+    // 좁은 폭에서는 칩이 상대 이름을 밀어냈다('답장 5시간째' 320, 12-25) — 이름은 온전히, 상태는 아랫줄에
+    final narrow = MediaQuery.sizeOf(context).width < 360;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisAlignment: MainAxisAlignment.center,
@@ -111,7 +130,7 @@ class AlbailjuChatAppBarTitle extends StatelessWidget {
                 style: AppTextStyles.h3.copyWith(fontSize: AppFontSize.buttonLg),
               ),
             ),
-            if (stage case final st?) ...[
+            if (stage case final st? when !narrow) ...[
               const SizedBox(width: 6),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -134,6 +153,20 @@ class AlbailjuChatAppBarTitle extends StatelessWidget {
             style: AppTextStyles.caption.copyWith(
               color: AppColors.textSecondary,
             ),
+          )
+        else if (stage case final st? when narrow)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(st.label, maxLines: 1, style: AppTextStyles.caption.copyWith(color: st.color, fontWeight: FontWeight.w700)),
+              if (summary != null)
+                Flexible(
+                  child: Text(
+                    ' · $summary', maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: AppTextStyles.caption.copyWith(color: AppColors.textBody),
+                  ),
+                ),
+            ],
           )
         else if (summary != null)
           Text(

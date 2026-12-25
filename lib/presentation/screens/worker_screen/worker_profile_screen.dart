@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../data/services/authenticated_http_client.dart';
 import '../../../config/messages.dart';
 import '../../../config/app_theme.dart';
+import '../../../widget/app_kit.dart';
 import '../../../widget/app_ui.dart';
 
 class WorkerProfileScreen extends StatefulWidget {
@@ -14,7 +15,10 @@ class WorkerProfileScreen extends StatefulWidget {
   /// 채팅방 '프로필 보기'에서는 넘기지 않는다(뒤로 가면 그 채팅이다).
   final VoidCallback? onChat;
 
-  const WorkerProfileScreen({super.key, required this.workerId, this.onChat});
+  /// 알바생이 자기 프로필을 사장님 눈으로 볼 때(12-25). 신고·차단이 없고, 저장된 내용만 보인다.
+  final bool preview;
+
+  const WorkerProfileScreen({super.key, required this.workerId, this.onChat, this.preview = false});
 
   @override
   State<WorkerProfileScreen> createState() => _WorkerProfileScreenState();
@@ -195,14 +199,16 @@ class _WorkerProfileScreenState extends State<WorkerProfileScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       bottomNavigationBar:
-          widget.onChat == null || isLoading || isBlocked
+          widget.preview
+              ? AppBottomBar(child: AppGrayButton(label: '돌아가기', height: 52, onPressed: () => Navigator.pop(context)))
+              : widget.onChat == null || isLoading || isBlocked
               ? null
               : AppBottomBar(child: AppPrimaryButton(label: '채팅하기', onPressed: widget.onChat)),
       backgroundColor: AppColors.bgPage,
       appBar: AppBar(
-        title: const Text('알바생 프로필'),
+        title: Text(widget.preview ? '사장님에게 보이는 모습' : '알바생 프로필'),
         actions: [
-          IconButton(tooltip: '더보기', icon: const Icon(Icons.more_horiz_rounded), onPressed: _showMoreSheet),
+          if (!widget.preview) IconButton(tooltip: '더보기', icon: const Icon(Icons.more_horiz_rounded), onPressed: _showMoreSheet),
         ],
       ),
       body:
@@ -221,7 +227,20 @@ class _WorkerProfileScreenState extends State<WorkerProfileScreen> {
               )
               : ListView(
                 padding: EdgeInsets.only(bottom: 24 + MediaQuery.of(context).padding.bottom),
-                children: [_header(), _resumeSection()],
+                children: [
+                  if (widget.preview)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+                      child: Text(
+                        keepWords(canViewResume
+                            ? '저장한 내용이에요. 급여와 출퇴근 시각은 프로필에 나오지 않아요.'
+                            : '이력서 공개를 꺼 두어 자기소개와 경력이 사장님에게 안 보여요.'),
+                        style: AppTextStyles.body2,
+                      ),
+                    ),
+                  _header(),
+                  _resumeSection(),
+                ],
               ),
     );
   }

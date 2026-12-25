@@ -20,6 +20,7 @@ import '../../../widget/app_ui.dart';
 import 'package:iljujob/data/services/ai_consent.dart';
 import 'package:iljujob/presentation/screens/worker_screen/quick_resume_sheet.dart';
 import '../../../widget/app_motion.dart';
+import 'worker_profile_screen.dart';
 
 // =====================
 // 알바일주 색상 팔레트 (worker_calendar_screen과 통일)
@@ -413,6 +414,12 @@ class _EditWorkerProfileScreenState extends State<EditWorkerProfileScreen> {
     if (res.statusCode < 200 || res.statusCode >= 300) {
       throw Exception('프로필 저장 실패 (${res.statusCode})');
     }
+  }
+
+  Future<void> _openPreview() async {
+    final id = (await SharedPreferences.getInstance()).getInt('userId');
+    if (id == null || !mounted) return;
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => WorkerProfileScreen(workerId: id, preview: true)));
   }
 
   Future<void> _saveProfile() async {
@@ -1870,6 +1877,12 @@ class _EditWorkerProfileScreenState extends State<EditWorkerProfileScreen> {
                   padding: const EdgeInsets.only(bottom: 32),
                   children: [
                     _buildProfileCard(),
+                    Container(
+                      color: AppColors.bgCard,
+                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                      alignment: Alignment.centerLeft,
+                      child: AppTextLink('사장님에게 보이는 모습', onPressed: _openPreview),
+                    ),
                     _buildCompletenessHeader(),
                     const SizedBox(height: 8),
                     _buildIntroCard(),

@@ -10,7 +10,9 @@ import 'contract_sheets.dart';
 /// 서명하기 전까지는 지금 계약·근무 시간이 그대로다 — 서명이 곧 동의.
 class ContractChangeScreen extends StatefulWidget {
   final int id;
-  const ContractChangeScreen({super.key, required this.id});
+  /// 답하기 전에 사장님과 이야기하기 — 대화방을 아는 화면에서 열었을 때만
+  final VoidCallback? onChat;
+  const ContractChangeScreen({super.key, required this.id, this.onChat});
 
   @override
   State<ContractChangeScreen> createState() => _ContractChangeScreenState();
@@ -94,7 +96,7 @@ class _ContractChangeScreenState extends State<ContractChangeScreen> {
                   ),
                 const SizedBox(height: 6),
                 Text(
-                  pending ? '서명하기 전까지는 지금 계약서와 근무 시간 그대로예요.' : _doneText[c['status']] ?? '',
+                  keepWords(pending ? '서명하면 위 내용으로 바뀌어요. 서명하기 전까지는 지금 계약서와 근무 시간 그대로예요.' : _doneText[c['status']] ?? ''),
                   style: AppTextStyles.body2.copyWith(color: AppColors.textSecondary),
                 ),
                 if (html.isNotEmpty)
@@ -109,7 +111,11 @@ class _ContractChangeScreenState extends State<ContractChangeScreen> {
           ? AppBottomBar(
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 AppPrimaryButton(onPressed: _busy ? null : _accept, loading: _busy, label: '본인인증하고 서명'),
-                AppTextLink('안 바꿀래요', gray: true, onPressed: _busy ? null : _reject),
+                Wrap(alignment: WrapAlignment.center, children: [
+                  if (widget.onChat != null)
+                    AppTextLink('채팅으로 조율하기', onPressed: _busy ? null : widget.onChat),
+                  AppTextLink('안 바꿀래요', gray: true, onPressed: _busy ? null : _reject),
+                ]),
               ]),
             )
           : null,

@@ -172,82 +172,52 @@ void main() {
     );
   }
 
-  // 12-08 대표 승인 시안: 탭 셋 + 한 사람 한 줄(빠른 답장·접기·큰 숫자 칸 없앰)
-  Finder rich(String text) => find.text(text, findRichText: true);
+  // 12-25 시안: 한 줄 = 지원 한 건, 보기는 [공고]와 [상태] 두 버튼으로 고른다
+  Finder row(int id) => find.byKey(ValueKey('application-$id'));
 
-  testWidgets('320pt·1.3배: 탭 셋, 오래 기다린 답장이 먼저, 뽑을 사람 한 줄 사실과 [제안]', (t) async {
+  testWidgets('320pt·1.3배: 두 공고에 지원한 사람은 두 줄, 오래 기다린 답장이 먼저', (t) async {
     await run(t, (sends, open, counts) async {
-      expect(counts.last, 4);
-      expect(rich('답장할 사람 2'), findsOneWidget);
-      expect(rich('뽑을 사람 2'), findsOneWidget);
-      expect(rich('제안 보낸 사람 1'), findsOneWidget);
-      expect(find.text('채팅에서 답장하기'), findsNothing);
+      expect(counts.last, 5); // 제안 전 지원 5건(배지와 화면이 같은 수)
+      expect(find.text('새 지원 5건'), findsOneWidget);
+      await t.tap(find.text('답장을 기다리는 지원 2건'));
+      await t.pumpAndSettle();
       expect(find.text('주차 가능해요?'), findsOneWidget);
-      expect(
-        t.getTopLeft(find.textContaining('김주차', findRichText: true)).dy,
-        lessThan(t.getTopLeft(find.textContaining('이질문', findRichText: true)).dy),
-      );
-      await t.tap(rich('뽑을 사람 2'));
+      expect(t.getTopLeft(row(11)).dy, lessThan(t.getTopLeft(row(12)).dy));
+      await t.tap(find.textContaining('나중에 볼게요', findRichText: true).first);
       await t.pumpAndSettle();
-      expect(find.text('저녁 알바 외 1개'), findsOneWidget);
-      // 12-12: 목록 줄엔 사실 알약, 거리·지난 출근 글줄은 줄을 눌러 여는 시트로 옮겨 갔다
-      await t.tap(find.byKey(const ValueKey('applicant-3')));
-      await t.pumpAndSettle();
-      expect(find.text('1.2km · 지난 출근 3/3'), findsOneWidget);
-      await t.tapAt(const Offset(160, 10)); // 시트 닫기
-      await t.pumpAndSettle();
-      expect(find.text('1년'), findsWidgets); // 경력은 사실 알약으로(12-12)
-      final offer = find.descendant(
-        of: find.byKey(const ValueKey('applicant-3')),
-        matching: find.text('제안'),
-      );
-      await t.tap(offer);
-      await t.pumpAndSettle();
-      expect(find.text('채용 제안할 공고 고르기'), findsOneWidget);
-      expect(find.text('오전 알바'), findsWidgets);
-      expect(find.text('저녁 알바'), findsOneWidget);
+      expect(find.text('답장 필요 1건'), findsOneWidget);
+      expect(row(11), findsNothing);
+      await t.scrollUntilVisible(find.text('접어 둔 1건'), 200, scrollable: find.byType(Scrollable).last);
+      expect(sends, isEmpty);
     });
   });
 
-  testWidgets('뽑을 사람 줄을 누르면 시트에서 제안·채팅, 제안 보낸 사람은 시간 칩', (t) async {
+  testWidgets('지원 줄을 누르면 그 공고의 사실과 채용 제안·채팅', (t) async {
     await run(t, (sends, open, counts) async {
-      await t.ensureVisible(rich('제안 보낸 사람 1')); // 320pt·1.3배면 탭 줄이 옆으로 넘친다
+      await t.scrollUntilVisible(row(23), 200, scrollable: find.byType(Scrollable).last);
+      await t.tap(find.descendant(of: row(23), matching: find.textContaining('박지원', findRichText: true)));
       await t.pumpAndSettle();
-      await t.tap(rich('제안 보낸 사람 1'));
-      await t.pumpAndSettle();
-      expect(find.textContaining('정제안', findRichText: true), findsOneWidget);
-      expect(find.textContaining('제안 '), findsWidgets);
-      await t.tap(rich('뽑을 사람 2'));
-      await t.pumpAndSettle();
-      await t.tap(find.textContaining('윤처음', findRichText: true));
-      await t.pumpAndSettle();
-      expect(find.text('첫 근무'), findsOneWidget);
+      expect(find.text('1.2km · 지난 출근 3/3'), findsOneWidget);
+      expect(find.text('저녁 알바'), findsOneWidget);
       expect(find.text('채용 제안하기'), findsOneWidget);
       expect(find.text('채팅 보기'), findsOneWidget);
-      expect(sends, isEmpty);
     });
   });
 
   testWidgets('공고를 고르면 그 공고만 보이고 공고별 도구와 빈 공고를 열 수 있다', (t) async {
     await run(t, (sends, open, counts) async {
-      await t.tap(find.text('모든 공고'));
+      await t.tap(find.text('전체 공고'));
       await t.pumpAndSettle();
-      final all = find.widgetWithText(ListTile, '모든 공고');
-      expect(
-        find.descendant(of: all, matching: find.text('5명')),
-        findsOneWidget,
-      );
+      expect(find.descendant(of: find.widgetWithText(ListTile, '전체 공고'), matching: find.text('지원 6건')), findsOneWidget);
       final job = find.widgetWithText(ListTile, '저녁 알바');
-      expect(
-        find.descendant(of: job, matching: find.text('1명')),
-        findsOneWidget,
-      );
+      expect(find.descendant(of: job, matching: find.text('지원 1건')), findsOneWidget);
       await t.tap(job);
       await t.pumpAndSettle();
-      expect(find.text('김주차'), findsNothing);
-      expect(find.text('박지원'), findsOneWidget);
-      expect(counts.last, 4);
-      await t.tap(find.widgetWithText(TextButton, '저녁 알바'));
+      expect(find.text('새 지원 1건'), findsOneWidget);
+      expect(row(23), findsOneWidget);
+      expect(row(11), findsNothing);
+      expect(counts.last, 5);
+      await t.tap(find.text('저녁 알바').first);
       await t.pumpAndSettle();
       expect(find.text('이 공고 지원자에게 한 번에 메시지'), findsOneWidget);
       expect(find.text('이 공고 조회·지원 숫자'), findsOneWidget);
@@ -257,7 +227,6 @@ void main() {
       await t.tap(emptyJob);
       await t.pumpAndSettle();
       expect(find.text('이 공고엔 아직 지원자가 없어요'), findsOneWidget);
-      expect(find.text('바로 공개로 바꾸기'), findsNothing); // 옛 문구는 없어졌다
       expect(find.text('전에 일한 분께 묻기'), findsOneWidget);
     });
   });

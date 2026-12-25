@@ -5,7 +5,7 @@ import 'package:iljujob/presentation/widgets/albailju_common.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  testWidgets('320pt 지원자 앱바에 모든 공고 선택이 보인다', (t) async {
+  testWidgets('320pt 지원자 앱바에 내 공고로 가는 길이 보인다', (t) async {
     SharedPreferences.setMockInitialValues({});
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = const Size(320, 640);
@@ -16,7 +16,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(AlbailjuAppBar),
-        matching: find.text('모든 공고'),
+        matching: find.textContaining('내 공고', findRichText: true),
       ),
       findsOneWidget,
     );

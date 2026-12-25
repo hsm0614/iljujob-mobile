@@ -10,6 +10,8 @@ import 'dart:io';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
+import 'package:url_launcher/url_launcher.dart';
 import 'package:iljujob/widget/app_motion.dart';
 import 'dart:convert';
 import 'package:iljujob/widget/app_ui.dart';
@@ -35,7 +37,9 @@ import 'package:iljujob/utiles/keyboard_mode.dart';
 import 'chat_room_controller.dart';
 import 'checkin_request_sheet.dart';
 import 'chat_room_components.dart';
+import '../../utils/applicant_contact.dart';
 import '../../utils/apply_cancel.dart';
+import '../screens/client_screen/applicant_management_screen.dart' show JobApplicantGroup;
 import 'chat_room_job_panel.dart';
 import 'schedule_end_sheet.dart';
 import 'message_list.dart';
@@ -88,6 +92,24 @@ class ChatRoomView extends StatefulWidget {
 }
 
 class _ChatRoomViewState extends State<ChatRoomView> {
+  // 쓰던 글 — 방마다, 계정마다. 나갔다 오거나 앱이 닫혀도 남는다(다른 방으로 옮겨 가지 않는다)
+  String? _draftKey;
+  late final AppLifecycleListener _life = AppLifecycleListener(onInactive: _saveDraft);
+
+  Future<void> _restoreDraft(int roomId) async {
+    final p = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    _draftKey = chatDraftKey(p, roomId);
+    final saved = p.getString(_draftKey!) ?? '';
+    if (saved.isNotEmpty && _messageController.text.isEmpty) _messageController.text = saved;
+  }
+
+  void _saveDraft() {
+    final key = _draftKey, text = _messageController.text;
+    if (key == null) return;
+    SharedPreferences.getInstance().then((p) => text.trim().isEmpty ? p.remove(key) : p.setString(key, text));
+  }
+
   double _inputOverlayH = 112; // 첫 그림 전 기본값, 그린 뒤 실제 높이로
   final _scrollController = ScrollController();
   final _messageController = TextEditingController();
@@ -117,6 +139,8 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     final c = _closing;
     final jobId = int.tryParse('${ctrl.jobSource['id'] ?? ctrl.jobSource['job_id'] ?? ''}');
     if (c == null || jobId == null || c['ready'] != true) return null;
+    // 하루 인원이 정해진 여러 날 공고는 사람 수만으로 다 찼는지 알 수 없다
+    if (int.tryParse('${ctrl.jobSource['headcount_per_day'] ?? ''}') != null) return null;
     final headcount = int.tryParse('${ctrl.jobSource['headcount'] ?? ''}') ?? 1;
     final hired = (c['hired'] as List?)?.length ?? 0;
     if (hired < headcount || ((c['recipients'] as List?) ?? const []).isEmpty) return null;
@@ -324,6 +348,8 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     // 컨트롤러에 UI 콜백 주입
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final ctrl = context.read<ChatRoomController>();
+      _life; // 앱이 뒤로 갈 때 초안 저장 시작
+      _restoreDraft(ctrl.chatRoomId);
       _openContractFromPush(ctrl);
 
       ctrl.onShowSnackbar = (msg) {
@@ -366,6 +392,8 @@ class _ChatRoomViewState extends State<ChatRoomView> {
   @override
   void dispose() {
     _piRefresh?.cancel();
+    _saveDraft();
+    _life.dispose();
     KeyboardMode.setAdjustPan();
     _scrollController.dispose();
     _messageController.dispose();
@@ -448,24 +476,154 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     }
   }
 
+  String _peerName(ChatRoomController ctrl) {
+    final n = '${widget.jobInfo[ctrl.isClient ? 'user_name' : 'client_company_name'] ?? ''}'.trim();
+    if (n.isEmpty) return ctrl.isClient ? '지원자' : '사장님';
+    return ctrl.isClient ? '$n님' : n;
+  }
+
+  // ─────────────────────────────────────────────
+  // 전화 — 사장님: 직접 전화(정식 조회)·내 번호 보내기·아리 전화 면접은 서로 다른 일(12-25 시안)
+  //        알바생: 사장님이 채팅에 직접 남긴 번호만
+  // ─────────────────────────────────────────────
+
+  static final _sharedPhone = RegExp(r'사장님 연락처:\s*([0-9][0-9\- ]{7,14}[0-9])');
+
+  Future<void> _showPhoneSheet(ChatRoomController ctrl) async {
+    ScreenAnalyticsService.instance.logEvent('chat_phone_open', params: {'room_id': ctrl.chatRoomId, 'user_type': ctrl.userType});
+    final name = _peerName(ctrl);
+    if (!ctrl.isClient) {
+      String? shared;
+      for (final m in ctrl.messages) {
+        if (m['sender'] == 'client') shared = _sharedPhone.firstMatch('${m['message'] ?? ''}')?.group(1) ?? shared;
+      }
+      if (shared != null) return _showNumber('$name이 공유한 번호예요', formatPhone(shared));
+      final ask = await showAppSheet(
+        context,
+        title: '공유받은 번호가 없어요',
+        message: '사장님이 번호를 보내면 여기서 전화할 수 있어요. 지원한 공고의 사장님은 채용 연락을 위해 내 번호를 볼 수 있어요.',
+        confirmLabel: ctrl.inputEnabled ? '요청 문구 쓰기' : '확인',
+        cancelLabel: ctrl.inputEnabled ? '닫기' : null,
+      );
+      if (ask && mounted && ctrl.inputEnabled) {
+        // 쓰던 글이 있으면 지우지 않고 뒤에 붙인다. 보내는 건 본인이
+        final now = _messageController.text.trim();
+        _fillInput([if (now.isNotEmpty) now, '근무 조건을 여쭤보고 싶은데 잠깐 통화 가능하세요?'].join('\n'));
+      }
+      return;
+    }
+    final canAri = _piAvailable && _pi == null && _beforeProposal(ctrl);
+    final pick = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => AppSheetFrame(
+        title: '전화와 연락처',
+        bodyPadding: const EdgeInsets.only(top: 4, bottom: 20),
+        body: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AppSheetTile(
+              icon: Icons.phone_outlined, title: '$name에게 직접 전화', subtitle: '지원자 번호를 확인한 뒤 내가 걸어요.',
+              onTap: () => Navigator.pop(ctx, 'call'),
+            ),
+            if (ctrl.inputEnabled)
+              AppSheetTile(
+                icon: Icons.contact_phone_outlined, title: '내 번호 보내기', subtitle: '이 채팅에 내 번호를 남겨요.',
+                onTap: () => Navigator.pop(ctx, 'share'),
+              ),
+            if (canAri)
+              AppSheetTile(
+                leading: const Iljui(size: 24), title: '아리 전화 면접', subtitle: '질문과 이용 조건을 먼저 확인해요.',
+                onTap: () => Navigator.pop(ctx, 'ari'),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted) return;
+    switch (pick) {
+      case 'call':
+        await _callApplicant(ctrl, name);
+      case 'share':
+        await _sharePhone(ctrl);
+      case 'ari':
+        await _askPhone(ctrl, widget.jobInfo['user_name']?.toString());
+    }
+  }
+
+  Future<void> _callApplicant(ChatRoomController ctrl, String name) async {
+    final plain = '${widget.jobInfo['user_name'] ?? '지원자'}'.trim();
+    if (!await confirmApplicantPhone(context, plain.isEmpty ? '지원자' : plain) || !mounted) return;
+    try {
+      final jobId = int.tryParse('${ctrl.jobSource['id'] ?? ctrl.jobSource['job_id'] ?? ''}');
+      final me = (await SharedPreferences.getInstance()).getInt('userId');
+      final res = await AuthenticatedHttpClient.get(
+        Uri.parse('$baseUrl/api/applicants/by-client/$me?includeCanceled=1'),
+      ).timeout(const Duration(seconds: 10));
+      if (res.statusCode != 200) throw Exception('지원 내역 조회 실패');
+      final a = [
+        for (final j in ((jsonDecode(res.body)['jobs'] as List?) ?? const []).cast<Map<String, dynamic>>().map(JobApplicantGroup.fromJson))
+          if (j.jobId == jobId) ...j.applicants.where((x) => x.workerId == ctrl.roomWorkerId),
+      ].firstOrNull;
+      if (a == null || a.isCanceled || a.applicationId <= 0) {
+        throw const ApplicantContactException('지원이 취소됐거나 연락처를 볼 수 있는 지원 내역이 없어요.');
+      }
+      final phone = await fetchApplicantPhone(a.applicationId);
+      if (mounted) await _showNumber('$name 전화번호', phone);
+    } on ApplicantContactException catch (e) {
+      if (mounted) await showAppSheet(context, title: '지금은 연락처를 볼 수 없어요', message: e.message);
+    } catch (_) {
+      if (mounted) ctrl.onShowSnackbar?.call('연락처를 불러오지 못했어요. 다시 눌러 주세요.');
+    }
+  }
+
+  Future<void> _showNumber(String title, String phone) async {
+    final call = await showAppChoiceSheet(
+      context,
+      title: title,
+      message: '전화를 걸면 내 번호가 상대에게 보일 수 있어요.',
+      child: Text(phone, style: AppTextStyles.h2),
+      confirmLabel: '전화 앱 열기',
+      cancelLabel: '복사',
+    );
+    if (call == null || !mounted) return;
+    if (call && await launchUrl(Uri(scheme: 'tel', path: phone.replaceAll('-', ''))).catchError((_) => false)) return;
+    await Clipboard.setData(ClipboardData(text: phone));
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(call ? '전화 앱을 열지 못해 번호를 복사했어요.' : '번호를 복사했어요.')));
+    }
+  }
+
   Future<void> _pickAndSendImage(ChatRoomController ctrl) async {
     if (!ctrl.inputEnabled) {
       ctrl.onShowSnackbar?.call('아직 채팅이 열리지 않았어요.');
       return;
     }
-    final picker = ImagePicker();
-    final pickedFile = await picker.pickImage(source: ImageSource.gallery);
+    final XFile? pickedFile;
+    try {
+      pickedFile = await ImagePicker().pickImage(source: ImageSource.gallery);
+    } catch (_) {
+      ctrl.onShowSnackbar?.call('사진을 열지 못했어요. 휴대폰 설정에서 사진 권한을 확인해 주세요.');
+      return;
+    }
     if (pickedFile == null || !mounted) return;
 
     final imageFile = File(pickedFile.path);
+    final name = _peerName(ctrl);
+    final job = '${ctrl.jobSource['title'] ?? ctrl.jobSource['job_title'] ?? ''}'.trim();
     final shouldSend = await showAppSheet(
       context,
-      title: '이미지 전송',
-      child: Image.file(imageFile, height: 250),
+      title: '$name에게 이 사진을 보낼까요?',
+      message: '${job.isEmpty ? '' : '$job\n'}이름표, 번호, 다른 사람의 얼굴이 찍혔는지 확인해 주세요.',
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        child: Image.file(imageFile, height: 220, fit: BoxFit.contain),
+      ),
       cancelLabel: '취소',
-      confirmLabel: '보내기',
+      confirmLabel: '사진 보내기',
     );
-    if (!shouldSend) return;
+    if (!shouldSend || !mounted) return;
     await ctrl.sendImage(imageFile);
   }
 
@@ -489,10 +647,10 @@ class _ChatRoomViewState extends State<ChatRoomView> {
   }
 
   bool _coachHidden = false; // 통화 답 시트에서 [채팅 계속] — 이 화면에서는 답 줄을 다시 띄우지 않는다
-  bool _plusOpen = false; // + 판(사장님)
+  bool _plusOpen = false; // + 판
 
   /// + 판(12-16 시안): 수락 뒤 계약서를 맨 위 한 줄로, 나머지 도구는 짧은 이름 네 칸
-  Widget _plusPanel(ChatRoomController ctrl, String? workerName) {
+  Widget _plusPanel(ChatRoomController ctrl, String? workerName, VoidCallback? onProfile) {
     final pick = coachPick(ctrl.workConfirmations, isClient: true, checkedIn: ctrl.checkedIn);
     final phone = _piAvailable && _pi == null && _beforeProposal(ctrl);
     final hired = ctrl.isConfirmed || ctrl.hasAcceptedWork;
@@ -503,7 +661,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
       f();
     }
     // 320pt·큰 글씨에서 이름이 넘쳤다 — 칸 높이는 글자에 맞추고 이름은 두 줄까지
-    Widget item(String label, IconData icon, VoidCallback onTap, {bool blue = false}) => Expanded(
+    Widget item(String label, IconData icon, VoidCallback onTap) => Expanded(
       child: InkWell(
         borderRadius: BorderRadius.circular(AppRadius.md),
         onTap: onTap,
@@ -512,8 +670,8 @@ class _ChatRoomViewState extends State<ChatRoomView> {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Container(
               width: 52, height: 52,
-              decoration: BoxDecoration(color: blue ? AppColors.primaryLight : AppColors.bgMuted, borderRadius: BorderRadius.circular(18)),
-              child: Icon(icon, color: blue ? AppColors.primary : AppColors.textPrimary),
+              decoration: BoxDecoration(color: AppColors.primaryLight, borderRadius: BorderRadius.circular(18)),
+              child: Icon(icon, color: AppColors.primaryDark),
             ),
             const SizedBox(height: 6),
             Text(label, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis,
@@ -522,13 +680,41 @@ class _ChatRoomViewState extends State<ChatRoomView> {
         ),
       ),
     );
+    Widget row(String title, String sub, IconData icon, VoidCallback onTap) => InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        child: Row(children: [
+          Icon(icon, color: AppColors.textPrimary),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(title, style: AppTextStyles.body1.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.w700)),
+              Text(sub, style: AppTextStyles.body2),
+            ]),
+          ),
+          const Icon(Icons.chevron_right_rounded, color: AppColors.textTertiary),
+        ]),
+      ),
+    );
+    final client = ctrl.isClient;
+    final active = ctrl.status == 'active';
+    final rows = [
+      if (client && active && !ctrl.isCompleted)
+        row(hired ? '다른 날 제안' : '근무 제안', '날짜와 조건을 확인하고 보내요', Icons.event_available_outlined,
+            () => go('propose', () => _showProposeSheet(ctrl, via: 'plus'))),
+      if (client && phone && active)
+        row('아리 전화 면접', '질문과 이용 조건을 먼저 확인해요', Icons.phone_in_talk_outlined,
+            () => go('ari_call', () => _askPhone(ctrl, workerName))),
+    ];
     final tools = [
       item('사진', Icons.image_outlined, () => go('photo', () => _pickAndSendImage(ctrl))),
-      item('내 번호', Icons.phone_outlined, () => go('phone', () => _sharePhone(ctrl))),
-      if (ctrl.status == 'active' && !ctrl.isCompleted)
-        item(hired ? '다른 날 제안' : '근무 제안', Icons.event_available_outlined, () => go('propose', () => _showProposeSheet(ctrl, via: 'plus')), blue: true),
-      if (phone && ctrl.status == 'active')
-        item('아리 전화', Icons.phone_in_talk_outlined, () => go('ari_call', () => _askPhone(ctrl, workerName)), blue: true),
+      item('전화', Icons.phone_outlined, () => go('call', () => _showPhoneSheet(ctrl))),
+      item('공고', Icons.work_outline_rounded, () => go('job', () => _openJobDetail(ctrl))),
+      if (client)
+        item('내 번호', Icons.contact_phone_outlined, () => go('phone', () => _sharePhone(ctrl)))
+      else if (onProfile != null)
+        item('업체 정보', Icons.storefront_outlined, () => go('profile', onProfile)),
     ];
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
@@ -536,7 +722,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (pick.step == 'contract' && pick.target != null) ...[
+          if (client && pick.step == 'contract' && pick.target != null) ...[
             Material(
               color: AppColors.primaryLight,
               borderRadius: BorderRadius.circular(AppRadius.md),
@@ -551,7 +737,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text('계약서 보내기', style: AppTextStyles.body1.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.w700)),
-                        Text('$name 님이 근무를 수락했어요', style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary)),
+                        Text('$name 님이 ${shortDay(pick.target!.workDate)} 근무를 수락했어요', style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary)),
                       ]),
                     ),
                     const Icon(Icons.chevron_right_rounded, color: AppColors.primary),
@@ -561,6 +747,8 @@ class _ChatRoomViewState extends State<ChatRoomView> {
             ),
             const SizedBox(height: 12),
           ],
+          ...rows,
+          if (rows.isNotEmpty) const SizedBox(height: 8),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [...tools, for (var i = tools.length; i < 4; i++) const Spacer()],
@@ -755,6 +943,8 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     const ok = AppColors.badgeSameDay, plain = AppColors.textSecondary;
     final w = ctrl.openWorkConfirmation;
     if (ctrl.isCompleted) return const ChatStage('근무 완료', ok);
+    final group = pinnedWorkGroup(groupWorkConfirmations(ctrl.workConfirmations));
+    if (group != null && isPartlyAccepted(group)) return const ChatStage('일부 확정', plain);
     if (w != null) {
       return switch (w.progressStep) {
         1 => const ChatStage('제안 보냄', plain),
@@ -780,8 +970,8 @@ class _ChatRoomViewState extends State<ChatRoomView> {
   // 전화 면접은 위 띠에만 둔다. 입력창 위는 계약서 > 제안 권유 > 아리 답장 추천 중 하나만.
   //    예전 대화 맨 아래 큰 아리 카드(바로 제안·계약서)는 알바생 마지막 말을 화면 밖으로 밀어냈다
   Widget _composerHelper(ChatRoomController ctrl, String? workerName) {
+    if (_plusOpen) return const SizedBox.shrink();
     if (ctrl.isClient) {
-      if (_plusOpen) return const SizedBox.shrink();
       if (MediaQuery.viewInsetsOf(context).bottom == 0) {
         final line = _contractNudge(ctrl, workerName) ?? _proposeNudge(ctrl, workerName);
         if (line != null) return line;
@@ -918,7 +1108,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     final name = (workerName ?? '').trim().isEmpty ? '알바생' : workerName!.trim();
     void log(String a) => ScreenAnalyticsService.instance.logEvent('chat_contract_nudge', params: {'room_id': ctrl.chatRoomId, 'action': a});
     return _helperRow(
-      '$name 님이 근무를 수락했어요',
+      '$name 님이 ${shortDay(pick.target!.workDate)} 근무를 수락했어요',
       later: ('나중에', () {
         log('dismiss');
         _turnNudgeOff(key);
@@ -978,7 +1168,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
         ),
       if (action != null)
         Material(
-          color: AppColors.primary,
+          color: AppColors.primaryDark,
           borderRadius: BorderRadius.circular(AppRadius.sm),
           child: InkWell(
             onTap: action.$2,
@@ -1101,6 +1291,12 @@ class _ChatRoomViewState extends State<ChatRoomView> {
             ),
             payType: jobSource['pay_type']?.toString(),
             defaultDate: jobSource['start_date']?.toString(),
+            defaultEndDate: jobSource['end_date']?.toString(),
+            workerName: widget.jobInfo['user_name']?.toString(),
+            takenDates: {
+              for (final c in ctrl.workConfirmations)
+                if (c.progressStep >= 1) c.workDate.split('T').first: c.status == 'proposed' ? '답변 대기' : '확정',
+            },
             defaultStartTime: jobSource['start_time']?.toString(),
             defaultEndTime: jobSource['end_time']?.toString(),
             weekdays: jobSource['weekdays']?.toString(),
@@ -1165,6 +1361,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     if (userId == null) return;
 
     _messageController.clear();
+    _saveDraft();
     ctrl.sendMessage(content, userId);
   }
 
@@ -1848,7 +2045,9 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
     // 사장님 공고 줄([근무 제안])은 쓰는 중에도 둔다 — 키보드를 열면 제안 버튼이 사라졌다(12-16 사용성 검사).
     // 근무가 끝난 방은 평가 칸까지 붙어 키보드 위가 좁아지니 한 줄 요약으로
-    final keepJobBar = ctrl.isClient && !ctrl.isCompleted;
+    // 작은 화면은 키보드 위에 대화가 남게 한 줄 요약으로(12-25)
+    final keepJobBar = ctrl.isClient && !ctrl.isCompleted &&
+        MediaQuery.sizeOf(context).height - MediaQuery.viewInsetsOf(context).bottom >= 340;
     final phonePin = _phonePin(ctrl, targetName);
     final showPhonePin = phonePin != null &&
         (!typing || (ctrl.isClient && (_piStatus == 'queued' || _pi?['reason'] == 'owner_cancel')));
@@ -1870,6 +2069,9 @@ class _ChatRoomViewState extends State<ChatRoomView> {
                                     workConfirmations: ctrl.workConfirmations,
                                     onAcceptWorkConfirmation:
                                         (confirm) async {
+                                          final others = ctrl.workConfirmations.any((c) =>
+                                              c.id != confirm.id && c.groupId != null && c.groupId == confirm.groupId && c.status == 'proposed' && !c.isExpiredProposal);
+                                          if (!await confirmAcceptProposal(context, [confirm], othersOpen: others) || !context.mounted) return;
                                           // 사장님이 서명한 근로계약서가 있으면 [수락하기] → 본인인증 → 수락과 함께 알바생 서명
                                           if (confirm.contractStatus == 'client_signed') {
                                             final impUid = await verifyIdentityForSigning(context);
@@ -1885,7 +2087,9 @@ class _ChatRoomViewState extends State<ChatRoomView> {
                                           }
                                           await ctrl.respondToWorkConfirmation(confirm, 'accepted');
                                         },
-                                    onAcceptAllWorkConfirmations: ctrl.acceptAllWorkConfirmations,
+                                    onAcceptAllWorkConfirmations: (open) async {
+                                      if (await confirmAcceptProposal(context, open)) await ctrl.acceptAllWorkConfirmations(open);
+                                    },
                                     checkedIn: ctrl.userType == 'worker' && ctrl.checkedIn,
                                     onRejectWorkConfirmation: (confirm) async {
                                       // [어려워요]는 한 번 확인(감점 없음)
@@ -1907,6 +2111,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
                                               confirm,
                                               status),
                                     onRetryMessage: ctrl.retryMessage,
+                                    onDeleteMessage: ctrl.discardFailed,
                                     // 입력창 실제 높이(빠른 답장·여러 줄 포함) — 112 고정이면 마지막 메시지를 가렸다(교차 검토 #10)
                                     inputOverlayHeight: _inputOverlayH,
                                   );
@@ -1965,6 +2170,13 @@ class _ChatRoomViewState extends State<ChatRoomView> {
             // 문제가 생기는 자리는 채팅방인데 신고·차단은 상대 프로필에만 있었다.
             // 구현을 옮기지는 않고(프로필 화면이 이미 갖고 있다) 진입점만 연다.
             actions: [
+                      // 좁은 폭(320)에서는 상대 이름이 먼저 — 전화는 ＋ 안에도 있다
+                      if ((MediaQuery.sizeOf(context).width >= 360 || !ctrl.inputEnabled) && !ctrl.isLoadingJobInfo && (int.tryParse('${ctrl.jobSource['id'] ?? ctrl.jobSource['job_id'] ?? ''}') ?? 0) > 0)
+                        IconButton(
+                          tooltip: '전화와 연락처',
+                          icon: const Icon(Icons.phone_outlined),
+                          onPressed: () => _showPhoneSheet(ctrl),
+                        ),
                       ChatRoomMoreMenu(
                       isClient: ctrl.isClient,
                       schedule: ctrl.workSchedule,
@@ -2010,7 +2222,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
                       userType: ctrl.userType,
                       status: ctrl.status,
                       jobTitle: jobTitle,
-                      summary: ctrl.isClient ? _workerSummary : null,
+                      summary: ctrl.isClient ? _workerSummary : onProfileTap == null ? null : '업체 정보 보기',
                       stage: _ownerStage(ctrl),
                     ),
                   ),
@@ -2278,13 +2490,22 @@ class _ChatRoomViewState extends State<ChatRoomView> {
                                         onPressed: ctrl.inputEnabled
                                             ? () async {
                                                 _inputFocusNode.unfocus();
-                                                // 12-16 대표 '바텀시트 별로': 사장님은 입력칸 아래 판(카톡처럼), 알바생은 사진 하나라 바로 사진첩
-                                                if (ctrl.userType != 'client') return _pickAndSendImage(ctrl);
+                                                // 12-16 대표 '바텀시트 별로': 입력칸 아래 판(카톡처럼)
                                                 setState(() => _plusOpen = !_plusOpen);
                                               }
                                             : null,
                                       ),
-                                      const SizedBox(width: 4),
+                                      // 좁은 폭(320)에서는 글 쓸 자리가 먼저 — 사진은 ＋ 안에도 있다
+                                      if (MediaQuery.sizeOf(context).width >= 360)
+                                        IconButton(
+                                          tooltip: '사진 보내기',
+                                          constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                                          icon: const Icon(Icons.image_outlined),
+                                          color: ctrl.inputEnabled ? AppColors.textSecondary : AppColors.textDisabled,
+                                          onPressed: ctrl.inputEnabled ? () => _pickAndSendImage(ctrl) : null,
+                                        )
+                                      else
+                                        const SizedBox(width: 4),
                                       Expanded(
                                         child: Container(
                                           decoration: BoxDecoration(
@@ -2317,7 +2538,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
                                               disabledBorder: InputBorder.none,
                                               // 왜 못 보내는지는 공고 줄·취소 띠가 말한다 — 여기서 또 하지 않는다
                                               hintText: ctrl.inputEnabled
-                                                  ? '메시지 보내기'
+                                                  ? '메시지 입력'
                                                   // 사장님 대화 수락 대기 — 예전엔 공고 줄 문장이 말했다(12-16 줄인 공고 줄)
                                                   : ctrl.isClient && ctrl.status == 'pending'
                                                   ? '알바생이 수락하면 보낼 수 있어요'
@@ -2333,7 +2554,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
                                       const SizedBox(width: 4),
                                       Material(
                                         color: ctrl.inputEnabled
-                                            ? AppColors.primary
+                                            ? AppColors.primaryDark
                                             : AppColors.textDisabled,
                                         shape: const CircleBorder(),
                                         child: InkWell(
@@ -2345,16 +2566,17 @@ class _ChatRoomViewState extends State<ChatRoomView> {
                                             width: 44,
                                             height: 44,
                                             child: Icon(
-                                              Icons.send_rounded,
-                                              size: 20,
+                                              Icons.arrow_upward_rounded,
+                                              size: 22,
                                               color: Colors.white,
+                                              semanticLabel: '보내기',
                                             ),
                                           ),
                                         ),
                                       ),
                                     ],
                                   ),
-                                  if (_plusOpen && ctrl.isClient) _plusPanel(ctrl, targetName),
+                                  if (_plusOpen && ctrl.inputEnabled) _plusPanel(ctrl, targetName, onProfileTap),
                               ],
                             ),
                           ),

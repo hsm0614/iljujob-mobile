@@ -229,6 +229,8 @@ class _AriApplicantsScreenState extends State<AriApplicantsScreen> {
         defaultWage: g.pay,
         payType: g.payType,
         defaultDate: g.startDate,
+        defaultEndDate: g.endDate,
+        workerName: c['worker_name']?.toString(),
         defaultStartTime: g.startTime,
         defaultEndTime: g.endTime,
         weekdays: g.weekdays,
