@@ -183,6 +183,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
   bool _askAiConsent = false;
 
   Future<void> _maybeFetchSuggestions(ChatRoomController ctrl) async {
+    if (widget.jobInfo['_ariWorkReview'] == true) return;
     final last = _lastTalk(ctrl);
     if (!ctrl.isClient || last == null || last['sender'] != 'worker' || last['id'] == null) return;
     if (_suggestedFor == last['id']) return;
@@ -870,6 +871,23 @@ class _ChatRoomViewState extends State<ChatRoomView> {
       _loadPi(ctrl);
     } finally {
       _askingPhone = false;
+    }
+  }
+
+  bool _ariProposalChecked = false;
+
+  Future<void> _reviewAriProposal(ChatRoomController ctrl) async {
+    if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+    try {
+      final latest = await ctrl.loadRoomWork();
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      if (latest.isNotEmpty || !_beforeProposal(ctrl) || !ctrl.inputEnabled) {
+        ctrl.onShowSnackbar?.call('제안할 수 있는지 채팅과 기존 근무를 확인해 주세요.');
+        return;
+      }
+      await _showProposeSheet(ctrl, via: 'ari_work_review');
+    } catch (_) {
+      if (mounted) ctrl.onShowSnackbar?.call('최신 근무를 확인하지 못했어요. 채팅에서 다시 확인해 주세요.');
     }
   }
 
@@ -1804,6 +1822,10 @@ class _ChatRoomViewState extends State<ChatRoomView> {
           );
         }
         onProfileTap = () => _openProfile('/worker-profile', wId);
+      }
+      if (widget.jobInfo['_ariPropose'] == true && !_ariProposalChecked && !ctrl.isLoadingJobInfo && !ctrl.isLoading) {
+        _ariProposalChecked = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) => _reviewAriProposal(ctrl));
       }
       final closingJobId = int.tryParse('${ctrl.jobSource['id'] ?? ctrl.jobSource['job_id'] ?? ''}');
       if (!_closingAsked && closingJobId != null && (ctrl.isConfirmed || ctrl.hasAcceptedWork)) {

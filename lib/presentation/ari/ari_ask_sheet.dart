@@ -167,7 +167,7 @@ void ariOpenRoute(BuildContext context, String route, Map<String, dynamic> args,
   } else if (route == 'chat_room') {
     // 그 지원자 채팅방 — 근무 카드의 [계약서 보내기]·서명이 거기 있다(12-24 #2122 첫 서명 전 계약 변경)
     final roomId = int.tryParse('${args['roomId'] ?? args['chatRoomId'] ?? ''}');
-    if (roomId != null) openChatRoomById(roomId);
+    if (roomId != null) openChatRoomById(roomId, workReview: args['workReview'] == true, propose: args['propose'] == true);
   } else if (route == 'labor_consult') {
     nav.push(MaterialPageRoute(builder: (_) => const LaborConsultScreen()));
   }
@@ -214,6 +214,7 @@ class _AriChatScreenState extends State<AriChatScreen> {
   final _scroll = ScrollController();
   final _msgs = <Map<String, dynamic>>[]; // 오래된 것부터
   bool _loading = true, _busy = false, _older = true, _loadingOlder = false;
+  bool _workLookup = false;
   bool _fresh = false; // 다음 말부터 새 대화
   int? _picked; // ☰에서 고른 지난 대화(끝에서부터 몇 번째). null = 지금 대화
   int _turn = 0; // [멈추기]를 누르면 올라가고, 늦게 온 답은 버린다
@@ -226,13 +227,23 @@ class _AriChatScreenState extends State<AriChatScreen> {
   static const _wait = Duration(hours: 6);
 
   List<String> get _starters =>
-      widget.worker ? const ['이번 주말 근처 일자리 찾아 줘', '다음 근무 언제야?', '이번 달 몇 시간 일했어?'] : const ['오늘·내일 출근 확인', '오늘 답장할 지원자 있어?', '주말 알바 공고 같이 쓰자'];
+      widget.worker ? const ['이번 주말 근처 일자리 찾아 줘', '다음 근무 언제야?', '이번 달 몇 시간 일했어?'] : ['오늘·내일 출근 확인', if (_workLookup) '근무 제안할 대화 보기', '오늘 답장할 지원자 있어?', '주말 알바 공고 같이 쓰자'];
 
   /// 입력칸 위 추천 말 — 아리가 챙길 일 먼저, 빈 대화면 자주 하는 말도
   List<String> get _chips {
     final todo = [for (final t in _todos) '${t['ask']}'];
-    final said = {for (final m in _shown) if (m['role'] == 'me') '${m['text']}'}; // 떠 있는 아리로 이미 물은 말은 다시 권하지 않는다
-    return [...todo, if (_shown.isEmpty) ..._starters].where((c) => !_asked.contains(c) && !said.contains(c)).take(5).toList();
+    final shown = _shown;
+    final said = {for (final m in shown) if (m['role'] == 'me') '${m['text']}'};
+    final items = {...todo, if (shown.isEmpty) ..._starters};
+    final chips = items.where((c) => !_asked.contains(c) && !said.contains(c) &&
+        (c != '근무 제안할 대화 보기' || _workLookup)).take(5).toList();
+    if (shown.isNotEmpty && _workLookup && chips.isEmpty) {
+      final cards = (shown.last['cards'] as List?) ?? const [];
+      if (!cards.whereType<Map>().any((c) => c['route'] == 'work_lookup')) {
+        return const ['근무 제안할 대화 보기', '오늘·내일 출근 확인'];
+      }
+    }
+    return chips;
   }
 
   List<Map<String, dynamic>> get _shown {
@@ -261,7 +272,7 @@ class _AriChatScreenState extends State<AriChatScreen> {
 
   Future<void> _load() async {
     try {
-      final m = await AriAskService.chat();
+      final m = await AriAskService.chat(onWorkLookup: (v) => _workLookup = v && !widget.worker);
       if (!mounted) return;
       final last = m.isEmpty ? null : _at(m.last);
       setState(() {
@@ -310,6 +321,7 @@ class _AriChatScreenState extends State<AriChatScreen> {
     if (text.length < 2 || _busy || _typing != null) return;
     // 지난 대화를 보다 말을 걸면 지금 대화로 이어진다
     final fresh = _fresh, turn = ++_turn;
+    final lookup = _workLookup && AriAskService.workQueries.contains(text);
     final mine = <String, dynamic>{'role': 'me', 'text': text, 'source': fresh ? 'new' : 'ask'};
     setState(() {
       _picked = null;
@@ -318,12 +330,12 @@ class _AriChatScreenState extends State<AriChatScreen> {
       _toolsOpen = false;
       _msgs.add(mine);
       _busy = true;
-      _ctrl.clear();
+      if (!lookup || _ctrl.text.trim() == text) _ctrl.clear();
     });
     _focus.unfocus(); // 답이 잘 보이게 자판을 내린다
     _toEnd();
     try {
-      final r = await AriAskService.ask(text, fresh: fresh); // 기억은 서버가 방에서 꺼낸다
+      final r = await AriAskService.ask(text, fresh: fresh, workLookup: lookup);
       if (!mounted || turn != _turn) return;
       final saved =
           ((r['messages'] as List?) ?? const []).whereType<Map>().map((e) => e.cast<String, dynamic>()).toList();
@@ -343,7 +355,7 @@ class _AriChatScreenState extends State<AriChatScreen> {
       });
       if (_typing == null) _goGuide();
     } catch (e) {
-      if (mounted && turn == _turn) setState(() => _msgs.add({'role': 'ari', 'text': '$e', 'local': true}));
+      if (mounted && turn == _turn) setState(() => _msgs.add({'role': 'ari', 'text': lookup ? '최신 근무를 확인하지 못했어요. 잠시 후 다시 확인해 주세요.' : '$e', 'local': true}));
     } finally {
       if (mounted && turn == _turn) {
         setState(() => _busy = false);
@@ -471,7 +483,7 @@ class _AriChatScreenState extends State<AriChatScreen> {
   Widget _answer(Map<String, dynamic> m, {required bool last}) {
     final cards = ((m['cards'] as List?) ?? const []).whereType<Map>().map((e) => e.cast<String, dynamic>()).toList();
     final at = _at(m);
-    final mine = const {null, 'ask', 'new'}.contains(m['source']); // 물어서 한 답. 아니면 아리가 먼저 한 말
+    final mine = const {null, 'ask', 'new', 'review'}.contains(m['source']); // 물어서 한 답. 아니면 아리가 먼저 한 말
     final detail = '${m['detail'] ?? ''}', basis = '${m['basis'] ?? ''}';
     final steps = ((m['steps'] as List?) ?? const []).map((e) => '$e').toList(); // 아리가 이어 한 단계(12-09 에이전트)
     final typing = identical(m, _typing);
@@ -500,6 +512,13 @@ class _AriChatScreenState extends State<AriChatScreen> {
               child: AppTextLink('기억했어요 · ${s.substring('기억함 — '.length)} ›', gray: true, onPressed: _memory),
             ),
           for (final c in cards)
+            if (c['route'] == 'work_lookup') ...[
+              if (_workLookup && AriAskService.workQueries.contains(c['ask']))
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(onPressed: _busy ? null : () => _send(c['ask'] as String), child: Text('${c['button']}')),
+                ),
+            ] else
             Padding(
               padding: const EdgeInsets.only(top: 14),
               child:

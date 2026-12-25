@@ -46,8 +46,14 @@ class AriAskService {
 
   /// {answer, cards: [...], tools, unknown?, limited?, remaining}
   /// [fresh] = [+ 새 대화] 첫 말(12-11) — 서버가 앞 대화를 잊고 답한다
-  static Future<Map<String, dynamic>> ask(String text, {bool fresh = false}) =>
-      _send('POST', '/api/ari/ask', {'text': text, 'history': const [], if (fresh) 'fresh': true});
+  static const workQueries = {
+    '근무 제안할 대화 보기', '근무 제안할 대화 다음', '오늘·내일 출근 확인',
+    '오늘 출근 기록 대조', '내일 출근 미응답자', '출근 확인 다음',
+    '오늘 내일 출근 확인', '오늘 출근 확인', '내일 출근 확인', '출근 미응답자 보여 줘',
+  };
+
+  static Future<Map<String, dynamic>> ask(String text, {bool fresh = false, bool workLookup = false}) =>
+      _send('POST', '/api/ari/ask', {'text': text, 'history': const [], if (fresh) 'fresh': true, if (workLookup) 'work_lookup': true});
 
   /// 아리가 먼저 챙길 일(12-11) — {kind, text(하는 말), ask(누르면 보낼 말)}. 채팅 탭 빨간 숫자·아리 첫마디가 같이 쓴다
   static List<Map<String, dynamic>> todos = const [];
@@ -66,7 +72,7 @@ class AriAskService {
     try {
       if (!await enabled()) return;
       todos =
-          ((await _send('GET', '/api/ari/todos'))['todos'] as List? ?? const [])
+          ((await _send('GET', '/api/ari/todos?work_lookup=1'))['todos'] as List? ?? const [])
               .whereType<Map>()
               .map((e) => e.cast<String, dynamic>())
               .toList();
@@ -84,11 +90,14 @@ class AriAskService {
   }
 
   /// 아리 대화방(12-08) — 오래된 것부터. before(id)를 주면 그보다 앞의 것
-  static Future<List<Map<String, dynamic>>> chat({int? before}) async =>
-      ((await _send('GET', '/api/ari/chat${before == null ? '' : '?before=$before'}'))['messages'] as List? ?? const [])
+  static Future<List<Map<String, dynamic>>> chat({int? before, void Function(bool)? onWorkLookup}) async {
+    final data = await _send('GET', '/api/ari/chat${before == null ? '?work_lookup=1' : '?before=$before'}');
+    onWorkLookup?.call(data['work_lookup'] == true);
+    return (data['messages'] as List? ?? const [])
           .whereType<Map>()
           .map((e) => e.cast<String, dynamic>())
           .toList();
+  }
 
   static Future<void> clearChat() => _send('DELETE', '/api/ari/chat');
 

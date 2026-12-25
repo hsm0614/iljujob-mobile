@@ -727,7 +727,7 @@ Future<void> _handleJobNotification(RemoteMessage message) async {
   );
 }
 
-Future<void> _handleChatNotification(RemoteMessage message) async {
+Future<void> _handleChatNotification(RemoteMessage message, {bool workReview = false, bool propose = false}) async {
   final data = message.data;
   final chatRoomId = int.tryParse(data['chatRoomId'] ?? data['roomId'] ?? '');
 
@@ -746,6 +746,10 @@ Future<void> _handleChatNotification(RemoteMessage message) async {
       final jobInfo = Map<String, dynamic>.from(body['jobInfo'] ?? body);
       // '계약서도 바로'(hire_contract) → 채팅방에서 그 약속의 [계약서 보내기]를 바로 연다 (#576)
       if (data['action'] == 'contract_compose') jobInfo['_openContractFor'] = data['confirmId'];
+      if (workReview) {
+        jobInfo['_ariWorkReview'] = true;
+        jobInfo['_ariPropose'] = propose;
+      }
       navigatorKey.currentState?.pushNamed(
         '/chat-room',
         arguments: {
@@ -832,8 +836,8 @@ void openPendingAiTrial() {
 }
 
 /// 홈 카드 등에서 채팅방 열기 — 푸시 탭과 같은 경로(상세 조회 후 이동).
-Future<void> openChatRoomById(int chatRoomId) =>
-    _handleChatNotification(RemoteMessage(data: {'chatRoomId': '$chatRoomId'}));
+Future<void> openChatRoomById(int chatRoomId, {bool workReview = false, bool propose = false}) =>
+    _handleChatNotification(RemoteMessage(data: {'chatRoomId': '$chatRoomId'}), workReview: workReview, propose: propose);
 
 /// 푸시 오픈 계측.
 /// 서버는 발송만 기록하고 있어서 "어떤 캠페인이 실제로 앱을 열게 했나"를 알 수 없었다.

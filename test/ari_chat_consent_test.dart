@@ -123,6 +123,50 @@ void main() {
     }));
   });
 
+  testWidgets('사장님이 제안 전 대화부터 출근 기록까지 조회만 하고 답을 다시 본다', (t) async {
+    t.view.physicalSize = const Size(375, 812);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    AriAskService.todos = const [];
+    const steps = ['근무 제안할 대화 보기', '오늘·내일 출근 확인', '내일 출근 미응답자', '오늘 출근 기록 대조'];
+    final requests = <Map>[];
+    http.Response ok(Object body) => http.Response.bytes(
+      utf8.encode(jsonEncode(body)), 200, headers: {'content-type': 'application/json; charset=utf-8'},
+    );
+    await http.runWithClient(() async {
+      await t.pumpWidget(MaterialApp(
+        home: Builder(builder: (c) => MediaQuery(
+          data: MediaQuery.of(c).copyWith(disableAnimations: true, textScaler: const TextScaler.linear(1.25)),
+          child: const AriChatScreen(),
+        )),
+      ));
+      await t.pumpAndSettle();
+      for (final step in steps) {
+        final target = find.text(step).last;
+        await t.ensureVisible(target);
+        await t.tap(target);
+        await t.pumpAndSettle();
+        expect(requests.last['text'], step);
+        expect(requests.last['work_lookup'], true);
+        expect(t.takeException(), isNull);
+      }
+      expect(requests.length, steps.length);
+      expect(find.textContaining('출근 기록 1건', findRichText: true), findsOneWidget);
+    }, () => MockClient((r) async {
+      if (r.method == 'GET') return ok({'work_lookup': true, 'messages': []});
+      expect(r.url.path, endsWith('/ari/ask'));
+      requests.add(jsonDecode(r.body) as Map);
+      final i = requests.length;
+      return ok({'messages': [
+        {'id': i * 2 - 1, 'role': 'me', 'text': steps[i - 1], 'source': 'review'},
+        {'id': i * 2, 'role': 'ari', 'source': 'review', 'text': i == steps.length ? '출근 기록 1건' : '확인했어요',
+          'cards': [
+            if (i < steps.length) {'id': 1, 'type': 'open', 'route': 'work_lookup', 'ask': steps[i], 'button': steps[i]},
+          ]},
+      ]});
+    }));
+  });
+
   test('대화 나누기: 새 대화 표시와 6시간 쉼에서 끊는다', () {
     Map<String, dynamic> m(String at, [String source = 'ask']) => {'created_at': at, 'source': source};
     final talks = ariTalks([
