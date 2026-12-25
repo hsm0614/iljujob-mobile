@@ -3,9 +3,11 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:iljujob/config/job_categories.dart';
 import 'package:iljujob/data/models/job.dart';
 import 'package:iljujob/presentation/screens/post_job/post_job_form.dart';
 import 'package:iljujob/presentation/screens/worker_screen/home_main_screen.dart';
@@ -121,12 +123,38 @@ void main() {
   });
   tearDown(() => expect(_paths.where((p) => p.contains('adult') || p.contains('eligibility')), isEmpty));
 
+  for (final (w, sc) in [(320.0, 1.0), (360.0, 1.0), (360.0, 1.3), (390.0, 1.3), (412.0, 1.3)]) {
+    testWidgets('업종 이름은 폭·글씨가 바뀌어도 잘리지 않는다 ${w.toInt()} x$sc', (t) async {
+      await runScreen(t, _form, _server(), () async {
+        for (final c in jobCategories) {
+          final f = find.text(c.name.replaceFirst('·', '·\n'));
+          final p = t.renderObject<RenderParagraph>(find.descendant(of: f, matching: find.byType(RichText)));
+          expect(p.didExceedMaxLines, isFalse, reason: c.name);
+          final tile = t.getRect(find.ancestor(of: f, matching: find.byType(GestureDetector)).first);
+          expect(tile.contains(t.getRect(f).topLeft) && tile.contains(t.getRect(f).bottomRight), isTrue, reason: c.name);
+        }
+        await shot(t, '업종-폭${w.toInt()}-글씨${(sc * 100).round()}');
+      }, width: w, height: 740, scale: sc, prefs: _owner);
+    });
+  }
+
   for (final (w, h, sc) in [(390.0, 844.0, 1.0), (320.0, 568.0, 1.3)]) {
     final n = w.toInt();
 
     testWidgets('처음 쓰는 사장님: 사진으로 채우기와 업종이 첫 화면에 $n', (t) async {
       await runScreen(t, _form, _server(), () async {
-        expect(find.text('전단·공고문이 있나요?').hitTestable(), findsOneWidget);
+        final flyer = find.text(n == 320 ? '사진으로 채우기' : '전단·공고문이 있나요?');
+        expect(flyer.hitTestable(), findsOneWidget);
+        // 업종 열 개가 내리지 않아도 다 보이고(아래 고정 버튼에 안 가림), 이름이 줄 수 제한에 잘리지 않는다
+        final bar = t.getTopLeft(find.text('업종을 골라 주세요')).dy;
+        for (final c in jobCategories) {
+          final f = find.text(c.name.replaceFirst('·', '·\n'));
+          expect(f.hitTestable(), findsOneWidget, reason: c.name);
+          expect(t.getBottomLeft(f).dy, lessThan(bar), reason: c.name);
+          final p = t.renderObject<RenderParagraph>(find.descendant(of: f, matching: find.byType(RichText)));
+          expect(p.didExceedMaxLines, isFalse, reason: c.name);
+          expect(t.getSize(find.ancestor(of: f, matching: find.byType(GestureDetector)).first).height, greaterThanOrEqualTo(48));
+        }
         expect(find.text('지난 공고로 시작'), findsNothing);
         await shot(t, '01-새-공고-첫-화면_$n');
         await _tap(t, find.text('이벤트·\n행사'));
@@ -168,6 +196,15 @@ void main() {
         await t.pump(const Duration(seconds: 1));
         expect(find.text('지원자 응대').hitTestable(), findsOneWidget);
         await shot(t, '07-아리-질문-바로가기_$n');
+        // 늘 켜진 '근무 날짜'는 누를 수 없어도 흐리지 않고, 나머지는 눌러 고른다
+        RawChip chip(String s) => t.widget(find.ancestor(of: find.text(s), matching: find.byType(RawChip)).first);
+        expect((chip('근무 날짜 가능').isEnabled, chip('근무 날짜 가능').selected, chip('근무 날짜 가능').onSelected), (true, true, null));
+        await _tap(t, find.text('비슷한 경험'));
+        expect(chip('비슷한 경험').selected, isTrue);
+        await t.pump(const Duration(seconds: 1));
+        await shot(t, '07-1-아리-질문-고름_$n');
+        await _tap(t, find.text('비슷한 경험'));
+        expect(chip('비슷한 경험').selected, isFalse);
         await _tap(t, _aiSwitch());
         expect(find.text('꺼짐'), findsOneWidget);
         await shot(t, '07-2-아리-질문-끔_$n');

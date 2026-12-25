@@ -2144,7 +2144,7 @@ class _PostJobFormState extends State<PostJobForm>
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(_qHeads[_q], style: _headStyle),
-                    if (_qSubs[_q].isNotEmpty) ...[
+                    if (_qSubs[_q].isNotEmpty && !(_q == 0 && _tightTiles)) ...[ // 좁으면 업종이 먼저
                       const SizedBox(height: 8),
                       _subText(_qSubs[_q].replaceFirst('{min}', wonText(minWagePerHour))),
                     ],
@@ -2476,18 +2476,21 @@ class _PostJobFormState extends State<PostJobForm>
           borderRadius: BorderRadius.circular(AppRadius.lg),
           onTap: _photoDrafting ? null : _fillFromPhoto,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+            padding: EdgeInsets.fromLTRB(16, _tightTiles ? 10 : 14, 14, _tightTiles ? 10 : 14),
             child: Row(
               children: [
                 const Iljui(size: 36, mood: IljuiMood.happy),
                 const SizedBox(width: 12),
-                const Expanded(
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('전단·공고문이 있나요?', style: AppTextStyles.h3),
-                      SizedBox(height: 3),
-                      Text('사진으로 공고를 채워 드려요', style: AppTextStyles.body2),
+                      // 좁으면 한 줄로 — 두 줄 카드가 업종을 화면 밖으로 밀어냈다
+                      Text(_tightTiles ? '사진으로 채우기' : '전단·공고문이 있나요?', style: AppTextStyles.h3),
+                      if (!_tightTiles) ...const [
+                        SizedBox(height: 3),
+                        Text('사진으로 공고를 채워 드려요', style: AppTextStyles.body2),
+                      ],
                     ],
                   ),
                 ),
@@ -2651,9 +2654,14 @@ class _PostJobFormState extends State<PostJobForm>
     return keep;
   }
 
+  /// 넷씩 놓으면 네 글자('전자생산')가 안 들어가는 폭·글씨 — 셋씩, 그림 없이 이름만(12-26 #2275)
+  bool get _tightTiles =>
+      MediaQuery.textScalerOf(context).scale(AppFontSize.meta) * 4.2 > (MediaQuery.sizeOf(context).width - 40 - 24) / 4 - 11;
+
   // 업종 (12-08 시안 1단계) — 네모 칸 넷씩, 앱 아이콘 + 이름
   Widget _buildQ1() {
     final picked = _major;
+    final tight = _tightTiles;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -2661,15 +2669,19 @@ class _PostJobFormState extends State<PostJobForm>
         if (picked.isEmpty) ...[
           ..._recentStart(),
           _flyerCard(),
-          const SizedBox(height: 20),
+          SizedBox(height: tight ? 12 : 20),
         ],
-        GridView.count(
-          crossAxisCount: 4,
+        GridView(
+          padding: EdgeInsets.zero,
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 8,
-          crossAxisSpacing: 8,
-          childAspectRatio: 0.86,
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: tight ? 3 : 4,
+            mainAxisSpacing: tight ? 6 : 8,
+            crossAxisSpacing: 8,
+            childAspectRatio: 0.86,
+            mainAxisExtent: tight ? 48 : null,
+          ),
           children: [
             for (final cat in jobCategories)
               _catTile(cat, picked == cat.name),
@@ -2723,8 +2735,10 @@ class _PostJobFormState extends State<PostJobForm>
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(cat.icon, size: 24, color: on ? AppColors.primaryDark : AppColors.textSecondary),
-            const SizedBox(height: 4),
+            if (!_tightTiles) ...[
+              Icon(cat.icon, size: 24, color: on ? AppColors.primaryDark : AppColors.textSecondary),
+              const SizedBox(height: 4),
+            ],
             Text(
               // 네모 폭에 맞게 '·'에서 줄을 바꾼다
               cat.name.replaceFirst('·', '·\n'),
@@ -5326,7 +5340,8 @@ class _AiReplyCardState extends State<_AiReplyCard> {
     final filled = widget.missing.isEmpty;
     final ready = filled && usable;
     final on = ready && _on;
-    Widget pill(String label, bool sel, VoidCallback? onTap) => ChoiceChip(
+    Widget pill(String label, bool sel, VoidCallback? onTap) => RawChip(
+      // ChoiceChip은 못 누르면 글자를 38%로 흐린다(파랑 위 1.9:1) — 늘 켜진 '근무 날짜'도 또렷하게(12-26 #2275)
       label: Text(label),
       selected: sel,
       showCheckmark: false,
@@ -5337,7 +5352,6 @@ class _AiReplyCardState extends State<_AiReplyCard> {
         color: sel ? Colors.white : AppColors.textPrimary,
       ),
       selectedColor: AppColors.primaryDark,
-      disabledColor: AppColors.primaryDark, // '근무 날짜'는 늘 켜짐
       backgroundColor: AppColors.bgCard,
       side: BorderSide(color: sel ? AppColors.primaryDark : AppColors.border),
       shape: const StadiumBorder(),
