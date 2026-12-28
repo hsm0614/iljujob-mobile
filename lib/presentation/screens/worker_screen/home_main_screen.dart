@@ -2462,7 +2462,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
     return raw == null || raw.startsWith('http') ? raw : '$baseUrl$raw';
   }
 
-  Widget _buildJobCard(Job job, {bool last = false}) {
+  Widget _buildJobCard(Job job, {bool far = false, bool last = false}) {
     final formattedPay = formatJobPay(job.pay, job.payType);
     final isNegotiablePay = isNegotiablePayType(job.payType);
     final jobIdInt = int.tryParse(job.id.toString());
@@ -2544,12 +2544,9 @@ class _HomeMainScreenState extends State<HomeMainScreen>
       badges: opBadges,
       category: job.category,
       feed: true,
-      // 가입 때 고른 일이라 추천순에서 조금 앞에 온 이유
-      reason: leaf.isNotEmpty && matchesDesiredWork(job.category, _desiredWorks) ? '희망 업종 · $leaf' : null,
-      // 업종 칩은 뺐다 — 사진 자리 아이콘과 제목이 이미 말해 준다
-      tags: capCardChips(badgeCount: opBadges.length, tags: [
-        if (job.status == 'active' && job.applicantCount == 0 && job.viewCount < 30) '첫 지원 가능',
-      ]),
+      // 가입 때 고른 일이라 추천순에서 조금 앞에 온 이유. 가점이 없는 급여순·거리순·먼 공고에는 안 적는다
+      reason: sortType == '추천순' && !far && leaf.isNotEmpty && matchesDesiredWork(job.category, _desiredWorks) ? '희망 업종 · $leaf' : null,
+      // 업종·'첫 지원 가능' 칩은 뺐다 — 업종은 그림과 제목이 말해 주고, '첫 지원 가능'은 거의 모든 줄에 붙었다(12-28)
       imageUrl: _imageOf(job),
       isBookmarked: bookmarkedJobIds.contains(job.id.toString()),
       isApplied: isApplied,
@@ -3269,7 +3266,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
             onTrailing: _nationwideCount > 0 ? null : () => _setScope('nationwide')),
         for (var i = 0; i < _fartherJobs.length; i++) ...[
           if (withBanner && i == at) banner(),
-          _buildJobCard(_fartherJobs[i], last: i == _fartherJobs.length - 1 || (withBanner && i == at - 1)),
+          _buildJobCard(_fartherJobs[i], far: true, last: i == _fartherJobs.length - 1 || (withBanner && i == at - 1)),
         ],
         if (withBanner && at == _fartherJobs.length) banner(),
         if (_nationwideCount > 0)

@@ -30,6 +30,36 @@ final _applied = [
 void main() {
   setUpAll(loadAppFonts);
 
+  testWidgets('작은 폰 큰 글씨: 두 번째 급여까지 보이고, 희망 업종 이유는 추천순에만', (t) async {
+    await runScreen(t, () => const HomeMainScreen(), (r) {
+      if (r.url.path.endsWith('/job/jobs')) {
+        return [
+          _job(1, '베이커리 포장과 진열', from: 5, more: {'category': '카페', 'lat': 37.52, 'lng': 127.1}),
+          _job(2, '잠실 팝업 안내', from: 5, more: {'is_same_day_pay': 1, 'pay': '16000', 'lat': 37.525, 'lng': 127.1}),
+          _job(3, '코엑스 전시 안내', from: 5, more: {'lat': 37.53, 'lng': 127.1}),
+        ];
+      }
+      if (r.url.path.endsWith('/worker/profile')) return {'desired_work': '카페·바리스타'};
+      if (r.url.path.endsWith('/me')) return {'success': true, 'assignments': []};
+      return null;
+    }, () async {
+      expect(find.text('희망 업종 · 카페'), findsOneWidget);
+      expect(find.text('첫 지원 가능'), findsNothing);
+      // 앱에서는 아래 61이 하단 탭 자리
+      expect(t.getBottomLeft(find.textContaining('16,000', findRichText: true)).dy, lessThan(640 - 61));
+      await shot(t, '찾기-두-건_320');
+      await t.tap(find.text('추천순'));
+      await settle(t);
+      await t.tap(find.textContaining('급여 높은 순', findRichText: true));
+      await settle(t);
+      expect(find.text(keepWords('베이커리 포장과 진열'), skipOffstage: false), findsOneWidget);
+      expect(find.text('희망 업종 · 카페', skipOffstage: false), findsNothing);
+    }, width: 320, height: 640, scale: 1.3, prefs: {
+      'userId': 8, 'userType': 'worker', 'accessToken': 'mock', 'gender_hint_dismissed': true,
+      'work_location': '{"lat":37.51,"lng":127.1,"label":"잠실동"}',
+    });
+  });
+
   for (final (w, h, scale) in [(390.0, 844.0, 1.0), (320.0, 568.0, 1.3)]) {
     final n = w.toInt();
 
