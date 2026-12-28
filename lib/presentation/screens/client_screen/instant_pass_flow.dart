@@ -19,6 +19,9 @@ import 'package:iljujob/presentation/screens/plan_hub_screen.dart';
 import 'package:iljujob/widget/app_ui.dart';
 
 /// 이용권 환급 문구는 앱 어디서나 이 한 줄.
+/// 바로 공개 고정이 닿는 범위(서버 lib/pinScope와 같은 뜻) — 돈·이용권을 쓰기 직전 화면이 같이 쓴다
+const kPinScopeLine = '알바생이 고른 거리·조건에 맞으면 20km 안에서 최대 3일 위쪽 노출 · 한 업체는 가까운 5개까지';
+
 const kPassRefundLine = '공고가 끝날 때까지 지원·채팅이 한 번도 없으면 이용권으로 돌려 드려요';
 
 enum InstantAction { publishNow, raise }
@@ -199,7 +202,7 @@ Future<String?> _confirm(
     context,
     title: '맨 위로 올릴까요?',
     message:
-        '「${job.title}」\n20km 안 알바생 목록 맨 위에 최대 3일 · 근무일까지 최대 7일 노출돼요.${unlimited ? '' : '\n$kPassRefundLine'}',
+        '「${job.title}」\n$kPinScopeLine\n근무일까지 최대 7일 노출돼요.${unlimited ? '' : '\n$kPassRefundLine'}',
     child: Text(
       unlimited ? '구독 혜택으로 올려요' : '바로 공개 이용권 1장(8,900원)을 써요',
       style: AppTextStyles.body2.copyWith(color: AppColors.textTertiary),
@@ -465,7 +468,7 @@ Future<String?> _confirmPublishNow(BuildContext context, Job job) async {
   final ok = await showAppSheet(
     context,
     title: '지금 공개할까요?',
-    message: '「${job.title}」\n12시간 기다리지 않고 지금 바로 공개해요.',
+    message: '「${job.title}」\n12시간 기다리지 않고 지금 바로 공개해요.\n$kPinScopeLine',
     cancelLabel: '취소',
     confirmLabel: '지금 공개',
     child:

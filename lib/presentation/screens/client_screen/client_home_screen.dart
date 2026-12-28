@@ -496,9 +496,9 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
                 decoration: BoxDecoration(color: AppColors.bgMuted, borderRadius: BorderRadius.circular(AppRadius.md)),
                 child: Column(children: [
                   for (var i = 1; i < rank && i <= 3; i++) ladder('$i', '다른 공고'),
-                  if (rank > 4) ladder('…', '4~${rank - 1}번째'),
+                  if (rank > 4) ladder('…', rank == 5 ? '4번째' : '4~${rank - 1}번째'),
                   ladder('$rank', '내 공고 · ${job.title}', me: true),
-                  if (rank < total) ladder('…', '${rank + 1}~$total번째'),
+                  if (rank < total) ladder('…', rank + 1 == total ? '$total번째' : '${rank + 1}~$total번째'),
                 ]),
               ),
               const SizedBox(height: 16),
@@ -516,13 +516,13 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
                 check('최대 3일 동안 목록 맨 위에 고정돼요'),
                 check('근처 활동 알바생 10명에게 직접 메시지를 보내요'),
                 check('아무도 답하지 않으면 이용권을 돌려드려요'),
-                const Text('바로 공개 공고는 20km 안 알바생 목록 맨 위에 최대 3일 고정돼요.', style: AppTextStyles.caption),
+                Text(keepWords('바로 공개 공고는 $kPinScopeLine'), style: AppTextStyles.caption),
               ],
             ],
         ),
         bottom: zeroRx != ZeroRx.none
             ? AppSheetFrame.actions(
-              cancelLabel: '괜찮아요',
+              cancelLabel: '닫기',
               onCancel: () => Navigator.pop(ctx, false),
               confirmLabel: zeroRx == ZeroRx.raise ? '맨 위로 올리기' : '시간·급여 고치기',
               onConfirm: () {
@@ -532,7 +532,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
             )
             : canRaise
             ? AppSheetFrame.actions(
-              cancelLabel: '괜찮아요',
+              cancelLabel: '닫기',
               onCancel: () => Navigator.pop(ctx, false),
               confirmLabel: '긴급 호출로 올리기',
               onConfirm: () => Navigator.pop(ctx, true),

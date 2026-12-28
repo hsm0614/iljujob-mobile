@@ -140,6 +140,23 @@ void main() {
     }, prefs: _draft(q: 2), width: 320, height: 640, scale: 1.3);
   });
 
+  for (final passes in [0, 1]) {
+    testWidgets('바로 공개를 고르면 결제·이용권 버튼과 고정 범위가 한 화면에 보인다(작은 화면, 이용권 $passes장)', (t) async {
+      await runScreen(t, _form, _server(passes: passes), () async {
+        await _toPublish(t);
+        final scope = find.textContaining(keepWords('한 업체는 가까운 5개까지'));
+        if (passes == 0) {
+          expect(scope, findsNothing); // 무료를 고른 동안은 없다
+          await t.tap(find.text('지금 바로 공개').first);
+          await settle(t);
+        }
+        await shot(t, 'pin-공개방법-이용권$passes-320');
+        expect(scope.hitTestable(), findsOneWidget);
+        expect(find.textContaining(passes == 0 ? '결제하고 바로 공개' : '이용권 1장으로 바로 공개').hitTestable(), findsOneWidget);
+      }, prefs: _draft(), width: 320, height: 640, scale: 1.3);
+    });
+  }
+
   for (final (w, sc) in [(320.0, 1.0), (360.0, 1.0), (360.0, 1.3), (390.0, 1.3), (412.0, 1.3)]) {
     testWidgets('업종 이름은 폭·글씨가 바뀌어도 잘리지 않는다 ${w.toInt()} x$sc', (t) async {
       await runScreen(t, _form, _server(), () async {

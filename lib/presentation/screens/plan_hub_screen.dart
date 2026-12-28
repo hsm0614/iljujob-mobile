@@ -19,7 +19,7 @@ import '../../widget/app_motion.dart';
 import '../../widget/app_toss.dart';
 import '../../widget/app_ui.dart';
 import '../widgets/albailju_common.dart';
-import 'client_screen/instant_pass_flow.dart' show kPassRefundLine;
+import 'client_screen/instant_pass_flow.dart' show kPassRefundLine, kPinScopeLine;
 import 'plan_checkout.dart';
 
 class PlanHubScreen extends StatefulWidget {
@@ -559,6 +559,11 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
             : '$price · 30일 이용 · 자동으로 다시 결제되지 않아요';
     return AppBottomBar(
       child: Column(mainAxisSize: MainAxisSize.min, children: [
+        if (!p.isSubscription)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Text(keepWords(kPinScopeLine), style: AppTextStyles.caption, textAlign: TextAlign.center),
+          ),
         Text(note, style: AppTextStyles.body2, textAlign: TextAlign.center),
         // 애플 3.1.2(c): 자동 갱신 구독은 앱 안에 이용약관(EULA)·개인정보처리방침 링크가 있어야 한다(12-16 반려)
         if (p.isSubscription)

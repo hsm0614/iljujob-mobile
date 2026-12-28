@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import 'package:iljujob/presentation/screens/client_screen/instant_pass_flow.dart' show kPassRefundLine, runInstantPass;
+import 'package:iljujob/presentation/screens/client_screen/instant_pass_flow.dart' show kPassRefundLine, kPinScopeLine, runInstantPass;
 import 'package:flutter/services.dart';
 import 'package:iljujob/widget/app_ui.dart';
 import 'package:iljujob/widget/app_kit.dart';
@@ -5121,6 +5121,12 @@ class _PublishSheetState extends State<_PublishSheet> {
                         Text(p.$2, style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700)),
                       ]),
                     ),
+                  ),
+                // 카드 설명은 작은 화면에서 접힌 자리에 가린다 — 결제·이용권 쓰기 버튼 바로 위에 둔다
+                if (_picked != null && _choice == 'instant' && !_passCountFailed && !blockedByTiming)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Text(keepWords(kPinScopeLine), textAlign: TextAlign.center, style: AppTextStyles.caption),
                   ),
                 if (cta.note != null)
                   Padding(

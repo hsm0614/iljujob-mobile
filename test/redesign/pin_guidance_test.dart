@@ -1,10 +1,12 @@
 // 상단 고정: 알바생 목록 순서(정렬·검색·조건·기간 종료)와 사장님 안내(20km·어림한 순위). 공고·업체는 모두 가상 예시다.
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iljujob/data/models/job.dart';
 import 'package:iljujob/data/services/ai_api.dart';
 import 'package:iljujob/presentation/screens/client_screen/client_home_screen.dart';
 import 'package:iljujob/presentation/screens/client_screen/instant_pass_flow.dart';
+import 'package:iljujob/presentation/screens/plan_hub_screen.dart';
 import 'package:iljujob/presentation/screens/worker_screen/home_main_screen.dart';
 import 'package:iljujob/widget/job_list_tile.dart';
 
@@ -105,7 +107,7 @@ void main() {
     });
   });
 
-  for (final (rank, about) in [(5, '약 5번째'), (1, '맨 위쪽')]) {
+  for (final (rank, about) in [(5, '약 5번째'), (6, '약 6번째'), (19, '약 19번째'), (1, '맨 위쪽')]) {
     testWidgets('사장님 노출 안내(작은 화면): $about · 고정은 20km', (t) async {
       await runScreen(
         t, () => ClientHomeScreen(api: AiApi(''), onOpenApplicants: () {}, onOpenWork: () {}),
@@ -125,7 +127,17 @@ void main() {
           expect(_says('내 공고는 $about에 보여요'), findsOneWidget);
           expect(_says('어림한 순위'), findsOneWidget);
           expect(_says('30km 안 활동 알바생'), findsOneWidget);
-          expect(_says('20km 안 알바생 목록 맨 위에 최대 3일'), findsOneWidget);
+          expect(_says(kPinScopeLine), findsOneWidget);
+          // 한 칸짜리 구간은 '4~4번째'가 아니라 '4번째'
+          expect(_says('4~4번째'), findsNothing);
+          expect(_says('20~20번째'), findsNothing);
+          if (rank == 5) expect(find.text('4번째'), findsOneWidget);
+          if (rank == 6) expect(find.text('4~5번째'), findsOneWidget);
+          if (rank == 19) expect(find.text('20번째'), findsOneWidget);
+          // 닫기 글자가 버튼 안에 다 들어간다
+          final close = find.text('닫기');
+          expect(t.renderObject<RenderParagraph>(find.descendant(of: close, matching: find.byType(RichText))).didExceedMaxLines, isFalse);
+          expect(t.getSize(close).width, lessThan(t.getSize(find.ancestor(of: close, matching: find.byType(OutlinedButton))).width - 24));
           await shot(t, 'pin-순위-$rank-320');
         },
         width: 320, height: 640, scale: 1.3,
@@ -133,25 +145,41 @@ void main() {
     });
   }
 
-  testWidgets('맨 위로 올리기 확인 창: 20km로 안내하고, 취소하면 이용권을 쓰지 않는다', (t) async {
-    var applied = 0;
-    final live = Job.fromJson({
-      ..._post(77, '시험 공고', 0, 12000, 30), 'location_city': '서울', 'start_date': dayAfter(3), 'end_date': dayAfter(3),
-      'expires_at': _iso(const Duration(days: 3)),
+  for (final reserved in [false, true]) {
+    testWidgets('이용권 쓰기 전 확인 창(${reserved ? '지금 공개' : '맨 위로 올리기'}): 고정 범위를 알리고, 취소하면 쓰지 않는다', (t) async {
+      var applied = 0;
+      final job = Job.fromJson({
+        ..._post(77, '시험 공고', 0, 12000, 30), 'location_city': '서울', 'start_date': dayAfter(3), 'end_date': dayAfter(3),
+        'expires_at': _iso(const Duration(days: 3)), 'is_paid': 0, if (reserved) 'publish_at': _iso(const Duration(hours: 5)),
+      });
+      late BuildContext ctx;
+      await runScreen(
+        t, () => Scaffold(body: Builder(builder: (c) { ctx = c; return const SizedBox(); })),
+        (r) => r.url.path.contains('/subscription/') ? {'active': false} : null,
+        () async {
+          final done = runInstantPass(ctx, job, source: 'test', rank: 5, deps: InstantPassDeps(
+            fetchJob: (_) async => job, fetchRank: (_) async => 5, isUnlimited: () async => false,
+            apply: (_, __, ___, ____) async { applied++; return 200; },
+          ));
+          await settle(t);
+          expect(_says(kPinScopeLine).hitTestable(), findsOneWidget);
+          await shot(t, 'pin-확인-${reserved ? '지금공개' : '올리기'}-320');
+          await _tap(t, find.text('취소'));
+          expect((await done, applied), (false, 0));
+        },
+        width: 320, height: 640, scale: 1.3,
+      );
     });
-    late BuildContext ctx;
+  }
+
+  testWidgets('이용권 사기 화면(작은 화면)에도 결제 전에 고정 범위가 보인다', (t) async {
     await runScreen(
-      t, () => Scaffold(body: Builder(builder: (c) { ctx = c; return const SizedBox(); })), (_) => null,
+      t, () => const PlanHubScreen(passOnly: true, initialPick: 'pass'),
+      (r) => r.url.path.endsWith('/billing/summary') ? {'ok': true, 'free': {'used': 0, 'limit': 3}} : {'active': false},
       () async {
-        final done = runInstantPass(ctx, live, source: 'test', rank: 5, deps: InstantPassDeps(
-          fetchJob: (_) async => live, fetchRank: (_) async => 5, isUnlimited: () async => false,
-          apply: (_, __, ___, ____) async { applied++; return 200; },
-        ));
-        await settle(t);
-        expect(_says('20km 안 알바생 목록 맨 위에 최대 3일'), findsOneWidget);
-        await shot(t, 'pin-올리기확인-320');
-        await _tap(t, find.text('취소'));
-        expect((await done, applied), (false, 0));
+        expect(_says(kPinScopeLine).hitTestable(), findsOneWidget);
+        expect(find.textContaining('결제하기').hitTestable(), findsOneWidget);
+        await shot(t, 'pin-이용권사기-320');
       },
       width: 320, height: 640, scale: 1.3,
     );
