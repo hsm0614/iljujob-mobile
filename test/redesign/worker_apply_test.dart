@@ -5,6 +5,7 @@ import 'package:iljujob/data/models/job.dart';
 import 'package:iljujob/presentation/screens/worker_screen/home_main_screen.dart';
 import 'package:iljujob/presentation/screens/worker_screen/job_detail_screen.dart';
 import 'package:iljujob/presentation/screens/worker_screen/my_applied_jobs_screen.dart';
+import 'package:iljujob/utils/home_job_search.dart';
 import 'package:iljujob/widget/app_ui.dart';
 
 import 'support.dart';
@@ -42,9 +43,11 @@ void main() {
         await shot(t, '찾기-목록_$n');
         await t.tap(find.text('근무일'));
         await settle(t);
-        expect(find.textContaining('공고 2개'), findsOneWidget); // 이틀 공고의 첫날 + 하루 공고
+        final day = find.text(DayFilter.date(DateTime.parse(dayAfter(5))).label);
+        expect(find.descendant(of: find.ancestor(of: day, matching: find.byType(AppSheetTile)), matching: find.text('2개')),
+            findsOneWidget); // 이틀 공고의 첫날 + 하루 공고
         await shot(t, '찾기-근무일_$n');
-        await t.tap(find.textContaining('공고 2개'));
+        await t.tap(day);
         await settle(t);
         expect(find.text(keepWords('코엑스 전시 안내')), findsNothing);
         await shot(t, '찾기-근무일-고름_$n');

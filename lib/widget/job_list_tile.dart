@@ -35,6 +35,12 @@ class JobListTile extends StatelessWidget {
   final bool isPremium;
   final VoidCallback onTap;
 
+  /// 알바생 홈 목록 모양(12-28 시안): '업체명 · 거리' 한 줄, 급여 유형을 금액 앞에, 사진 없으면 업종 그림
+  final bool feed;
+
+  /// 이 공고가 앞에 온 이유('희망 업종 · 카페'). 급여 아래 한 줄
+  final String? reason;
+
   /// null이면 '관심' 버튼을 숨긴다 (최근 본 공고 등)
   final VoidCallback? onBookmark;
 
@@ -65,6 +71,8 @@ class JobListTile extends StatelessWidget {
     this.isBookmarked = false,
     this.isApplied = false,
     this.isPremium = false,
+    this.feed = false,
+    this.reason,
   });
 
   @override
@@ -76,6 +84,8 @@ class JobListTile extends StatelessWidget {
       if (distance != null) distance!,
       if (isApplied) '지원 완료',
     ].join(' · ');
+    // 긴 업체명만 줄이고 거리는 늘 읽히게. 프리미엄·동네·지원 완료까지 있으면 두 줄 그대로
+    final oneLineHead = feed && company.isNotEmpty && head.isNotEmpty && head == distance;
 
     return Material(
       color: AppColors.bgCard,
@@ -109,14 +119,28 @@ class JobListTile extends StatelessWidget {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  if (company.isNotEmpty)
+                                  if (oneLineHead)
+                                    Row(
+                                      children: [
+                                        Flexible(
+                                          child: Text(
+                                            company,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: AppTextStyles.jobMeta,
+                                          ),
+                                        ),
+                                        Text(' · $head', style: AppTextStyles.jobMeta),
+                                      ],
+                                    )
+                                  else if (company.isNotEmpty)
                                     Text(
                                       company,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: AppTextStyles.jobMeta,
                                     ),
-                                  if (head.isNotEmpty)
+                                  if (!oneLineHead && head.isNotEmpty)
                                     Text(head, style: AppTextStyles.jobMeta),
                                 ],
                               ),
@@ -187,6 +211,11 @@ class JobListTile extends StatelessWidget {
                             Text.rich(
                               TextSpan(
                                 children: [
+                                  if (feed && payType.isNotEmpty && !negotiablePay)
+                                    TextSpan(
+                                      text: '$payType ',
+                                      style: AppTextStyles.jobPayUnit,
+                                    ),
                                   TextSpan(
                                     text: pay,
                                     style:
@@ -198,7 +227,7 @@ class JobListTile extends StatelessWidget {
                                             )
                                             : AppTextStyles.jobPayHero,
                                   ),
-                                  if (payType.isNotEmpty && !negotiablePay)
+                                  if (!feed && payType.isNotEmpty && !negotiablePay)
                                     TextSpan(
                                       text: ' $payType',
                                       style: AppTextStyles.jobPayUnit,
@@ -207,12 +236,43 @@ class JobListTile extends StatelessWidget {
                               ),
                             ),
                             if (sameDayPay)
-                              const Text(
+                              Text(
                                 '당일지급',
-                                style: AppTextStyles.jobPayUnit,
+                                style:
+                                    feed
+                                        ? AppTextStyles.jobPayUnit.copyWith(
+                                          color: AppColors.badgeSameDay,
+                                          fontWeight: FontWeight.w700,
+                                        )
+                                        : AppTextStyles.jobPayUnit,
                               ),
                           ],
                         ),
+                        if (reason != null) ...[
+                          const SizedBox(height: 4),
+                          // 누르는 게 아니라서 파랑 대신 회색(CTA Blue)
+                          Row(
+                            children: [
+                              const Icon(
+                                Icons.check_circle_outline_rounded,
+                                size: 14,
+                                color: AppColors.textSecondary,
+                              ),
+                              const SizedBox(width: 4),
+                              Flexible(
+                                child: Text(
+                                  reason!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTextStyles.jobMeta.copyWith(
+                                    color: AppColors.textBody,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -223,15 +283,18 @@ class JobListTile extends StatelessWidget {
                       width: _thumb,
                       child: Column(
                         children: [
-                          // 사진 없으면 업종 색 타일을 안 그린다 — 제목이 이미 무슨 일인지 말해 준다(12-05 디자인 점수)
+                          // 다른 목록은 사진 없으면 업종 색 타일을 안 그린다 — 제목이 이미 무슨 일인지 말해 준다(12-05 디자인 점수)
                           if (hasImage)
                             _Thumb(
                               imageUrl: imageUrl,
                               size: _thumb,
                               category: category,
-                            ),
+                            )
+                          // 홈은 오른쪽 칸 시작선을 맞춘다 — 사진이 없으면 업종 그림(12-28 시안)
+                          else if (feed)
+                            JobCategoryIcon(category: category, size: _thumb),
                           if (onApply != null) ...[
-                            if (hasImage) const SizedBox(height: 6),
+                            if (hasImage || feed) const SizedBox(height: 6),
                             AppPressScale(
                               haptic: !isApplied,
                               child: SizedBox(

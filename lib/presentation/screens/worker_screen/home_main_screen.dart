@@ -31,6 +31,7 @@ import 'package:iljujob/widget/job_list_tile.dart';
 import 'package:iljujob/widget/ad_banner_widget.dart';
 import 'package:iljujob/data/services/ad_banner_service.dart';
 import 'package:iljujob/utils/desired_work_match.dart';
+import 'package:iljujob/utils/home_job_search.dart';
 import 'package:iljujob/utils/pay_display.dart';
 import 'package:iljujob/data/models/partner_recruit_post.dart';
 import 'package:iljujob/presentation/screens/worker_screen/partner_recruit_detail_screen.dart';
@@ -39,6 +40,7 @@ import 'package:iljujob/data/services/notificaion_service.dart';
 import 'package:iljujob/main.dart'; // sendFcmTokenUnified
 import 'package:iljujob/widget/push_permission.dart';
 import 'home_nudges.dart';
+import 'home_search_sheet.dart';
 import 'package:iljujob/data/services/ai_consent.dart';
 
 class HomeMainScreen extends StatefulWidget {
@@ -64,8 +66,6 @@ class _HomeMainScreenState extends State<HomeMainScreen>
   List<Job> filteredJobs = [];
   List<String> bookmarkedJobIds = [];
   List<int> appliedJobIds = [];
-  String searchQuery = '';
-  final TextEditingController _searchController = TextEditingController();
   // 기본 추천순: 가까운 것 + 최근 것을 섞는다 (최신순이면 '내 주변'에 27km 공고가 맨 위로 왔다)
   String sortType = '추천순';
   double currentLatitude = 0.0;
@@ -74,54 +74,22 @@ class _HomeMainScreenState extends State<HomeMainScreen>
   bool _firstHomeNearby = false;
   List<String> _desiredWorks = const []; // 프로필 desired_work. 비회원은 빈 값
   bool _firstHomeNearbyLogged = false;
-  // 가입 직후 첫 홈 맨 위 '곧 일할 수 있는 공고' 3개. 아래 목록에서는 뺀다
-  List<Job> _soonJobs = const [];
   // 가입 직후 첫 홈인지 읽기 전엔 '새로 생겼어요'를 띄우지 않는다 — 떴다 사라지며 조회만 찍힌다(#443)
   bool _firstHomeRead = false;
   int _itemsToShow = 10;
   bool isLoading = true;
   bool _loadFailed = false; // 못 불러온 것과 공고가 없는 것은 다르다
   // ── 필터 규칙 (2026-10) ────────────────────────────────────
-  // 기본값 = 조건 없음 + 추천순. 정렬은 칩 줄 한 곳에서만 바꾼다.
-  // 필터는 실제 공고 값으로 정확히 걸리는 것만: 급여 유형·업종·당일지급.
+  // 기본값 = 조건 없음 + 추천순. 정렬은 목록 제목 오른쪽 한 곳에서만 바꾼다.
+  // 필터는 실제 공고 값으로 정확히 걸리는 것만: 급여 유형·업종·당일지급·시급 공고의 최소 시급.
   // 근무일은 '공고가 있는 날'만 개수와 함께 고르게 한다(12-25 시안) — 빈 날을 골라 목록이 비던 게 10-26에 뺀 이유
-  static const _defaultSort = '추천순';
-  final Set<String> _payTypes = {}; // 시급·일급·주급·월급
-  final Set<String> _categories = {}; // 업종 이름('이벤트·행사 > 행사스태프' → '행사스태프')
-  bool _onlySameDayPay = false;
-  DateTime? _workDay; // 일할 날짜(한국 날짜 자정)
-  int get _sheetFilterCount => _payTypes.length + _categories.length;
-  bool get _hasConditions =>
-      _sheetFilterCount > 0 || _onlySameDayPay || _workDay != null || searchQuery.trim().isNotEmpty;
+  HomeFilter _filter = const HomeFilter();
+  int get _sheetFilterCount => _filter.pay.length + _filter.category.length + (_filter.minWage > 0 ? 1 : 0);
+  bool get _hasConditions => _filter.parts.isNotEmpty;
 
-  /// 업종 표기가 두 가지('행사스태프' / '이벤트·행사 > 행사스태프')라 마지막 이름으로 맞춘다
-  static String _leafCategory(String c) => c.split('>').last.trim();
-
-  /// 목록·필터 시트 개수·빈 화면 힌트가 모두 이 한 함수로 거른다 (결과가 서로 어긋나지 않게)
-  bool _passes(Job j, {Set<String>? pay, Set<String>? cat, bool? sameDay, bool anyDay = false}) {
-    if (!anyDay && _workDay != null && !worksOn(j.startDate, j.endDate, _workDay!)) return false;
-    pay ??= _payTypes;
-    cat ??= _categories;
-    sameDay ??= _onlySameDayPay;
-    if (pay.isNotEmpty && !pay.contains(j.payType)) return false;
-    if (cat.isNotEmpty && !cat.contains(_leafCategory(j.category))) {
-      return false;
-    }
-    if (sameDay && j.isSameDayPay != true) return false;
-    return true;
-  }
-
-  /// 홈 기본값으로 전부 되돌린다 (정렬 추천순, 조건 없음, 검색어 없음)
-  void _resetAll() {
-    _searchController.clear();
-    setState(() {
-      sortType = _defaultSort;
-      _payTypes.clear();
-      _categories.clear();
-      _onlySameDayPay = false;
-      _workDay = null;
-      searchQuery = '';
-    });
+  /// 검색·조건 바꾸기는 모두 여기로. 정렬은 그대로 둔다
+  void _setFilter(HomeFilter f) {
+    setState(() => _filter = f);
     _applyFiltersThrottled();
   }
 
@@ -177,12 +145,8 @@ class _HomeMainScreenState extends State<HomeMainScreen>
   }
   // 내 주변 빈 화면을 새 모양으로 그릴 때 — 검색·조건 때문이거나 위치를 모르면 기존 빈 화면
   bool get _nearEmptyCase =>
-      _isNearScope && searchQuery.trim().isEmpty && !_hasConditions && currentLatitude != 0.0 && currentLongitude != 0.0;
+      _isNearScope && !_hasConditions && currentLatitude != 0.0 && currentLongitude != 0.0;
   int? _recentNearbyCount;
-
-  // 검색창은 기본 접힘. 검색어가 있으면 목록 위 필터 칩으로 보인다.
-  bool _searchExpanded = false;
-  final FocusNode _searchFocus = FocusNode();
 
   bool _genderHintDismissed = false;
   static const _kGenderHintKey = 'gender_hint_dismissed';
@@ -251,10 +215,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _shimmerCtrl.dispose();
-    _debounce?.cancel();
     _scrollController.dispose();
-    _searchController.dispose();
-    _searchFocus.dispose();
     super.dispose();
   }
 
@@ -307,16 +268,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
     });
   }
 
-  Timer? _debounce;
   bool _isApplying = false;
-
-  void _runDebounced(
-    void Function() action, [
-    Duration delay = const Duration(milliseconds: 180),
-  ]) {
-    _debounce?.cancel();
-    _debounce = Timer(delay, action);
-  }
 
   void _applyFiltersThrottled() {
     if (_isApplying) return;
@@ -596,7 +548,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
       context,
       MaterialPageRoute(
         builder: (_) => JobDetailScreen(job: job, autoApply: autoApply,
-            source: _searchController.text.trim().isEmpty ? 'list' : 'search'),
+            source: _filter.query.trim().isEmpty ? 'list' : 'search'),
       ),
     );
     // 상세에서 지원·관심 저장했을 수 있다 — 돌아오면 '지원 완료'·하트를 맞춘다
@@ -947,7 +899,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
         _firstHomeNearbyLogged = true;
         ScreenAnalyticsService.instance.logEvent(
           'worker_first_home_nearby_shown',
-          params: {'count': filteredJobs.length, 'radius_km': selectedDistance.toInt(), 'soon_count': _soonJobs.length},
+          params: {'count': filteredJobs.length, 'radius_km': selectedDistance.toInt(), 'soon_count': pickSoonNearbyJobs(filteredJobs, currentLatitude, currentLongitude, nowUtc).length},
         );
       }
       if (_isNearScope && hasLocation && filtered.length < 8) {
@@ -1034,8 +986,8 @@ class _HomeMainScreenState extends State<HomeMainScreen>
     }
   }
 
-  /// 정렬·필터 전 목록: 노출 중 + (내 주변이면) 반경 안 + 검색어.
-  /// 필터 시트의 '공고 N개 보기'도 이 목록에서 센다.
+  /// 검색·조건·정렬 전 목록: 노출 중 + (내 주변이면) 반경 안.
+  /// 시트의 '공고 N개 보기'와 0건 안내도 이 목록에서 센다.
   List<Job> _baseJobs() {
     final nowUtc = DateTime.now().toUtc();
     List<Job> tempJobs = List.from(allJobs);
@@ -1053,25 +1005,6 @@ class _HomeMainScreenState extends State<HomeMainScreen>
           tempJobs
               .where(_withinSelectedDistance)
               .toList();
-    }
-
-    if (searchQuery.isNotEmpty) {
-      tempJobs =
-          tempJobs.where((job) {
-            final q = searchQuery.trim();
-            // 추가 근무지도 검색 대상. '고양'으로 찾는데 대표 주소가
-            // 수원이라 안 나오면 다중 근무지 공고는 검색으로 못 만난다.
-            return job.title.contains(q) ||
-                job.location.contains(q) ||
-                job.locationCity.contains(q) ||
-                job.locations.any(
-                  (l) =>
-                      l.address.contains(q) ||
-                      (l.locationCity?.contains(q) ?? false),
-                ) ||
-                job.category.contains(q) ||
-                (job.description?.contains(q) ?? false);
-          }).toList();
     }
 
     return tempJobs;
@@ -1096,7 +1029,8 @@ class _HomeMainScreenState extends State<HomeMainScreen>
     }
   }
 
-  void _applyFilters() {
+  /// 조건에 맞는 공고를 지금 정렬대로. 홈 목록과 검색 시트 미리보기가 같이 쓴다
+  List<Job> _resultsFor(HomeFilter filter) {
     final nowUtc = DateTime.now().toUtc();
 
     bool isPinned(Job j) =>
@@ -1120,7 +1054,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
       }
     }
 
-    final List<Job> tempJobs = _baseJobs().where((j) => _passes(j)).toList();
+    final List<Job> tempJobs = _baseJobs().where(filter.matches).toList();
 
     int cmpPinned(Job a, Job b) {
       // 상단 노출은 상품명이 아니라 실제 pinned_until 만 따른다.
@@ -1184,94 +1118,42 @@ class _HomeMainScreenState extends State<HomeMainScreen>
         });
     }
 
+    return tempJobs;
+  }
+
+  void _applyFilters() {
+    final jobs = _resultsFor(_filter);
     setState(() {
-      filteredJobs = tempJobs;
-      _soonJobs = _firstHomeNearby && _nearEmptyCase
-          ? pickSoonNearbyJobs(tempJobs, currentLatitude, currentLongitude, nowUtc)
-          : const [];
+      filteredJobs = jobs;
       _itemsToShow = 10;
     });
   }
 
-  /// 걸려 있는 조건을 하나씩 칩으로. ✕로 그 조건만 푼다. 둘 이상이면 '전체 해제'.
-  /// (당일지급은 칩 줄의 칩 자체가 켜진 상태로 보이므로 여기 넣지 않는다)
-  List<Widget> get _activeFilterChips {
-    Widget chip(String label, VoidCallback onRemove) => GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () {
-        setState(onRemove);
-        _applyFiltersThrottled();
-      },
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(10, 5, 7, 5),
-        decoration: BoxDecoration(
-          color: AppColors.primaryLight,
-          borderRadius: BorderRadius.circular(AppRadius.full),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              label,
-              style: AppTextStyles.captionBold.copyWith(
-                color: AppColors.primaryDark,
-              ),
-            ),
-            const SizedBox(width: 3),
-            const Icon(
-              Icons.close_rounded,
-              size: 14,
-              color: AppColors.primaryDark,
-            ),
-          ],
-        ),
-      ),
-    );
-    final q = searchQuery.trim();
-    final chips = <Widget>[
-      if (q.isNotEmpty)
-        chip('"$q"', () {
-          _searchController.clear();
-          searchQuery = '';
-        }),
-      for (final t in _payTypes.toList()) chip(t, () => _payTypes.remove(t)),
-      for (final c in _categories.toList())
-        chip(c, () => _categories.remove(c)),
-    ];
-    if (chips.length >= 2) {
-      chips.add(
-        GestureDetector(
-          onTap: _resetAll,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
-            child: Text(
-              '전체 해제',
-              style: AppTextStyles.captionBold.copyWith(
-                color: AppColors.textSecondary,
-                decoration: TextDecoration.underline,
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-    return chips;
-  }
+  /// 필터 시트에서 건 조건을 하나씩. ✕로 그 조건만 푼다.
+  /// (검색어·근무일·당일지급은 바로 위 검색창과 칩에 켜진 상태로 보여 여기 넣지 않는다)
+  List<Widget> get _activeFilterChips => [
+    for (final t in _filter.pay)
+      HomeFilterTag(t, onRemove: () => _setFilter(_filter.copyWith(pay: {..._filter.pay}..remove(t)))),
+    for (final c in _filter.category)
+      HomeFilterTag(c, onRemove: () => _setFilter(_filter.copyWith(category: {..._filter.category}..remove(c)))),
+    if (_filter.minWage > 0)
+      HomeFilterTag(wageLabel(_filter.minWage), onRemove: () => _setFilter(_filter.copyWith(minWage: 0))),
+  ];
 
   /// 필터 시트. 고르는 동안 아래 버튼이 '공고 N개 보기'로 결과를 미리 보여준다.
   /// 닫으면(✕·바깥 탭) 적용 전 상태 그대로, 시트 안 '초기화'는 이 시트의 조건만 비운다.
   void _openFilterSheet() {
     final base = _baseJobs();
-    final tp = {..._payTypes};
-    final tc = {..._categories};
+    var draft = _filter;
+    final waysKey = GlobalKey();
 
     // 선택지는 지금 목록에 실제 있는 값만 (없는 업종을 고르면 늘 0개였다)
     const payOrder = ['시급', '일급', '주급', '월급'];
     final payOptions =
-        payOrder.where((t) => base.any((j) => j.payType == t)).toList();
+        payOrder.where((t) => _filter.pay.contains(t) || base.any((j) => j.payType == t)).toList();
     final catCount = <String, int>{};
     for (final j in base) {
-      final c = _leafCategory(j.category);
+      final c = leafCategory(j.category);
       if (c.isEmpty) continue;
       catCount[c] = (catCount[c] ?? 0) + 1;
     }
@@ -1281,155 +1163,132 @@ class _HomeMainScreenState extends State<HomeMainScreen>
             .take(16)
             .toList();
     // 이미 골라둔 업종이 상위 16개 밖이면 같이 보여준다
-    for (final c in tc) {
+    for (final c in _filter.category) {
       if (!catOptions.contains(c)) catOptions.add(c);
     }
 
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      builder:
-          (ctx) => StatefulBuilder(
-            builder: (ctx, setS) {
-              final n = base.where((j) => _passes(j, pay: tp, cat: tc)).length;
-              // 고른 칩 = 파랑 채움, 안 고른 칩 = 회색 면·숫자 옅게(DESIGN '작은 칩은 파랑 채움', 시안 #719)
-              Widget option(String label, Set<String> set, int count) {
-                final on = set.contains(label);
-                return Semantics(
-                  button: true,
-                  selected: on,
-                  child: Material(
-                    color: on ? AppColors.primaryDark : AppColors.bgMuted,
-                    shape: const StadiumBorder(),
-                    child: InkWell(
-                      customBorder: const StadiumBorder(),
-                      onTap: () => setS(() => on ? set.remove(label) : set.add(label)),
-                      child: Container(
-                        height: 36,
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              label,
-                              style: AppTextStyles.body2.copyWith(
-                                fontSize: AppFontSize.button,
-                                color: on ? Colors.white : AppColors.textPrimary,
-                                fontWeight: on ? FontWeight.w600 : FontWeight.w500,
-                              ),
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              '$count',
-                              style: AppTextStyles.body2.copyWith(
-                                color: on ? Colors.white.withValues(alpha: 0.8) : AppColors.textSecondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              }
-              return SafeArea(
-                top: false,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxHeight: MediaQuery.of(ctx).size.height * 0.85,
-                  ),
-                  child: Column(
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) {
+          final n = draft.count(base);
+          final ways = n == 0 ? waysOut(base, draft) : const <WayOut>[];
+          void apply(HomeFilter f) {
+            Navigator.pop(ctx);
+            _setFilter(f);
+          }
+
+          // 고른 칩 = 파랑 채움, 안 고른 칩 = 회색 면·숫자 옅게(DESIGN '작은 칩은 파랑 채움', 시안 #719)
+          // [next]는 이 칩을 눌렀을 때의 조건, [count]는 이 값 하나만 골랐을 때의 공고 수
+          Widget option(String label, bool on, HomeFilter next, int count) => Semantics(
+            button: true,
+            selected: on,
+            child: Material(
+              color: on ? AppColors.primaryDark : AppColors.bgMuted,
+              shape: const StadiumBorder(),
+              child: InkWell(
+                customBorder: const StadiumBorder(),
+                onTap: () => setS(() => draft = next),
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 40),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                  child: Row(
                     mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const AppSheetHandle(),
-                      const AppSheetHeader('필터'),
                       Flexible(
-                        child: SingleChildScrollView(
-                          padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              _buildFilterSectionTitle('급여 유형'),
-                              const SizedBox(height: 10),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: [
-                                  for (final t in payOptions)
-                                    option(
-                                      t,
-                                      tp,
-                                      base
-                                          .where(
-                                            (j) =>
-                                                j.payType == t &&
-                                                _passes(j, pay: {}, cat: tc),
-                                          )
-                                          .length,
-                                    ),
-                                ],
-                              ),
-                              const SizedBox(height: 24),
-                              _buildFilterSectionTitle('업종'),
-                              const SizedBox(height: 10),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: [
-                                  for (final c in catOptions)
-                                    option(
-                                      c,
-                                      tc,
-                                      base
-                                          .where(
-                                            (j) =>
-                                                _leafCategory(j.category) ==
-                                                    c &&
-                                                _passes(j, pay: tp, cat: {}),
-                                          )
-                                          .length,
-                                    ),
-                                ],
-                              ),
-                            ],
+                        child: Text(
+                          label,
+                          style: AppTextStyles.body2.copyWith(
+                            fontSize: AppFontSize.button,
+                            color: on ? Colors.white : AppColors.textPrimary,
+                            fontWeight: on ? FontWeight.w600 : FontWeight.w500,
                           ),
                         ),
                       ),
-                      const Divider(height: 1, color: AppColors.borderSub),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
-                        child: AppSheetFrame.actions(
-                          cancelLabel: '초기화',
-                          onCancel:
-                              () => setS(() {
-                                tp.clear();
-                                tc.clear();
-                              }),
-                          confirmLabel: n == 0 ? '조건에 맞는 공고가 없어요' : '공고 $n개 보기',
-                          onConfirm:
-                              n == 0
-                                  ? null
-                                  : () {
-                                    setState(() {
-                                      _payTypes
-                                        ..clear()
-                                        ..addAll(tp);
-                                      _categories
-                                        ..clear()
-                                        ..addAll(tc);
-                                    });
-                                    _applyFiltersThrottled();
-                                    Navigator.pop(ctx);
-                                  },
+                      const SizedBox(width: 4),
+                      Text(
+                        '$count',
+                        style: AppTextStyles.body2.copyWith(
+                          color: on ? Colors.white.withValues(alpha: 0.8) : AppColors.textSecondary,
                         ),
                       ),
                     ],
                   ),
                 ),
-              );
-            },
-          ),
+              ),
+            ),
+          );
+          Set<String> flip(Set<String> set, String v) =>
+              set.contains(v) ? ({...set}..remove(v)) : {...set, v};
+          Widget section(String title, List<Widget> options, {String? hint}) => Padding(
+            padding: const EdgeInsets.only(bottom: 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    _buildFilterSectionTitle(title),
+                    if (hint != null) Text(hint, style: AppTextStyles.body2),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Wrap(spacing: 8, runSpacing: 8, children: options),
+              ],
+            ),
+          );
+
+          return AppSheetFrame(
+            title: '필터',
+            bodyPadding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+            body: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                section('업종', hint: '여러 개 선택 가능', [
+                  for (final c in catOptions)
+                    option(c, draft.category.contains(c), draft.copyWith(category: flip(draft.category, c)),
+                        draft.copyWith(category: {c}).count(base)),
+                ]),
+                section('급여 유형', [
+                  for (final t in payOptions)
+                    option(t, draft.pay.contains(t), draft.copyWith(pay: flip(draft.pay, t)),
+                        draft.copyWith(pay: {t}).count(base)),
+                ]),
+                section('최소 시급', hint: '시급 공고만 나와요', [
+                  for (final w in {0, 12000, 13000, 14000, 15000, draft.minWage})
+                    option(w == 0 ? '제한 없음' : wageLabel(w).substring(3), draft.minWage == w,
+                        draft.copyWith(minWage: w), draft.copyWith(minWage: w).count(base)),
+                ]),
+                section('지급 시점', [
+                  option('당일지급만 보기', draft.sameDay, draft.copyWith(sameDay: !draft.sameDay),
+                      draft.copyWith(sameDay: true).count(base)),
+                ]),
+                if (ways.isNotEmpty) HomeWaysOut(key: waysKey, ways, onPick: apply),
+              ],
+            ),
+            bottom: AppSheetFrame.actions(
+              cancelLabel: '초기화',
+              onCancel: () => setS(
+                () => draft = draft.without(const [
+                  FilterPart.category, FilterPart.pay, FilterPart.wage, FilterPart.sameDay,
+                ]),
+              ),
+              confirmLabel: n > 0
+                  ? '공고 $n개 보기'
+                  : ways.isEmpty
+                  ? '조건에 맞는 공고가 없어요'
+                  : '풀 수 있는 조건 보기',
+              onConfirm: n > 0
+                  ? () => apply(draft)
+                  : ways.isEmpty
+                  ? null
+                  : () => Scrollable.ensureVisible(waysKey.currentContext!, duration: AppMotion.base, alignment: 1),
+            ),
+          );
+        },
+      ),
     );
   }
 
@@ -1468,14 +1327,6 @@ class _HomeMainScreenState extends State<HomeMainScreen>
           // 12-21 대표 승인(마케팅): 둘러보는 사람 61명 중 가입 0명 — 맨 위에 늘 보이는 가입 띠
           bottom: _isGuest && _guestChecked ? _guestSignupBar() : null,
           actions: [
-            IconButton(
-              tooltip: _searchExpanded ? '검색 닫기' : '검색',
-              onPressed: _toggleSearch,
-              icon: Icon(
-                _searchExpanded ? Icons.close_rounded : Icons.search_rounded,
-                color: AppColors.textPrimary,
-              ),
-            ),
             IconButton(
               tooltip: '최근 본 공고',
               onPressed:
@@ -1536,34 +1387,21 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                 // 화면에 보이고, 여기서 바로 뗄 수 있어야 한다.
                 if (_activeFilterChips.isNotEmpty)
                   SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    padding: EdgeInsets.zero,
                     sliver: SliverToBoxAdapter(
-                      child: Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: _activeFilterChips,
+                      child: Container(
+                        color: AppColors.bgCard,
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+                        child: Wrap(spacing: 6, children: _activeFilterChips),
                       ),
                     ),
                   ),
-                // 가입 직후 첫 홈: 공고 상세를 본 사람 중 지원 버튼을 누른 건 3.8%(11-16~30) → 맨 위에 바로 지원할 3개(#684)
-                if (!isLoading && _showSoon) ...[
+                // 가까운 3건을 따로 떼지 않고 한 목록으로 — 정렬·희망 업종 가점이 첫 공고부터 먹는다(12-28 시안)
+                if (!isLoading && (filteredJobs.isNotEmpty || (_hasConditions && !(_loadFailed && allJobs.isEmpty)))) ...[
                   SliverToBoxAdapter(
-                    child: _listHeader('곧 일할 수 있는 공고', trailing: '${selectedDistance.toStringAsFixed(0)}km 안'),
+                    child: _listHeader(_listTitle, count: '${filteredJobs.length}', trailing: sortType, sort: true),
                   ),
-                  if (_widenNote != null) SliverToBoxAdapter(child: _widenNote!),
-                  SliverList.list(children: [
-                    for (var i = 0; i < _soonJobs.length; i++)
-                      _buildJobCard(_soonJobs[i], last: i == _soonJobs.length - 1),
-                  ]),
-                ],
-                if (!isLoading && filteredJobs.length > (_showSoon ? _soonJobs.length : 0) && _isNearScope) ...[
-                  SliverToBoxAdapter(
-                    child: _showSoon
-                        ? _listHeader('다른 공고', count: '${filteredJobs.length - _soonJobs.length}')
-                        : _listHeader(_firstHomeNearby && selectedDistance >= 30 ? '조금 먼 공고까지' : '내 주변 공고',
-                            count: '${filteredJobs.length}', trailing: '${selectedDistance.toStringAsFixed(0)}km 안'),
-                  ),
-                  if (!_showSoon && _widenNote != null) SliverToBoxAdapter(child: _widenNote!),
+                  if (!_hasConditions && _isNearScope && _widenNote != null) SliverToBoxAdapter(child: _widenNote!),
                 ],
                 if (isLoading)
                   _buildSkeletonList()
@@ -1597,10 +1435,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                     padding: EdgeInsets.zero,
                     sliver: Builder(
                       builder: (_) {
-                        // 맨 위 '곧 일할 수 있는 공고'는 목록에서 다시 보이지 않게
-                        final listJobs = _showSoon
-                            ? filteredJobs.where((j) => !_soonJobs.contains(j)).toList()
-                            : filteredJobs;
+                        final listJobs = filteredJobs;
                         final visibleCount =
                             (_itemsToShow < listJobs.length)
                                 ? _itemsToShow
@@ -1639,6 +1474,8 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                       },
                     ),
                   ),
+                if (!isLoading && _hasConditions && filteredJobs.isNotEmpty)
+                  SliverToBoxAdapter(child: _buildClearAll()),
                 // 이미지 배너는 내 주변 공고 다음 (시안대로 내림, 대표 11-02 — 10-19엔 목록 맨 위). 배너 없으면 스스로 숨는다
                 // 주변 공고가 3건 이하면 파트너 광고 칸이 목록 끝에 붙어 배너와 광고 둘이 연달아 섰다(S22 11-15)
                 // → 그때는 배너를 아래 '조금 먼 공고' 뒤로 내린다. 노출 수는 그대로
@@ -1650,17 +1487,18 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                       child: _buildBannerSlot(),
                     ),
                   ),
-                if (!isLoading && _isNearScope && _fartherJobs.isNotEmpty && filteredJobs.length < 8)
+                if (_showFarther)
                   SliverToBoxAdapter(child: _buildFartherSection(withBanner: filteredJobs.length <= 3))
                 else if (!isLoading &&
                     filteredJobs.isNotEmpty &&
                     filteredJobs.length < 8 &&
+                    !_hasConditions &&
                     _scope != 'nationwide')
                   SliverToBoxAdapter(child: _buildFewJobsFooter()),
                 // 조금 먼 공고가 있으면 배너는 그 목록 가운데(2번째 뒤)에 들어간다 — 맨 아래는 거의 안 보였다(대표 11-15)
                 if (!isLoading &&
                     filteredJobs.length <= 3 &&
-                    !(_isNearScope && _fartherJobs.isNotEmpty && filteredJobs.length < 8))
+                    !_showFarther)
                   SliverToBoxAdapter(
                     child: Container(
                       color: AppColors.bgCard,
@@ -1668,6 +1506,8 @@ class _HomeMainScreenState extends State<HomeMainScreen>
                       child: _buildBannerSlot(),
                     ),
                   ),
+                // 공고가 없어 목록 가운데 칸이 안 그려질 때도 켜고 끌 수 있게
+                if (!isLoading && filteredJobs.isEmpty) SliverToBoxAdapter(child: _buildAvailability()),
                 const SliverToBoxAdapter(child: SizedBox(height: 24)),
               ],
             ),
@@ -1972,69 +1812,39 @@ class _HomeMainScreenState extends State<HomeMainScreen>
     );
   }
 
-  /// 조건에 맞는 공고가 없을 때: 조건마다 '풀면 N개'를 보여주고 누르면 그 조건만 푼다.
+  Widget _buildClearAll() => Container(
+    color: AppColors.bgCard,
+    alignment: Alignment.center,
+    child: AppTextLink('검색·조건 모두 지우기', gray: true, onPressed: () => _setFilter(const HomeFilter())),
+  );
+
+  /// 조건에 맞는 공고가 없을 때: 가장 적게 풀어 공고가 나오는 조합을 개수와 함께. 마음대로 풀지는 않는다.
   Widget _buildNoMatchView(List<Job> base) {
-    final hints = <(String, int, VoidCallback)>[];
-    if (_onlySameDayPay) {
-      hints.add((
-        '당일지급',
-        base.where((j) => _passes(j, sameDay: false)).length,
-        () => _onlySameDayPay = false,
-      ));
-    }
-    if (_workDay != null) {
-      hints.add((
-        '근무일',
-        base.where((j) => _passes(j, anyDay: true)).length,
-        () => _workDay = null,
-      ));
-    }
-    for (final t in _payTypes) {
-      hints.add((
-        t,
-        base.where((j) => _passes(j, pay: {..._payTypes}..remove(t))).length,
-        () => _payTypes.remove(t),
-      ));
-    }
-    for (final c in _categories) {
-      hints.add((
-        c,
-        base.where((j) => _passes(j, cat: {..._categories}..remove(c))).length,
-        () => _categories.remove(c),
-      ));
-    }
-    final q = searchQuery.trim();
-    return Center(
+    final ways = waysOut(base, _filter);
+    final widenTo = _nextWidenKm();
+    return Container(
+      color: AppColors.bgCard,
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          AppEmptyState(
-            icon: Icons.filter_alt_off_outlined,
-            title: '조건에 맞는 공고가 없어요',
-            message:
-                q.isNotEmpty && hints.isEmpty
-                    ? "'$q' 검색 결과가 없어요."
-                    : '아래 조건을 풀면 공고가 나와요.',
-            actionLabel: '조건 모두 풀기',
-            onAction: _resetAll,
-          ),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            alignment: WrapAlignment.center,
-            children: [
-              for (final (label, count, undo) in hints)
-                if (count > 0)
-                  _pill(
-                    label: '$label 빼면 $count개',
-                    icon: Icons.close_rounded,
-                    onTap: () {
-                      setState(undo);
-                      _applyFiltersThrottled();
-                    },
-                  ),
-            ],
-          ),
+          const Center(child: Iljui(size: 84, mood: IljuiMood.sad)),
+          const SizedBox(height: 12),
+          const Text('조건에 맞는 공고가 없어요', textAlign: TextAlign.center, style: AppTextStyles.h3),
+          const SizedBox(height: 6),
+          if (ways.isEmpty || ways.first.parts > 1) ...[
+            Text(_filter.parts.map(_filter.partLabel).join(' · '), textAlign: TextAlign.center, style: AppTextStyles.body2),
+            const SizedBox(height: 4),
+          ],
+          if (ways.isNotEmpty) HomeWaysOut(ways, onPick: _setFilter),
+          if (_scope != 'nationwide')
+            Center(
+              child: AppTextLink(
+                widenTo == null ? '전국에서 같은 조건으로 찾기' : '반경 ${widenTo.toStringAsFixed(0)}km로 넓혀 찾기',
+                onPressed: () => _widenFromEmpty(widenTo, cause: 'no_match'),
+              ),
+            ),
+          Center(child: _buildClearAll()),
         ],
       ),
     );
@@ -2043,11 +1853,9 @@ class _HomeMainScreenState extends State<HomeMainScreen>
   Widget _buildEmptyJobsView() {
     // 조건 때문에 비었으면 원인을 보여주고 바로 풀 수 있게 (조건 없이도 비었으면 아래 기존 처리)
     final base = _baseJobs();
-    if (_hasConditions && (base.isNotEmpty || searchQuery.trim().isNotEmpty)) {
+    if (_hasConditions && (base.isNotEmpty || _filter.query.trim().isNotEmpty)) {
       return _buildNoMatchView(base);
     }
-    // 원인별 빈 상태: 검색어 때문인지, 주변에 공고가 없는 건지 구분해서 처방
-    final hasQuery = searchQuery.trim().isNotEmpty;
 
     // 위치 권한이 없으면 좌표가 0으로 떨어진다. 권한이 멀쩡한 사람에게
     // "위치 권한 설정" 버튼을 계속 보여주고 있었다 — 원인이 아닌 경우가 대부분이다.
@@ -2055,7 +1863,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
 
     // 30일간 283명에게 5,090회(인당 18회) 노출됐다.
     // build 중이므로 프레임 이후에 보낸다.
-    _logEmptyOnce(hasQuery ? 'search' : 'no_nearby_jobs', noLocation);
+    _logEmptyOnce('no_nearby_jobs', noLocation);
 
     final regionName = [
       _regionSido,
@@ -2065,18 +1873,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
     // 내 주변이면 반경 5→10→30, 30km면(또는 지역 보기) 전국
     final double? widenTo = _nextWidenKm();
     final (String title, String message, String action, VoidCallback onAction) =
-        hasQuery
-            ? (
-              "'${searchQuery.trim()}' 검색 결과가 없어요",
-              '검색어를 바꾸거나 지워보세요.',
-              '검색어 지우기',
-              () {
-                _searchController.clear();
-                setState(() => searchQuery = '');
-                _applyFiltersThrottled();
-              },
-            )
-            : noLocation && _isNearScope
+        noLocation && _isNearScope
             ? (
               '위치를 알 수 없어요',
               '위치 권한을 켜면 내 주변 공고를 보여드려요.',
@@ -2099,14 +1896,14 @@ class _HomeMainScreenState extends State<HomeMainScreen>
               _enableJobAlerts,
             );
     final empty = AppEmptyState(
-      icon: hasQuery ? Icons.search_off_rounded : Icons.work_outline_rounded,
+      icon: Icons.work_outline_rounded,
       title: title,
       message: message,
       // 전국 빈 화면의 파란 버튼은 알림 켜기 — 이미 켜져 있으면(또는 아직 모르면·비회원이면) 없앤다
-      actionLabel: !hasQuery && _scope == 'nationwide' && (_isGuest || _jobAlertsOn != false) ? null : action,
+      actionLabel: _scope == 'nationwide' && (_isGuest || _jobAlertsOn != false) ? null : action,
       onAction: onAction,
     );
-    if (hasQuery || _isGuest || _jobAlertsOn != false || (noLocation && _isNearScope) || _scope == 'nationwide') return empty;
+    if (_isGuest || _jobAlertsOn != false || (noLocation && _isNearScope) || _scope == 'nationwide') return empty;
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
@@ -2126,10 +1923,10 @@ class _HomeMainScreenState extends State<HomeMainScreen>
   /// 5→10→30→전국(null)
   double? _nextWidenKm() => _isNearScope && selectedDistance < 30 ? (selectedDistance < 10 ? 10 : 30) : null;
 
-  void _widenFromEmpty(double? to) {
+  void _widenFromEmpty(double? to, {String cause = 'no_nearby_jobs'}) {
     ScreenAnalyticsService.instance.logEvent(
       'empty_widen_tap',
-      params: {'cause': 'no_nearby_jobs', 'from_km': selectedDistance, 'to': to == null ? 'nationwide' : to.toInt()},
+      params: {'cause': cause, 'from_km': selectedDistance, 'to': to == null ? 'nationwide' : to.toInt()},
     );
     if (to == null) {
       _setScope('nationwide');
@@ -2142,72 +1939,70 @@ class _HomeMainScreenState extends State<HomeMainScreen>
     _loadJobs();
   }
 
-  /// 접으면 검색어도 함께 지운다. 접힌 채로 검색이 걸려 있으면
-  /// "왜 공고가 이것뿐이지"가 된다 (필터 칩이 있지만 안전하게 초기화).
-  void _toggleSearch() {
-    if (_searchExpanded) {
-      _searchController.clear();
-      setState(() {
-        searchQuery = '';
-        _searchExpanded = false;
-      });
-      _applyFiltersThrottled();
-    } else {
-      setState(() => _searchExpanded = true);
-      WidgetsBinding.instance.addPostFrameCallback(
-        (_) => _searchFocus.requestFocus(),
-      );
-    }
+  Future<void> _openSearchSheet() async {
+    final r = await showModalBottomSheet<HomeSearchResult>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => HomeSearchSheet(
+        filter: _filter,
+        jobs: _baseJobs(),
+        resultsOf: _resultsFor,
+        kmOf: _kmText,
+        imageOf: _imageOf,
+      ),
+    );
+    if (r == null || !mounted) return;
+    if (r.ai != null) return _showAiSearchSheet(r.ai!);
+    _setFilter(r.filter);
+    if (r.pickDay) return _openWorkDaySheet();
+    if (r.job != null) await _openJobDetail(r.job!);
   }
 
-  /// 검색창은 기본으로 접혀 있다. 공고가 몇 개뿐인 지면에서 상단 56pt를
-  /// 상시 점유할 만큼 자주 쓰이지 않는다. 검색어가 걸려 있으면 목록 위
-  /// 필터 칩(_activeFilterChips)에 그대로 보인다.
-  Widget _buildSearchField() {
-    return Container(
-      height: 46,
-      decoration: BoxDecoration(
-        color: AppColors.bgCard,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: TextField(
-        controller: _searchController,
-        focusNode: _searchFocus,
-        textInputAction: TextInputAction.search,
-        onChanged: (value) {
-          searchQuery = value;
-          _runDebounced(_applyFiltersThrottled);
-        },
-        decoration: InputDecoration(
-          hintText: '공고 제목, 업종, 지역으로 검색',
-          hintStyle: const TextStyle(
-            fontSize: AppFontSize.button,
-            color: AppColors.textTertiary,
-            fontWeight: FontWeight.w400,
-          ),
-          prefixIcon: const Padding(
-            padding: EdgeInsets.only(left: 14, right: 8),
-            child: Icon(
-              Icons.search_rounded,
-              size: 20,
-              color: AppColors.textTertiary,
+  /// 늘 보이는 검색창. 누르면 결과를 미리 보며 찾는 시트가 열린다
+  Widget _buildSearchBox() {
+    final q = _filter.query.trim();
+    return Material(
+      color: AppColors.bgMuted,
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      clipBehavior: Clip.antiAlias,
+      child: Row(
+        children: [
+          Expanded(
+            child: Semantics(
+              button: true,
+              child: InkWell(
+                onTap: _openSearchSheet,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: Row(
+                    children: [
+                      const SizedBox(width: 14),
+                      Icon(Icons.search_rounded, size: 22, color: q.isEmpty ? AppColors.textSecondary : AppColors.textPrimary),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          q.isEmpty ? '지역, 업종, 업체명 검색' : q,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyles.body1.copyWith(
+                            color: q.isEmpty ? AppColors.textSecondary : AppColors.textPrimary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ),
-          prefixIconConstraints: const BoxConstraints(
-            minWidth: 0,
-            minHeight: 0,
-          ),
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 14,
-            vertical: 13,
-          ),
-          isDense: true,
-          border: InputBorder.none,
-          enabledBorder: InputBorder.none,
-          focusedBorder: InputBorder.none,
-        ),
-        style: const TextStyle(fontSize: AppFontSize.button, color: AppColors.textPrimary),
+          if (q.isNotEmpty)
+            IconButton(
+              tooltip: '검색어 지우기',
+              onPressed: () => _setFilter(_filter.copyWith(query: '')),
+              icon: const Icon(Icons.close_rounded, size: 20, color: AppColors.textSecondary),
+            ),
+        ],
       ),
     );
   }
@@ -2657,14 +2452,14 @@ class _HomeMainScreenState extends State<HomeMainScreen>
     );
   }
 
-  /// 회색 칩: 업종·내가 고른 일, 그리고 자리가 남으면(신호 배지 포함 2개) 첫 지원 가능
-  List<String> _cardTags(Job job, int badgeCount) {
-    final leaf = _leafCategory(job.category);
-    return capCardChips(badgeCount: badgeCount, tags: [
-      if (leaf.isNotEmpty) leaf,
-      if (matchesDesiredWork(job.category, _desiredWorks)) '내가 고른 일',
-      if (job.status == 'active' && job.applicantCount == 0 && job.viewCount < 30) '첫 지원 가능',
-    ]);
+  String? _kmText(Job job) {
+    final km = _distanceKmFromUser(job);
+    return km == null ? null : '${km.toStringAsFixed(km < 10 ? 1 : 0)}km';
+  }
+
+  String? _imageOf(Job job) {
+    final raw = job.imageUrls.isEmpty ? null : job.imageUrls.first;
+    return raw == null || raw.startsWith('http') ? raw : '$baseUrl$raw';
   }
 
   Widget _buildJobCard(Job job, {bool last = false}) {
@@ -2672,8 +2467,6 @@ class _HomeMainScreenState extends State<HomeMainScreen>
     final isNegotiablePay = isNegotiablePayType(job.payType);
     final jobIdInt = int.tryParse(job.id.toString());
     final isApplied = appliedJobIds.contains(jobIdInt);
-
-    final distanceKm = _distanceKmFromUser(job);
 
     // 근무지가 여러 곳이면 '가장 가까운 곳'을 보여준다. 대표 주소를 쓰면
     // "수원 · 12km"처럼 주소와 거리가 서로 다른 지점을 가리킨다.
@@ -2684,16 +2477,12 @@ class _HomeMainScreenState extends State<HomeMainScreen>
     final baseLocation = _trimProvince(nearest?.address ?? job.location);
     final extraCount = job.geoPoints.length - 1;
 
-    final String? distanceText =
-        distanceKm == null
-            ? null
-            : (distanceKm < 10
-                ? distanceKm.toStringAsFixed(1)
-                : distanceKm.toStringAsFixed(0));
+    final km = _kmText(job);
     // 레퍼런스(급구)처럼 '누가 뽑는지'를 먼저. 회사명 없으면 주소
     final company = (job.company ?? '').trim();
     final locationLine = [
-      company.isNotEmpty ? areaOf(baseLocation) : baseLocation.split(RegExp(r'\s+')).take(3).join(' '),
+      // 내 주변 목록은 거리가 곧 위치라 '업체명 · 0.8km' 한 줄로. 지역·전국 보기는 동네를 같이 적는다
+      if (!(_isNearScope && company.isNotEmpty && km != null)) company.isNotEmpty ? areaOf(baseLocation) : baseLocation.split(RegExp(r'\s+')).take(3).join(' '),
       if (extraCount > 0) '외 $extraCount곳',
     ].where((e) => e.isNotEmpty).join(' ');
 
@@ -2734,20 +2523,12 @@ class _HomeMainScreenState extends State<HomeMainScreen>
     // '장기'는 뺐다: 활성 공고 17개 중 12개(71%)에 붙어 구분이 안 된다 (Everyone-Has-It, 2026-10-19)
 
     final schedule = [
-      if (formatWeekdays(job.weekdays, short: true) case final w?) w,
-      if (job.startDate != null && job.endDate != null)
-        // 하루짜리는 '오늘'·'내일', 나머지는 '1월 9일(토) ~ 10일(일)' — 앱 어디서나 같은 날짜 모양
-        (DateUtils.isSameDay(job.startDate!.toLocal(), job.endDate!.toLocal())
-                ? dayWord(job.startDate!, DateTime.now())
-                : null) ??
-            formatWorkDays(job.startDate, job.endDate, null)!,
-      // 날짜·요일 둘 다 없으면 시간만 덩그러니 남아 언제인지 비교가 안 됐다(재채점 12-06)
-      if (job.startDate == null && formatWeekdays(job.weekdays, short: true) == null) '날짜 협의',
+      jobScheduleText(job, DateTime.now()),
       // 시간 미입력 공고는 "~"만 노출되던 문제 — 값 있을 때만 표시
       if (job.workingHours.replaceAll('~', '').trim().isNotEmpty)
         job.workingHours.replaceAll(' ~ ', '~'), // 좁은 화면에서 '11:00 ~ / 18:00'로 갈라지지 않게
     ].join(' · ');
-    final rawImage = job.imageUrls.isEmpty ? null : job.imageUrls.first;
+    final leaf = leafCategory(job.category);
 
     return JobListTile(
       divider: !last,
@@ -2755,19 +2536,21 @@ class _HomeMainScreenState extends State<HomeMainScreen>
       payType: job.payType,
       negotiablePay: isNegotiablePay,
       title: job.title,
-      schedule: schedule.isEmpty ? null : schedule,
+      schedule: schedule,
       company: company,
       location: locationLine,
-      distance: distanceText == null ? null : '${distanceText}km',
+      distance: km,
       sameDayPay: job.isSameDayPay,
       badges: opBadges,
       category: job.category,
-      // 레퍼런스의 회색 태그(설거지·주방보조…). 업종 이름만 — 지금 데이터로 정확한 것
-      tags: _cardTags(job, opBadges.length),
-      imageUrl:
-          rawImage == null
-              ? null
-              : (rawImage.startsWith('http') ? rawImage : '$baseUrl$rawImage'),
+      feed: true,
+      // 가입 때 고른 일이라 추천순에서 조금 앞에 온 이유
+      reason: leaf.isNotEmpty && matchesDesiredWork(job.category, _desiredWorks) ? '희망 업종 · $leaf' : null,
+      // 업종 칩은 뺐다 — 사진 자리 아이콘과 제목이 이미 말해 준다
+      tags: capCardChips(badgeCount: opBadges.length, tags: [
+        if (job.status == 'active' && job.applicantCount == 0 && job.viewCount < 30) '첫 지원 가능',
+      ]),
+      imageUrl: _imageOf(job),
       isBookmarked: bookmarkedJobIds.contains(job.id.toString()),
       isApplied: isApplied,
       isPremium: isPremium,
@@ -2777,8 +2560,6 @@ class _HomeMainScreenState extends State<HomeMainScreen>
     );
   }
 
-  /// 검색창(펼쳤을 때) + 한 줄 알약 행: 범위 · AI 검색 · 필터 · 위치.
-  /// 예전엔 버튼 4개 행 + 범위 박스 3개 + 거리 박스가 각각 한 줄씩이었다.
   /// 앱바 제목: 지금 보는 범위 + ▾
   Widget _buildScopeTitle() {
     final label =
@@ -2807,6 +2588,10 @@ class _HomeMainScreenState extends State<HomeMainScreen>
             Icons.keyboard_arrow_down_rounded,
             color: AppColors.primaryDark,
           ),
+          if (_isNearScope && currentLatitude != 0.0) ...[
+            const SizedBox(width: 4),
+            Text('${selectedDistance.toStringAsFixed(0)}km', style: AppTextStyles.body2),
+          ],
         ],
       ),
     );
@@ -2991,135 +2776,152 @@ class _HomeMainScreenState extends State<HomeMainScreen>
     await _setScope('near');
   }
 
-  /// 일할 날짜 — 지금 목록에 공고가 있는 날만, 몇 개인지와 함께(14일 안)
+  /// 언제 일할지 — 하루·날짜·매주·협의를 나눠, 다른 조건까지 건 공고 수와 함께(날짜는 14일 안, 공고가 있는 날만)
   void _openWorkDaySheet() {
-    final base = _baseJobs().where((j) => _passes(j, anyDay: true)).toList();
-    final now = DateTime.now();
-    final days = [
-      for (var i = 0; i < 14; i++) DateTime(now.year, now.month, now.day + i),
-    ];
-    void pick(BuildContext ctx, DateTime? d) {
-      Navigator.pop(ctx);
-      setState(() => _workDay = d);
-      _applyFiltersThrottled();
-    }
+    final rest = _filter.without(const [FilterPart.day]);
+    final base = _baseJobs().where(rest.matches).toList();
+    final now = kstDay(DateTime.now().toUtc());
+    final picked = _filter.day;
+    int count(DayFilter d) => base.where(d.matches).length;
+    List<DayFilter> having(Iterable<DayFilter> all) => all.where((d) => d == picked || count(d) > 0).toList();
+    final dates = having([
+      for (var i = 0; i < 14; i++) DayFilter.date(DateTime(now.year, now.month, now.day + i)),
+    ]);
+    // 검색에서 고른 먼 날짜·'1월 2일 하루'도 지금 고른 값으로 보이게
+    if (picked.date != null && !dates.contains(picked)) dates.insert(0, picked);
+    final weekly = having([for (var i = 1; i <= 7; i++) DayFilter.weekly(i)]);
 
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      builder: (ctx) => AppSheetFrame(
-        title: '언제 일할까요?',
-        subtitle: '근무일을 적은 공고만 나와요.',
-        bodyPadding: const EdgeInsets.only(bottom: 12),
-        body: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AppSheetTile(title: '전체 날짜', selected: _workDay == null, onTap: () => pick(ctx, null)),
-            for (final d in days)
-              if (base.where((j) => worksOn(j.startDate, j.endDate, d)).length case final n when n > 0)
-                AppSheetTile(
-                  title: '${formatWorkDays(d, null, null)} · 공고 $n개',
-                  selected: _workDay == d,
-                  onTap: () => pick(ctx, d),
-                ),
-          ],
-        ),
-      ),
+      builder: (ctx) {
+        Widget tile(DayFilter d) {
+          final n = count(d), on = d == picked;
+          final off = n == 0 && !on && d != DayFilter.any;
+          return Opacity(
+            opacity: off ? 0.45 : 1,
+            child: AppSheetTile(
+              title: d.label,
+              selected: on,
+              onTap: off
+                  ? null
+                  : () {
+                      Navigator.pop(ctx);
+                      _setFilter(rest.copyWith(day: d));
+                    },
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('$n개', style: AppTextStyles.body2),
+                  SizedBox(
+                    width: 30,
+                    child: on ? const Icon(Icons.check_rounded, size: 22, color: AppColors.primary) : null,
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+
+        Widget title(String t, [String? hint]) => Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 2),
+          child: Wrap(
+            spacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [_buildFilterSectionTitle(t), if (hint != null) Text(hint, style: AppTextStyles.body2)],
+          ),
+        );
+
+        return AppSheetFrame(
+          title: '언제 일할까요?',
+          subtitle: rest.query.trim().isEmpty ? null : '‘${rest.query.trim()}’ 검색은 그대로예요.',
+          bodyPadding: const EdgeInsets.only(bottom: 12),
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              tile(DayFilter.any),
+              tile(const DayFilter.oneDay()),
+              if (dates.isNotEmpty) ...[title('날짜 고르기', '그날 포함 며칠짜리도 나와요'), ...dates.map(tile)],
+              title('다른 근무 방식'),
+              if (weekly.length > 1 || picked == const DayFilter.weekly()) tile(const DayFilter.weekly()),
+              ...weekly.map(tile),
+              tile(DayFilter.talk),
+            ],
+          ),
+        );
+      },
     );
   }
 
   void _openSortSheet() {
     showModalBottomSheet(
       context: context,
-      builder:
-          (ctx) => SafeArea(
-            top: false,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const AppSheetHandle(),
-                const AppSheetHeader('정렬'),
-                for (final t in const ['추천순', '최신순', '거리순', '급여 높은 순'])
-                  AppSheetTile(
-                    title: t,
-                    selected: sortType == t,
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      setState(() => sortType = t);
-                      _applyFiltersThrottled();
-                    },
-                  ),
-                const SizedBox(height: 12),
-              ],
-            ),
-          ),
+      isScrollControlled: true,
+      builder: (ctx) => AppSheetFrame(
+        title: '공고 정렬',
+        bodyPadding: const EdgeInsets.only(bottom: 12),
+        body: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (t, hint) in [
+              ('추천순', _desiredWorks.isEmpty ? '거리와 최근 등록 시각을 함께 봐요' : '거리와 최근 등록 시각, 희망 업종을 함께 봐요'),
+              ('거리순', '가까운 곳부터'),
+              ('급여 높은 순', '시급으로 바꿔 높은 공고부터'),
+              ('최신순', '최근에 등록한 공고부터'),
+            ])
+              AppSheetTile(
+                title: t,
+                subtitle: hint,
+                selected: sortType == t,
+                onTap: () {
+                  Navigator.pop(ctx);
+                  setState(() => sortType = t);
+                  _applyFiltersThrottled();
+                },
+              ),
+          ],
+        ),
+      ),
     );
   }
 
-  /// 칩 줄: 정렬 → 빠른 조건(당일지급) → 필터(n) → 오늘 근무 가능. (한 줄에 다 들어가게 4개)
-  /// 검색(일반·AI)은 앱바 검색 하나로 들어간다
+  /// 늘 보이는 검색창 + 근무일·당일지급·필터 세 칸(좁은 폰에서도 옆으로 밀지 않는다)
   Widget _buildTopControlRow() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (_searchExpanded) ...[
-          _buildSearchField(),
-          // 일반 검색으로 안 잡히는 건 문장으로 — 같은 검색 안에서 AI로 넘어간다
-          Align(
-            alignment: Alignment.centerLeft,
-            child: AppTextLink(
-              "'주말 성수 카페'처럼 문장으로 찾아보기",
-              icon: Icons.auto_awesome_outlined,
-              onPressed: () => _showAiSearchSheet(searchQuery.trim()),
-            ),
-          ),
-        ],
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              _pill(
-                label: sortType,
+        _buildSearchBox(),
+        const SizedBox(height: 4),
+        Row(
+          children: [
+            Expanded(
+              child: _quickChip(
+                label: _filter.day.chip,
                 trailing: Icons.keyboard_arrow_down_rounded,
-                onTap: _openSortSheet,
-              ),
-              const SizedBox(width: 6),
-              _pill(
-                label: _workDay == null ? '근무일' : formatWorkDays(_workDay, null, null)!,
-                trailing: Icons.keyboard_arrow_down_rounded,
-                selected: _workDay != null,
+                selected: _filter.day != DayFilter.any,
                 onTap: _openWorkDaySheet,
               ),
-              const SizedBox(width: 6),
-              // 빠른 조건: 한 번 누르면 바로 걸리고 다시 누르면 풀린다
-              _pill(
+            ),
+            const SizedBox(width: 6),
+            // 빠른 조건: 한 번 누르면 바로 걸리고 다시 누르면 풀린다
+            Expanded(
+              child: _quickChip(
                 label: '당일지급',
-                selected: _onlySameDayPay,
-                onTap: () {
-                  setState(() => _onlySameDayPay = !_onlySameDayPay);
-                  _applyFiltersThrottled();
-                },
+                selected: _filter.sameDay,
+                onTap: () => _setFilter(_filter.copyWith(sameDay: !_filter.sameDay)),
               ),
-              const SizedBox(width: 6),
-              _pill(
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: _quickChip(
                 label: _sheetFilterCount > 0 ? '필터 $_sheetFilterCount' : '필터',
                 icon: Icons.tune_rounded,
                 selected: _sheetFilterCount > 0,
                 onTap: _openFilterSheet,
               ),
-              // 켜 두면 사장님 긴급 호출·공고 지도 후보에 먼저 뜬다
-              if (!_isGuest) ...[
-                const SizedBox(width: 6),
-                _pill(
-                  label: '오늘 근무 가능',
-                  selected: isAvailableToday,
-                  onTap: () {
-                    if (!_savingAvailability) setAvailableToday(!isAvailableToday);
-                  },
-                ),
-              ],
-            ],
-          ),
+            ),
+          ],
         ),
         if (_isNearScope && _distanceExpanded) ...[
           const SizedBox(height: 10),
@@ -3128,6 +2930,42 @@ class _HomeMainScreenState extends State<HomeMainScreen>
       ],
     );
   }
+
+  /// 켜 두면 사장님 긴급 호출·공고 지도 후보에 먼저 뜬다. 공고를 거르는 조건이 아니라서 조건 줄과 떨어뜨렸다
+  Widget _buildAvailability() => _isGuest
+      ? const SizedBox.shrink()
+      : Material(
+          color: AppColors.bgCard,
+          child: MergeSemantics(
+            child: InkWell(
+              onTap: () {
+                if (!_savingAvailability) setAvailableToday(!isAvailableToday);
+              },
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 10, 12, 10),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('오늘 근무 가능',
+                              style: AppTextStyles.body1.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.w600)),
+                          const Text('켜 두면 사장님이 급하게 찾을 때 먼저 보여요', style: AppTextStyles.body2),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Switch.adaptive(
+                      value: isAvailableToday,
+                      onChanged: _savingAvailability ? null : setAvailableToday,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
 
   /// 공고가 적을 때 목록 끝: 화면이 비어 보이지 않게, 다음에 할 일을 준다
   Widget _buildFewJobsFooter() {
@@ -3198,6 +3036,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (first) _buildAvailability(),
         if (first)
           if (jobAd != null) ...[
             // 광고는 공고와 섞여 보이지 않게 위아래 8px 회색 띠로 나눈다 (공고 사이는 1px 선)
@@ -3240,48 +3079,48 @@ class _HomeMainScreenState extends State<HomeMainScreen>
     ),
   );
 
-  Widget _pill({
+  Widget _quickChip({
     required String label,
     required VoidCallback onTap,
     bool selected = false,
     IconData? icon,
     IconData? trailing,
   }) {
-    final fg = selected ? AppColors.primaryDark : AppColors.textSecondary;
-    return _hitArea(
-      onTap,
-      Material(
-        color: selected ? AppColors.primaryLight : AppColors.bgCard,
-        shape: StadiumBorder(side: BorderSide(color: selected ? AppColors.primaryDark : AppColors.border)),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(AppRadius.full),
-          onTap: onTap,
-          // alignment를 주면 Wrap 안(필터 시트)에서 줄 폭을 꽉 채운 막대가 됐다 → 글자만큼
-          child: Container(
-            height: 34,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (icon != null) ...[
-                  Icon(icon, size: 15, color: fg),
-                  const SizedBox(width: 4),
-                ],
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 120),
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTextStyles.btnSm.copyWith(
-                      fontSize: AppFontSize.body2,
-                      color:
-                          selected ? AppColors.primaryDark : AppColors.textPrimary,
-                    ),
+    final fg = selected ? AppColors.primaryDark : AppColors.textPrimary;
+    return Semantics(
+      button: true,
+      selected: selected,
+      // 보이는 칩은 40, 위아래 4px 투명 영역까지 눌리게 (터치 48)
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Material(
+            color: selected ? AppColors.primaryLight : AppColors.bgCard,
+            shape: RoundedRectangleBorder(
+              side: BorderSide(color: selected ? AppColors.primaryMid : AppColors.border),
+              borderRadius: BorderRadius.circular(AppRadius.md),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onTap,
+              child: Container(
+                height: 40,
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                alignment: Alignment.center,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (icon != null) ...[Icon(icon, size: 16, color: fg), const SizedBox(width: 4)],
+                      Text(label, style: AppTextStyles.btnSm.copyWith(fontSize: AppFontSize.body2, color: fg)),
+                      if (trailing != null) Icon(trailing, size: 16, color: fg),
+                    ],
                   ),
                 ),
-                if (trailing != null) Icon(trailing, size: 16, color: fg),
-              ],
+              ),
             ),
           ),
         ),
@@ -3289,17 +3128,21 @@ class _HomeMainScreenState extends State<HomeMainScreen>
     );
   }
 
-  /// 보이는 칩은 34 그대로, 위아래 7px 투명 영역까지 눌리게 (터치 48)
-  Widget _hitArea(VoidCallback onTap, Widget child) => GestureDetector(
-    behavior: HitTestBehavior.opaque,
-    onTap: onTap,
-    child: Padding(
-      padding: const EdgeInsets.symmetric(vertical: 7),
-      child: child,
-    ),
-  );
+  /// 반경 밖 공고에는 검색·조건이 걸려 있지 않다 — 조건이 있을 땐 섞지 않는다
+  bool get _showFarther =>
+      !isLoading && _isNearScope && !_hasConditions && _fartherJobs.isNotEmpty && filteredJobs.length < 8;
 
-  bool get _showSoon => _firstHomeNearby && _soonJobs.isNotEmpty;
+  String get _listTitle {
+    if (_filter.query.trim().isNotEmpty) return '검색 결과';
+    if (_filter.day == const DayFilter.oneDay()) return '하루 근무';
+    if (_filter.day != DayFilter.any) return _filter.day.label;
+    if (_hasConditions) return '조건에 맞는 공고';
+    return switch (_scope) {
+      'near' => _firstHomeNearby && selectedDistance >= 30 ? '조금 먼 공고까지' : '내 주변 공고',
+      'region' => '지역 공고',
+      _ => '전국 공고',
+    };
+  }
 
   /// 첫 홈이 5km 밖까지 넓혔을 때 한 줄로 알린다(#684). 슬라이더로 직접 고르면 _firstHomeNearby가 꺼져 사라진다
   // 30km면 '근처'가 아니다 — 멀리 넓힌 사실과 '일할 동네 바꾸기'를 먼저(12-16 첫 사용 검토 ②)
@@ -3318,9 +3161,9 @@ class _HomeMainScreenState extends State<HomeMainScreen>
         )
       : null;
 
-  Widget _listHeader(String title, {String? count, String? trailing, VoidCallback? onTrailing}) => Container(
+  Widget _listHeader(String title, {String? count, String? trailing, VoidCallback? onTrailing, bool sort = false}) => Container(
     color: AppColors.bgCard,
-    padding: const EdgeInsets.fromLTRB(20, 24, 12, 4),
+    padding: EdgeInsets.fromLTRB(20, sort ? 12 : 24, 12, 4),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
@@ -3334,7 +3177,30 @@ class _HomeMainScreenState extends State<HomeMainScreen>
             style: AppTextStyles.h2,
           ),
         ),
-        if (trailing != null)
+        if (sort)
+          Semantics(
+            button: true,
+            label: '정렬 $trailing',
+            excludeSemantics: true,
+            child: InkWell(
+              onTap: _openSortSheet,
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 44),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(trailing!, style: AppTextStyles.body2.copyWith(color: AppColors.textBody, fontWeight: FontWeight.w600)),
+                      const Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: AppColors.textSecondary),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          )
+        else if (trailing != null)
           onTrailing == null
               ? Padding(
                   padding: const EdgeInsets.only(right: 8),
@@ -3448,7 +3314,8 @@ bool isSoonJob(Job j, DateTime nowUtc) {
   return true;
 }
 
-/// 가입 직후 첫 홈 '곧 일할 수 있는 공고'(#684): 시작일이 없거나(상시) 7일 안에 시작하고
+/// 첫 홈 기록(worker_first_home_nearby_shown)의 soon_count. 12-28에 따로 띄우던 3건 묶음은 없앴고
+/// 전후 비교를 위해 세는 법은 그대로 둔다: 시작일이 없거나(상시) 7일 안에 시작하고
 /// 아직 안 끝난 공고를 가까운 순으로 n개. 모집 중 23개 중 20개가 시작일 없이 올라와(12-05)
 /// '7일 안에 시작'만 고르면 거의 늘 비었다.
 List<Job> pickSoonNearbyJobs(Iterable<Job> jobs, double lat, double lng, DateTime nowUtc, {int n = 3}) {
