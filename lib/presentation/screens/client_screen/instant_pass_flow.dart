@@ -40,7 +40,7 @@ InstantAction? pickInstantAction(Job job, {int? rank}) {
 String _idleMessage(Job job, int? rank) {
   if (!_isOpen(job)) return '이미 마감된 공고예요';
   if (isJobPinned(job)) return '이미 맨 위에 고정된 공고예요';
-  if (rank == 1) return '이미 맨 위에 있는 공고예요';
+  if (rank == 1) return '이미 맨 위쪽에 보이는 공고예요';
   if (rank == null) return '순위를 확인하지 못했어요. 잠시 뒤 다시 눌러 주세요';
   return '지금은 쓸 수 없는 공고예요';
 }
@@ -94,6 +94,9 @@ class InstantPassDeps {
   )
   confirm;
 }
+
+/// 순위는 30km 안 활동 알바생 목록들의 중간값(추정)이라 '몇 번째'라고 단정하지 않는다
+String aboutRank(int rank) => rank == 1 ? '맨 위쪽' : '약 $rank번째';
 
 /// 내 공고의 지금 근처 순위 — 홈 '내 공고 노출'과 같은 API. 모르면 null.
 Future<int?> fetchJobRank(int jobId) async {
@@ -196,7 +199,7 @@ Future<String?> _confirm(
     context,
     title: '맨 위로 올릴까요?',
     message:
-        '「${job.title}」\n30km 안 알바생 목록 맨 위에 최대 3일 · 근무일까지 최대 7일 노출돼요.${unlimited ? '' : '\n$kPassRefundLine'}',
+        '「${job.title}」\n20km 안 알바생 목록 맨 위에 최대 3일 · 근무일까지 최대 7일 노출돼요.${unlimited ? '' : '\n$kPassRefundLine'}',
     child: Text(
       unlimited ? '구독 혜택으로 올려요' : '바로 공개 이용권 1장(8,900원)을 써요',
       style: AppTextStyles.body2.copyWith(color: AppColors.textTertiary),
@@ -301,7 +304,7 @@ Future<bool> _applyOwnedPass(
       _toast(
         context,
         nowRank == 1 || isJobPinned(again)
-            ? '이미 맨 위에 있어요. 이용권은 그대로 있어요'
+            ? '이미 맨 위쪽에 있어요. 이용권은 그대로 있어요'
             : '순위를 확인하지 못했어요. 잠시 뒤 다시 눌러 주세요. 이용권은 그대로 있어요',
       );
       return false;

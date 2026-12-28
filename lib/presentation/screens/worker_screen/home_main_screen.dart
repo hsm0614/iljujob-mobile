@@ -2857,6 +2857,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
       isScrollControlled: true,
       builder: (ctx) => AppSheetFrame(
         title: '공고 정렬',
+        subtitle: '맨 위 고정 공고가 있으면 먼저 보여요',
         bodyPadding: const EdgeInsets.only(bottom: 12),
         body: Column(
           mainAxisSize: MainAxisSize.min,

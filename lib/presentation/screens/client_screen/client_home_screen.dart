@@ -483,12 +483,12 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
       context: context,
       isScrollControlled: true,
       builder: (ctx) => AppSheetFrame(
-        title: '내 공고는 $rank번째에 보여요',
+        title: '내 공고는 ${aboutRank(rank)}에 보여요',
         body: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('알바생 목록은 가까운 곳, 최근에 올린 공고부터 보여요. 30km 안 활동 알바생들의 목록을 기준으로 했어요.',
+              Text(keepWords('맨 위 고정 공고 다음에 가깝고 최근에 올린 공고부터 보여요. 30km 안 활동 알바생의 목록으로 어림한 순위라 실제와 다를 수 있어요.'),
                   style: AppTextStyles.body2),
               const SizedBox(height: 16),
               Container(
@@ -516,7 +516,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
                 check('최대 3일 동안 목록 맨 위에 고정돼요'),
                 check('근처 활동 알바생 10명에게 직접 메시지를 보내요'),
                 check('아무도 답하지 않으면 이용권을 돌려드려요'),
-                const Text('바로 공개 공고는 30km 안 알바생 목록 맨 위에 최대 3일 고정돼요.', style: AppTextStyles.caption),
+                const Text('바로 공개 공고는 20km 안 알바생 목록 맨 위에 최대 3일 고정돼요.', style: AppTextStyles.caption),
               ],
             ],
         ),

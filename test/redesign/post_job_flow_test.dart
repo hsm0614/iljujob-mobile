@@ -42,7 +42,7 @@ var _sends = 0;
 final _events = <Map>[];
 
 /// 부르는 주소를 모두 적어 둔다 — 끝에 성인 확인 조회가 하나도 없었는지 본다
-Reply _server({List<Map<String, dynamic>> past = const [], String? company = '모아기획', Map<String, dynamic>? posted, int freeUsed = 0, Object? consent, int passes = 0}) => (http.Request r) {
+Reply _server({List<Map<String, dynamic>> past = const [], String? company = '모아기획', Map<String, dynamic>? posted, int freeUsed = 0, Object? consent, int passes = 0, bool few = false}) => (http.Request r) {
   final p = r.url.path;
   _paths.add(p);
   if (p.endsWith('/tracking/event')) _events.add(jsonDecode(r.body) as Map);
@@ -56,7 +56,7 @@ Reply _server({List<Map<String, dynamic>> past = const [], String? company = '�
   if (p.endsWith('/api/job/my-jobs')) return {'jobs': past};
   if (p.endsWith('/billing/summary')) return {'ok': true, 'free': {'used': freeUsed, 'limit': 3}};
   if (p.contains('/client/profile')) return company == null ? jsonReply({}, 500) : {'company_name': company, 'manager_name': '담당', 'phone': ''};
-  if (p.contains('nearby-workers')) return {'count': 40, 'few': false};
+  if (p.contains('nearby-workers')) return {'count': few ? 2 : 40, 'few': few};
   if (p.contains('available-workers') || p.contains('workers/count')) return {'count': 24};
   return {};
 };
@@ -122,6 +122,23 @@ void main() {
     _push(true);
   });
   tearDown(() => expect(_paths.where((p) => p.contains('adult') || p.contains('eligibility')), isEmpty));
+
+  testWidgets('근처 알바생이 적을 때: 바로 공개는 20km 안 고정이라고 안내한다(작은 화면)', (t) async {
+    await runScreen(t, _form, _server(few: true), () async {
+      await t.tap(find.text('이어서 작성'));
+      await settle(t);
+      // 근무지 단계를 지나야 근처 알바생 수를 읽는다
+      for (var i = 0; i < 5 && find.text('올리기 전 확인하기').evaluate().isEmpty; i++) {
+        await t.tap(find.text('다음'));
+        await settle(t);
+      }
+      await t.tap(find.text('올리기 전 확인하기'));
+      await settle(t);
+      expect(find.textContaining('20km 안 목록 맨 위 최대 3일'), findsOneWidget);
+      expect(find.textContaining('30km 안 목록'), findsNothing);
+      await shot(t, 'pin-근처적음-320');
+    }, prefs: _draft(q: 2), width: 320, height: 640, scale: 1.3);
+  });
 
   for (final (w, sc) in [(320.0, 1.0), (360.0, 1.0), (360.0, 1.3), (390.0, 1.3), (412.0, 1.3)]) {
     testWidgets('업종 이름은 폭·글씨가 바뀌어도 잘리지 않는다 ${w.toInt()} x$sc', (t) async {

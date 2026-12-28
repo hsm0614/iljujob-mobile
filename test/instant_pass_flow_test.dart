@@ -255,7 +255,7 @@ void main() {
     );
     expect(res.ok, isFalse);
     expect(res.calls.where((e) => e.startsWith('apply')).length, 1); // 첫 시도(402)만
-    expect(find.text('이미 맨 위에 있어요. 이용권은 그대로 있어요'), findsOneWidget);
+    expect(find.text('이미 맨 위쪽에 있어요. 이용권은 그대로 있어요'), findsOneWidget);
   });
 
   testWidgets('무제한 구독자는 이용권이 없다는 답(402)에도 구매 화면을 열지 않는다', (t) async {

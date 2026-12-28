@@ -1370,7 +1370,7 @@ class _PostJobFormState extends State<PostJobForm>
         subtitle: '근처 5km 안 최근 활동 알바생 ${_nearby ?? 0}명',
         body: Column(mainAxisSize: MainAxisSize.min, children: [
           row('급여·교통비 다시 보기', null, 'pay'),
-          row('바로 공개', '30km 안 목록 맨 위 최대 3일', 'instant'),
+          row('바로 공개', '20km 안 목록 맨 위 최대 3일', 'instant'),
           row('그래도 올리기', null, 'go'),
         ]),
       ),

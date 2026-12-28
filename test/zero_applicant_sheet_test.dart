@@ -27,7 +27,7 @@ Job _job({int views = 0, int applicants = 0, int hoursLive = 30, bool pinned = f
 void main() {
   test('조회 12·순위 18 → 맨 위로, 진단 줄', () {
     expect(prescribe(_job(views: 12), rank: 18), ZeroRx.raise);
-    expect(zeroDiagnosis(_job(views: 12), rank: 18), '본 사람이 적어요 · 근처 18번째');
+    expect(zeroDiagnosis(_job(views: 12), rank: 18), '본 사람이 적어요 · 근처 약 18번째');
   });
   test('조회 42 → 조건 고치기', () {
     expect(prescribe(_job(views: 42), rank: 9), ZeroRx.editConditions);
@@ -60,7 +60,7 @@ void main() {
     expect(zeroDiagnosis(_job(views: 5, paid: true), rank: 9), '아직 지원이 없어요 · 조건을 살펴보세요');
   });
   test('1위·조회 적음 → 이미 맨 위 문구', () {
-    expect(zeroDiagnosis(_job(views: 0), rank: 1), '이미 맨 위에 있어요 · 조건을 살펴보세요');
+    expect(zeroDiagnosis(_job(views: 0), rank: 1), '이미 맨 위쪽에 있어요 · 조건을 살펴보세요');
   });
   test('오늘 할 일 대상: 처방 가능한 공고만, 이용권은 올릴 수 있는 공고만', () {
     final reserved = _job(reserved: true, id: 1);

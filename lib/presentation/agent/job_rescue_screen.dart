@@ -7,6 +7,7 @@ import '../../widget/app_kit.dart';
 import '../../widget/app_ui.dart';
 import 'package:iljujob/data/services/ai_consent.dart';
 import '../../widget/app_motion.dart';
+import '../screens/client_screen/instant_pass_flow.dart' show aboutRank;
 
 /// 일주 매니저 2호: 지원 0명 공고 — 원인과 고친 안, [이대로 고치기] 한 번 (2026-11-12)
 class JobRescueScreen extends StatefulWidget {
@@ -70,7 +71,7 @@ class _JobRescueScreenState extends State<JobRescueScreen> {
     final rank = (e['rank'] as num?)?.round(), total = (e['total'] as num?)?.round();
     if (rank == null || total == null || total < 2) return null;
     final nearby = (e['nearbyWorkers'] as num?)?.toInt();
-    return '주변 공고 $total개 중 $rank번째로 보여요${nearby == null ? '' : ' · 30km 안 활동 알바생 $nearby명'}';
+    return '주변 공고 $total개 중 ${aboutRank(rank)}에 보여요${nearby == null ? '' : ' · 30km 안 활동 알바생 $nearby명'}';
   }
 
   Future<void> _apply() async {

@@ -5,6 +5,7 @@ import '../../../data/models/job.dart';
 import '../../../utils/pay_display.dart';
 import '../../../widget/app_color_icons.dart';
 import '../../../widget/app_ui.dart';
+import 'instant_pass_flow.dart' show aboutRank;
 
 /// 공고 관리 시트 — 토스형 (#719, 대표 12-02 시안 A).
 /// 상태 뱃지·제목·급여 → 숫자 칸(본 사람·지원자·남은 기간) → 상태별 파란 버튼 하나 → 색 아이콘 줄 → 맨 아래 빨강 삭제.
@@ -154,7 +155,7 @@ class JobActionsSheet extends StatelessWidget {
           else
             row(AppColorIcon.detail, '공고 보기', 'detail'),
           if (!isClosed && !reserved) row(AppColorIcon.share, '공고 퍼뜨리기', 'share'),
-          if (rank != null) row(AppColorIcon.insight, '주변 공고 중 내 순위', 'rank', trailing: Text('$rank번째', style: _valueStyle)),
+          if (rank != null) row(AppColorIcon.insight, '주변 공고 중 내 순위', 'rank', trailing: Text(aboutRank(rank!), style: _valueStyle)),
           _More(children: [
             row(AppColorIcon.regulars, '단골 다시 부르기', 'regulars'),
             if (!isClosed && job.applicantCount > 0) row(AppColorIcon.rescue, '공고 살리기', 'rescue'),

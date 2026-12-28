@@ -42,9 +42,9 @@ bool _editWithoutViews(Job job, int? rank) => job.viewCount < kZeroViewThreshold
 /// 카드 급여 아래 회색 한 줄. 권할 일이 없으면 null
 String? zeroDiagnosis(Job job, {int? rank}) => switch (prescribe(job, rank: rank)) {
   ZeroRx.none => null,
-  ZeroRx.raise => '본 사람이 적어요${rank != null ? ' · 근처 $rank번째' : ''}',
+  ZeroRx.raise => '본 사람이 적어요${rank != null ? ' · 근처 ${aboutRank(rank)}' : ''}',
   ZeroRx.editConditions when !_editWithoutViews(job, rank) => '${job.viewCount}명이 보고 지나갔어요',
-  ZeroRx.editConditions when rank == 1 => '이미 맨 위에 있어요 · 조건을 살펴보세요',
+  ZeroRx.editConditions when rank == 1 => '이미 맨 위쪽에 있어요 · 조건을 살펴보세요',
   ZeroRx.editConditions => '아직 지원이 없어요 · 조건을 살펴보세요',
 };
 
@@ -131,14 +131,14 @@ Future<void> showZeroApplicantSheet(
           Text(job.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTextStyles.caption),
           const SizedBox(height: 4),
           Text(
-            isRaise ? '아직 본 사람이 적어요' : atTop ? '이미 맨 위에 있어요' : job.viewCount < kZeroViewThreshold ? '아직 지원이 없어요' : '많이 봤는데 지원이 없어요',
+            isRaise ? '아직 본 사람이 적어요' : atTop ? '이미 맨 위쪽에 있어요' : job.viewCount < kZeroViewThreshold ? '아직 지원이 없어요' : '많이 봤는데 지원이 없어요',
             style: AppTextStyles.h3,
           ),
           const SizedBox(height: 16),
           Row(children: [
             stat('${job.viewCount}명', '공고 본 사람'),
             stat('${job.applicantCount}명', '지원'),
-            stat(rank != null ? '$rank번째' : '-', '근처 순위'),
+            stat(rank != null ? aboutRank(rank) : '-', '근처 순위'),
           ]),
           const SizedBox(height: 16),
           Text(
