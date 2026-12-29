@@ -21,11 +21,10 @@ class WorkerWorkTab extends StatefulWidget {
 }
 
 class _WorkerWorkTabState extends State<WorkerWorkTab> {
-  // 탭을 오갈 때 빈 화면이 깜빡이지 않게 지난 답을 먼저 쓴다
-  // ponytail: 앱 실행 동안만 기억, 계정 바꾸면 다음 불러오기 전 잠깐 옛 칸
-  static Map<String, dynamic>? _last;
-  Map<String, dynamic>? _data = _last;
-  bool _loaded = _last != null;
+  // 다른 계정이나 새 탭 인스턴스에 이전 사람의 일정이 표시되지 않게 한다.
+  Map<String, dynamic>? _data;
+  bool _failed = false;
+  int _request = 0;
 
   // 근무표·출퇴근·급여를 바로 오간다(12-25 #2265). 보기마다 보던 자리를 기억한다
   static const _views = [('clock', '출퇴근'), ('plan', '근무표'), ('pay', '급여')];
@@ -56,14 +55,29 @@ class _WorkerWorkTabState extends State<WorkerWorkTab> {
   }
 
   Future<void> _load() async {
+    final request = ++_request;
     try {
       final data = await AriService.meSummary();
-      if (mounted) setState(() => _data = _last = data);
+      if (!mounted || request != _request) return;
+      setState(() {
+        _data = data;
+        _failed = false;
+      });
     } catch (_) {
-      // 구버전 서버·통신 오류면 개인 캘린더로
+      if (mounted && request == _request) setState(() => _failed = true);
     }
-    if (mounted) setState(() => _loaded = true);
   }
+
+  Widget _retry() => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+    child: Row(children: [
+      Expanded(child: Text(
+        _data == null ? '근무를 불러오지 못했어요.' : '새로고침이 안 돼 이전 근무를 보여 드려요.',
+        style: KitText.name,
+      )),
+      TextButton(onPressed: _load, child: const Text('다시 시도')),
+    ]),
+  );
 
   List<Map<String, dynamic>> get _assignments =>
       ((_data?['assignments'] as List?) ?? const [])
@@ -73,7 +87,23 @@ class _WorkerWorkTabState extends State<WorkerWorkTab> {
 
   @override
   Widget build(BuildContext context) {
-    if (!_loaded) {
+    if (_failed && _data == null) {
+      return Scaffold(
+        appBar: AlbailjuAppBar(title: '내 근무', brand: true),
+        body: ListView(children: [
+          _retry(),
+          Center(child: AppTextLink(
+            '내가 남긴 근무 기록 보기 ›',
+            gray: true,
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(builder: (_) => const WorkerCalendarScreen()),
+            ),
+          )),
+        ]),
+      );
+    }
+    if (_data == null) {
       return const Scaffold(backgroundColor: AppColors.bgPage, body: AppSkeletonList());
     }
     final assignments = _assignments;
@@ -91,6 +121,7 @@ class _WorkerWorkTabState extends State<WorkerWorkTab> {
         ],
       ),
       body: Column(children: [
+        if (_failed) _retry(),
         Padding(
           padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
           child: AppSegment<String>(items: _views, value: _view, height: 44, onChanged: _show),

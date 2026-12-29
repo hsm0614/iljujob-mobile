@@ -309,7 +309,7 @@ extension _WorkActions on _WorkTabState {
     var start = s['start'] as String? ?? '09:00',
         end = s['end'] as String? ?? '18:00';
     var kind = s['kind']?.toString() ?? '';
-    var site = s['site_id'] ?? sites.firstOrNull?['id'];
+    var site = s['site_id'] ?? selectedSite ?? sites.firstOrNull?['id'];
     final editing = s['slot_id'] != null;
     var repeat = false, saving = false;
     final selectedDays = <int>{DateTime.parse('${s['date']}').weekday};

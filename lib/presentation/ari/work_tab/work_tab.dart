@@ -845,6 +845,7 @@ class _WorkTabState extends State<WorkTab> {
                                     busy
                                         ? null
                                         : () => run(() async {
+                                          if (!await confirmPublishScope(data, unpublished) || !mounted) return;
                                           final result = await publishMonth(
                                             data,
                                           );

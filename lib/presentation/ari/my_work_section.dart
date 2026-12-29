@@ -114,7 +114,7 @@ const _orange = (Color(0xFFFDF1DF), Color(0xFFB45309));
 const _kindOrder = ['missing', 'check', 'ask', 'waiting', 'working', 'plan', 'ok', 'none'];
 
 /// 알바생 내 근무 — 많이 일해도 한눈에(12-08 대표 승인 시안)
-/// 오늘 카드 → 내가 할 일 → 전체/고정/하루 → 고정 가게 카드 → 숫자 한 줄 → 상태색 달력 → 접는 기록
+/// 근무표는 선택한 날의 일정과 변경 요청을 먼저, 매주 반복하는 조건은 아래에 둔다.
 class MyWorkSection extends StatefulWidget {
   final List<Map<String, dynamic>> assignments;
   final Map week;
@@ -129,6 +129,8 @@ class MyWorkSection extends StatefulWidget {
 
   /// 'clock' 출퇴근 · 'plan' 근무표 · 'pay' 급여(12-25 #2265). 고른 달·날짜는 보기를 바꿔도 남는다
   final String view;
+  final String? initialDate;
+  final String initialTerm;
   const MyWorkSection({
     super.key,
     required this.assignments,
@@ -138,6 +140,8 @@ class MyWorkSection extends StatefulWidget {
     this.streak = const {},
     this.calendarOnly = false,
     this.view = 'clock',
+    this.initialDate,
+    this.initialTerm = 'all',
   });
 
   @override
@@ -148,6 +152,8 @@ class _MyWorkSectionState extends State<MyWorkSection> {
   bool _busy = false;
   List<Map<String, dynamic>>? _monthAssignments;
   bool _monthLoading = false;
+  bool _monthFailed = false;
+  int _monthRequest = 0;
   String _term = 'all'; // all · fixed · day
   String? _shopSel; // 가게 하나만 보기
   String _sel = ariTodayYmd(); // 달력에서 고른 날
@@ -164,8 +170,14 @@ class _MyWorkSectionState extends State<MyWorkSection> {
   @override
   void initState() {
     super.initState();
+    _term = widget.initialTerm;
+    final selected = DateTime.tryParse(widget.initialDate ?? '');
+    if (selected != null) {
+      _month = DateTime(selected.year, selected.month);
+      _sel = ariYmd(selected);
+    }
     // 기본 목록은 14일 전부터라 이번 달 합계가 모자란다 — 이번 달 전체를 따로 받는다
-    _loadMonth(_month, quiet: true);
+    _loadMonth(_month);
   }
 
   /// 이번 달 목록 + 최근·앞으로 목록을 id로 합친다(최근 목록이 더 새것)
@@ -191,13 +203,17 @@ class _MyWorkSectionState extends State<MyWorkSection> {
   String get _monthKey =>
       '${_month.year}-${_month.month.toString().padLeft(2, '0')}';
 
-  Future<void> _loadMonth(DateTime month, {bool quiet = false}) async {
-    setState(() => _monthLoading = true);
+  Future<void> _loadMonth(DateTime month) async {
+    final request = ++_monthRequest;
+    setState(() {
+      _monthLoading = true;
+      _monthFailed = false;
+    });
     try {
       final data =
           await (widget.loadMonth?.call(month) ??
               AriService.meSummary(month: month));
-      if (mounted && _month == month) {
+      if (mounted && request == _monthRequest) {
         setState(
           () =>
               _monthAssignments =
@@ -207,30 +223,42 @@ class _MyWorkSectionState extends State<MyWorkSection> {
                       .toList(),
         );
       }
-    } catch (e) {
-      if (mounted && !quiet)
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('달 근무를 불러오지 못했어요. $e')));
+    } catch (_) {
+      if (mounted && request == _monthRequest) setState(() => _monthFailed = true);
     } finally {
-      if (mounted && _month == month) setState(() => _monthLoading = false);
+      if (mounted && request == _monthRequest) setState(() => _monthLoading = false);
     }
   }
 
-  Future<void> _moveMonth(int delta) async {
-    final month = DateTime(_month.year, _month.month + delta);
+  Future<void> _selectDate(DateTime date) async {
+    final month = DateTime(date.year, date.month);
+    final changed = month != _month;
     setState(() {
-      _month = month;
-      _monthAssignments = null;
-      _sel = ariYmd(month);
+      if (changed) {
+        _month = month;
+        _monthAssignments = null;
+        _shopSel = null;
+      }
+      _sel = ariYmd(date);
     });
-    await _loadMonth(month);
+    if (changed) await _loadMonth(month);
   }
+
+  Future<void> _moveMonth(int delta) =>
+      _selectDate(DateTime(_month.year, _month.month + delta));
+
+  Widget _retryMonth() => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 8),
+    child: Row(children: [
+      const Expanded(child: Text('일부 근무가 빠졌을 수 있어요.', style: KitText.meta)),
+      TextButton(onPressed: () => _loadMonth(_month), child: const Text('다시 시도')),
+    ]),
+  );
 
   /// 기록이 바뀌면 최근 목록과 보고 있는 달을 같이 새로
   Future<void> _changed() async {
     await widget.onChanged();
-    if (mounted) await _loadMonth(_month, quiet: true);
+    if (mounted) await _loadMonth(_month);
   }
 
 
@@ -517,7 +545,7 @@ class _MyWorkSectionState extends State<MyWorkSection> {
             _groups(all, const ['wait', 'done']),
           ],
           if (pay) ..._pay(all),
-          if (plan && mixed) ...[
+          if (plan && (mixed || _term != 'all')) ...[
             AppSegment<String>(
               items: const [('all', '전체'), ('fixed', '고정 근무'), ('day', '하루 근무')],
               value: _term,
@@ -529,10 +557,10 @@ class _MyWorkSectionState extends State<MyWorkSection> {
             const SizedBox(height: 10),
           ],
           if (plan) ...[
-            if (_term != 'day' && !widget.calendarOnly) ..._fixedCards(all),
-            if (widget.calendarOnly) _sum(view),
+            if (widget.calendarOnly && !_monthFailed && !_monthLoading) _sum(view),
             _calendar(view, all),
-            if (!widget.calendarOnly) _groups(view, const ['next']),
+            if (!widget.calendarOnly) _groups(view.where((a) => _date(a) != _sel).toList(), const ['next']),
+            if (_term != 'day' && !widget.calendarOnly && !_monthFailed && !_monthLoading) ..._fixedCards(view),
           ],
           const SizedBox(height: 4),
         ],
@@ -540,7 +568,26 @@ class _MyWorkSectionState extends State<MyWorkSection> {
     );
   }
 
-  // ── 내가 할 일: 빠진 퇴근 · 확인할 기록 · 내일 답하기. 줄마다 가게 이름이 맨 앞 ──
+  // 반복 근무 한 건의 변경 요청이 여러 날짜에 걸쳐 있어도 한 번만 제시한다.
+  List<Widget> _changeRequests(List<Map<String, dynamic>> rows, {bool selectedDay = false}) {
+    final seen = <int>{};
+    final items = <Widget>[];
+    for (final a in rows) {
+      final id = int.tryParse('${a['contract_change_id'] ?? ''}');
+      if (id == null || !seen.add(id)) continue;
+      items.add(_todoItem(a, '근무시간 변경 요청',
+          selectedDay ? '서명 전엔 기존 시간대로 일해요' : '${_long(_date(a))} · 서명 전엔 지금 시간 그대로예요', [
+        AppHeadPill('확인하기', onPressed: () async {
+          await Navigator.of(context).push(MaterialPageRoute(
+            builder: (_) => ContractChangeScreen(id: id, onChat: () => _chat(a)),
+          ));
+          if (mounted) await _changed();
+        }),
+      ]));
+    }
+    return items;
+  }
+
   Widget _todo(List<Map<String, dynamic>> all) {
     final items = <Widget>[];
     final fix = all.where((a) {
@@ -561,17 +608,7 @@ class _MyWorkSectionState extends State<MyWorkSection> {
         ),
       );
     }
-    // 사장님이 아리로 바꾼 근무 시간 — 서명 전엔 지금 시간 그대로(12-24 #2134, 서버 contract_change_id)
-    for (final a in all) {
-      final changeId = int.tryParse('${a['contract_change_id'] ?? ''}');
-      if (changeId == null) continue;
-      items.add(_todoItem(a, '사장님이 근무 시간을 바꾸자고 해요', '${_long(_date(a))} · 서명 전엔 지금 시간 그대로예요', [
-        AppHeadPill('확인하기', onPressed: () async {
-          await Navigator.of(context).push(MaterialPageRoute(builder: (_) => ContractChangeScreen(id: changeId, onChat: () => _chat(a))));
-          if (mounted) _loadMonth(_month, quiet: true);
-        }),
-      ]));
-    }
+    items.addAll(_changeRequests(all));
     for (final a in all) {
       if (a['time_mismatch'] == true && a['status'] == 'active') {
         items.add(_todoItem(a, '근무 시간을 확인해 주세요', '약속과 근무표가 달라요. 사장님과 먼저 확인해 주세요.', [
@@ -847,7 +884,8 @@ class _MyWorkSectionState extends State<MyWorkSection> {
         children: [
           _monthMover(),
           if (_monthLoading) const LinearProgressIndicator(minHeight: 2),
-          Padding(
+          if (_monthFailed) _retryMonth(),
+          if (!_monthFailed && !_monthLoading) Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -938,9 +976,11 @@ class _MyWorkSectionState extends State<MyWorkSection> {
       shops.putIfAbsent(_shop(a), () => a);
     }
     final full = widget.calendarOnly;
-    // 내 근무에는 고른 날(처음엔 오늘)이 있는 한 주만 — 달 경계 주는 이번 달 날짜만 보인다
-    final selDay = _sel.startsWith(_monthKey) ? int.parse(_sel.substring(8, 10)) : 1;
-    final week = (selDay - 1 + offset) ~/ 7 * 7;
+    // 달 경계에서도 일주일을 다 보인다. 이웃 달을 고르면 그 달의 전체 근무를 요청한다.
+    final selected = DateTime.parse(_sel);
+    final monday = DateTime(selected.year, selected.month, selected.day - selected.weekday + 1);
+    DateTime weekDate(int i) => DateTime(monday.year, monday.month, monday.day + i);
+    void shiftWeek(int offset) => _selectDate(DateTime(selected.year, selected.month, selected.day + 7 * offset));
     final selRows = view.where((a) => _date(a) == _sel).toList()
       ..sort((a, b) => '${(a['slot'] as Map?)?['start_time']}'.compareTo('${(b['slot'] as Map?)?['start_time']}'));
     return AppCard(
@@ -959,7 +999,29 @@ class _MyWorkSectionState extends State<MyWorkSection> {
               ],
             ),
           ),
+        if (!full)
+          Row(children: [
+            IconButton(
+              tooltip: '이전 주',
+              onPressed: () => shiftWeek(-1),
+              icon: const Icon(Icons.chevron_left_rounded),
+            ),
+            Expanded(child: Text(
+              '${monday.month}/${monday.day} – ${weekDate(6).month}/${weekDate(6).day}',
+              textAlign: TextAlign.center, style: KitText.name,
+            )),
+            TextButton(
+              onPressed: () => _selectDate(DateTime.parse(ariTodayYmd())),
+              child: const Text('오늘'),
+            ),
+            IconButton(
+              tooltip: '다음 주',
+              onPressed: () => shiftWeek(1),
+              icon: const Icon(Icons.chevron_right_rounded),
+            ),
+          ]),
         if (_monthLoading) const LinearProgressIndicator(minHeight: 2),
+        if (_monthFailed) _retryMonth(),
         Row(
           children: [
             for (final d in '월화수목금토일'.split(''))
@@ -967,7 +1029,17 @@ class _MyWorkSectionState extends State<MyWorkSection> {
           ],
         ),
         const SizedBox(height: 4),
-        for (var start = full ? 0 : week; start < (full ? offset + days : week + 7); start += 7)
+        if (!full)
+          Row(children: [
+            for (var i = 0; i < 7; i++)
+              Expanded(child: _dayCell(
+                weekDate(i).day, 31,
+                view.where((a) => _date(a) == ariYmd(weekDate(i))).toList(),
+                date: weekDate(i),
+              )),
+          ]),
+        if (full)
+          for (var start = 0; start < offset + days; start += 7)
           Row(
             children: [
               for (var col = 0; col < 7; col++)
@@ -1034,12 +1106,14 @@ class _MyWorkSectionState extends State<MyWorkSection> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text('${_long(_sel)}${_sel == ariTodayYmd() ? ' · 오늘' : ''}', style: KitText.name.copyWith(fontSize: 13)),
-              if (selRows.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.only(top: 6),
-                  child: Text('이날은 근무가 없어요.', style: KitText.meta),
+              if (selRows.isEmpty && !_monthLoading && !_monthFailed)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(_term != 'all' || _shopSel != null
+                      ? '이날은 선택한 조건에 맞는 근무가 없어요.' : '이날은 근무가 없어요.', style: KitText.meta),
                 ),
-              for (var i = 0; i < selRows.length; i++) _record(selRows[i], first: i == 0),
+              ..._changeRequests(selRows, selectedDay: true),
+              for (var i = 0; i < selRows.length; i++) _record(selRows[i], first: i == 0, selectedDay: true),
             ],
           ),
         ),
@@ -1060,9 +1134,10 @@ class _MyWorkSectionState extends State<MyWorkSection> {
     );
   }
 
-  Widget _dayCell(int day, int maxDay, List<Map<String, dynamic>> rows) {
+  Widget _dayCell(int day, int maxDay, List<Map<String, dynamic>> rows, {DateTime? date}) {
     if (day < 1 || day > maxDay) return const SizedBox(height: 60);
-    final ymd = ariYmd(DateTime(_month.year, _month.month, day));
+    final target = date ?? DateTime(_month.year, _month.month, day);
+    final ymd = ariYmd(target);
     final isToday = ymd == ariTodayYmd();
     Widget? chip;
     if (rows.isNotEmpty) {
@@ -1076,7 +1151,7 @@ class _MyWorkSectionState extends State<MyWorkSection> {
                 'ok' || 'waiting' || 'working' => mins <= 0 ? '근무' : mins < 60 ? '$mins분' : '${(mins / 60).toStringAsFixed(mins % 60 == 0 ? 0 : 1)}시간',
                 'missing' => '빠짐',
                 'check' => '확인',
-                'ask' => '답?',
+                'ask' => '답변',
                 'plan' => '예정',
                 _ => '없음',
               };
@@ -1095,51 +1170,59 @@ class _MyWorkSectionState extends State<MyWorkSection> {
       );
     }
     final shops = <String, Map>{for (final a in rows) _shop(a): a};
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => setState(() => _sel = ymd),
-      child: Container(
-        height: 60,
-        margin: const EdgeInsets.all(1),
-        padding: const EdgeInsets.only(top: 4),
-        decoration: BoxDecoration(
-          color: ymd == _sel ? AppColors.primaryLight : null,
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Column(
-          children: [
-            Container(
-              width: 22,
-              height: 22,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(color: isToday ? AppColors.primaryDark : null, shape: BoxShape.circle),
-              child: Text(
-                '$day',
-                style: KitText.meta.copyWith(
-                  fontSize: 12,
-                  fontWeight: isToday ? FontWeight.w700 : FontWeight.w400,
-                  color: isToday ? Colors.white : AppColors.textBody,
+    return Semantics(
+      button: true,
+      selected: ymd == _sel,
+      label: '${_long(ymd)}${rows.isEmpty ? '' : ' 근무 ${rows.length}건'}',
+      excludeSemantics: true,
+      onTap: () => _selectDate(target),
+      child: GestureDetector(
+        key: ValueKey('my-work-day-$ymd'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _selectDate(target),
+        child: Container(
+          height: 60,
+          margin: const EdgeInsets.all(1),
+          padding: const EdgeInsets.only(top: 4),
+          decoration: BoxDecoration(
+            color: ymd == _sel ? AppColors.primaryLight : null,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Column(
+            children: [
+              Container(
+                width: 22,
+                height: 22,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: isToday ? AppColors.primaryDark : null, shape: BoxShape.circle),
+                child: Text(
+                  '$day',
+                  style: KitText.meta.copyWith(
+                    fontSize: 12,
+                    fontWeight: isToday ? FontWeight.w700 : FontWeight.w400,
+                    color: isToday ? Colors.white : AppColors.textBody,
+                  ),
                 ),
               ),
-            ),
-            if (chip != null) ...[
-              const SizedBox(height: 2),
-              FittedBox(fit: BoxFit.scaleDown, child: chip),
-              const SizedBox(height: 3),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  for (final a in shops.values.take(3))
-                    Container(
-                      width: 6,
-                      height: 6,
-                      margin: const EdgeInsets.symmetric(horizontal: 1),
-                      decoration: BoxDecoration(color: _shopInk(a), shape: BoxShape.circle),
-                    ),
-                ],
-              ),
+              if (chip != null) ...[
+                const SizedBox(height: 2),
+                FittedBox(fit: BoxFit.scaleDown, child: chip),
+                const SizedBox(height: 3),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    for (final a in shops.values.take(3))
+                      Container(
+                        width: 6,
+                        height: 6,
+                        margin: const EdgeInsets.symmetric(horizontal: 1),
+                        decoration: BoxDecoration(color: _shopInk(a), shape: BoxShape.circle),
+                      ),
+                  ],
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -1162,13 +1245,15 @@ class _MyWorkSectionState extends State<MyWorkSection> {
                 loadMonth: widget.loadMonth,
                 streak: widget.streak,
                 calendarOnly: true,
+                initialDate: _sel,
+                initialTerm: _term,
               ),
             ],
           ),
         ),
       ),
     );
-    await _changed();
+    if (mounted) await _changed();
   }
 
   // ── 기록 접기: 사장님 확인 중(펼침) · 다가오는 근무(3건) · 끝난 근무(접힘) ──
@@ -1236,7 +1321,7 @@ class _MyWorkSectionState extends State<MyWorkSection> {
   }
 
   /// 기록 한 줄: 날짜 | 가게 점·이름·[고정]/[하루] / 시간 | 상태
-  Widget _record(Map a, {required bool first, String? note}) {
+  Widget _record(Map a, {required bool first, String? note, bool selectedDay = false}) {
     final slot = a['slot'] as Map? ?? const {};
     final record = a['record'] as Map? ?? const {};
     final kind = _kindOf(a);
@@ -1291,14 +1376,16 @@ class _MyWorkSectionState extends State<MyWorkSection> {
                     children: [_shopName(a, tag: true, shrink: true), status],
                   ),
                   const SizedBox(height: 4),
-                  Text('${_when(_date(a))} · ${note == null ? meta : keepWords(note)}', style: KitText.meta),
+                  Text(selectedDay ? meta : '${_when(_date(a))} · ${note == null ? meta : keepWords(note)}', style: KitText.meta),
                 ],
               );
             }
             return Row(
               children: [
-                SizedBox(width: 62, child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: date)),
-                const SizedBox(width: 6),
+                if (!selectedDay) ...[
+                  SizedBox(width: 62, child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: date)),
+                  const SizedBox(width: 6),
+                ],
                 Expanded(child: body),
                 const SizedBox(width: 8),
                 status,

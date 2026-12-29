@@ -197,6 +197,55 @@ void main() {
     expect(find.byTooltip('이전 달'), findsNothing);
   });
 
+  testWidgets('주 단위 이동 뒤 오늘로 돌아오고 월 경계에도 7일이 보인다', (t) async {
+    final week = today.add(const Duration(days: 7));
+    final rows = [assignment(), assignment(date: ymd(week))..['id'] = 2];
+    await show(t, rows, view: 'plan');
+    await t.tap(find.byTooltip('다음 주'));
+    await t.pumpAndSettle();
+    expect(find.byKey(ValueKey('my-work-day-${ymd(week)}')), findsOneWidget);
+    expect(find.byKey(ValueKey('my-work-day-${ymd(today)}')), findsNothing);
+    await t.tap(find.text('오늘'));
+    await t.pumpAndSettle();
+    for (var i = 1; i <= 7; i++) {
+      final d = today.add(Duration(days: i - today.weekday));
+      expect(find.byKey(ValueKey('my-work-day-${ymd(d)}')), findsOneWidget);
+    }
+  });
+
+  testWidgets('확대 달력에서 주간 근무표의 선택 날짜와 고정 근무 조건을 그대로 쓴다', (t) async {
+    final selected = today.add(const Duration(days: 7));
+    final rows = [
+      assignment()..['term'] = 'day',
+      assignment(date: ymd(selected))..['id'] = 2..['term'] = 'fixed',
+    ];
+    await show(t, rows, view: 'plan');
+    await t.tap(find.text('고정 근무'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('다음 주'));
+    await t.pumpAndSettle();
+    await t.tap(find.textContaining('크게 보기', findRichText: true));
+    await t.pumpAndSettle();
+    expect(find.text('${selected.year}년 ${selected.month}월'), findsOneWidget);
+    expect(find.textContaining('고정 근무 일한 시간'), findsOneWidget);
+    expect(find.text('09:00–18:00'), findsOneWidget);
+  });
+
+  testWidgets('달 조회 오류를 휴무로 확정하지 않고 같은 달을 다시 불러온다', (t) async {
+    var calls = 0;
+    await show(t, [assignment(date: ymd(today.subtract(const Duration(days: 2))))],
+      view: 'plan', loadMonth: (m) async {
+        if (++calls == 1) throw StateError('offline');
+        return {'assignments': [assignment()..['id'] = 2]};
+      });
+    expect(find.text('이날은 근무가 없어요.'), findsNothing);
+    await t.tap(find.text('다시 시도'));
+    await t.pumpAndSettle();
+    expect(calls, 2);
+    expect(find.text('다시 시도'), findsNothing);
+    expect(find.text('09:00–18:00'), findsOneWidget);
+  });
+
   testWidgets('달 이동은 선택한 달 전체를 다시 요청한다(근무 달력 화면)', (t) async {
     final months = <DateTime>[];
     await show(

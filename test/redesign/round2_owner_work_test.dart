@@ -16,6 +16,7 @@ class _Api extends AriBoardService {
   final data = jsonDecode(File('test/fixtures/work_tab/four_sites.json').readAsStringSync()) as Map<String, dynamic>;
   final sent = <(String, Map?)>[], asked = <String>[];
   bool oldServer = false;
+  bool payOffline = false;
   int overlapFrom = 99; // 이 번째 저장부터 서버가 겹침으로 막는다
   _Api() {
     for (final where in [data['/sites'], data['/board/week']]) {
@@ -52,6 +53,7 @@ class _Api extends AriBoardService {
       return {'shifts': rows, if (!oldServer) 'site_id': site};
     }
     if (uri.path == '/board/pay') {
+      if (payOffline) throw StateError('offline');
       return {...v, 'people': [{'staff_id': 1, 'name': '민지', 'juhu': {'state': 'candidate', 'amount': 30000}}], if (!oldServer) 'site_id': site};
     }
     return v;
@@ -138,6 +140,38 @@ void main() {
         await settle(t);
         expect(find.textContaining('오늘 1명'), findsOneWidget);
         expect(find.text('모든 현장'), findsNothing);
+      });
+    });
+
+    testWidgets('근무표: 빈자리는 그날만 세고 급여가 끊겨도 시간과 현장이 보인다 $n', (t) async {
+      final api = _Api()..payOffline = true;
+      final openings = api.data['/board/week']['open'] as List;
+      openings.add({...openings.first as Map, 'slot_id': 34, 'date': '2026-12-08'});
+      openings.add({...openings.first as Map, 'slot_id': 35, 'date': '2026-12-03'});
+      await open(t, api, 0, () async {
+        final vacant = find.byKey(const ValueKey('work-vacant-strip'));
+        await show(t, vacant);
+        expect(find.text('12/7(월) 빈자리 1곳'), findsOneWidget);
+        await t.tap(vacant);
+        await settle(t);
+        expect(find.text('12월 7일 월'), findsOneWidget);
+        expect(find.textContaining('\n잠실 팝업'), findsWidgets);
+        expect(find.textContaining('기본급 참고'), findsNothing);
+        await shot(t, '하루-현장별_$n');
+      });
+    });
+
+    testWidgets('근무표: 한 현장만 보고 보낼 때 범위를 먼저 확인한다 $n', (t) async {
+      final api = _Api();
+      await open(t, api, 0, () async {
+        await pickSite(t, '성수 쇼룸');
+        await t.tap(find.text('근무표 보내기'));
+        await settle(t);
+        expect(find.text('모든 현장에 보낼까요?'), findsOneWidget);
+        await shot(t, '보내기-범위_$n');
+        await t.tap(find.text('취소'));
+        await settle(t);
+        expect(api.sent, isEmpty);
       });
     });
 

@@ -91,6 +91,46 @@ void main() {
       }, width: w, height: h, scale: sc, prefs: {'userId': 3, 'userType': 'worker', 'accessToken': 'mock'});
     });
 
+    testWidgets('같은 날 여러 현장과 근무시간 변경 확인 $n', (t) async {
+      final data = rows();
+      data[7]['contract_change_id'] = 41;
+      await runScreen(t, () => const WorkerWorkTab(), (r) => r.url.path.endsWith('/ari/me') ? {'assignments': data} : null, () async {
+        await settle(t);
+        await t.tap(find.text('근무표'));
+        await settle(t);
+        expect(find.textContaining('서명 전엔 기존 시간대로 일해요'), findsOneWidget);
+        expect(find.text('확인하기'), findsOneWidget);
+        await shot(t, '시간-변경-확인_$n');
+        await t.tap(find.byTooltip('다음 주'));
+        await settle(t);
+        expect(find.textContaining('서명 전엔 기존 시간대로 일해요'), findsNothing);
+        await t.tap(find.text('오늘'));
+        await settle(t);
+        expect(find.textContaining('서명 전엔 기존 시간대로 일해요'), findsOneWidget);
+      }, width: w, height: h, scale: sc, prefs: {'userId': 3, 'userType': 'worker', 'accessToken': 'mock'});
+    });
+
+    testWidgets('첫 조회 실패를 빈 일정으로 바꾸지 않고 다시 시도한다 $n', (t) async {
+      var offline = true;
+      await runScreen(t, () => const WorkerWorkTab(), (r) {
+        if (!r.url.path.endsWith('/ari/me')) return null;
+        if (offline) return jsonReply({}, 503);
+        return {'assignments': rows()};
+      }, () async {
+        await settle(t);
+        expect(find.text('근무를 불러오지 못했어요.'), findsOneWidget);
+        expect(find.text('퇴근했어요'), findsNothing);
+        offline = false;
+        await t.tap(find.text('다시 시도'));
+        await settle(t);
+        expect(find.text('퇴근했어요'), findsOneWidget);
+        offline = true;
+        await t.tap(find.byTooltip('새로고침'));
+        await settle(t);
+        expect(find.textContaining('이전 근무'), findsOneWidget);
+      }, width: w, height: h, scale: sc, prefs: {'userId': 3, 'userType': 'worker', 'accessToken': 'mock'});
+    });
+
     testWidgets('오늘 근무가 없는 날 $n', (t) async {
       await runScreen(t, () => const WorkerWorkTab(key: ValueKey('rest')), (r) => r.url.path.endsWith('/ari/me') ? {'assignments': [rows()[8]], 'week': {}, 'streak': {}} : null, () async {
         await settle(t);
