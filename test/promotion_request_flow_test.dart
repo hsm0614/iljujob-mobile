@@ -43,6 +43,14 @@ class FakeAdRequestApi implements AdRequestApi {
 const pending = AdRequestSummary(id: 42, kind: 'home_banner', title: '우리 가게', status: 'payment_pending', destinationType: 'internal_job', jobId: 12, imageUrl: '/uploads/banners/a.png');
 
 void main() {
+  testWidgets('홈에서 신청 중인 공고로 다시 들어오면 새 결제 대신 신청 목록을 연다', (t) async {
+    final api = FakeAdRequestApi(mine: [pending]);
+    await t.pumpWidget(MaterialApp(home: PromotionRequestScreen(api: api, initialJobId: 12)));
+    await t.pumpAndSettle();
+    expect(find.text('우리 가게'), findsOneWidget);
+    expect(api.orders, 0);
+    expect(api.submitted, isNull);
+  });
   Future<void> open(WidgetTester t, FakeAdRequestApi api, {Future<String?> Function(AdOrder, String)? pay, double scale = 1}) async {
     t.view.physicalSize = const Size(320, 640);
     t.view.devicePixelRatio = 1;

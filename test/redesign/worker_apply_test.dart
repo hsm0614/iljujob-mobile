@@ -117,9 +117,11 @@ void main() {
         await t.tap(find.text('지원하기'));
         await settle(t);
         expect(find.text('지원 전 확인'), findsOneWidget);
+        final dates = job.postingDays!.days.map((d) => '${d.month}/${d.day}(${'월화수목금토일'[d.weekday-1]})').join(', ');
         expect(find.descendant(
           of: find.byType(AppSheetFrame),
-          matching: find.text(keepWords(job.postingDays!.fullLabel)),
+          matching: find.byWidgetPredicate((w) =>
+            w is Text && w.data?.replaceAll('\u2060', '').replaceAll('\u00a0', ' ') == '$dates\n모든 날 근무 필수'),
         ), findsOneWidget);
         expect(find.text('지원 보내기').hitTestable(), findsOneWidget);
         await shot(t, '지원-세날모두필수-$n');

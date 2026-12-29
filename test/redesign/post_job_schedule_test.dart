@@ -99,15 +99,39 @@ void main() {
     expect({for (final (name, _, _) in kPostMajors) name}..remove('기타'), names..remove('기타'));
   });
 
+  testWidgets('월을 넘겼다가 돌아와도 고른 날짜만 유지하고 지난 날은 고를 수 없다', (t) async {
+    final selected = <DateTime>[];
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: StatefulBuilder(
+      builder: (context, update) => PostingMonthCalendar(
+        today: DateTime(2026, 12, 30),
+        selected: selected,
+        onTap: (d) => update(() {
+          if (!selected.remove(d)) selected.add(d);
+        }),
+      ),
+    ))));
+    await _tap(t, find.byKey(const ValueKey('day-2026-12-29')));
+    expect(selected, isEmpty);
+    await _tap(t, find.byKey(const ValueKey('day-2026-12-31')));
+    await _tap(t, find.byTooltip('다음 달'));
+    await _tap(t, find.byKey(const ValueKey('day-2027-01-02')));
+    expect(selected.map(toYmd), ['2026-12-31', '2027-01-02']);
+    await _tap(t, find.byTooltip('이전 달'));
+    await _tap(t, find.byKey(const ValueKey('day-2026-12-31')));
+    expect(selected.map(toYmd), ['2027-01-02']);
+  });
+
   for (final (w, h, sc) in [(390.0, 844.0, 1.0), (320.0, 568.0, 1.3)]) {
     final n = w.toInt();
 
     testWidgets('떨어진 이틀·하루만 가능·야간을 정해 끝까지 올린다 $n', (t) async {
       await runScreen(t, _form, _reply, () async {
         await _open(t);
-        await _tap(t, find.byTooltip('다음 두 주'));
         for (final d in [dayAfter(17), dayAfter(15)]) {
-          if (find.byKey(ValueKey('day-$d')).evaluate().isEmpty) await _tap(t, find.byTooltip('다음 두 주'));
+          if (find.byKey(ValueKey('day-$d')).evaluate().isEmpty) {
+            final back = d == dayAfter(15) && DateTime.parse(d).month != DateTime.parse(dayAfter(17)).month;
+            await _tap(t, find.byTooltip(back ? '이전 달' : '다음 달'));
+          }
           await _tap(t, find.byKey(ValueKey('day-$d')));
         }
         final two = '${shortDay(DateTime.parse(dayAfter(15)))}, ${shortDay(DateTime.parse(dayAfter(17)))}';
@@ -115,6 +139,9 @@ void main() {
         await shot(t, '20-떨어진-날짜_$n');
         expect(_k('하루만 지원해도 되는지 선택해 주세요'), findsOneWidget); // 대신 정하지 않는다
         await _tap(t, find.text('하루만도 가능'));
+        await t.ensureVisible(w >= 390 ? _k('언제 일하나요?') : find.byType(PostingMonthCalendar));
+        await settle(t);
+        await shot(t, '04-월별-일정_$n');
         await _tap(t, _k('출근'));
         await t.enterText(find.byType(TextField).last, '2200');
         await settle(t);
@@ -140,6 +167,9 @@ void main() {
         await settle(t);
         await shot(t, '23-급여_$n');
         await _tap(t, find.text('상세 내용 입력하기'));
+        await t.enterText(find.byType(TextField).first, '행사장 입구에서 방문객의 예약을 확인하고 입장 순서와 물품 보관 위치를 안내해요. 첫 근무 전 함께 연습해요.');
+        await settle(t);
+        await shot(t, '08-상세-작성_$n');
         await _tap(t, _k('더 정하기'));
         await _tap(t, find.text('60분'));
         await shot(t, '24-더-정하기_$n');

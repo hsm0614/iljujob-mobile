@@ -536,6 +536,7 @@ class AppSheetHandle extends StatelessWidget {
 }
 
 class AppSheetFrame extends StatelessWidget {
+  final double maxHeightFactor;
   final String? title;
 
   /// 제목 아래 회색 한 줄(무엇이 되는지). 문단을 넣지 않는다
@@ -553,6 +554,7 @@ class AppSheetFrame extends StatelessWidget {
 
   const AppSheetFrame({
     super.key,
+    this.maxHeightFactor = .85,
     this.title,
     this.subtitle,
     required this.body,
@@ -620,7 +622,7 @@ class AppSheetFrame extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.only(bottom: mq.viewInsets.bottom),
       child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: mq.size.height * 0.85),
+        constraints: BoxConstraints(maxHeight: mq.size.height * maxHeightFactor),
         child: DecoratedBox(
           decoration: const BoxDecoration(
             color: AppColors.bgCard,

@@ -79,7 +79,7 @@ void main() {
   }
 
   // 맨 끝에 둔다 — 전화 가능 여부는 앱이 켜 있는 동안 한 번 읽고 그대로라(PhoneInterviewApi 캐시) 앞 테스트에 번진다
-  testWidgets('전화를 쓸 수 있으면 채팅 응대가 켜져 있어도 자동 전화를 권하고, 공고 줄에 퍼뜨리기', (t) async {
+  testWidgets('채팅만 선택했으면 다시 전화를 권하지 않고 공고 줄에서 공유할 수 있다', (t) async {
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = const Size(320, 640);
     t.platformDispatcher.textScaleFactorTestValue = 1.3;
@@ -91,8 +91,10 @@ void main() {
         await t.pumpWidget(MaterialApp(home: ClientHomeScreen(api: AiApi(''))));
         await t.pump();
         await t.pump(const Duration(milliseconds: 300));
-        expect(find.text(keepWords('다음 지원자부터 아리가 먼저 전화할까요?')), findsOneWidget);
-        expect(find.text('일정·경력을 물어 채팅에 정리해요'), findsOneWidget);
+        expect(find.text(keepWords('다음 지원자부터 아리가 먼저 전화할까요?')), findsNothing);
+        expect(find.text(keepWords('지원자에게 아리가 먼저 답장할까요?')), findsNothing);
+        expect(find.byTooltip('공고 공유'), findsOneWidget);
+        expect(find.text('지원자 3명 ›'), findsOneWidget);
         expect(t.takeException(), isNull);
         await t.pumpWidget(const SizedBox());
         await t.pump(const Duration(seconds: 15));

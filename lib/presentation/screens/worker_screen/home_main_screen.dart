@@ -1073,7 +1073,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
               j.distanceKmFrom(currentLatitude, currentLongitude) ??
               selectedDistance;
           final at = j.publishAt ?? j.createdAt ?? nowUtc;
-          final boost = matchesDesiredWork(j.category, _desiredWorks) ? kDesiredBoostKm : 0.0;
+          final boost = matchesDesiredWork(j.desiredCategoryText, _desiredWorks) ? kDesiredBoostKm : 0.0;
           return d + nowUtc.difference(at).inHours / 12 - boost;
         }
         tempJobs.sort((a, b) {
@@ -1153,10 +1153,11 @@ class _HomeMainScreenState extends State<HomeMainScreen>
         payOrder.where((t) => _filter.pay.contains(t) || base.any((j) => j.payType == t)).toList();
     final catCount = <String, int>{};
     for (final j in base) {
-      final c = leafCategory(j.category);
-      if (c.isEmpty) continue;
-      catCount[c] = (catCount[c] ?? 0) + 1;
+      for (final c in j.categoryTerms) {
+        catCount[c] = (catCount[c] ?? 0) + 1;
+      }
     }
+    var expandedRoles = false;
     final catOptions =
         (catCount.keys.toList()
               ..sort((a, b) => catCount[b]!.compareTo(catCount[a]!)))
@@ -1247,9 +1248,11 @@ class _HomeMainScreenState extends State<HomeMainScreen>
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 section('업종', hint: '여러 개 선택 가능', [
-                  for (final c in catOptions)
+                  for (final c in expandedRoles ? catCount.keys.followedBy(draft.category).toSet() : catOptions)
                     option(c, draft.category.contains(c), draft.copyWith(category: flip(draft.category, c)),
                         draft.copyWith(category: {c}).count(base)),
+                  if (!expandedRoles && catCount.keys.any((c) => !catOptions.contains(c)))
+                    TextButton(onPressed: () => setS(() => expandedRoles = true), child: const Text('세부 직종 더 보기')),
                 ]),
                 section('급여 유형', [
                   for (final t in payOptions)
@@ -2528,7 +2531,9 @@ class _HomeMainScreenState extends State<HomeMainScreen>
       if (job.workingHours.replaceAll('~', '').trim().isNotEmpty)
         job.workingHours.replaceAll(' ~ ', '~'), // 좁은 화면에서 '11:00 ~ / 18:00'로 갈라지지 않게
     ].join(' · ');
-    final leaf = leafCategory(job.category);
+    final leaf = job.categoryTerms.where((term) =>
+      job.desiredCategoryText.contains(term) && matchesDesiredWork(term, _desiredWorks)
+    ).firstOrNull ?? leafCategory(job.category);
 
     return JobListTile(
       divider: !last,
@@ -2545,7 +2550,7 @@ class _HomeMainScreenState extends State<HomeMainScreen>
       category: job.category,
       feed: true,
       // 가입 때 고른 일이라 추천순에서 조금 앞에 온 이유. 가점이 없는 급여순·거리순·먼 공고에는 안 적는다
-      reason: sortType == '추천순' && !far && leaf.isNotEmpty && matchesDesiredWork(job.category, _desiredWorks) ? '희망 업종 · $leaf' : null,
+      reason: sortType == '추천순' && !far && leaf.isNotEmpty && matchesDesiredWork(job.desiredCategoryText, _desiredWorks) ? '희망 업종 · $leaf' : null,
       // 업종·'첫 지원 가능' 칩은 뺐다 — 업종은 그림과 제목이 말해 주고, '첫 지원 가능'은 거의 모든 줄에 붙었다(12-28)
       imageUrl: _imageOf(job),
       isBookmarked: bookmarkedJobIds.contains(job.id.toString()),

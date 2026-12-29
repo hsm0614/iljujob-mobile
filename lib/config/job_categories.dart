@@ -67,8 +67,8 @@ const jobCategories = [
     name: '이벤트·행사',
     sub: ['행사스태프', '진행보조', '설치·철거', '모델·도우미', '공연스태프'],
   ),
+  JobCategory(icon: Icons.grid_view_rounded, name: '기타', sub: ['기타']),
 ];
-
 
 /// 세부 직종 전체 (드롭다운 등 평면 목록이 필요할 때)
 List<String> get allSubCategories =>
@@ -76,8 +76,44 @@ List<String> get allSubCategories =>
 
 /// 세부 직종 → 대분류. 못 찾으면 빈 문자열.
 String majorOfCategory(String val) {
+  final leaf = val.split('>').last.trim();
   for (final c in jobCategories) {
-    if (c.name == val || c.sub.contains(val)) return c.name;
+    if (c.name == leaf || c.sub.contains(leaf)) return c.name;
   }
   return '';
+}
+
+// 표시·저장한 업종은 바꾸지 않는다. 세부 직종은 기존 분류와 제목에
+// 실제로 적힌 업무로만 찾는다. 회사명·장소·복지 문구는 분류에 쓰지 않는다.
+String _key(String text) => text.toLowerCase().replaceAll(RegExp(r'[\s·/ㆍ_-]'), '');
+
+final _roleKeys = <String, List<String>>{
+  for (final role in allSubCategories)
+    if (role != '기타') role: [_key(role)],
+  '홀서빙': ['홀서빙', '서빙', '홀서브'],
+  '행사스태프': ['행사스태프', '행사스탭', '행사스텝', '이벤트스태프', '팝업스태프', '행사안내'],
+  '안내·접수': ['안내접수', '입장안내', '방문객안내', '방문객접수', '행사안내', '접수안내'],
+  '시식·홍보': ['시식', '판촉', '시음', '홍보스태프'],
+  '카페·바리스타': ['바리스타', '카페알바', '카페직원'],
+  '주방보조': ['주방보조', '주방스태프', '주방알바'],
+  '매장판매': ['매장판매', '판매보조', '판매직원', '판매스태프'],
+};
+
+Set<String> searchCategories(String raw, String title) {
+  final path = raw.split('>').map((s) => s.trim()).where((s) => s.isNotEmpty);
+  final terms = {...path};
+  final text = _key(title);
+  final major = majorOfCategory(raw);
+  for (final entry in _roleKeys.entries) {
+    // 음식점의 포장 업무를 물류 포장으로 오인하지 않는다.
+    if (entry.key == '포장' && major != '물류·배송') continue;
+    if (entry.value.any(text.contains)) terms.add(entry.key);
+  }
+  if (major.isNotEmpty) terms.add(major);
+  return Set.unmodifiable(terms);
+}
+
+String desiredCategory(String raw, Set<String> terms) {
+  final roles = terms.where((t) => t != majorOfCategory(t)).join(' ');
+  return roles.isNotEmpty ? roles : raw;
 }

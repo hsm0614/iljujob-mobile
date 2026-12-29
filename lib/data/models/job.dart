@@ -3,6 +3,7 @@ import 'dart:convert'; // jsonDecode용
 import 'dart:math' as math;
 
 import '../../utils/date_ymd.dart';
+import '../../config/job_categories.dart';
 import '../../utils/work_days.dart';
 
 /// 현장 달력의 연·월·일. 기간의 첫날과 끝날 사이에 빈 날짜가 있을 수 있다.
@@ -41,6 +42,10 @@ class PostingDays {
   bool contains(DateTime date) => days.contains(DateTime(date.year, date.month, date.day));
   String get ruleLabel => allRequired ? '모든 날 필수' : '하루만도 가능';
   String get shortLabel {
+    if (days.length > 3 && pattern.weeks > 0) {
+      final extra = pattern.missing.isEmpty ? '' : ' · 일부 제외';
+      return '${days.first.month}/${days.first.day}~${days.last.month}/${days.last.day} · $weeklyLabel$extra · $ruleLabel';
+    }
     final dates = days.length > 3
         ? '${_label(days.first)} 외 ${days.length - 1}일'
         : days.map(_label).join(' · ');
@@ -48,6 +53,48 @@ class PostingDays {
   }
 
   String get fullLabel => '${days.map(_label).join(', ')}\n$ruleLabel';
+
+  // 유한 반복도 서버에는 실제 날짜만 저장한다. 요일 합집합을 모든 주의
+  // 근무일로 오인하지 않도록 처음부터 끝까지 대조하고, 빠진 날을 표시한다.
+  late final pattern = _pattern();
+  ({Set<int> weekdays, List<DateTime> missing, int weeks}) _pattern() {
+    const irregular = (weekdays: <int>{}, missing: <DateTime>[], weeks: 0);
+    final expected = {for (final day in days) day.weekday};
+    final actual = days.toSet();
+    final missing = <DateTime>[];
+    int span = 0;
+    for (var d = days.first; !d.isAfter(days.last); d = DateTime(d.year, d.month, d.day + 1)) {
+      span++;
+      if (expected.contains(d.weekday) && !actual.contains(d)) missing.add(d);
+    }
+    final weeks = (span / 7).ceil();
+    if (weeks < 2 || missing.length > 12 || missing.length * 4 > days.length ||
+        expected.any((w) => days.where((d) => d.weekday == w).length < 2)) {
+      return irregular;
+    }
+    return (weekdays: Set<int>.unmodifiable(expected), missing: List<DateTime>.unmodifiable(missing), weeks: weeks);
+  }
+
+  String get workerRule => allRequired ? '모든 날 근무 필수' : '하루만 해도 돼요';
+  String get workerLabel {
+    final rule = workerRule;
+    if (days.length <= 3) return '${days.map(_label).join(', ')}\n$rule';
+    final p = pattern;
+    if (p.weeks == 0) {
+      return '${_label(days.first)}, ${_label(days[1])} 외 ${days.length - 2}일\n${_label(days.last)}까지 총 ${days.length}일\n$rule';
+    }
+    final except = p.missing.isEmpty ? '' : '\n${p.missing.map((d) => "${d.month}/${d.day}").join(", ")} 제외';
+    return '${_label(days.first)} ~ ${_label(days.last)}\n$weeklyLabel · ${p.weeks}주 · 총 ${days.length}일$except\n$rule';
+  }
+
+  String get weeklyLabel {
+    final sorted = pattern.weekdays.toList()..sort();
+    return switch (sorted.join()) {
+      '12345' => '매주 월~금',
+      '1234567' => '매일',
+      _ => '매주 ${sorted.map((d) => '월화수목금토일'[d - 1]).join('·')}',
+    };
+  }
 
   Map<String, dynamic> toJson() => {
     'posting_dates': days.map(toYmd).toList(),
@@ -220,6 +267,8 @@ class Job {
   // 1이면 근무시간 협의 — startTime·endTime 은 빈 값이다.
   final bool isTimeNegotiable;
   final String category;
+  late final categoryTerms = searchCategories(category, title);
+  late final desiredCategoryText = desiredCategory(category, categoryTerms);
   final String? description;
   final String? company;
 
@@ -510,7 +559,7 @@ class Job {
           json['phone_interview'] == true ||
           json['phone_interview'] == 1 ||
           json['phoneInterview'] == true ||
-          _phoneCallOn(json['ai_reply_config']), // 사장님 내 공고 목록엔 설정만 온다(홈 '아리 전화' 줄)
+          (!json.containsKey('phone_interview') && _phoneCallOn(json['ai_reply_config'])), // 공고별 설정만 오는 사장님 목록
       isUrgent: json['is_urgent'] == 1 || json['is_urgent'] == true,
       isTest: json['is_test'] == true,
       isAgency:

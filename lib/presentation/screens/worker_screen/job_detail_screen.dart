@@ -2,6 +2,7 @@ import 'package:iljujob/utils/profile_completeness.dart';
 import '../../ari/ari_ask_sheet.dart' show showAriAskSheet;
 import 'dart:convert';
 import 'package:iljujob/presentation/screens/worker_screen/apply_sheet.dart';
+import 'posting_calendar.dart';
 import 'package:iljujob/presentation/screens/worker_screen/quick_resume_sheet.dart';
 import 'package:uuid/uuid.dart';
 import 'package:flutter/material.dart';
@@ -82,6 +83,10 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
   SuspensionState? _suspension; // /me에서 가져온 정지 상태
   bool hasApplied = false;
   bool _phoneInterviewEnabled = false;
+  bool _chatOnly = false;
+  bool _sheetOfferedPhone = false;
+  bool _phoneRequested = false;
+  bool get _offerPhone => _phoneInterviewEnabled && (!_sheetUp || _sheetOfferedPhone);
   Map<String, dynamic>? _phoneInterview;
 
   /// 지원 처리 중 — 버튼은 처리 중 모양, 두 번 눌러도 요청은 한 번 (12-14 움직임 규칙)
@@ -149,7 +154,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
   }
 
   String _getWorkingPeriodText(Job job) {
-    if (job.postingDays case final schedule?) return schedule.fullLabel;
+    if (job.postingDays case final schedule?) return schedule.workerLabel;
     // 단기는 날짜가 먼저 — 요일부터 보면 11/7~8 공고가 '주말'로만 보였다(내 공고 카드와 같은 표기)
     final text =
         job.jobType == 'long'
@@ -1061,6 +1066,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
     final company = (job.company ?? '').trim();
     Future<_ApplyResult>? request;
     _logApply('worker_apply_sheet_open', {'sheet': 'confirm'});
+    _sheetOfferedPhone = _phoneInterviewEnabled;
     await showApplySheet(
       context,
       title: company.isEmpty ? job.title : '$company · ${job.title}',
@@ -1072,6 +1078,11 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
               : job.workingHours,
       place: _distanceOrLocationText(),
       phoneInterview: _phoneInterviewEnabled,
+      schedule: job.postingDays,
+      chatOnly: _chatOnly,
+      onChatOnly: (value) {
+        if (mounted) setState(() => _chatOnly = value);
+      },
       profile: loadResumeProfile(),
       chosen: _resumeChosen,
       onOptionsOpen: () => _logApply('worker_apply_options_open'),
@@ -1198,6 +1209,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
 
     // 2) 요청
     _logApply('worker_apply_send', {'chosen': chosen});
+    _phoneRequested = _offerPhone && !_chatOnly;
     final http.Response response;
     try {
       response = await AuthenticatedHttpClient.postJson(
@@ -1205,6 +1217,8 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
         body: {
           'workerId': workerId,
           'jobId': widget.job.id, // int로 직접 전달
+          // 지원 접수와 동시에 예약된다. 상세가 나중에 갱신돼도 안내하지 않은 전화는 걸지 않는다.
+          'interviewMode': _phoneRequested ? 'phone' : 'chat',
           if (JobDetailScreen.linkSrc[widget.job.id] case final src?)
             'channel': src,
         },
@@ -1303,7 +1317,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
       setState(() => hasApplied = true);
       _loadSimilarJobs();
 
-      final phoneConsent = _phoneInterviewEnabled; // 12-16 대표: 체크칸 없이 안내 → 지원하면 대상, 동의는 통화 첫마디·[채팅으로]로 끈다
+      final phoneConsent = _phoneRequested;
       final roomId = await startChatRoom(
         workerId,
         jobId,
@@ -1330,6 +1344,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
           context,
           incomplete: profile?.next != null,
           noPhoto: noPhoto,
+          chatInstead: _chatOnly || (phoneConsent && _phoneInterview?['status'] == 'skipped'),
           replyText: _replyText,
         );
         if (!mounted || choice == null) return;
@@ -1440,6 +1455,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
           'workerId': workerId,
           'jobId': widget.job.id,
           'channel': 'phone',
+          'interviewMode': 'chat', // 사장님께 직접 거는 전화와 아리 발신은 별개
         },
       );
       Map<String, dynamic> data = const {};
@@ -1754,6 +1770,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
               ],
               // AI 응대가 켜진 공고 — 지원하면 무엇이 일어나는지 미리 (시안)
               if (widget.job.aiReplyOn &&
+                  !_phoneInterviewEnabled &&
                   !isButtonDisabled &&
                   !hasExternalApply) ...[
                 Text(
@@ -1767,7 +1784,11 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
               if (_phoneInterviewEnabled &&
                   !isButtonDisabled &&
                   !hasExternalApply)
-                phoneInterviewNotice,
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Text(_chatOnly ? '지원 후 채팅으로 연락해요.' : '아리 전화면접 · 지원 전에 채팅으로 바꿀 수 있어요.',
+                    style: AppTextStyles.body2),
+                ),
               Row(
                 children: [
                   if (showPhoneApply)
@@ -2237,7 +2258,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
           const SizedBox(height: 18),
           // 핵심 네 줄 — 작업 지시서처럼 라벨·값 장부. 2×2 회색 칸은 값이 '송도…'로 잘렸다(S22 실측 11-15)
           const Divider(height: 1, thickness: 1, color: AppColors.border),
-          _factCell('근무일', keepDates(_getWorkingPeriodText(job))),
+          _factCell('근무일', keepDates(_getWorkingPeriodText(job)), schedule: job.postingDays),
           _factCell('시간', hours ?? '협의'),
           _factCell('위치', _distanceOrLocationText()),
           _factCell(
@@ -2321,45 +2342,32 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
     );
   }
 
-  Widget _factCell(
-    String label,
-    String value, {
-    String? sub,
-    bool last = false,
-  }) => Container(
+  Widget _factCell(String label, String value, {PostingDays? schedule, String? sub, bool last = false}) => Container(
     padding: const EdgeInsets.symmetric(vertical: 11),
-    decoration: BoxDecoration(
-      border:
-          last
-              ? null
-              : const Border(bottom: BorderSide(color: AppColors.borderSub)),
-    ),
+    decoration: BoxDecoration(border: last ? null : const Border(bottom: BorderSide(color: AppColors.borderSub))),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SizedBox(
-          width: 56,
-          child: Text(label, style: AppTextStyles.body2.copyWith(height: 1.55)),
-        ),
+        SizedBox(width: 56, child: Text(label, style: AppTextStyles.body2.copyWith(height: 1.55))),
         Expanded(
-          child: Text.rich(
-            TextSpan(
-              children: [
-                TextSpan(text: value),
-                if (sub != null)
-                  TextSpan(
-                    text: '  ·  $sub',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w400,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-              ],
-            ),
-            style: AppTextStyles.body1.copyWith(
-              fontWeight: FontWeight.w600,
-              height: 1.4,
-            ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(text: value),
+                    if (sub != null)
+                      TextSpan(
+                        text: '  ·  $sub',
+                        style: const TextStyle(fontWeight: FontWeight.w400, color: AppColors.textSecondary),
+                      ),
+                  ],
+                ),
+                style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w600, height: 1.4),
+              ),
+              if (schedule != null && schedule.days.length > 3) PostingCalendarLink(schedule),
+            ],
           ),
         ),
       ],
@@ -3177,13 +3185,16 @@ Future<String?> showJobApplyDone(
   BuildContext context, {
   required bool incomplete,
   bool noPhoto = false,
+  bool chatInstead = false,
   String? replyText,
 }) => showAppSuccess(
   context,
   // 윙크 일주이 톡 (12-07 알바생 순간들) · 답 예상 한 줄(12-14 리팩 1단계)
   title: '사장님께 전했어요!',
   message: [
-    replyText == null ? '답이 오면 바로 알려 드릴게요.' : '$replyText.\n답이 오면 바로 알려 드릴게요.',
+    if (chatInstead) '이번엔 전화 없이 채팅으로 이어가요.'
+    else if (replyText != null) '$replyText.\n답이 오면 바로 알려 드릴게요.'
+    else '답이 오면 바로 알려 드릴게요.',
     '채용이 확정되면 내 근무에 표시돼요.', // 접수와 채용 확정은 다르다(#2369)
     if (noPhoto) '사진을 넣으면 사장님이 나를 알아보기 쉬워요.',
   ].join('\n'),

@@ -55,7 +55,7 @@ void main() {
     expect(busiestWeek([]), 0);
   });
 
-  // 다음 두 주 안의 이어진 이틀
+  // 월말을 걸칠 수 있는 연속 이틀
   final d1 = DateTime.parse(dayAfter(15)), d2 = DateTime.parse(dayAfter(16));
   final days = '${shortDay(d1)}, ${shortDay(d2)}';
 
@@ -65,10 +65,13 @@ void main() {
         await _open(t);
         expect(find.text(keepWords('일할 날짜를 골라 주세요')), findsOneWidget);
         await shot(t, '날짜-처음_${w.toInt()}');
-        await t.ensureVisible(find.byIcon(Icons.chevron_right).first);
-        await t.tap(find.byIcon(Icons.chevron_right).first);
-        await t.pumpAndSettle();
         for (final d in [dayAfter(15), dayAfter(16)]) {
+          if (find.byKey(ValueKey('day-$d')).evaluate().isEmpty) {
+            await t.ensureVisible(find.byTooltip('다음 달'));
+            await t.tap(find.byTooltip('다음 달'));
+            await t.pumpAndSettle();
+          }
+          await t.ensureVisible(find.byKey(ValueKey('day-$d')));
           await t.tap(find.byKey(ValueKey('day-$d')));
           await t.pumpAndSettle();
         }

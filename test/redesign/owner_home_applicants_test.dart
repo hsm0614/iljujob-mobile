@@ -51,6 +51,7 @@ final people = [
 
 Object? ownerReply(http.Request r, {List<Object?>? jobs, List<Object?>? groups, Map<String, Object?>? attendance, int waiting = 0}) {
   final p = r.url.path;
+  if(p.endsWith('/ad-requests/mine')) return {'requests':[]};
   if (p.endsWith('/my-jobs')) {
     final list = jobs ?? homeJobs;
     return {'jobs': list, 'pagination': {'totalCount': list.length, 'totalPages': 1}};
@@ -78,6 +79,71 @@ void main() {
 
   Widget home({VoidCallback? work}) => ClientHomeScreen(api: AiApi(''), onOpenApplicants: () {}, onOpenWork: work ?? () {});
 
+  for (final (width, height, scale) in [(390.0, 844.0, 1.0), (320.0, 568.0, 1.3)]) {
+    testWidgets('공개한 지 하루 지난 무지원 장기 공고만 광고 안내와 숨기기가 된다 $width', (t) async {
+      final jobs = [
+        {
+          ...job(1, '잠실 팝업 행사스태프', 15, end: 17, applicants: 3),
+          'posting_dates': [dayAfter(15), dayAfter(17)],
+          'attendance_rule': 'any',
+          'start_time': '11:00',
+          'end_time': '18:00',
+        },
+        {
+          ...job(2, '행사 방문객 접수', 6, end: 87, applicants: 0),
+          'created_at': DateTime.now().toUtc().subtract(const Duration(days: 2)).toIso8601String(),
+          'posting_dates': [
+            for (int i = 0; i < 12; i++)
+              for (int j = 0; j < 5; j++) dayAfter(6 + i * 7 + j),
+          ],
+          'attendance_rule': 'any',
+          'start_time': '11:00',
+          'end_time': '18:00',
+        },
+        {...homeJobs.last, 'start_time': '10:00', 'end_time': '15:00'},
+      ];
+      final groups = [
+        group(1, '잠실 팝업 행사스태프', 15, [applicant(11, 1, '박이든', 18, message: '언제 가면 될까요?')]),
+        group(2, '행사 방문객 접수', 6, []),
+        people.last,
+      ];
+      await runScreen(
+        t,
+        home,
+        (r) => ownerReply(
+          r,
+          jobs: jobs,
+          groups: groups,
+          waiting: 1,
+          attendance: {
+            'enabled': true,
+            'todos': [],
+            'shifts': [shift(1, '김지훈'), shift(2, '정다온')],
+          },
+        ),
+        () async {
+          await shot(t, '11-${width.toInt()}');
+          final ad = find.textContaining('홈 배너로 알리기');
+          expect(ad, findsOneWidget);
+          await t.ensureVisible(ad);
+          await settle(t);
+          await t.tap(ad);
+          await settle(t);
+          await shot(t, 'ad-${width.toInt()}');
+          expect(find.textContaining('열려 있어요.').hitTestable(), findsOneWidget);
+          expect(find.text('50,000원 · 한 번 결제').hitTestable(), findsOneWidget);
+          expect(find.text('배너 만들기'), findsOneWidget);
+          await t.tap(find.text('이 공고에서 다시 보지 않기'));
+          await settle(t);
+          expect(ad, findsNothing);
+        },
+        width: width,
+        height: height,
+        scale: scale,
+      );
+    });
+  }
+
   testWidgets('여러 공고: 내일 빈자리가 맨 위, 답장 대기와 새 지원 4건은 그대로 남는다', (t) async {
     await runScreen(t, home, (r) => ownerReply(r, waiting: 1, attendance: {
       'enabled': true, 'todos': [], 'shifts': [shift(1, '김지훈'), shift(2, '정다온')],
@@ -86,8 +152,9 @@ void main() {
       expect(find.text('잠실 팝업 안내 · 3명 중 2명 확정'), findsOneWidget);
       expect(find.text('지원자 1건 보기'), findsOneWidget);
       expect(find.text('1명이 답장을 기다려요'), findsOneWidget);
-      expect(find.text('3건'), findsOneWidget); // 모집 중 공고는 수만
-      expect(find.text('코엑스 전시 안내'), findsNothing);
+      expect(find.text('3건'), findsOneWidget);
+      expect(find.text('코엑스 전시 안내'), findsOneWidget);
+      expect(find.byTooltip('공고 공유'),findsNWidgets(3));
       expect(find.text('4건'), findsOneWidget);
       expect(find.text('2명'), findsOneWidget);
       expect(find.text('모두 출근 기록이 있어요'), findsOneWidget);
@@ -109,6 +176,10 @@ void main() {
       expect((opened, openApplicantsForJob.value), (1, 3));
       expect(openApplicantsFilter.value, ApplicantFilter.all); // 센 만큼 다 보이게
       expect(find.byTooltip('퍼뜨리기'), findsNothing);
+      await t.tap(find.text('지원자 2명 ›').hitTestable());
+      await settle(t);
+      expect((opened,openApplicantsForJob.value),(2,3));
+      expect(openApplicantsFilter.value, ApplicantFilter.all);
     });
   });
 

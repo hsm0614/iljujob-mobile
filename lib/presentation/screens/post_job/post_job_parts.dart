@@ -1,4 +1,4 @@
-// 공고 작성 화면 부품(#2387·#2406): 날짜·공휴일 계산, 업종 칸, 두 주 달력.
+// 공고 작성 화면 부품: 날짜·공휴일 계산, 업종 칸, 월별 달력.
 import 'package:flutter/material.dart';
 import 'package:iljujob/config/app_theme.dart';
 import 'package:iljujob/utils/date_ymd.dart';
@@ -206,34 +206,30 @@ class PostSegment<T> extends StatelessWidget {
   );
 }
 
-/// 두 주 달력 — 누른 날만 파랗다. 사이에 낀 날은 칠하지 않는다. 다시 누르면 빠진다.
-class TwoWeekCalendar extends StatefulWidget {
+/// 달을 넘겨도 고른 날만 파랗게 남긴다. 사이에 낀 날은 근무일이 아니다.
+class PostingMonthCalendar extends StatefulWidget {
   final DateTime today;
   final List<DateTime> selected;
   final ValueChanged<DateTime> onTap;
-  const TwoWeekCalendar({super.key, required this.today, required this.selected, required this.onTap});
+  const PostingMonthCalendar({super.key, required this.today, required this.selected, required this.onTap});
   @override
-  State<TwoWeekCalendar> createState() => _TwoWeekCalendarState();
+  State<PostingMonthCalendar> createState() => _PostingMonthCalendarState();
 }
 
-class _TwoWeekCalendarState extends State<TwoWeekCalendar> {
-  late final DateTime _monday = plusDays(widget.today, 1 - widget.today.weekday);
-  static const _lastPage = 25; // 1년
-  late int _page = widget.selected.isEmpty
-      ? 0
-      : (widget.selected.first.difference(_monday).inDays ~/ 14).clamp(0, _lastPage);
+class _PostingMonthCalendarState extends State<PostingMonthCalendar> {
+  int _monthOf(DateTime day) => (day.year - widget.today.year) * 12 + day.month - widget.today.month;
+  // 이번 주 월요일부터 52주라는 기존 등록 범위를 유지한다.
+  late final DateTime _last = plusDays(widget.today, 364 - widget.today.weekday);
+  late int _page = widget.selected.isEmpty ? 0 : _monthOf(widget.selected.first).clamp(0, _monthOf(_last));
 
-  void _move(int n) => setState(() => _page = (_page + n).clamp(0, _lastPage));
+  void _move(int n) => setState(() => _page = (_page + n).clamp(0, _monthOf(_last)));
 
   @override
   Widget build(BuildContext context) {
-    final days = [for (var i = 0; i < 14; i++) plusDays(_monday, _page * 14 + i)];
-    final a = days.first, b = days.last;
-    final title = a.year != b.year
-        ? '${a.year}년 ${a.month}월 – ${b.year}년 ${b.month}월'
-        : a.month != b.month
-        ? '${a.year}년 ${a.month}월 – ${b.month}월'
-        : '${a.year}년 ${a.month}월';
+    final month = DateTime(widget.today.year, widget.today.month + _page);
+    final offset = month.weekday % 7;
+    final count = DateUtils.getDaysInMonth(month.year, month.month);
+    final title = '${month.year}년 ${month.month}월';
     return GestureDetector(
       onHorizontalDragEnd: (d) {
         final v = d.primaryVelocity ?? 0;
@@ -244,7 +240,7 @@ class _TwoWeekCalendarState extends State<TwoWeekCalendar> {
           Row(
             children: [
               IconButton(
-                tooltip: '앞 두 주',
+                tooltip: '이전 달',
                 onPressed: _page > 0 ? () => _move(-1) : null,
                 icon: const Icon(Icons.chevron_left),
               ),
@@ -255,27 +251,32 @@ class _TwoWeekCalendarState extends State<TwoWeekCalendar> {
                 ),
               ),
               IconButton(
-                tooltip: '다음 두 주',
-                onPressed: _page < _lastPage ? () => _move(1) : null,
+                tooltip: '다음 달',
+                onPressed: _page < _monthOf(_last) ? () => _move(1) : null,
                 icon: const Icon(Icons.chevron_right),
               ),
             ],
           ),
           Row(
             children: [
-              for (final w in kWeekdays)
-                Expanded(child: Text(w, textAlign: TextAlign.center, style: AppTextStyles.body2.copyWith(fontSize: AppFontSize.meta))),
+              for (final w in '일월화수목금토'.split(''))
+                Expanded(child: Text(w, textAlign: TextAlign.center, style: AppTextStyles.body2.copyWith(
+                  fontSize: AppFontSize.meta, color: w == '일' ? AppColors.error : w == '토' ? AppColors.primaryDark : AppColors.textBody))),
             ],
           ),
           const SizedBox(height: 4),
-          for (var r = 0; r < 2; r++) Row(children: [for (final d in days.skip(r * 7).take(7)) Expanded(child: _day(d))]),
+          for (var row = 0; row < count + offset; row += 7)
+            Row(children: [
+              for (var i = row; i < row + 7; i++)
+                Expanded(child: i < offset || i >= offset + count ? const SizedBox.shrink() : _day(plusDays(month, i - offset))),
+            ]),
         ],
       ),
     );
   }
 
   Widget _day(DateTime d) {
-    final off = d.isBefore(widget.today);
+    final off = d.isBefore(widget.today) || d.isAfter(_last);
     final on = !off && widget.selected.contains(d);
     return Semantics(
       button: !off,
@@ -301,7 +302,7 @@ class _TwoWeekCalendarState extends State<TwoWeekCalendar> {
             child: FittedBox(
               fit: BoxFit.scaleDown,
               child: Text(
-                d.day == 1 ? '${d.month}/1' : '${d.day}',
+                '${d.day}',
                 style: AppTextStyles.body1.copyWith(
                   fontWeight: on ? FontWeight.w700 : FontWeight.w400,
                   color: on ? Colors.white : off ? AppColors.textDisabled : AppColors.textPrimary,

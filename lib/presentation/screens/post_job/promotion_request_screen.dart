@@ -56,7 +56,8 @@ String? adUrl(String value) {
 /// 광고 하기 — 내 광고 목록 + 세 단계 등록(이미지 → 연결 → 확인·결제). 12-11 대표 승인, 안드로이드만(아이폰은 [openAds]가 웹으로).
 /// 저장을 먼저 하고 결제창을 연다: 창을 닫아도 적은 것이 남고, 목록에서 이어서 결제할 수 있다.
 class PromotionRequestScreen extends StatefulWidget {
-  const PromotionRequestScreen({super.key, this.api, this.pay});
+  const PromotionRequestScreen({super.key, this.api, this.pay, this.initialJobId});
+  final int? initialJobId;
   final AdRequestApi? api;
 
   /// 결제창(시험에서 바꿔 끼운다). 결제됐으면 imp_uid, 닫았거나 실패면 null
@@ -142,7 +143,8 @@ class _PromotionRequestScreenState extends State<PromotionRequestScreen> {
         _jobs = jobs;
         _loading = false;
       });
-      if (mine.isEmpty) _new();
+      final existing = mine.any((r) => r.jobId == widget.initialJobId && bannerInProgress(r));
+      if (mine.isEmpty || (widget.initialJobId != null && !existing)) _new();
     } catch (_) {
       if (mounted) setState(() => (_loading = false, _loadError = '화면을 불러오지 못했어요'));
     }
@@ -163,7 +165,15 @@ class _PromotionRequestScreenState extends State<PromotionRequestScreen> {
   }
 
   void _new() {
-    final job = _jobs.where((j) => adJobFits(j, '')).firstOrNull;
+    final job =
+        _jobs
+            .where((j) => (widget.initialJobId == null || j.id == widget.initialJobId) && adJobFits(j, ''))
+            .firstOrNull;
+    // 안내를 누른 뒤 마감돼도 다른 공고로 몰래 바꾸지 않는다.
+    if (widget.initialJobId != null && job == null) {
+      setState(() => _loadError = '이 공고는 지금 배너에 연결할 수 없어요. 공개 상태와 근무 종료일을 확인해 주세요.');
+      return;
+    }
     for (final c in [_title, _sub, _url, _desc]) {
       c.clear();
     }

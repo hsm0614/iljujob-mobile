@@ -4,6 +4,8 @@ import '../../../config/app_theme.dart';
 import '../../../widget/app_kit.dart';
 import '../../../widget/app_ui.dart';
 import 'quick_resume_sheet.dart';
+import '../../../data/models/job.dart';
+import 'posting_calendar.dart';
 
 /// 목록의 '지원하기' → 조건과 (선택) 내 정보를 한 창에서 보고 [지원 보내기] 한 번 (#2369).
 /// 닫으면 아무것도 보내지 않는다. 고른 값은 [chosen]에 바로 담겨 닫았다 다시 열어도 남는다.
@@ -16,6 +18,9 @@ Future<void> showApplySheet(
   required String hours,
   required String place,
   required bool phoneInterview,
+  PostingDays? schedule,
+  bool chatOnly = false,
+  ValueChanged<bool>? onChatOnly,
   required Future<Map<String, dynamic>?> profile,
   required Map<String, dynamic> chosen,
   required Future<String?> Function() onSend,
@@ -23,6 +28,7 @@ Future<void> showApplySheet(
 }) => showModalBottomSheet<void>(
   context: context,
   isScrollControlled: true,
+  useSafeArea: true,
   builder: (_) => _ApplySheet(
     title: title,
     pay: pay,
@@ -30,6 +36,9 @@ Future<void> showApplySheet(
     hours: hours,
     place: place,
     phoneInterview: phoneInterview,
+    schedule: schedule,
+    chatOnly: chatOnly,
+    onChatOnly: onChatOnly,
     profile: profile,
     chosen: chosen,
     onSend: onSend,
@@ -39,6 +48,7 @@ Future<void> showApplySheet(
 
 /// '12월 31일(목) ~ 1월 2일(토)'이 '1월 2일'과 '(토)'로 갈라지지 않게 날짜마다 한 덩이로 묶는다
 String keepDates(String s) {
+  if (s.contains('\n')) return s.split('\n').map(keepDates).join('\n');
   // 떨어진 날짜는 쉼표 다음과 지원 조건 앞에서 줄바꿈을 허용한다.
   if (s.contains(', ') || s.contains(' · ')) return keepWords(s);
   return s
@@ -50,6 +60,9 @@ String keepDates(String s) {
 class _ApplySheet extends StatefulWidget {
   final String title, pay, days, hours, place;
   final bool phoneInterview;
+  final PostingDays? schedule;
+  final bool chatOnly;
+  final ValueChanged<bool>? onChatOnly;
   final Future<Map<String, dynamic>?> profile;
   final Map<String, dynamic> chosen;
   final Future<String?> Function() onSend;
@@ -62,6 +75,9 @@ class _ApplySheet extends StatefulWidget {
     required this.hours,
     required this.place,
     required this.phoneInterview,
+    this.schedule,
+    required this.chatOnly,
+    this.onChatOnly,
     required this.profile,
     required this.chosen,
     required this.onSend,
@@ -77,6 +93,8 @@ class _ApplySheetState extends State<_ApplySheet> {
   Map<String, dynamic>? _profile;
   bool _open = false;
   bool _sending = false;
+  late bool _chatOnly = widget.chatOnly;
+  bool get _short => MediaQuery.sizeOf(context).height < 650;
   String? _error;
 
   /// 이력서를 숨긴 사람에게는 더 적으라고 하지 않는다 — 적어도 사장님에게 안 보인다
@@ -144,9 +162,10 @@ class _ApplySheetState extends State<_ApplySheet> {
     canPop: !_sending,
     child: AppSheetFrame(
       title: '지원 전 확인',
+      maxHeightFactor: _short ? .97 : .85,
       onClose: _sending ? null : () => Navigator.pop(context),
       closeTooltip: '보내지 않고 닫기',
-      bodyPadding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
+      bodyPadding: EdgeInsets.symmetric(horizontal: _short ? 12 : 20),
       body: IgnorePointer(
         ignoring: _sending,
         child: Column(
@@ -159,33 +178,41 @@ class _ApplySheetState extends State<_ApplySheet> {
               style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w600),
             ),
             // 급여가 가장 무겁다(DESIGN)
-            Text(
-              widget.pay,
-              style: AppTextStyles.h2.copyWith(
-                fontWeight: FontWeight.w800,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    widget.pay,
+                    style: (_short ? AppTextStyles.h3 : AppTextStyles.h2).copyWith(
+                      fontWeight: FontWeight.w800,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+                if (_short && (widget.schedule?.days.length ?? 0) > 3)
+                  PostingCalendarLink(widget.schedule!, compact: true),
+              ],
             ),
-            const SizedBox(height: 8),
+            if (!_short) const SizedBox(height: 8),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-              decoration: BoxDecoration(
-                color: AppColors.bgSoft,
-                borderRadius: BorderRadius.circular(AppRadius.md),
-              ),
+              padding: EdgeInsets.symmetric(horizontal: _short ? 8 : 14, vertical: 4),
+              decoration: BoxDecoration(color: AppColors.bgSoft, borderRadius: BorderRadius.circular(AppRadius.md)),
               child: Column(
                 children: [
-                  _row('일정', [keepDates(widget.days), widget.hours]),
+                  _row('일정', [keepDates(widget.days)], schedule: _short ? null : widget.schedule),
+                  _row('시간', [widget.hours]),
                   const Divider(height: 1, thickness: 1, color: AppColors.border),
                   _row('장소', [keepWords(widget.place)]),
                 ],
               ),
             ),
+            if (_short && widget.phoneInterview && !_chatOnly)
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: Text('동의하면 녹음 없이 답만 전해요.', style: AppTextStyles.body2),
+              ),
             const SizedBox(height: 10),
-            Text(
-              '사장님에게 보이는 정보',
-              style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700),
-            ),
+            Text('사장님에게 보이는 정보', style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700)),
             const SizedBox(height: 2),
             Text(
               keepWords(
@@ -205,8 +232,23 @@ class _ApplySheetState extends State<_ApplySheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (_short)
+            Text(
+              keepWords(_private ? '사장님께 이름·연락처 전달' : '이름·연락처·공개 이력서를 사장님께'),
+              style: AppTextStyles.body2.copyWith(fontWeight: FontWeight.w600),
+            ),
           // 전화 고지는 스크롤 아래로 숨지 않게 버튼 바로 위에 붙인다
-          if (widget.phoneInterview) phoneInterviewNotice,
+          if (widget.phoneInterview)
+            InterviewChoice(
+              chatOnly: _chatOnly,
+              onChanged:
+                  _sending || widget.onChatOnly == null
+                      ? null
+                      : (value) {
+                        setState(() => _chatOnly = value);
+                        widget.onChatOnly!(value);
+                      },
+            ),
           if (_error != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
@@ -220,28 +262,37 @@ class _ApplySheetState extends State<_ApplySheet> {
             ),
           AppPrimaryButton(
             onPressed: _sending ? null : _send,
-            label: _sending ? '보내는 중…' : _error == null ? '지원 보내기' : '다시 보내기',
+            label:
+                _sending
+                    ? '보내는 중…'
+                    : _error == null
+                    ? '지원 보내기'
+                    : '다시 보내기',
           ),
         ],
       ),
     ),
   );
 
-  Widget _row(String label, List<String> lines) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 7),
+  Widget _row(String label, List<String> lines, {PostingDays? schedule}) => Padding(
+    padding: EdgeInsets.symmetric(vertical: _short ? 0 : 7),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(top: 2, right: 12),
-          child: Text(label, style: AppTextStyles.body2),
-        ),
+        Padding(padding: const EdgeInsets.only(top: 2, right: 12), child: Text(label, style: AppTextStyles.body2)),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               for (final l in lines)
-                Text(l, style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w600)),
+                Text(
+                  l,
+                  style: (_short ? AppTextStyles.body2 : AppTextStyles.body1).copyWith(
+                    color: AppColors.textPrimary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              if (schedule != null && schedule.days.length > 3) PostingCalendarLink(schedule),
             ],
           ),
         ),
@@ -301,19 +352,43 @@ class _ApplySheetState extends State<_ApplySheet> {
   }
 }
 
-const phoneInterviewNotice = Padding(
-  padding: EdgeInsets.only(top: 12, bottom: 8),
-  child: Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Icon(Icons.phone_in_talk_rounded, size: 18, color: AppColors.primaryDark),
-      SizedBox(width: 8),
-      Expanded(
-        child: Text(
-          '지원하면 아리(AI)가 2분 전화로 날짜·경험을 먼저 여쭤봐요. 녹음 안 하고, 답은 이 공고 사장님께만 전해요. 전화가 싫으면 바로 뜨는 안내에서 [채팅으로]를 누르세요.',
+class InterviewChoice extends StatelessWidget {
+  final bool chatOnly;
+  final ValueChanged<bool>? onChanged;
+  const InterviewChoice({super.key, required this.chatOnly, required this.onChanged});
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 6),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                chatOnly ? '아리 채팅' : '아리 전화면접',
+                style: AppTextStyles.body2.copyWith(fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+              ),
+            ),
+            TextButton(
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                foregroundColor: AppColors.primaryDark,
+              ),
+              onPressed: onChanged == null ? null : () => onChanged!(!chatOnly),
+              child: Text(chatOnly ? '전화로 받을게요' : '채팅으로 받을게요'),
+            ),
+          ],
+        ),
+        Text(
+          chatOnly
+              ? '전화 없이 채팅으로 가능한 날을 물어봐요.'
+              : MediaQuery.sizeOf(context).height < 650
+              ? '약 2분 뒤 아리(AI)가 전화해요. 밤엔 다음 날 오전에 연락해요.'
+              : '약 2분 뒤 아리(AI)가 전화해요. 밤에는 다음 날 오전에 연락해요. 동의하면 녹음 없이 답만 사장님께 전해요. 통화가 어려우면 채팅으로 이어가요.',
           style: AppTextStyles.body2,
         ),
-      ),
-    ],
-  ),
-);
+      ],
+    ),
+  );
+}

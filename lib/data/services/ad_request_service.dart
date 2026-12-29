@@ -24,7 +24,7 @@ Future<void> loadAdEntry() async {
 }
 
 /// '광고 하기'·광고 알림을 눌렀을 때. [mine]이면 내 광고 목록(알림)
-Future<void> openAds(NavigatorState nav, {bool mine = false}) async {
+Future<void> openAds(NavigatorState nav, {bool mine = false, int? jobId}) async {
   if (!Platform.isIOS) {
     nav.pushNamed('/promotion');
     return;
@@ -32,7 +32,7 @@ Future<void> openAds(NavigatorState nav, {bool mine = false}) async {
   if (!adEntryOn.value) await loadAdEntry(); // 알림으로 막 켰을 때
   if (!adEntryOn.value) return;
   await launchUrl(
-    Uri.parse('https://albailju.co.kr/employer/ads${mine ? '' : '/new'}?from=ios_app'),
+    Uri.parse('https://albailju.co.kr/employer/ads${mine ? '' : '/new'}?from=ios_app${jobId == null || mine ? "" : "&jobId=$jobId"}'),
     mode: LaunchMode.externalApplication,
   );
 }
@@ -87,6 +87,9 @@ class AdRequestSummary {
   bool get canPay => kind == 'home_banner' && status == 'payment_pending';
   bool get canFix => kind == 'home_banner' && status == 'changes_requested' && paid;
 }
+
+bool bannerInProgress(AdRequestSummary ad) =>
+    ad.kind == 'home_banner' && ad.jobId != null && !const {'ended', 'refunded', 'rejected', 'cancelled', 'canceled'}.contains(ad.status);
 
 class AdRequestDraft {
   const AdRequestDraft({

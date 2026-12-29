@@ -159,7 +159,7 @@ void main() {
         }
         await shot(t, 'pin-공개방법-이용권$passes-320');
         expect(scope.hitTestable(), findsOneWidget);
-        expect(find.textContaining(passes == 0 ? '결제하고 바로 공개' : '이용권 1장으로 바로 공개').hitTestable(), findsOneWidget);
+        expect(find.textContaining(passes == 0 ? '결제 후 바로 공개' : '이용권 1장으로 바로 공개').hitTestable(), findsOneWidget);
       }, prefs: _draft(), width: 320, height: 640, scale: 1.3);
     });
   }

@@ -21,6 +21,7 @@ DateTime? _end(Job j) => j.endDate == null ? null : kstDay(j.endDate!);
 
 /// 공고에 적힌 반복 요일(월=1 … 일=7). '협의: …'와 빈 값은 비어 있다
 Set<int> jobWeekdays(Job j) {
+  if (j.postingDays case final dates?) return dates.pattern.weekdays;
   final raw = (j.weekdays ?? '').trim();
   if (raw.startsWith('협의')) return const {};
   return {
@@ -165,7 +166,7 @@ class HomeFilter {
     if (!day.matches(j)) return false;
     if (sameDay && !j.isSameDayPay) return false;
     if (pay.isNotEmpty && !pay.contains(j.payType)) return false;
-    if (category.isNotEmpty && !category.contains(leafCategory(j.category))) return false;
+    if (category.isNotEmpty && !category.any(j.categoryTerms.contains)) return false;
     if (minWage > 0 &&
         (j.payType != '시급' || (int.tryParse(j.pay.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0) < minWage)) {
       return false;
@@ -180,6 +181,7 @@ class HomeFilter {
       j.locationCity,
       for (final l in j.locations) ...[l.address, l.locationCity ?? ''],
       j.category,
+      ...j.categoryTerms,
       j.description ?? '',
     ].join('\n').toLowerCase();
     final joined = text.replaceAll(' ', ''); // '오후의빵집'처럼 붙여 써도 찾는다

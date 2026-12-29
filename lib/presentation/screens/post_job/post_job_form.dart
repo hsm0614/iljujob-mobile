@@ -2516,11 +2516,12 @@ class _PostJobFormState extends State<PostJobForm>
     style: AppTextStyles.body1.copyWith(color: AppColors.textSecondary),
   );
 
-  Widget _tint(String text) => Container(
+  Widget _tint(String text, {bool selected = false}) => Container(
     width: double.infinity,
     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
     decoration: BoxDecoration(color: AppColors.primaryLight, borderRadius: BorderRadius.circular(AppRadius.md)),
-    child: Text(text, style: AppTextStyles.body2.copyWith(color: AppColors.textBody, fontWeight: FontWeight.w600)),
+    child: Text(text, style: AppTextStyles.body2.copyWith(
+      color: selected ? AppColors.primaryDark : AppColors.textBody, fontWeight: FontWeight.w600)),
   );
 
   Future<void> _findPlace() async {
@@ -3076,8 +3077,8 @@ class _PostJobFormState extends State<PostJobForm>
         ),
         const SizedBox(height: 12),
         if (_mode == 'dates') ...[
-          TwoWeekCalendar(today: _today, selected: _dates, onTap: _tapDay),
-          if (days.isNotEmpty) ...[const SizedBox(height: 10), _tint(shortDays(days))],
+          PostingMonthCalendar(today: _today, selected: _dates, onTap: _tapDay),
+          if (days.isNotEmpty) ...[const SizedBox(height: 10), _tint(shortDays(days), selected: true)],
         ] else if (_mode == 'repeat') ...[
           Text('매주 일할 요일', style: _labelStyle),
           const SizedBox(height: 8),
@@ -4258,7 +4259,7 @@ class _PublishSheetState extends State<_PublishSheet> {
       default: // instant
         if (!_paidOk) {
           return (
-            label: '${_checkout.priceLabel(s.pass)} 결제하고 바로 공개',
+            label: '${_checkout.priceLabel(s.pass)} 결제 후 바로 공개',
             note: _refundNote,
             onTap: () => _pay(s.pass, () => widget.onPaidSubmit(null, 'instant')),
             loading: false,

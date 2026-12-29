@@ -32,6 +32,7 @@ Job _job([Map<String, dynamic> more = const {}]) => Job.fromJson({
 class _Server {
   Map<String, dynamic>? profile;
   bool? applied; // null = 조회 실패
+  String? skipped;
   FutureOr<http.Response> Function() onApply;
   final List<Map<String, dynamic>> applies = [], saves = [], events = [], chats = [];
   final List<String> writes = [];
@@ -40,6 +41,9 @@ class _Server {
 
   Future<http.Response> call(http.Request r) async {
     final path = r.url.path;
+    if (path.contains('phone-interviews/by-job/')) {
+      return jsonReply({'interview': skipped==null? null : {'status':'skipped','reason':skipped}});
+    }
     if (r.method != 'GET') writes.add(path);
     Map<String, dynamic> body() => Map<String, dynamic>.from(jsonDecode(r.body) as Map);
     if (path.endsWith('/job/apply')) {
@@ -225,12 +229,100 @@ void main() {
       }, width: w, height: h, scale: scale);
     });
 
-    testWidgets('전화 면접 고지는 스크롤 없이 버튼 위에 보인다 $n', (t) async {
-      await open(t, _Server(), () async {
-        expect(_text('아리(AI)가 2분 전화로').hitTestable(), findsOneWidget);
-        expect(_text('시급 13,000원').hitTestable(), findsOneWidget);
-        await shot(t, '전화면접-고지_$n');
-      }, width: w, height: h, scale: scale, job: {'phone_interview': 1});
+    testWidgets('전화 면접은 고지를 보고 지원 전 채팅으로 바꿀 수 있다 $n', (t) async {
+      final server = _Server();
+      await open(
+        t,
+        server,
+        () async {
+          expect(_text('아리(AI)가 전화해요').hitTestable(), findsOneWidget);
+          expect(find.text('채팅으로 받을게요').hitTestable(), findsOneWidget);
+          expect(_text('시급 13,000원').hitTestable(), findsOneWidget);
+          await shot(t, '전화면접-고지_$n');
+          await t.tap(find.text('채팅으로 받을게요').hitTestable());
+          await settle(t);
+          await t.tap(find.text('지원 보내기'));
+          await settle(t);
+          expect(server.applies.single['interviewMode'], 'chat');
+          expect(server.chats.single.containsKey('phoneInterviewConsent'), isFalse);
+        },
+        width: w,
+        height: h,
+        scale: scale,
+        job: {'phone_interview': 1},
+      );
+    });
+
+    testWidgets('지원할 때 통화 소진으로 채팅이 되면 완료 창에도 알린다 $n', (t) async {
+      final server = _Server()..skipped = 'quota_trial';
+      await open(
+        t,
+        server,
+        () async {
+          await t.tap(find.text('지원 보내기'));
+          await settle(t);
+          expect(server.applies.single['interviewMode'], 'phone');
+          expect(_text('이번엔 전화 없이 채팅'), findsOneWidget);
+          await shot(t, '전화대신채팅-$n');
+        },
+        width: w,
+        height: h,
+        scale: scale,
+        job: {'phone_interview': 1},
+      );
+    });
+
+    testWidgets('12주 공고의 시간과 장소가 보이고 월별 달력을 봐도 보내지 않는다 $n', (t) async {
+      final server = _Server();
+      final days = [
+        for (int i = 0; i < 12; i++)
+          for (int j = 0; j < 5; j++) DateTime(2027, 1, 4 + i * 7 + j).toIso8601String().split('T').first,
+      ];
+      await open(
+        t,
+        server,
+        () async {
+          expect(_text('총 60일').hitTestable(), findsOneWidget);
+          await shot(t, '26b-$n');
+          final link = find.text(w == 320 ? '달력 보기' : '전체 날짜 보기  ›').hitTestable();
+          expect(_text('잠실동').hitTestable(), findsOneWidget);
+          if (w == 320) expect(_text('이름·연락처·공개 이력서를 사장님께').hitTestable(), findsOneWidget);
+          await t.tap(link);
+          await settle(t);
+          expect(_text('2027년 1월'), findsOneWidget);
+          expect(_text('20일 근무'), findsOneWidget);
+          for (int m = 2; m <= 3; m++) {
+            await t.tap(find.byTooltip('다음 달'));
+            await settle(t);
+            expect(_text('2027년 $m월'), findsOneWidget);
+            expect(_text('20일 근무'), findsOneWidget);
+          }
+          await shot(t, '26c-$n');
+          expect(find.textContaining('총 60일${w == 320 ? "\n" : " · "}하루만 해도 돼요').hitTestable(), findsOneWidget);
+          expect(server.applies, isEmpty);
+          await t.tap(find.text('확인').hitTestable());
+          await settle(t);
+          await t.tap(find.byTooltip('보내지 않고 닫기').hitTestable());
+          await settle(t);
+          await shot(t, '26-$n');
+        },
+        width: w,
+        height: w == 320 ? 568 : h,
+        scale: scale,
+        job: {
+          'title': '행사 방문객 접수',
+          'phone_interview': 1,
+          'category': '이벤트·행사',
+          'start_date': days.first,
+          'end_date': days.last,
+          'posting_dates': days,
+          'attendance_rule': 'any',
+          'start_time': '11:00',
+          'end_time': '18:00',
+          'pay': '15000',
+          'location': '서울 송파구 잠실동',
+        },
+      );
     });
 
     testWidgets('이력서 비공개면 더 적으라고 하지 않는다 $n', (t) async {
