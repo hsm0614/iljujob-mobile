@@ -547,6 +547,10 @@ class AppSheetFrame extends StatelessWidget {
   /// 기존 호출부의 확인 시트(false)는 설명을 제목 아래에 둔다.
   final bool closeButton;
 
+  /// 주면 제목 오른쪽에 ×를 그린다([closeTooltip]이 읽어 주는 이름). 처리 중엔 null로 꺼 둔다
+  final VoidCallback? onClose;
+  final String? closeTooltip;
+
   const AppSheetFrame({
     super.key,
     this.title,
@@ -555,6 +559,8 @@ class AppSheetFrame extends StatelessWidget {
     this.bottom,
     EdgeInsetsGeometry? bodyPadding,
     this.closeButton = true,
+    this.onClose,
+    this.closeTooltip,
   }) : bodyPadding =
            bodyPadding ??
            (bottom == null
@@ -630,7 +636,15 @@ class AppSheetFrame extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const AppSheetHandle(),
-                if (title != null || subtitle != null)
+                if (closeTooltip != null)
+                  Row(
+                    children: [
+                      Expanded(child: AppSheetHeader(title ?? '', subtitle: subtitle)),
+                      IconButton(tooltip: closeTooltip, onPressed: onClose, icon: const Icon(Icons.close_rounded)),
+                      const SizedBox(width: 8),
+                    ],
+                  )
+                else if (title != null || subtitle != null)
                   AppSheetHeader(title ?? '', subtitle: subtitle, stacked: !closeButton),
                 Flexible(
                   child: SingleChildScrollView(padding: bodyPadding, child: body),

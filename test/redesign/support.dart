@@ -91,7 +91,7 @@ Future<void> runScreen(
       await t.pump(const Duration(seconds: 31)); // 화면이 건 타이머 비우기
     },
     () => MockClient((r) async {
-      final v = reply(r);
+      final v = await Future<Object?>.value(reply(r)); // 늦게 오는 답도 흉내 낸다
       return v is http.Response ? v : v == null ? jsonReply({}, 404) : jsonReply(v);
     }),
   );
