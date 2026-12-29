@@ -1,11 +1,9 @@
-// 공고 작성 화면 부품(#2387): 날짜 계산, 하는 일 찾기, 두 주 달력.
+// 공고 작성 화면 부품(#2387·#2406): 날짜·공휴일 계산, 업종 칸, 두 주 달력.
 import 'package:flutter/material.dart';
 import 'package:iljujob/config/app_theme.dart';
-import 'package:iljujob/config/job_categories.dart';
 import 'package:iljujob/utils/date_ymd.dart';
 import 'package:iljujob/widget/app_motion.dart';
 import 'package:iljujob/widget/app_ui.dart';
-import 'package:iljujob/widget/picker_sheets.dart';
 
 const kWeekdays = ['월', '화', '수', '목', '금', '토', '일'];
 
@@ -14,7 +12,7 @@ DateTime plusDays(DateTime d, int n) => DateTime(d.year, d.month, d.day + n);
 
 /// '1/2(토)'
 String shortDay(DateTime d) => '${d.month}/${d.day}(${kWeekdays[d.weekday - 1]})';
-String shortDays(List<DateTime> days) => days.map(shortDay).join(' · ');
+String shortDays(List<DateTime> days) => days.map(shortDay).join(', ');
 
 /// [start]부터 [weeks]주 안에서 고른 요일에 해당하는 실제 날짜
 List<DateTime> repeatDates(DateTime start, int weeks, Iterable<String> weekdays) => [
@@ -32,120 +30,118 @@ int busiestWeek(List<DateTime> days) {
   return most;
 }
 
-/// 처음 화면에 바로 보이는 일 — 그림 색은 구분용
-const kQuickJobs = <(String, IconData, Color)>[
-  ('행사스태프', Icons.celebration_outlined, AppColors.primaryDark),
-  ('홀서빙', Icons.restaurant_outlined, AppColors.warningText),
-  ('시식·홍보', Icons.campaign_outlined, AppColors.badgeSameDay),
-  ('매장판매', Icons.shopping_bag_outlined, AppColors.badgeSafe),
-  ('카페·바리스타', Icons.local_cafe_outlined, AppColors.badgeNew),
-  ('포장', Icons.inventory_2_outlined, AppColors.textBody),
+/// 관공서 공휴일과 대체공휴일 — 우주항공청 2027 월력요항(한국천문연구원 달력). 해마다 6월 말 발표되면 다음 해를 더한다
+const _holidays = {
+  '2027-01-01', '2027-02-06', '2027-02-07', '2027-02-08', '2027-02-09', '2027-03-01', //
+  '2027-05-01', '2027-05-03', '2027-05-05', '2027-05-13', '2027-06-06', '2027-07-17', '2027-07-19', //
+  '2027-08-15', '2027-08-16', '2027-09-14', '2027-09-15', '2027-09-16', '2027-10-03', '2027-10-04', //
+  '2027-10-09', '2027-10-11', '2027-12-25', '2027-12-27',
+};
+bool isHoliday(DateTime d) => _holidays.contains(toYmd(d));
+
+/// '월~금', 떨어져 있으면 '월·수·금'
+String weekdaysText(Iterable<String> picked) {
+  final at = [for (final (i, w) in kWeekdays.indexed) if (picked.contains(w)) i];
+  final row = at.length > 2 && at.last - at.first == at.length - 1;
+  return row ? '${kWeekdays[at.first]}~${kWeekdays[at.last]}' : at.map((i) => kWeekdays[i]).join('·');
+}
+
+/// 업종 칸 — 저장하는 이름(job_categories), 보이는 이름, 그림. '기타'는 마지막 줄 넓은 칸
+const kPostMajors = <(String, String, IconData)>[
+  ('이벤트·행사', '이벤트·행사', Icons.celebration_outlined),
+  ('서비스·판매', '서비스·판매', Icons.shopping_bag_outlined),
+  ('음식점·카페', '음식점·카페', Icons.restaurant_outlined),
+  ('건설·현장', '건설·현장', Icons.engineering_outlined),
+  ('사무·행정', '사무·행정', Icons.business_center_outlined),
+  ('제조·공장', '제조·공장', Icons.factory_outlined),
+  ('물류·배송', '물류·배송', Icons.local_shipping_outlined),
+  ('청소·시설관리', '청소·시설', Icons.cleaning_services_outlined),
+  ('편의점·마트', '편의점·마트', Icons.storefront_outlined),
+  ('반도체·전자생산', '반도체·전자', Icons.memory_outlined),
+  ('기타', '기타', Icons.grid_view_outlined),
 ];
 
-const _synonyms = {
-  '계산원': '캐셔 계산대 캐시어',
-  '홀서빙': '서빙 홀 알바 식당 웨이터',
-  '카페·바리스타': '커피 바리스타 카페',
-  '행사스태프': '행사 알바 행사스탭 행사스텝 팝업 스탭 스텝',
-  '시식·홍보': '판촉 시식 홍보 시식알바',
-  '매장판매': '판매원 옷가게',
-  '안내·접수': '데스크 인포 안내원',
-  '주방보조': '주방 식당 조리보조',
-};
-
-String _plain(String s) => s.replaceAll(RegExp(r'[\s·]'), '').toLowerCase();
-
-/// 업종·업무 이름과 흔히 쓰는 다른 이름으로 찾는다. 빈 말이면 전부.
-List<(String, List<String>)> findJobs(String query) {
-  final q = _plain(query);
-  return [
-    for (final c in jobCategories)
-      if ([
-        for (final s in c.sub)
-          if (q.isEmpty || _plain('${c.name} $s ${_synonyms[s] ?? ''}').contains(q)) s,
-      ] case final hit when hit.isNotEmpty)
-        (c.name, hit),
-  ];
-}
-
-/// 하는 일 하나 고르기. 닫으면 null
-Future<String?> pickJobSheet(BuildContext context) => showModalBottomSheet<String>(
-  context: context,
-  isScrollControlled: true,
-  useSafeArea: true,
-  builder: (_) => const _JobSheet(),
-);
-
-class _JobSheet extends StatefulWidget {
-  const _JobSheet();
-  @override
-  State<_JobSheet> createState() => _JobSheetState();
-}
-
-class _JobSheetState extends State<_JobSheet> {
-  String _query = '';
+/// 업종 고르기 — 세 칸씩. 좁거나 글씨가 크면 그림 없이 두 칸씩
+class MajorGrid extends StatelessWidget {
+  final String value;
+  final ValueChanged<String> onChanged;
+  const MajorGrid({super.key, required this.value, required this.onChanged});
 
   @override
-  Widget build(BuildContext context) {
-    final found = findJobs(_query);
-    return AppSheetFrame(
-      title: '하는 일 찾기',
-      closeTooltip: '닫기',
-      onClose: () => Navigator.pop(context),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TextField(
-            onChanged: (v) => setState(() => _query = v),
-            textInputAction: TextInputAction.search,
-            decoration: const InputDecoration(
-              hintText: '업종이나 업무 검색',
-              prefixIcon: Icon(Icons.search_rounded, color: AppColors.textSecondary),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final roomy = box.maxWidth / MediaQuery.textScalerOf(context).scale(1) >= 300;
+      final cols = roomy ? 3 : 2;
+      const gap = 8.0;
+      final cell = ((box.maxWidth - gap * (cols - 1)) / cols).floorToDouble();
+      Widget tile(String name, String label, IconData icon) {
+        final on = value == name, last = name == '기타';
+        final color = on ? AppColors.primaryDark : AppColors.textPrimary;
+        final text = FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(label, style: AppTextStyles.body1.copyWith(fontSize: AppFontSize.button, fontWeight: on ? FontWeight.w700 : FontWeight.w600, color: color)),
+        );
+        final pic = Icon(icon, size: 24, color: on ? AppColors.primaryDark : AppColors.textBody);
+        return SizedBox(
+          width: last ? box.maxWidth - (cell + gap) * ((kPostMajors.length - 1) % cols) : cell,
+          child: Semantics(
+            button: true,
+            selected: on,
+            child: Material(
+              color: on ? AppColors.primaryLight : AppColors.bgCard,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                side: BorderSide(color: on ? AppColors.primaryDark : AppColors.border, width: 1.5),
+              ),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                onTap: () => onChanged(name),
+                child: Container(
+                  height: roomy ? 72 : 52,
+                  alignment: Alignment.center,
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: !roomy
+                      ? text
+                      : last
+                      ? Row(mainAxisSize: MainAxisSize.min, children: [pic, const SizedBox(width: 8), Flexible(child: text)])
+                      : Column(mainAxisSize: MainAxisSize.min, children: [pic, const SizedBox(height: 4), Flexible(child: text)]),
+                ),
+              ),
             ),
           ),
-          if (found.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 32),
-              child: Text('일치하는 일이 없어요. 다른 단어로 찾아보세요.', textAlign: TextAlign.center, style: AppTextStyles.body1),
-            ),
-          for (final (major, jobs) in found) ...[
-            const SizedBox(height: 18),
-            Text(major, style: AppTextStyles.body2.copyWith(fontWeight: FontWeight.w600)),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [for (final j in jobs) PostChip(label: j, selected: false, onTap: () => Navigator.pop(context, j))],
-            ),
-          ],
-        ],
-      ),
-    );
-  }
+        );
+      }
+
+      return Wrap(spacing: gap, runSpacing: gap, children: [for (final (name, label, icon) in kPostMajors) tile(name, label, icon)]);
+    },
+  );
 }
 
-/// 같은 업종에서 함께 맡길 일 여러 개. 닫으면 null
-Future<List<String>?> pickMoreJobsSheet(BuildContext context, String major, List<String> picked) {
-  final now = [...picked];
-  final subs = {for (final c in jobCategories) if (c.name == major) ...c.sub, ...picked};
-  return showModalBottomSheet<List<String>>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    builder: (ctx) => StatefulBuilder(
-      builder: (ctx, set) => AppSheetFrame(
-        title: '함께 맡길 일 선택',
-        subtitle: major.isEmpty ? '함께 맡길 일을 고르세요.' : '$major에서 함께 맡길 일을 고르세요.',
-        body: Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final j in subs)
-              PostChip(label: j, selected: now.contains(j), onTap: () => set(() => now.contains(j) ? now.remove(j) : now.add(j))),
-          ],
+/// 굵은 제목과 설명, 오른쪽 스위치. [onChanged]가 null이면 못 누른다
+class PostToggle extends StatelessWidget {
+  final String title, sub;
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+  const PostToggle(this.title, this.sub, {super.key, required this.value, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    child: Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(keepWords(title), style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 2),
+              Text(keepWords(sub), style: AppTextStyles.body2),
+            ],
+          ),
         ),
-        bottom: AppPrimaryButton(label: '선택 완료', onPressed: now.isEmpty ? null : () => Navigator.pop(ctx, now)),
-      ),
+        const SizedBox(width: 12),
+        Semantics(label: title, child: Switch.adaptive(value: value, activeTrackColor: AppColors.primaryDark, onChanged: onChanged)),
+      ],
     ),
   );
 }

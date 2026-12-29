@@ -7,7 +7,6 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
-import 'package:iljujob/config/job_categories.dart';
 import 'package:iljujob/data/models/job.dart';
 import 'package:iljujob/presentation/screens/post_job/post_job_form.dart';
 import 'package:iljujob/presentation/screens/post_job/post_job_parts.dart';
@@ -43,7 +42,7 @@ var _sends = 0;
 final _events = <Map>[];
 
 /// 부르는 주소를 모두 적어 둔다 — 끝에 성인 확인 조회가 하나도 없었는지 본다
-Reply _server({List<Map<String, dynamic>> past = const [], String? company = '모아기획', Map<String, dynamic>? posted, int freeUsed = 0, Object? consent, int passes = 0, bool few = false, bool dated = true}) => (http.Request r) {
+Reply _server({List<Map<String, dynamic>> past = const [], String? company = '모아기획', Map<String, dynamic>? posted, int freeUsed = 0, Object? consent, int passes = 0, bool few = false, bool dated = true, Map<String, dynamic>? phone}) => (http.Request r) {
   final p = r.url.path;
   _paths.add(p);
   if (p.endsWith('/tracking/event')) _events.add(jsonDecode(r.body) as Map);
@@ -53,6 +52,7 @@ Reply _server({List<Map<String, dynamic>> past = const [], String? company = '�
     _sends++;
     return posted ?? {'jobId': 5, 'status': 'reserved'};
   }
+  if (p.endsWith('/phone-interviews/me')) return phone ?? {'available': false};
   if (p.endsWith('/user/ai-consent')) return consent == 'fail' ? jsonReply({}, 500) : {'consent': consent};
   if (p.endsWith('/pass/remain')) return {'instant': passes, 'instant7': 0, 'urgent': 0};
   if (p.endsWith('/api/job/my-jobs')) return {'jobs': past};
@@ -101,8 +101,13 @@ Future<void> _type(WidgetTester t, String s) async {
   await settle(t);
 }
 
-Finder _aiSwitch() => find.descendant(
-  of: find.ancestor(of: find.text('아리가 먼저 물어봐 드려요'), matching: find.byType(Row)).first, matching: find.byType(Switch));
+/// 공개 방법 화면(또는 설정)의 아리 스위치 — [title]이 붙은 줄
+Finder _switchOf(String title) => find.descendant(of: find.ancestor(of: find.text(keepWords(title)).last, matching: find.byType(PostToggle)), matching: find.byType(Switch));
+const _callOnText = '아리 전화면접 켜짐 · 이용량 사용', _chatOnText = '아리 채팅 질문 켜짐', _offText = '아리 질문 꺼짐';
+Map<String, dynamic> _phone(int free, int paid) => {
+  'available': true,
+  'quota': {'free': {'left': free, 'limit': 3, 'kind': 'trial'}, 'paid': {'left': paid, 'limit': 5, 'kind': 'job'}},
+};
 
 /// 멀티파트 본문의 ai_reply 칸
 Map? _aiSent() {
@@ -130,7 +135,7 @@ void main() {
       await t.tap(find.text('이어서 작성'));
       await settle(t);
       // 근무지 단계를 지나야 근처 알바생 수를 읽는다
-      for (final b in ['근무 일정 정하기', '급여와 설명 입력하기', '공고 확인하기']) {
+      for (final b in ['근무일 정하기', '급여 정하기', '상세 내용 입력하기']) {
         await t.tap(find.text(b));
         await settle(t);
       }
@@ -159,23 +164,18 @@ void main() {
     });
   }
 
-  for (final (w, sc) in [(320.0, 1.0), (360.0, 1.3), (412.0, 1.3)]) {
-    testWidgets('바로 고르는 일과 모든 업무 이름은 잘리지 않는다 ${w.toInt()} x$sc', (t) async {
+  for (final (w, sc) in [(320.0, 1.0), (360.0, 1.3), (390.0, 1.0), (412.0, 1.3)]) {
+    testWidgets('업종 이름은 잘리지 않고 칸은 충분히 크다 ${w.toInt()} x$sc', (t) async {
       await runScreen(t, _form, _server(), () async {
-        void whole(String name) {
-          final f = find.text(name);
-          final p = t.renderObject<RenderParagraph>(find.descendant(of: f.last, matching: find.byType(RichText)));
-          expect(p.didExceedMaxLines, isFalse, reason: name);
-          expect(t.getRect(f.last).right, lessThanOrEqualTo(w), reason: name);
+        for (final (_, label, _) in kPostMajors) {
+          final f = find.text(label);
+          expect(f, findsOneWidget);
+          expect(t.renderObject<RenderParagraph>(find.descendant(of: f, matching: find.byType(RichText))).didExceedMaxLines, isFalse, reason: label);
+          expect(t.getRect(f).right, lessThanOrEqualTo(w - 20), reason: label);
+          expect(t.getSize(find.ancestor(of: f, matching: find.byType(InkWell)).first).height, greaterThanOrEqualTo(48));
         }
-
-        for (final (job, _, _) in kQuickJobs) {
-          whole(job);
-        }
-        await _tap(t, find.textContaining(keepWords('하는 일 검색')));
-        for (final c in jobCategories) {
-          c.sub.forEach(whole);
-        }
+        // 기타는 오른쪽 끝까지
+        expect(t.getRect(find.ancestor(of: find.text('기타'), matching: find.byType(InkWell)).first).right, closeTo(w - 20, 2));
       }, width: w, height: 740, scale: sc, prefs: _owner);
     });
   }
@@ -183,101 +183,181 @@ void main() {
   for (final (w, h, sc) in [(390.0, 844.0, 1.0), (320.0, 568.0, 1.3)]) {
     final n = w.toInt();
 
-    testWidgets('처음 쓰는 사장님: 다른 말로 찾아도 일을 고르고, 제목은 저절로·직접 쓴 뒤엔 물어본다 $n', (t) async {
+    testWidgets('처음 쓰는 사장님: 업종과 제목만 정하면 근무지로 간다 $n', (t) async {
       await runScreen(t, _form, _server(), () async {
-        expect(find.text('1 / 4'), findsOneWidget);
-        for (final (job, _, _) in kQuickJobs) {
-          expect(t.getSize(find.ancestor(of: find.text(job), matching: find.byType(InkWell)).first).height, greaterThanOrEqualTo(48));
-        }
+        expect(find.text('1 / 5'), findsOneWidget);
         expect(find.text('지난 공고 불러오기'), findsNothing);
-        await shot(t, '01-하는-일_$n');
-        await _tap(t, find.textContaining(keepWords('하는 일 검색')));
-        await t.enterText(find.widgetWithText(TextField, '업종이나 업무 검색'), '없는일이름');
+        expect(find.text(keepWords('업종을 골라 주세요')), findsOneWidget);
+        await shot(t, '01-업종-처음_$n');
+        await _tap(t, find.text('기타'));
+        expect(find.text(keepWords('하는 일을 제목에 적어 주세요.')), findsOneWidget);
+        expect(find.text(keepWords('공고 제목에 어떤 일인지 적어 주세요')), findsOneWidget);
+        await _tap(t, find.text('이벤트·행사'));
+        final title = find.widgetWithText(TextField, '예) 잠실 팝업 행사스태프');
+        await t.ensureVisible(title);
         await settle(t);
-        expect(find.text('일치하는 일이 없어요. 다른 단어로 찾아보세요.'), findsOneWidget);
-        await t.enterText(find.byType(TextField).last, '캐셔');
+        await t.enterText(title, '잠실 팝업 행사스태프');
         await settle(t);
-        await shot(t, '02-하는-일-찾기_$n');
-        await t.tap(find.text('계산원').last);
+        await shot(t, '01-업종-고름_$n');
+        await t.tap(find.text('근무지 입력하기'));
         await settle(t);
-        expect(find.widgetWithText(TextField, '계산원'), findsOneWidget); // 자동 제목
+        expect(find.text('2 / 5'), findsOneWidget);
+        expect(find.text('현재 위치로 찾기'), findsOneWidget);
         expect(find.text(keepWords('근무지를 선택해 주세요')), findsOneWidget);
-        await shot(t, '03-업무와-장소-처음_$n');
-        // 직접 쓴 제목은 업무가 바뀌어도 덮지 않고 물어본다
-        await t.enterText(find.widgetWithText(TextField, '계산원'), '주말 마트 계산');
-        await settle(t);
-        await _tap(t, find.text('업무 추가'));
-        await _tap(t, find.text('편의점').last);
-        await t.tap(find.text('선택 완료'));
-        await settle(t);
-        expect(find.widgetWithText(TextField, '주말 마트 계산'), findsOneWidget);
-        expect(find.text(keepWords('바뀐 업무와 제목을 확인해 주세요')), findsOneWidget);
-        await t.ensureVisible(find.text('다시 만들기'));
-        await settle(t);
-        await shot(t, '04-제목-다시-묻기_$n');
-        await _tap(t, find.text('다시 만들기'));
-        expect(find.widgetWithText(TextField, '계산원 · 편의점'), findsOneWidget);
+        await shot(t, '03-근무지-처음_$n');
       }, width: w, height: h, scale: sc, prefs: _owner);
     });
 
-    testWidgets('지난 공고가 있으면 최근 하나로 시작하고 날짜만 비어 있다 $n', (t) async {
-      await runScreen(t, _form, _server(past: [_past(1, '팝업 방문객 안내'), _past(2, '전시 입장 안내')]), () async {
-        expect(find.text(keepWords('팝업 방문객 안내')), findsOneWidget);
-        expect(find.text(keepWords('전시 입장 안내')), findsNothing); // 하나만
+    testWidgets('불러온 세부 직종은 같은 업종이면 남고, 업종을 바꾸면 업종 이름만 보낸다 $n', (t) async {
+      for (final (pick, want, sub) in [('이벤트·행사', '행사스태프', '행사스태프'), ('기타', '기타', null)]) {
+        await runScreen(t, _form, _server(), () async {
+          await _tap(t, find.text('이어서 작성'));
+          await _tap(t, find.text(pick));
+          for (final b in ['근무지 입력하기', '근무일 정하기', '급여 정하기', '상세 내용 입력하기', '공개 방법 선택하기']) {
+            if (b == '근무일 정하기') await shot(t, '03-근무지_$n');
+            await t.tap(find.text(b));
+            await settle(t);
+          }
+          await _free(t);
+          String? sent(String k) => RegExp('name="$k"\r\n(?:[^\r\n]+\r\n)*\r\n([^\r]*)\r\n').firstMatch(_sent)?.group(1);
+          expect(sent('category'), want);
+          expect(sent('category_major'), pick);
+          expect(sent('category_sub'), sub);
+        }, width: w, height: h, scale: sc, prefs: _draft(more: {'v': 3, 'q': 0, 'mode': 'dates', 'dates': [dayAfter(15)]}));
+      }
+    });
+
+    testWidgets('지난 공고 하나면 바로, 날짜만 비어 있다 $n', (t) async {
+      await runScreen(t, _form, _server(past: [_past(1, '팝업 방문객 안내')]), () async {
         await _tap(t, find.text(keepWords('지난 공고 불러오기')));
         expect(find.textContaining(keepWords('날짜를 새로 골라 주세요')), findsOneWidget);
         expect(find.text(keepWords('일할 날짜를 골라 주세요')), findsOneWidget);
         await shot(t, '05-지난-공고-날짜부터_$n');
         await t.tap(find.byTooltip('이전 단계'));
         await settle(t);
+        expect(find.text('서울 송파구 올림픽로 300'), findsOneWidget);
+        await t.tap(find.byTooltip('이전 단계'));
+        await settle(t);
         expect(find.widgetWithText(TextField, '팝업 방문객 안내'), findsOneWidget);
       }, width: w, height: h, scale: sc, prefs: _owner);
     });
 
-    testWidgets('올리기 전: 시간·비용을 비교하고, 동의한 사장님은 아리 질문이 켜져 있으며 끈 선택이 남는다 $n', (t) async {
+    testWidgets('올리기 전: 동의한 사장님은 채팅 질문이 켜져 있고, 끈 선택이 남는다 $n', (t) async {
       await runScreen(t, _form, _server(consent: true), () async {
         await _toPublish(t);
-        expect(find.textContaining(RegExp('${keepWords('근무 시작까지')} 1.?[345].?일')), findsNWidgets(2)); // 무료·바로
-        final row = find.text('아리가 먼저 묻기');
-        await t.ensureVisible(row); // 공개 방법 바로 아래
+        expect(find.text(keepWords('팝업 방문객 안내')), findsOneWidget);
+        expect(find.textContaining('/ 5'), findsNothing); // 공고 확인에는 번호가 없다
+        expect(find.text(_chatOnText).hitTestable(), findsOneWidget); // 버튼 바로 위
+        await shot(t, '09-공고-확인-채팅_$n');
+        await t.tap(find.text(_chatOnText));
         await settle(t);
-        expect(row.hitTestable(), findsOneWidget);
-        expect(find.text('켜짐'), findsOneWidget);
-        expect(find.textContaining(keepWords('지원한 사람에게 근무 날짜')), n == 390 ? findsOneWidget : findsNothing);
-        if (n == 320) {
-          expect(t.getBottomLeft(find.text('지금 바로 공개')).dy, lessThan(t.getTopLeft(row).dy - 12));
-        }
-        await shot(t, '06-공개-방법-비교_$n');
-        await t.tap(row);
-        await settle(t);
-        await t.pump(const Duration(seconds: 1));
-        expect(find.text('지원자 응대').hitTestable(), findsOneWidget);
-        await shot(t, '07-아리-질문-바로가기_$n');
+        expect(find.text('아리 설정'), findsOneWidget);
+        expect(find.text(keepWords('전화면접 우선')), findsNothing); // 전화가 열리지 않은 사장님
         // 늘 켜진 '근무 날짜'는 누를 수 없어도 흐리지 않고, 나머지는 눌러 고른다
         RawChip chip(String s) => t.widget(find.ancestor(of: find.text(s), matching: find.byType(RawChip)).first);
         expect((chip('근무 날짜 가능').isEnabled, chip('근무 날짜 가능').selected, chip('근무 날짜 가능').onSelected), (true, true, null));
         await _tap(t, find.text('비슷한 경험'));
         expect(chip('비슷한 경험').selected, isTrue);
-        await t.pump(const Duration(seconds: 1));
-        await shot(t, '07-1-아리-질문-고름_$n');
+        await shot(t, '07-아리-설정_$n');
         await _tap(t, find.text('비슷한 경험'));
         expect(chip('비슷한 경험').selected, isFalse);
-        await _tap(t, _aiSwitch());
-        expect(find.text('꺼짐'), findsOneWidget);
-        await shot(t, '07-2-아리-질문-끔_$n');
+        await _tap(t, _switchOf('아리가 먼저 물어보기'));
+        await t.tap(find.text('확인'));
+        await settle(t);
+        expect(find.text(_offText), findsOneWidget);
         // 닫았다 다시 열어도 꺼짐 그대로
         await t.tap(find.byTooltip('이전 단계'));
         await settle(t);
         await t.tap(find.text('공개 방법 선택하기'));
         await settle(t);
-        expect(find.text('꺼짐'), findsOneWidget);
+        expect(find.text(_offText), findsOneWidget);
         await _free(t);
         expect(_aiSent(), {'enabled': false});
-        expect(_ev('job_post_ai_question'), ['view', 'open', 'set', 'view']); // 시트마다 노출 1번
+        expect(_ev('job_post_ai_question'), ['view', 'open', 'set', 'view']); // 화면마다 노출 1번
         expect(_done()['ai_question'], false);
         expect(_sent, contains('headcount_per_day'));
         expect(_sent, isNot(contains('adult_permit')));
       }, width: w, height: h, scale: sc, prefs: _draft());
+    });
+
+    testWidgets('전화면접: 동의하고 이용량이 남았을 때만 저절로 켜지고 채팅 질문을 함께 보낸다 $n', (t) async {
+      await runScreen(t, _form, _server(consent: true, phone: _phone(3, 5)), () async {
+        await _toPublish(t);
+        expect(find.text(_callOnText).hitTestable(), findsOneWidget);
+        await t.ensureVisible(find.text(keepWords('전화면접 우선')));
+        await settle(t);
+        await shot(t, '09-공고-확인-전화_$n');
+        await _free(t);
+        expect(_sent, contains('{"call":true}'));
+        expect(_aiSent()?['enabled'], true);
+        expect(_done()['ai_call'], true);
+      }, width: w, height: h, scale: sc, prefs: _draft());
+      // 열려 있어도 이용량이 없거나, 이용량을 알 수 없거나, 동의 전이면 켜지 않는다
+      for (final (phone, Object? consent, want) in [(_phone(0, 0), true, _chatOnText), (<String, dynamic>{'available': true}, true, _chatOnText), (_phone(3, 5), null, _offText)]) {
+        await runScreen(t, _form, _server(consent: consent, phone: phone), () async {
+          await _toPublish(t);
+          expect(find.text(want), findsOneWidget);
+          await _free(t);
+          expect(_sent, isNot(contains('phone_interview')));
+          expect(_done()['ai_call'], false);
+        }, width: w, height: h, scale: sc, prefs: _draft());
+      }
+    });
+
+    testWidgets('전화면접: 고른 공개 방법의 남은 통화를 따르고, 직접 끄면 다음에도 채팅만 $n', (t) async {
+      await runScreen(t, _form, _server(consent: true, phone: _phone(0, 5)), () async {
+        await _toPublish(t);
+        expect(find.text(_chatOnText), findsOneWidget);
+        await _tap(t, find.text('지금 바로 공개').first);
+        expect(find.text(_callOnText), findsOneWidget);
+        await t.tap(find.text(_callOnText));
+        await settle(t);
+        await shot(t, '09-아리-설정-전화_$n');
+        await _tap(t, _switchOf('전화면접 우선'));
+        await t.tap(find.text('확인'));
+        await settle(t);
+        expect(find.text(_chatOnText), findsOneWidget);
+        await t.tap(find.byTooltip('이전 단계'));
+        await settle(t);
+        await t.tap(find.text('공개 방법 선택하기'));
+        await settle(t);
+        await _tap(t, find.text('지금 바로 공개').first);
+        expect(find.text(_chatOnText), findsOneWidget);
+      }, width: w, height: h, scale: sc, prefs: _draft());
+      await runScreen(t, _form, _server(consent: true, phone: _phone(3, 5)), () async {
+        await _toPublish(t);
+        expect(find.text(_chatOnText), findsOneWidget);
+        await _free(t);
+        expect(_aiSent()?['enabled'], true);
+        expect(_sent, isNot(contains('phone_interview')));
+      }, width: w, height: h, scale: sc, prefs: _draft(more: {'ariCall': false}));
+    });
+
+    testWidgets('전화면접을 서버가 못 켰으면 완료 화면에서 말한다 $n', (t) async {
+      await runScreen(t, _form, _server(consent: true, phone: _phone(3, 5), posted: {'jobId': 5, 'status': 'reserved', 'phone_interview': {'call': false}}), () async {
+        await _toPublish(t);
+        await _free(t);
+        expect(find.textContaining(keepWords('전화면접은 켜지 못했어요')), findsOneWidget);
+      }, width: w, height: h, scale: sc, prefs: _draft());
+    });
+
+    testWidgets('부족한 것은 그것만 말하고, 채우러 가면 돌아와 켜진다 $n', (t) async {
+      await runScreen(t, _form, _server(consent: true), () async {
+        await _toPublish(t);
+        expect(find.text(_offText), findsOneWidget);
+        expect(find.text(keepWords('설명 50자 이상 필요')), findsOneWidget);
+        await t.tap(find.text(_offText));
+        await settle(t);
+        await _tap(t, find.text('채우러 가기 ›'));
+        expect(find.text('5 / 5'), findsOneWidget);
+        await t.enterText(find.byType(TextField).first, '행사장 입구에서 방문객의 예약을 확인하고 입장 순서와 물품 보관소 위치를 안내해요. 처음 오셔도 시작 전에 함께 연습할 수 있어요.');
+        await settle(t);
+        await shot(t, '08-상세-내용_$n');
+        await t.tap(find.text('수정 마치고 돌아가기'));
+        await settle(t);
+        expect(find.text('언제 공개할까요?'), findsOneWidget);
+        expect(find.text(_chatOnText), findsOneWidget);
+      }, width: w, height: h, scale: sc, prefs: _draft(more: {'description': '짧은 설명'}));
     });
 
     testWidgets('아리 질문: 동의 전·거절·조회 실패는 꺼진 채, 올릴 때 동의창 없이 올라간다 $n', (t) async {
@@ -286,7 +366,7 @@ void main() {
         _sends = 0;
         await runScreen(t, _form, _server(consent: c), () async {
           await _toPublish(t);
-          expect(find.text('꺼짐'), findsOneWidget, reason: '$c');
+          expect(find.text(_offText), findsOneWidget, reason: '$c');
           await _free(t);
           expect(find.text('외부 AI를 써도 될까요?'), findsNothing);
           expect(_sends, 1);
@@ -298,18 +378,21 @@ void main() {
     testWidgets('아리 질문: 켜 둔 채 올리면 질문이 실리고 글은 기록하지 않는다. 임시 저장에서 끈 선택도 남는다 $n', (t) async {
       await runScreen(t, _form, _server(consent: true), () async {
         await _toPublish(t);
-        await _tap(t, find.text('아리가 먼저 묻기'));
+        await t.tap(find.text(_chatOnText));
+        await settle(t);
         await _type(t, '보건증 있으세요?');
+        await t.tap(find.text('확인'));
+        await settle(t);
         await _free(t);
         expect(_aiSent()?['enabled'], true);
         expect(_aiSent()?['custom'], '보건증 있으세요?');
-        expect(_sent, isNot(contains('phone_interview'))); // 전화 면접은 저절로 켜지지 않는다
+        expect(_sent, isNot(contains('phone_interview'))); // 전화가 열리지 않은 사장님
         expect(_done()['ai_question'], true);
         expect(jsonEncode(_events), isNot(contains('보건증')));
       }, width: w, height: h, scale: sc, prefs: _draft());
       await runScreen(t, _form, _server(consent: true), () async {
         await _toPublish(t);
-        expect(find.text('꺼짐'), findsOneWidget);
+        expect(find.text(_offText), findsOneWidget);
       }, width: w, height: h, scale: sc, prefs: _draft(more: {'aiReply': {'enabled': false, 'checks': ['date'], 'custom': '', 'adultOnly': false}}));
     });
 
@@ -317,13 +400,13 @@ void main() {
       Object? c = 'fail';
       await runScreen(t, _form, (r) => _server(consent: c)(r), () async {
         await _toPublish(t);
-        expect(find.text('꺼짐'), findsOneWidget);
+        expect(find.text(_offText), findsOneWidget);
         await t.tap(find.byTooltip('이전 단계'));
         await settle(t);
         c = true;
         await t.tap(find.text('공개 방법 선택하기'));
         await settle(t);
-        expect(find.text('켜짐'), findsOneWidget);
+        expect(find.text(_chatOnText), findsOneWidget);
       }, width: w, height: h, scale: sc, prefs: _draft(more: {'aiReply': {'enabled': true, 'checks': ['experience'], 'custom': '', 'adultOnly': false}}));
     });
 
@@ -332,14 +415,14 @@ void main() {
       addTearDown(() => aiFreeForTest = null);
       await runScreen(t, _form, _server(consent: true), () async {
         await _toPublish(t);
-        expect(find.text('꺼짐'), findsOneWidget);
+        expect(find.text(_offText), findsOneWidget);
         expect(_ev('job_post_ai_question'), isEmpty);
         await shot(t, '15-무료-기간-뒤-무료_$n');
         await _tap(t, find.text('지금 바로 공개').first);
-        expect(find.text('켜짐'), findsOneWidget);
+        expect(find.text(_chatOnText), findsOneWidget);
         expect(_ev('job_post_ai_question'), ['view']);
         await _tap(t, find.text('12시간 뒤 공개').first);
-        expect(find.text('꺼짐'), findsOneWidget);
+        expect(find.text(_offText), findsOneWidget);
         await _tap(t, find.text('지금 바로 공개').first);
         expect(_ev('job_post_ai_question'), ['view']);
         await _tap(t, find.text('12시간 뒤 공개').first);
@@ -349,11 +432,11 @@ void main() {
       }, width: w, height: h, scale: sc, prefs: _draft());
     });
 
-    testWidgets('외부 신청 공고에는 아리 질문이 없다 $n', (t) async {
+    testWidgets('외부 신청 공고에는 아리 질문이 켜지지 않는다 $n', (t) async {
       await runScreen(t, _form, _server(consent: true, passes: 2), () async {
         await _toPublish(t);
-        expect(find.text('아리가 먼저 묻기'), findsNothing);
-        expect(find.text('지원자 응대'), findsNothing);
+        expect(find.text(_offText), findsOneWidget);
+        expect(find.text(keepWords('앱에서 지원받기 필요')), findsOneWidget);
         await t.tap(find.text('이용권 1장으로 바로 공개'));
         await settle(t);
         t.takeException();
@@ -371,10 +454,8 @@ void main() {
         await shot(t, '16-급여-협의-먼저_$n');
         await t.tap(find.text('고치기'));
         await settle(t);
-        expect(find.text('3 / 4'), findsOneWidget);
-        await t.tap(find.text('수정한 내용 확인하기'));
-        await settle(t);
-        await t.tap(find.text('공개 방법 선택하기'));
+        expect(find.text('4 / 5'), findsOneWidget);
+        await t.tap(find.text('수정 마치고 돌아가기'));
         await settle(t);
         await t.tap(find.text('협의로 두기'));
         await settle(t);
@@ -451,15 +532,15 @@ void main() {
     testWidgets('다시 올리기는 날짜 단계에서, 장기 공고는 요일까지 채워진다 $n', (t) async {
       await runScreen(t, () => _form(repost: true, job: Job.fromJson(_past(1, '팝업 방문객 안내'))), _server(), () async {
         expect(find.text(keepWords('일할 날짜를 골라 주세요')), findsOneWidget);
-        expect(find.text('2 / 4'), findsOneWidget);
+        expect(find.text('3 / 5'), findsOneWidget);
         await shot(t, '13-다시-올리기_$n');
       }, width: w, height: h, scale: sc, prefs: _owner);
       await runScreen(t, _form, _server(past: [_past(1, '매장 평일 안내', weekdays: '월,수,금', type: 'long')]), () async {
         await _tap(t, find.text(keepWords('지난 공고 불러오기')));
         expect(find.textContaining(keepWords('일정을 확인해 주세요')), findsOneWidget);
         expect(find.text(keepWords('일할 날짜를 골라 주세요')), findsNothing);
-        await _tap(t, find.text('급여와 설명 입력하기')); // 요일이 있어 바로 넘어간다
-        expect(find.text('3 / 4'), findsOneWidget);
+        await _tap(t, find.text('급여 정하기')); // 요일이 있어 바로 넘어간다
+        expect(find.text('4 / 5'), findsOneWidget);
       }, width: w, height: h, scale: sc, prefs: _owner);
     });
 
@@ -470,7 +551,7 @@ void main() {
         hosts.add(r.url.host);
         return _server()(r);
       }, () async {
-        expect(find.textContaining(keepWords('사진 1장은 다음 화면에서 다시')), findsOneWidget);
+        expect(find.textContaining(keepWords('사진 1장은 상세 내용에서 다시')), findsOneWidget);
         await shot(t, '14-지난-사진-안내_$n');
       }, width: w, height: h, scale: sc, prefs: _owner);
       expect(hosts, isNot(contains('example.com')));

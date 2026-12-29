@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:iljujob/presentation/screens/client_screen/instant_pass_flow.dart' show kPassRefundLine, kPinScopeLine, runInstantPass;
 import 'package:flutter/services.dart';
@@ -53,11 +52,14 @@ import '../../../widget/app_motion.dart';
 const int _kMaxImages = 10;
 const String _draftKey = 'post_job_draft_v1';
 
-// 화면(#2387): 0 하는 일 · 1 업무와 장소 · 2 근무 일정 · 3 급여와 설명 · 4 공고 확인. 0과 1은 같은 '1 / 4'
-const int _checkStep = 4;
-const _stepNames = ['공고 작성', '업무와 장소', '근무 일정', '급여와 설명', '공고 확인'];
-const _heads = ['어떤 알바를 구하세요?', '업무와 근무지를 확인해 주세요', '언제 일하나요?', '급여는 얼마인가요?', '이대로 모집할까요?'];
-const _nextLabels = ['업무와 근무지 확인하기', '근무 일정 정하기', '급여와 설명 입력하기', '공고 확인하기', '공개 방법 선택하기'];
+// 화면(#2406): 0 업종·제목 · 1 근무지 · 2 근무 일정 · 3 급여 · 4 상세 내용. 그다음이 번호 없는 '공고 확인'(공개 방법)
+const int _lastStep = 4;
+const _stepNames = ['공고 작성', '근무지', '근무 일정', '급여', '상세 내용', '공고 확인'];
+const _heads = ['어떤 업종인가요?', '어디서 일하나요?', '언제 일하나요?', '얼마\n드리나요?', '조금 더\n알려 주세요'];
+const _nextLabels = ['근무지 입력하기', '근무일 정하기', '급여 정하기', '상세 내용 입력하기', '공개 방법 선택하기'];
+
+/// 고치기를 마치거나 그만두면 돌아갈 곳 — 상세 화면 · 공개 방법(그만두면 상세) · 공개 방법
+enum _EditBack { detail, publish, sheet }
 
 // 이벤트의 단계 이름·번호는 예전 여섯 단계 그대로 — 버전 사이 퍼널 집계가 갈라지지 않게 화면마다 옛 단계를 남긴다
 const _qTitles = [
@@ -68,7 +70,7 @@ const _qTitles = [
   '급여는 얼마인가요?',
   '공고 내용을 채워주세요',
 ];
-const _eventSteps = [[0], [1, 2], [3], [4, 5], [5]];
+const _eventSteps = [[0, 1], [2], [3], [4], [5]];
 const _jobPostStepEvents = [
   'job_post_category_complete',
   'job_post_title_complete',
@@ -101,15 +103,15 @@ class PostJobForm extends StatefulWidget {
 
 class _PostJobFormState extends State<PostJobForm>
     with TickerProviderStateMixin {
-  // 하는 일(여러 개). 첫 일이 jobs.category. 사장님이 제목을 직접 고치면 그 뒤로는 안 덮고 물어본다
+  // 예전 초안에서 고른 여러 일 — 업종을 바꾸기 전까지 공고 설명에 붙인다
   List<String> _tasks = [];
-  bool _titleTyped = false, _titleConflict = false;
-  String _placeName = ''; // 자동 제목 앞말 — 건물 이름, 없으면 동
+  String _placeName = ''; // 건물 이름, 없으면 동
   String get _major => _majorCat.isNotEmpty ? _majorCat : majorOfCategory(_category);
   int _q = 0;
-  /// 확인 화면에서 한 항목을 고치는 동안, 고치기 전 내용(뒤로 가면 되돌린다)
+  /// 다 쓴 뒤 한 항목을 고치는 동안, 고치기 전 내용(뒤로 가면 되돌린다)
   (Map<String, dynamic>, List<File>)? _beforeEdit;
   bool get _editing => _beforeEdit != null;
+  _EditBack _editBack = _EditBack.detail;
   bool _submitted = false;
   final String _attemptId = const Uuid().v4();
   String get _flowType => widget.isRepost ? 'repost' : 'new';
@@ -143,6 +145,7 @@ class _PostJobFormState extends State<PostJobForm>
   List<DateTime> _dates = [];
   DateTime? _repeatStart; // 안 고르면 오늘부터
   int? _repeatWeeks; // null 아직 안 정함 · 0 계속 · 1~12주. 기간은 대신 정하지 않는다
+  bool _skipHolidays = false; // 반복 근무에서 공휴일은 쉰다
   String? _rule; // 여러 날 지원 조건: all 모든 날 · any 하루만도
   bool _startNow = true; // 장기: 바로 시작 · 시작일 협의
   bool _preparing = false; // 공개 방법을 열기 전 확인 중
@@ -153,9 +156,11 @@ class _PostJobFormState extends State<PostJobForm>
   String get _longTermMode => _mode == 'nego' ? '요일 협의' : '요일 지정';
   List<DateTime> get _workDates => switch (_mode) {
     'dates' => _dates,
-    'repeat' => repeatDates(_repeatFrom, _repeatWeeks ?? 0, _weekdays),
+    'repeat' => _skipHolidays ? [for (final d in _repeatDays) if (!isHoliday(d)) d] : _repeatDays,
     _ => const [],
   };
+  /// 공휴일을 빼기 전 반복 날짜
+  List<DateTime> get _repeatDays => repeatDates(_repeatFrom, _repeatWeeks ?? 0, _weekdays);
   DateTime? get _startDate => _workDates.firstOrNull;
   DateTime? get _endDate => _workDates.lastOrNull;
   /// 근무일 기준 최저시급. 해를 넘기면 늦은 날 값, 계속 일하는 공고는 한 달 안에 바뀌는 값까지 본다
@@ -193,6 +198,10 @@ class _PostJobFormState extends State<PostJobForm>
   final _aiUsable = ValueNotifier(false);
   bool get _aiSending =>
       _aiReply['enabled'] == true && _aiMissing.isEmpty && !_externalApplyEnabled && _aiUsable.value && AiConsent.agreedNow;
+  /// 전화면접 우선 — 사장님이 직접 켜거나 끈 값. null이면 이용량이 있을 때만 켠다
+  final _callChoice = ValueNotifier<bool?>(null);
+  /// 공개 방법 화면에 '전화면접 우선'으로 보이는 그대로 보낸다. 채팅 질문은 늘 같이 켜 둔다(전화를 원하지 않는 분)
+  final _callOn = ValueNotifier(false);
   /// 급여 협의를 공개 방법 전에 확인한 값 — 급여를 바꾸면 다시 묻는다
   String? _payNumberAckFor;
 
@@ -241,15 +250,14 @@ class _PostJobFormState extends State<PostJobForm>
   String? _reason(int step) {
     switch (step) {
       case 0:
-        return _tasks.isEmpty ? '하는 일을 골라 주세요' : null;
+        if (_category.isEmpty) return '업종을 골라 주세요';
+        return _title.trim().isEmpty ? '공고 제목에 어떤 일인지 적어 주세요' : null;
       case 1:
-        if (_tasks.isEmpty) return '하는 일을 골라 주세요';
-        if (_titleConflict) return '바뀐 업무와 제목을 확인해 주세요';
-        if (_title.trim().isEmpty) return '제목을 적어 주세요';
         return _location.isEmpty ? '근무지를 선택해 주세요' : null;
       case 2:
         if (_mode == 'repeat' && _weekdays.isEmpty) return '요일을 골라 주세요';
         if (_mode == 'repeat' && _repeatWeeks == null) return '반복 기간을 직접 정해 주세요';
+        if (_mode == 'repeat' && _isShortTerm && _workDates.isEmpty) return '근무일이 없어요. 요일이나 기간을 바꿔 주세요.';
         if (_isShortTerm && _workDates.isEmpty) return '일할 날짜를 골라 주세요';
         if (_perDay && _rule != 'any' && _rule != 'all') return '하루만 지원해도 되는지 선택해 주세요';
         if (!_timeNegotiable && _startTime != null && _startTime == _endTime) {
@@ -264,6 +272,9 @@ class _PostJobFormState extends State<PostJobForm>
         if (_pay <= 0) return '금액을 입력해 주세요.';
         if (_payWarning != null) return _payWarning;
         return _payUnitOk ? null : '급여 단위를 확인해 주세요';
+      case 4:
+        // 결제한 뒤에 막히지 않게 여기서 확인한다
+        return _externalApplyEnabled && _normalizedExternalApplyUrl() == null ? '지원 받을 페이지 주소를 적어 주세요' : null;
       default:
         return null;
     }
@@ -271,8 +282,8 @@ class _PostJobFormState extends State<PostJobForm>
 
   bool get _canNext => _reason(_q) == null;
 
-  /// 공고 확인으로 가기 전에 아직 비어 있는 첫 화면
-  int? get _firstIncomplete => [1, 2, 3].where((s) => _reason(s) != null).firstOrNull;
+  /// 공개 방법으로 가기 전에 아직 비어 있는 첫 화면
+  int? get _firstIncomplete => [0, 1, 2, 3, 4].where((s) => _reason(s) != null).firstOrNull;
 
   @override
   void initState() {
@@ -363,11 +374,6 @@ class _PostJobFormState extends State<PostJobForm>
 
   Future<void> _nextQInner() async {
     FocusManager.instance.primaryFocus?.unfocus();
-    if (_q == _checkStep) {
-      _saveDraft();
-      _onPreview();
-      return;
-    }
     // 한 달 단위 급여는 끝나는 날이 정해진 공고에 쓸 수 없다 — 금액까지 다시 묻는다
     if (_q == 2 && _isShortTerm && _payType == '월급') {
       _payType = '시급';
@@ -386,10 +392,19 @@ class _PostJobFormState extends State<PostJobForm>
         properties: {'step': s, 'step_name': _qTitles[s], 'pay_type': _payType, 'is_short_term': _isShortTerm},
       );
     }
-    var to = _q == 0 ? 1 : _editing ? _checkStep : _q + 1;
-    if (to == _checkStep) to = _firstIncomplete ?? _checkStep;
-    if (to == _checkStep) _beforeEdit = null;
-    await _moveTo(to);
+    final hole = _firstIncomplete;
+    if (_editing) {
+      if (hole != null) return _moveTo(hole);
+      _beforeEdit = null;
+      await _moveTo(_lastStep);
+      if (_editBack != _EditBack.detail && mounted) _onPreview();
+    } else if (_q == _lastStep) {
+      if (hole != null) return _moveTo(hole);
+      _saveDraft();
+      _onPreview();
+    } else {
+      await _moveTo(_q + 1);
+    }
   }
 
   Future<void> _prevQ() async {
@@ -398,8 +413,8 @@ class _PostJobFormState extends State<PostJobForm>
     if (_q == 0 && !_editing) return _requestExit();
     _navBusy = true;
     try {
-      if (_editing && _q != 0) {
-        // 확인 화면에서 고치다 돌아가면 고치기 전 내용 그대로
+      if (_editing) {
+        // 고치다 돌아가면 고치기 전 내용 그대로
         final (d, photos) = _beforeEdit!;
         _beforeEdit = null;
         setState(() {
@@ -409,18 +424,22 @@ class _PostJobFormState extends State<PostJobForm>
             ..addAll(photos);
         });
         _validatePay();
-        await _moveTo(_checkStep);
+        await _moveTo(_lastStep);
+        if (_editBack == _EditBack.sheet && mounted) _onPreview();
       } else {
-        await _moveTo(_editing ? 1 : _q - 1);
+        await _moveTo(_q - 1);
       }
     } finally {
       _navBusy = false;
     }
   }
 
-  /// 확인 화면에서 한 항목만 고치기 — 끝내면 확인 화면으로 돌아온다
-  Future<void> _edit(int step) {
-    _beforeEdit ??= (_draftMap(), [..._images]);
+  /// 다 쓴 뒤 한 항목만 고치기 — 끝내면 [back]으로 돌아온다
+  Future<void> _edit(int step, {_EditBack back = _EditBack.publish}) {
+    if (!_editing) {
+      _beforeEdit = (_draftMap(), [..._images]);
+      _editBack = back;
+    }
     return _moveTo(step);
   }
 
@@ -611,7 +630,6 @@ class _PostJobFormState extends State<PostJobForm>
       _lng = (site?['lng'] as num?)?.toDouble() ?? 0;
       _title = [site?['name'], slot['role'], '근무'].whereType<String>().join(' ');
       _titleCtrl.text = _title;
-      _titleTyped = _title.isNotEmpty;
       if (slot['wage'] is num) {
         _payType = '시급';
         _pay = (slot['wage'] as num).toInt();
@@ -633,9 +651,7 @@ class _PostJobFormState extends State<PostJobForm>
       setState(() {
         _title = job.title;
         _titleCtrl.text = job.title;
-        _titleTyped = _title.isNotEmpty;
         _category = job.category;
-        _tasks = [if (_category.isNotEmpty) _category];
         _majorCat = majorOfCategory(job.category);
         _location = job.location;
         _locationCity = job.locationCity;
@@ -743,28 +759,35 @@ class _PostJobFormState extends State<PostJobForm>
     ));
   }
 
-  String get _daysText {
-    final days = [for (final w in kWeekdays) if (_weekdays.contains(w)) w].join('·');
-    return switch (_mode) {
-      'nego' => _negotiationText.trim().isEmpty ? '요일 협의' : '요일 협의 · ${_negotiationText.trim()}',
-      'repeat' => '매주 $days요일 · ${_repeatWeeks == 0 ? '계속' : '$_repeatWeeks주'}',
-      _ => shortDays(_dates),
-    };
+  String get _daysText => switch (_mode) {
+    'nego' => _negotiationText.trim().isEmpty ? '요일 협의' : '요일 협의 · ${_negotiationText.trim()}',
+    'repeat' => '매주 ${weekdaysText(_weekdays)} · ${_repeatWeeks == 0 ? '계속' : '$_repeatWeeks주'}',
+    _ => shortDays(_dates),
+  };
+
+  /// 반복 근무의 첫날과 끝날, 쉬는 공휴일. 짧으면 실제 날짜를 모두 적는다
+  List<String> get _repeatLines {
+    final days = _workDates;
+    final off = [if (_skipHolidays) for (final d in _repeatDays) if (isHoliday(d)) d];
+    return [
+      if (days.length <= 6) shortDays(days) else '${shortDay(days.first)} ~ ${shortDay(days.last)}',
+      if (off.isNotEmpty) '공휴일 휴무 ${off.map((d) => '${d.month}/${d.day}').join(' · ')}',
+    ];
   }
 
   String get _timeText {
     if (_timeNegotiable) return '시간 협의';
     if (_startTime == null || _endTime == null) return '';
-    return '${koTime(_startTime!)} – ${_toMin(_endTime!) <= _toMin(_startTime!) ? '다음 날 ' : ''}${koTime(_endTime!)}';
+    return '${koTime(_startTime!)} ~ ${_toMin(_endTime!) <= _toMin(_startTime!) ? '다음 날 ' : ''}${koTime(_endTime!)}';
   }
 
   String get _peopleText => '${_perDay ? '하루 ' : ''}$_headcount명';
   String? get _ruleText => !_perDay || _rule == null ? null : _rule == 'all' ? '모든 날 가능해야 해요' : '하루만도 지원할 수 있어요';
   String? get _breakText => _timeNegotiable || _breakMinutes == null ? null : _breakMinutes == 0 ? '휴게 없음' : '휴게 $_breakMinutes분';
 
-  /// 확인·공개·완료 화면이 같이 쓰는 일정 줄. 반복이면 실제 날짜까지 모두 적는다
+  /// 확인·완료 화면이 같이 쓰는 일정 줄
   List<String> get _scheduleLines => [
-    if (_mode == 'repeat' && _isShortTerm) shortDays(_workDates),
+    if (_mode == 'repeat' && _isShortTerm) ...['총 ${_workDates.length}일', ..._repeatLines],
     if (!_isShortTerm) _startNow ? '바로 시작' : '시작일 협의',
     [_timeText, _breakText, _peopleText].whereType<String>().where((s) => s.isNotEmpty).join(' · '),
     if (_ruleText case final r?) r,
@@ -966,6 +989,7 @@ class _PostJobFormState extends State<PostJobForm>
       final publishAtUtcStr = publishAt?.toUtc().toIso8601String();
 
       final aiSending = _aiSending;
+      final callSending = aiSending && _callOn.value;
       final result = await JobService.postJobWithImages(
         payUnitConfirmed: payUnitConfirmed,
         extraFields: {
@@ -977,8 +1001,8 @@ class _PostJobFormState extends State<PostJobForm>
         },
         title: _title.trim(),
         category: _category,
-        categoryMajor: majorOfCategory(_category),
-        categorySub: _category,
+        categoryMajor: _major,
+        categorySub: _category == _major ? null : _category, // 업종만 고른 공고엔 세부 직종이 없다
         location: _location,
         locationCity: _locationCity,
         startDate: startDateStr,
@@ -1016,6 +1040,7 @@ class _PostJobFormState extends State<PostJobForm>
         // 직접 끈 것도 알린다 — 안 보내면 시범 가게는 서버 기본값으로 켜진다(서버가 받는 것은 Codex 몫)
         // 시범 가게는 값이 빠지면 기본 응대가 켜진다. 꺼짐일 때는 질문을 빼고 상태만 명시한다.
         aiReply: aiSending ? _aiReply : {'enabled': false},
+        phoneInterview: callSending ? {'call': true} : null,
         locationDetail: _locDetailCtrl.text,
         headcount: _headcount,
         headcountPerDay: _perDay ? _headcount : null,
@@ -1030,7 +1055,7 @@ class _PostJobFormState extends State<PostJobForm>
       final postType = passType ?? 'free';
       _trackPost(
         'job_post_complete',
-        properties: {'type': postType, 'job_id': jobId, 'ai_question': aiSending},
+        properties: {'type': postType, 'job_id': jobId, 'ai_question': aiSending, 'ai_call': callSending},
       );
       // 위 track()은 우리 DB에만 쌓여서 구글이 못 본다. 구글애즈 앱 캠페인이
       // '설치'가 아니라 '공고 등록'을 최적화하려면 Firebase로도 나가야 한다.
@@ -1047,6 +1072,9 @@ class _PostJobFormState extends State<PostJobForm>
       await _clearDraft().catchError((_) {});
       if (!mounted) return;
       final isUrgent = passType == 'urgent';
+      // 올리는 사이 이용량이 떨어지면 서버가 전화를 켜지 못한다 — 켜진 줄 알고 기다리지 않게 말한다
+      final phone = result['phone_interview'];
+      final callFailed = callSending && phone is Map && phone['call'] != true;
       // 같은 요청번호로 이미 등록된 공고가 돌아오면(duplicate) 그 공고의 유료 여부를 따른다.
       final serverPaid = result['is_paid'] == true || result['is_paid'] == 1;
       final isDelayed = !serverPaid && result['status'] == 'reserved';
@@ -1125,6 +1153,15 @@ class _PostJobFormState extends State<PostJobForm>
                                       _doneKv('비용', isDelayed || !(serverPaid || isPaid) ? '무료' : '이용권·구독 사용'),
                                     ]),
                                   ),
+                                  if (callFailed)
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 8),
+                                      child: Text(
+                                        keepWords('아리 전화면접은 켜지 못했어요. 지원자에게 채팅으로 물어볼게요.'),
+                                        textAlign: TextAlign.center,
+                                        style: AppTextStyles.body2.copyWith(color: AppColors.warningText),
+                                      ),
+                                    ),
                                   if (publishLate)
                                     Padding(
                                       padding: const EdgeInsets.only(top: 8),
@@ -1461,7 +1498,7 @@ class _PostJobFormState extends State<PostJobForm>
               startDate: _startDate == null || _perDay ? null : toYmd(_startDate!),
               endDate: _endDate == null || _perDay ? null : toYmd(_endDate!),
               weekdays: _perDay
-                  ? [for (final d in _workDates) shortDay(d), _ruleText!]
+                  ? [if (_mode == 'repeat') ...[_daysText, ..._repeatLines] else for (final d in _workDates) shortDay(d), _ruleText!]
                   : _mode == 'nego'
                   ? ['협의: ${_negotiationText.trim()}']
                   : _isShortTerm
@@ -1587,11 +1624,19 @@ class _PostJobFormState extends State<PostJobForm>
                 bottom: false,
                 child: Column(
                   children: [
-                    _topBar(step: _checkStep, onBack: () => Navigator.maybePop(ctx)),
+                    _topBar(step: _lastStep + 1, onBack: () => Navigator.maybePop(ctx)),
                     Expanded(
                       child: _PublishSheet(
             initialChoice: choice ?? widget.workSlot?['choice'],
-            workLines: [_daysText, ..._scheduleLines],
+            title: _title.trim(),
+            workLines: _summaryLines,
+            morePlaces: _extraLocations.length > 1,
+            onReview: () async {
+              final step = await _openReview(ctx);
+              if (step == null || !ctx.mounted) return;
+              Navigator.pop(ctx);
+              _edit(step, back: _EditBack.sheet);
+            },
             datesSupported: _datesSupported,
             workStartKst:
                 _startDate != null && !_timeNegotiable && _startTime != null
@@ -1600,7 +1645,7 @@ class _PostJobFormState extends State<PostJobForm>
             workEndKst: endKst,
             onEditSchedule: () {
               Navigator.pop(ctx);
-              _edit(2);
+              _edit(2, back: _EditBack.sheet);
             },
             forceFreeExhausted: freeLimitHit,
             fetchPassCounts: _fetchPassCounts,
@@ -1631,27 +1676,30 @@ class _PostJobFormState extends State<PostJobForm>
                         : Future.value(0),
             externalApplyEnabled: _externalApplyEnabled,
             aiReply: ai,
-            aiReady: _aiMissing.isEmpty,
+            aiMissing: [if (_externalApplyEnabled) '앱에서 지원받기', ..._aiMissing],
             aiUsable: _aiUsable,
-            aiReplyCard: _externalApplyEnabled ? null : _AiReplyCard(
-              usable: _aiUsable,
-              missing: _aiMissing,
-              initial: _aiReply,
-              onChanged: (v) {
-                // 켜고 끈 순간만 남긴다 — 질문 글은 보내지 않는다
-                if (v['enabled'] != _aiReply['enabled']) {
-                  _trackPost('job_post_ai_question_set', properties: {'on': v['enabled'] == true});
-                }
-                _aiChoice = v['enabled'] == true;
-                _aiReply = v;
-                ai.value = v;
-                _scheduleDraftSave();
-              },
-              onFill: () {
-                Navigator.pop(ctx);
-                _edit(3);
-              },
-            ),
+            callChoice: _callChoice,
+            callOn: _callOn,
+            fetchPhoneQuota: _fetchPhoneQuota,
+            onAriChanged: (v) {
+              // 켜고 끈 순간만 남긴다 — 질문 글은 보내지 않는다
+              if (v['enabled'] != _aiReply['enabled']) {
+                _trackPost('job_post_ai_question_set', properties: {'on': v['enabled'] == true});
+              }
+              _aiChoice = v['enabled'] == true;
+              _aiReply = v;
+              ai.value = v;
+              _scheduleDraftSave();
+            },
+            onCallChanged: (v) {
+              _trackPost('job_post_ai_call_set', properties: {'on': v});
+              _callChoice.value = v;
+              _scheduleDraftSave();
+            },
+            onFill: () {
+              Navigator.pop(ctx);
+              _edit(_aiMissing.any((m) => m == '급여 금액') ? 3 : _lastStep, back: _EditBack.sheet);
+            },
             onSaveDraft: widget.isRepost || widget.existingJob != null ? null : () async {
               if (!await _saveDraftConfirmed()) {
                 if (ctx.mounted) await showAppSheet(ctx, title: '임시 저장하지 못했어요', message: '작성한 내용은 그대로예요. 다시 시도해 주세요.');
@@ -1701,15 +1749,35 @@ class _PostJobFormState extends State<PostJobForm>
     );
   }
 
+  /// 공개 방법 화면의 두 줄 요약 — 날짜가 많으면 줄여 쓰고 전부는 '공고 확인'에서 본다
+  List<String> get _summaryLines {
+    final days = _workDates;
+    final when = _mode == 'dates' && days.length > 3 ? '${shortDays(days.take(2).toList())} 외 ${days.length - 2}일' : _daysText;
+    return [
+      if (_mode == 'repeat' && _isShortTerm) ...['$when · 총 ${days.length}일', '${_repeatLines.first} · $_peopleText'] else '$when · $_peopleText',
+      [_timeText, formatJobPay('$_pay', _payType, includeType: true)].where((s) => s.isNotEmpty).join(' · '),
+    ];
+  }
+
+  /// 아리 전화를 쓸 수 있는 사장님인지와 공개 방법별 남은 통화. 못 읽거나 안 열려 있으면 null(채팅으로만 묻는다)
+  Future<Map<String, dynamic>?> _fetchPhoneQuota() async {
+    try {
+      final r = await AuthenticatedHttpClient.get(Uri.parse('$baseUrl/api/phone-interviews/me')).timeout(const Duration(seconds: 3));
+      if (r.statusCode != 200) return null;
+      final d = jsonDecode(r.body) as Map<String, dynamic>;
+      return d['available'] == true && d['quota'] is Map ? Map<String, dynamic>.from(d['quota'] as Map) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   void _fillFromJob(Map<String, dynamic> job) {
     setState(() {
       _title = job['title'] ?? '';
       _titleCtrl.text = _title;
-      _titleTyped = _title.isNotEmpty;
-      _titleConflict = false;
       _placeName = '';
       _category = job['category'] ?? '';
-      _tasks = [if (_category.isNotEmpty) _category];
+      _tasks = [];
       _majorCat = majorOfCategory(_category);
       _location = job['location'] ?? '';
       _locationCity = job['location_city'] ?? '';
@@ -1786,11 +1854,9 @@ class _PostJobFormState extends State<PostJobForm>
   }
 
   Map<String, dynamic> _draftMap() => {
-      'v': 2,
+      'v': 3,
       'q': _q,
       'title': _title,
-      'titleTyped': _titleTyped,
-      'titleConflict': _titleConflict,
       'tasks': _tasks,
       'category': _category,
       'majorCat': _majorCat,
@@ -1804,6 +1870,7 @@ class _PostJobFormState extends State<PostJobForm>
       'dates': _dates.map(toYmd).toList(),
       'repeatStart': _repeatStart == null ? null : toYmd(_repeatStart!),
       'repeatWeeks': _repeatWeeks,
+      'skipHolidays': _skipHolidays,
       'rule': _rule,
       'startNow': _startNow,
       'weekdays': [..._weekdays],
@@ -1825,6 +1892,7 @@ class _PostJobFormState extends State<PostJobForm>
       'headcount': _headcount,
       'breakMinutes': _breakMinutes,
       if (_aiChoice != null) 'aiReply': {..._aiReply, 'enabled': _aiChoice},
+      'ariCall': _callChoice.value,
   };
 
   Future<bool> _writeDraft() async {
@@ -1849,14 +1917,12 @@ class _PostJobFormState extends State<PostJobForm>
 
   /// 저장해 둔 내용 넣기(임시 저장·고치기 취소). 예전 다섯 단계에서 저장한 초안은 새 화면과 날짜 목록으로 옮긴다
   void _applyDraft(Map<String, dynamic> d) {
-    final old = d['v'] != 2;
+    final old = d['v'] is! int; // 다섯 단계 이전 초안에는 번호가 없다
     _title = d['title']?.toString() ?? '';
     _titleCtrl.text = _title;
     _category = d['category']?.toString() ?? '';
     _majorCat = d['majorCat']?.toString() ?? majorOfCategory(_category);
-    _tasks = old ? [if (_category.isNotEmpty) _category] : List<String>.from(d['tasks'] as List? ?? const []);
-    _titleTyped = old ? _title.isNotEmpty : d['titleTyped'] == true;
-    _titleConflict = d['titleConflict'] == true;
+    _tasks = List<String>.from(d['tasks'] as List? ?? const []);
     _location = d['location']?.toString() ?? '';
     _placeName = d['placeName']?.toString() ?? '';
     _locationCity = d['locationCity']?.toString() ?? '';
@@ -1881,6 +1947,7 @@ class _PostJobFormState extends State<PostJobForm>
       _repeatWeeks = d['repeatWeeks'] as int?;
       _setDates((d['dates'] as List? ?? const []).map((s) => DateTime.tryParse('$s')).nonNulls);
     }
+    _skipHolidays = d['skipHolidays'] == true;
     _rule = d['rule'] as String?;
     _startNow = d['startNow'] != false;
     _startTime = _parseTime(d['startTime']?.toString());
@@ -1905,6 +1972,7 @@ class _PostJobFormState extends State<PostJobForm>
       _aiReply = {..._aiReply, ...Map<String, dynamic>.from(d['aiReply'])};
       _aiChoice = _aiReply['enabled'] == true;
     }
+    _callChoice.value = d['ariCall'] as bool?;
   }
 
   /// 지난 근무일은 넣지 않는다 — 그대로 두면 등록 때 서버가 PAST_WORK_DATE로 막는다
@@ -1928,9 +1996,8 @@ class _PostJobFormState extends State<PostJobForm>
       setState(() => _applyDraft(d));
       _validatePay();
       final q = d['q'] as int? ?? 0;
-      // 옛 단계: 0·1 업종과 일, 2 근무지, 3 일정, 4 급여, 5 내용
-      var to = d['v'] == 2 ? q.clamp(0, _checkStep) : const [1, 1, 1, 2, 3, _checkStep][q.clamp(0, 5)];
-      if (_tasks.isEmpty && _title.isEmpty) to = 0;
+      // 번호 없는 옛 초안: 0 업종, 1 일, 2 근무지, 3 일정, 4 급여, 5 내용
+      var to = d['v'] is int ? q.clamp(0, _lastStep) : const [0, 0, 1, 2, 3, _lastStep][q.clamp(0, 5)];
       // 그사이 날짜가 지났거나 새로 정할 것(여러 날 지원 조건)이 생겼으면 그 화면부터
       final hole = _firstIncomplete;
       if (hole != null && hole < to) to = hole;
@@ -2073,10 +2140,10 @@ class _PostJobFormState extends State<PostJobForm>
 
   /// AI 응대를 켜려면 더 채워야 할 것. 비면 켤 수 있다.
   List<String> get _aiMissing => [
-    if (_pay <= 0) '급여',
+    if (_pay <= 0) '급여 금액',
     if (_location.trim().isEmpty) '근무지',
     if (!_timeNegotiable && (_startTime == null || _endTime == null)) '근무 시간',
-    if (_aiDescLength < 50) '상세 설명 50자 (지금 $_aiDescLength자)',
+    if (_aiDescLength < 50) '설명 50자 이상',
   ];
 
   String get _ownDesc =>
@@ -2097,7 +2164,7 @@ class _PostJobFormState extends State<PostJobForm>
     _descCtrl.text = _description;
   }
 
-  /// 위 줄 [닫기·뒤로] 화면 이름 'N / 4' + 이어진 진행 막대 — 공개 방법 화면도 같이 쓴다
+  /// 위 줄 [닫기·뒤로] 화면 이름 'N / 5' + 다섯 칸 진행 막대. 공고 확인(공개 방법)에는 번호가 없다
   Widget _topBar({required int step, required VoidCallback onBack, bool close = false}) => Column(
     children: [
       SizedBox(
@@ -2120,43 +2187,54 @@ class _PostJobFormState extends State<PostJobForm>
             ),
             SizedBox(
               width: 56,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text('${step == 0 ? 1 : step} / 4', style: AppTextStyles.body2.copyWith(fontWeight: FontWeight.w600, color: AppColors.textBody)),
-              ),
+              child: step > _lastStep
+                  ? null
+                  : FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('${step + 1} / 5', style: AppTextStyles.body2.copyWith(fontWeight: FontWeight.w600, color: AppColors.textBody)),
+                    ),
             ),
           ],
         ),
       ),
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(AppRadius.xs),
-          child: LinearProgressIndicator(
-            value: (step == 0 ? 1 : step) / 4,
-            minHeight: 3,
-            color: AppColors.primaryDark,
-            backgroundColor: AppColors.border,
+      if (step <= _lastStep)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: Row(
+            children: [
+              for (var i = 0; i <= _lastStep; i++)
+                Expanded(
+                  child: Container(
+                    height: 3,
+                    margin: EdgeInsets.only(left: i == 0 ? 0 : 4),
+                    decoration: BoxDecoration(
+                      color: i <= step ? AppColors.primaryDark : AppColors.border,
+                      borderRadius: BorderRadius.circular(AppRadius.xs),
+                    ),
+                  ),
+                ),
+            ],
           ),
         ),
-      ),
     ],
   );
 
   Widget _buildBody() {
     final reason = _reason(_q);
-    final check = _q == _checkStep;
+    final last = _q == _lastStep;
     final suspended = _suspension?.isSuspended ?? false;
-    final note = reason ??
-        switch (_q) {
-          2 => [
-              if (_isShortTerm) '${_workDates.length}일' else _daysText,
-              _peopleText,
-              _timeText,
-            ].join(' · '),
-          _checkStep => '아직 공개되지 않아요',
-          _ => null,
-        };
+    final sub = switch (_q) {
+      1 => const Text('알바생이 찾아올 주소를 확인해 주세요.', style: AppTextStyles.body2),
+      3 => Text.rich(
+          TextSpan(children: [
+            const TextSpan(text: '근무일 기준 최저시급 '),
+            TextSpan(text: wonText(minWagePerHour), style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+          ]),
+          style: AppTextStyles.body2,
+        ),
+      _lastStep => const Text('모두 선택 사항이에요.', style: AppTextStyles.body2),
+      _ => null,
+    };
     return SafeArea(
       child: Column(
         children: [
@@ -2171,59 +2249,58 @@ class _PostJobFormState extends State<PostJobForm>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(keepWords(_heads[_q]), style: _headStyle),
-                    SizedBox(height: check ? 4 : 16),
+                    Text(_heads[_q].split('\n').map(keepWords).join('\n'), style: _headStyle),
+                    if (sub != null) ...[const SizedBox(height: 4), sub],
+                    const SizedBox(height: 16),
                     switch (_q) {
                       0 => _buildStart(),
                       1 => _buildPlace(),
                       2 => _buildSchedule(),
                       3 => _buildPay(),
-                      _ => _buildCheck(),
+                      _ => _buildDetail(),
                     },
                   ],
                 ),
               ),
             ),
           ),
-          // 첫 화면은 일을 누르면 바로 넘어간다 — 돌아와 본 경우에만 버튼을 둔다
-          if (_q != 0 || _tasks.isNotEmpty)
-            Container(
-              padding: const EdgeInsets.fromLTRB(20, 10, 20, 10),
-              decoration: const BoxDecoration(color: AppColors.bgCard, boxShadow: AppShadows.bottomNav),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // 못 넘어가는 이유나 지금까지 정한 것 한 줄
-                  if (note != null)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Semantics(
-                        liveRegion: true,
-                        child: Text(
-                          keepWords(note),
-                          textAlign: TextAlign.center,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTextStyles.body2.copyWith(color: AppColors.textBody),
-                        ),
+          Container(
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 10),
+            decoration: const BoxDecoration(color: AppColors.bgCard, boxShadow: AppShadows.bottomNav),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // 못 넘어가는 이유 한 줄
+                if (reason != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        keepWords(reason),
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.body2.copyWith(color: AppColors.textBody),
                       ),
                     ),
-                  AppPrimaryButton(
-                    height: 54,
-                    loading: _preparing,
-                    onPressed: reason != null || (check && (!_suspLoaded || suspended)) ? null : _nextQ,
-                    label: check && !_suspLoaded
-                        ? '계정 확인 중…'
-                        : check && suspended
-                        ? '정지된 계정'
-                        : _editing && _q != 0 && !check
-                        ? '수정한 내용 확인하기'
-                        : _nextLabels[_q],
                   ),
-                ],
-              ),
+                AppPrimaryButton(
+                  height: 54,
+                  loading: _preparing,
+                  onPressed: reason != null || (last && (!_suspLoaded || suspended)) ? null : _nextQ,
+                  label: last && !_suspLoaded
+                      ? '계정 확인 중…'
+                      : last && suspended
+                      ? '정지된 계정'
+                      : _editing
+                      ? '수정 마치고 돌아가기'
+                      : _nextLabels[_q],
+                ),
+              ],
             ),
+          ),
         ],
       ),
     );
@@ -2232,35 +2309,6 @@ class _PostJobFormState extends State<PostJobForm>
   static final _headStyle = AppTextStyles.h2.copyWith(fontSize: 22, height: 1.35); // 24·800은 갤럭시에서 너무 컸다(12-07)
   static final _labelStyle = AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700);
 
-  // ── 하는 일·제목 ──
-  /// 근무지 이름 + 맡길 일. 40자를 넘으면 일만
-  String _autoTitle() {
-    final jobs = _tasks.join(' · ');
-    final full = [_placeName, jobs].where((s) => s.isNotEmpty).join(' ');
-    return full.length <= 40 ? full : jobs.length <= 40 ? jobs : jobs.substring(0, 40);
-  }
-
-  void _makeTitle() {
-    _title = _autoTitle();
-    _titleCtrl.text = _title;
-    _titleTyped = _titleConflict = false;
-  }
-
-  void _setTasks(List<String> jobs) {
-    final changed = _tasks.isNotEmpty && !listEquals(_tasks, jobs);
-    setState(() {
-      _tasks = [...jobs];
-      _category = _tasks.first;
-      _majorCat = majorOfCategory(_category);
-      if (!_titleTyped) {
-        _makeTitle();
-      } else if (changed) {
-        _titleConflict = true; // 직접 쓴 제목은 덮지 않고 물어본다
-      }
-    });
-    _scheduleDraftSave();
-  }
-
   void _setPlace(JobLocation p, String name) {
     setState(() {
       _location = p.address;
@@ -2268,140 +2316,79 @@ class _PostJobFormState extends State<PostJobForm>
       _lat = p.lat;
       _lng = p.lng;
       _placeName = name;
-      if (!_titleTyped) _makeTitle();
+      _extraLocations.removeWhere((l) => l.address == p.address);
     });
     _scheduleDraftSave();
   }
 
-  // 0. 하는 일 선택
-  Future<void> _searchJob() async {
-    final job = await pickJobSheet(context);
-    if (job != null && mounted) _startWith(job);
+  // 0. 업종과 제목
+  void _setMajor(String name) {
+    if (name == _major) return; // 불러온 공고의 세부 직종은 같은 업종을 다시 눌러도 그대로 둔다
+    setState(() {
+      _category = _majorCat = name;
+      _tasks = [];
+    });
+    _scheduleDraftSave();
   }
 
-  void _startWith(String job) {
-    if (_navBusy) return;
-    _setTasks([job]);
-    _nextQ();
+  Future<void> _pickPastJob() async {
+    if (_recentJobs.length == 1) return _fillFromRecent(_recentJobs.first);
+    final job = await Navigator.push(context, MaterialPageRoute(builder: (_) => const SelectPreviousJobScreen()));
+    if (job != null && mounted) _fillFromRecent(job);
   }
 
-  Widget _buildStart() {
-    final w = MediaQuery.sizeOf(context).width;
-    final wide = (w - 40 - 10) / 2; // 두 칸씩
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Semantics(
-          button: true,
-          child: Material(
-            color: AppColors.bgMuted,
-            borderRadius: BorderRadius.circular(AppRadius.md),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              onTap: _searchJob,
-              child: Container(
-                constraints: const BoxConstraints(minHeight: 52),
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                child: Row(
-                  children: [
-                    const Icon(Icons.search_rounded, size: 22, color: AppColors.textSecondary),
-                    const SizedBox(width: 10),
-                    Expanded(child: Text(keepWords('하는 일 검색 · 예) 주방보조'), style: AppTextStyles.body1)),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          children: [
-            for (final (job, icon, color) in kQuickJobs)
-              SizedBox(
-                width: wide,
-                child: Semantics(
-                  button: true,
-                  selected: _tasks.contains(job),
-                  child: Material(
-                    color: AppColors.bgCard,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(AppRadius.md),
-                      side: BorderSide(color: _tasks.contains(job) ? AppColors.primaryDark : AppColors.border, width: 1.5),
-                    ),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(AppRadius.md),
-                      onTap: () => _startWith(job),
-                      child: Container(
-                        constraints: const BoxConstraints(minHeight: 56),
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                        child: Row(
-                          children: [
-                            // 좁은 화면 큰 글씨에선 그림보다 이름이 먼저
-                            if (wide / MediaQuery.textScalerOf(context).scale(1) >= 130) ...[Container(
-                              width: 32,
-                              height: 32,
-                              decoration: BoxDecoration(color: color.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(AppRadius.sm)),
-                              child: Icon(icon, size: 20, color: color),
-                            ),
-                            const SizedBox(width: 10)],
-                            Expanded(
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                alignment: Alignment.centerLeft,
-                                child: Text(job, style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700)),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-        const SizedBox(height: 4),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: Transform.translate(offset: const Offset(-8, 0), child: AppTextLink('업종별로 전체 보기 ›', onPressed: _searchJob)),
-        ),
-        const SizedBox(height: 8),
-        PostRow(
-          icon: Icons.document_scanner_outlined,
-          title: '공고 사진으로 채우기',
-          lines: const ['전단에 있는 조건을 읽어 드려요'],
-          divider: true,
-          onTap: _photoDrafting ? null : _fillFromPhoto,
-          trailing: _photoDrafting ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) : null,
-        ),
-        // 지난번에 올린 공고가 있던 사장님은 불러오는 동안 자리를 잡아 둔다 — 누르려는 순간 아래로 밀리지 않게
-        if (_recentJobs.isNotEmpty || _recentWait)
-          PostRow(
-            icon: Icons.history_rounded,
-            title: '지난 공고 불러오기',
-            lines: [_recentJobs.isEmpty ? '불러오는 중이에요' : '${_recentJobs.first['title'] ?? ''}'],
-            maxLines: 1,
-            divider: true,
-            onTap: _recentJobs.isEmpty ? null : () => _fillFromRecent(_recentJobs.first),
-          ),
-        if (_recentJobs.length > 1)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Padding(
-              padding: const EdgeInsets.only(left: 26),
-              child: AppTextLink('다른 지난 공고 고르기 ›', onPressed: () async {
-                final job = await Navigator.push(context, MaterialPageRoute(builder: (_) => const SelectPreviousJobScreen()));
-                if (job != null && mounted) _fillFromRecent(job);
-              }),
-            ),
-          ),
-        const SizedBox(height: 12),
-        PostRow(icon: Icons.help_outline_rounded, title: '공고 작성 도움과 광고 문의', onTap: _openHelp),
+  Widget _buildStart() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      if (_filledFrom != null) ...[
+        _tint(keepWords('$_filledFrom에서 불러온 내용을 확인해 주세요.')),
+        const SizedBox(height: 16),
       ],
-    );
-  }
+      MajorGrid(value: _major, onChanged: _setMajor),
+      const SizedBox(height: 24),
+      Text('공고 제목', style: _labelStyle),
+      const SizedBox(height: 8),
+      TextField(
+        controller: _titleCtrl,
+        textInputAction: TextInputAction.done,
+        maxLength: 40, // 목록에서 잘리지 않는 길이
+        onChanged: (v) {
+          setState(() => _title = v.trim());
+          _scheduleDraftSave();
+        },
+        style: AppTextStyles.body1.copyWith(fontSize: AppFontSize.buttonLg),
+        decoration: const InputDecoration(hintText: '예) 잠실 팝업 행사스태프', counterText: ''),
+      ),
+      const SizedBox(height: 6),
+      Text(
+        keepWords(_major == '기타'
+            ? '하는 일을 제목에 적어 주세요.'
+            // '알바'처럼 짧은 제목은 막지 않고 예시만 — 무슨 일인지 보여야 지원한다
+            : _title.isNotEmpty && _title.replaceAll(' ', '').length < 3
+            ? '어디서 무슨 일인지 적어 주세요. 예) 카페 주말 홀서빙'
+            : '어떤 일인지 제목에 적으면 찾기 쉬워요.'),
+        style: AppTextStyles.body2,
+      ),
+      const SizedBox(height: 20),
+      const Divider(height: 1, color: AppColors.border),
+      const SizedBox(height: 8),
+      // 지난번에 올린 공고가 있던 사장님은 불러오는 동안 자리를 잡아 둔다 — 누르려는 순간 아래로 밀리지 않게
+      if (_recentJobs.isNotEmpty || _recentWait)
+        PostRow(
+          icon: Icons.history_rounded,
+          title: '지난 공고 불러오기',
+          onTap: _recentJobs.isEmpty ? null : _pickPastJob,
+        ),
+      PostRow(
+        icon: Icons.document_scanner_outlined,
+        title: '공고 사진으로 채우기',
+        divider: _recentJobs.isNotEmpty || _recentWait,
+        onTap: _photoDrafting ? null : _fillFromPhoto,
+        trailing: _photoDrafting ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) : null,
+      ),
+      PostRow(icon: Icons.help_outline_rounded, title: '공고 작성 도움과 광고 문의', divider: true, onTap: _openHelp),
+    ],
+  );
 
   /// 직접 쓰기 어려울 때 카톡으로 맡기기(2026-11-23 할 일판 #173)와 광고만 하기
   Future<void> _openHelp() => showModalBottomSheet<void>(
@@ -2436,96 +2423,51 @@ class _PostJobFormState extends State<PostJobForm>
     ),
   );
 
-  // 1. 업무와 근무지
+  // 1. 근무지
   Widget _buildPlace() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      if (_filledFrom != null) ...[
-        _tint(keepWords('$_filledFrom에서 불러온 내용을 확인해 주세요.')),
-        const SizedBox(height: 16),
-      ],
-      Row(
-        children: [
-          Expanded(child: Text('하는 일', style: _labelStyle)),
-          AppTextLink('다시 선택', onPressed: () => _moveTo(0)),
-        ],
-      ),
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          for (final t in _tasks) PostChip(label: t, selected: true, onTap: _addJobs),
-          PostChip(label: '업무 추가', selected: false, icon: Icons.add_rounded, onTap: _addJobs),
-        ],
-      ),
-      if (_major.isNotEmpty) ...[
-        const SizedBox(height: 6),
-        Text('업종 · $_major', style: AppTextStyles.body2),
-      ],
-      const SizedBox(height: 24),
-      Text('공고 제목', style: _labelStyle),
-      const SizedBox(height: 8),
-      TextField(
-        controller: _titleCtrl,
-        textInputAction: TextInputAction.done,
-        maxLength: 40, // 목록에서 잘리지 않는 길이
-        onChanged: (v) {
-          setState(() {
-            _title = v.trim();
-            _titleTyped = _title.isNotEmpty;
-            _titleConflict = false;
-          });
-          _scheduleDraftSave();
-        },
-        style: AppTextStyles.body1.copyWith(fontSize: AppFontSize.buttonLg, fontWeight: FontWeight.w600),
-        decoration: const InputDecoration(hintText: '예) 카페 주말 홀서빙', counterText: ''),
-      ),
-      if (_titleConflict)
-        Container(
-          margin: const EdgeInsets.only(top: 8),
-          padding: const EdgeInsets.fromLTRB(14, 12, 6, 4),
-          decoration: BoxDecoration(color: AppColors.warningLight, borderRadius: BorderRadius.circular(AppRadius.md)),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(keepWords('업무가 바뀌었어요. 제목도 바꿀까요?'), style: AppTextStyles.body1.copyWith(color: AppColors.warningDark)),
-              Transform.translate(
-                offset: const Offset(-8, 0),
-                child: Wrap(
-                  children: [
-                    AppTextLink('제목 유지', onPressed: () => setState(() => _titleConflict = false)),
-                    AppTextLink('다시 만들기', onPressed: () => setState(_makeTitle)),
-                  ],
+      Semantics(
+        button: true,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          onTap: _findPlace,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 52),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(border: Border.all(color: AppColors.border, width: 1.5), borderRadius: BorderRadius.circular(AppRadius.md)),
+            child: Row(
+              children: [
+                const Icon(Icons.search_rounded, size: 22, color: AppColors.textSecondary),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (_location.isEmpty)
+                        Text(keepWords('주소 또는 건물명으로 검색'), style: AppTextStyles.body1.copyWith(color: AppColors.textSecondary))
+                      else ...[
+                        Text(_location, style: AppTextStyles.body1),
+                        if (_placeName.isNotEmpty) Text(_placeName, style: AppTextStyles.body2),
+                      ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        )
-      else ...[
-        const SizedBox(height: 6),
-        Text(
-          // '알바'처럼 짧은 제목은 막지 않고 예시만 — 무슨 일인지 보여야 지원한다
-          _title.isNotEmpty && _title.replaceAll(' ', '').length < 3
-              ? '어디서 무슨 일인지 적어 주세요. 예) 카페 주말 홀서빙'
-              : '원하는 제목으로 바꿀 수 있어요.',
-          style: AppTextStyles.body2,
         ),
-      ],
-      const SizedBox(height: 24),
-      Text('근무지', style: _labelStyle),
-      PostRow(
-        icon: Icons.place_outlined,
-        title: _location.isEmpty ? '근무지 찾기' : _placeName.isEmpty ? _location : _placeName,
-        lines: [if (_location.isEmpty) '주소 또는 건물명으로 검색' else if (_placeName.isNotEmpty) _location],
-        onTap: _findPlace,
       ),
+      const SizedBox(height: 8),
+      _gpsButton(),
       if (_location.isEmpty) ...[
-        for (final j in _pastPlaces)
+        if (_pastPlaces.isNotEmpty) const SizedBox(height: 8),
+        for (final (i, j) in _pastPlaces.indexed)
           PostRow(
             icon: Icons.history_rounded,
             title: '${j['location']}',
             lines: const ['지난 근무지'],
-            divider: true,
+            divider: i > 0,
             onTap: () => _setPlace(
               JobLocation(
                 address: '${j['location']}',
@@ -2536,18 +2478,10 @@ class _PostJobFormState extends State<PostJobForm>
               '',
             ),
           ),
-        const SizedBox(height: 8),
-        _gpsButton(),
       ] else ...[
-        TextField(
-          controller: _locDetailCtrl,
-          maxLength: 100,
-          onChanged: (_) => _scheduleDraftSave(),
-          decoration: const InputDecoration(hintText: '상세 위치 (선택) 예) 1층 안내 데스크', counterText: ''),
-        ),
         if (_lat != 0 && _lng != 0) ...[
           const SizedBox(height: 12),
-          JobMapPreview(lat: _lat, lng: _lng, height: 140),
+          JobMapPreview(lat: _lat, lng: _lng, height: 160),
           Builder(builder: (_) {
             WidgetsBinding.instance.addPostFrameCallback((_) => _loadNearby());
             if (_nearby == null) return const SizedBox.shrink();
@@ -2562,10 +2496,24 @@ class _PostJobFormState extends State<PostJobForm>
             );
           }),
         ],
-        const SizedBox(height: 24),
+        const SizedBox(height: 20),
+        _optional('상세 주소'),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _locDetailCtrl,
+          maxLength: 100,
+          onChanged: (_) => _scheduleDraftSave(),
+          decoration: const InputDecoration(hintText: '건물명, 층, 만날 곳', counterText: ''),
+        ),
+        const Divider(height: 40, color: AppColors.border),
         _buildExtraLocations(),
       ],
     ],
+  );
+
+  Widget _optional(String label) => Text.rich(
+    TextSpan(children: [TextSpan(text: '$label ', style: _labelStyle), const TextSpan(text: '(선택)')]),
+    style: AppTextStyles.body1.copyWith(color: AppColors.textSecondary),
   );
 
   Widget _tint(String text) => Container(
@@ -2574,11 +2522,6 @@ class _PostJobFormState extends State<PostJobForm>
     decoration: BoxDecoration(color: AppColors.primaryLight, borderRadius: BorderRadius.circular(AppRadius.md)),
     child: Text(text, style: AppTextStyles.body2.copyWith(color: AppColors.textBody, fontWeight: FontWeight.w600)),
   );
-
-  Future<void> _addJobs() async {
-    final jobs = await pickMoreJobsSheet(context, _major, _tasks);
-    if (jobs != null && mounted) _setTasks(jobs);
-  }
 
   Future<void> _findPlace() async {
     final found = await _searchAddress();
@@ -2589,7 +2532,7 @@ class _PostJobFormState extends State<PostJobForm>
     if (!picked.hasGeo) {
       _trackFail('location_no_coordinates', {'scope': 'main', 'address': picked.address});
       // 좌표를 못 얻는 기기가 있다. '지금 있는 곳'은 GPS를 직접 쓰므로 그 경로를 안내한다.
-      _showError('이 주소의 좌표를 찾지 못했어요.\n가게에 계시다면 «지금 있는 곳으로 찾기»를 눌러 주세요.');
+      _showError('이 주소의 좌표를 찾지 못했어요.\n가게에 계시다면 «현재 위치로 찾기»를 눌러 주세요.');
       return;
     }
     _setPlace(picked, name);
@@ -2632,9 +2575,9 @@ class _PostJobFormState extends State<PostJobForm>
       if (!mounted) return;
       var filled = 0;
       setState(() {
-        if (d['title'] is String) { _title = d['title']; _titleCtrl.text = _title; _titleTyped = _title.isNotEmpty; filled++; }
+        if (d['title'] is String) { _title = d['title']; _titleCtrl.text = _title; filled++; }
         final cat = d['category']?.toString() ?? '';
-        if (cat.isNotEmpty && majorOfCategory(cat).isNotEmpty) { _category = cat; _majorCat = majorOfCategory(cat); _tasks = [cat]; filled++; }
+        if (cat.isNotEmpty && majorOfCategory(cat).isNotEmpty) { _category = cat; _majorCat = majorOfCategory(cat); _tasks = []; filled++; }
         if (d['payType'] is String) { _payType = d['payType']; filled++; }
         if (d['pay'] is num) { _pay = (d['pay'] as num).toInt(); _payCtrl.text = NumberFormat('#,###').format(_pay); filled++; }
         final st = _parseTime(d['startTime']?.toString()), et = _parseTime(d['endTime']?.toString());
@@ -2656,7 +2599,7 @@ class _PostJobFormState extends State<PostJobForm>
       _trackPost('job_post_flyer_attach', properties: {'attached': room && keep});
       setState(() => _filledFrom = '전단 사진');
       _validatePay();
-      await _moveTo(1); // 읽은 내용을 처음부터 하나씩 확인
+      await _moveTo(0); // 읽은 내용을 처음부터 하나씩 확인
     } catch (e) {
       if (mounted) _showError(e is AIGenerationException ? e.message : '사진을 읽지 못했어요. 다시 시도해주세요.');
     } finally {
@@ -2667,7 +2610,8 @@ class _PostJobFormState extends State<PostJobForm>
   /// 지난 공고로 모든 단계를 채우고 안내 — 이후 단계는 '다음'만 눌러 확인하면 된다
   void _fillFromRecent(Map<String, dynamic> job) {
     _fillFromJob(job);
-    _moveTo(2); // 업종·제목·근무지는 그대로 — 날짜부터 확인(12-08 시안)
+    // 업종·제목·근무지는 그대로 — 날짜부터 확인(12-08 시안). 앞에 빈 것이 있으면 거기부터
+    _moveTo(math.min(_firstIncomplete ?? 2, 2));
     _trackPost('job_post_fill_from_recent');
   }
 
@@ -2772,7 +2716,7 @@ class _PostJobFormState extends State<PostJobForm>
   }
 
   Widget _gpsButton() => AppGrayButton(
-    label: _gpsLoading ? '위치 찾는 중…' : '지금 있는 곳으로 찾기',
+    label: _gpsLoading ? '위치 찾는 중…' : '현재 위치로 찾기',
     icon: Icons.my_location_rounded,
     onPressed: _gpsLoading ? null : _useCurrentLocation,
     height: 48,
@@ -2787,13 +2731,7 @@ class _PostJobFormState extends State<PostJobForm>
         child: Row(
           children: [
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(_perDay ? '하루 모집 인원' : '모집 인원', style: _labelStyle),
-                  if (_perDay) Text(keepWords('날짜마다 같은 인원'), style: AppTextStyles.body2),
-                ],
-              ),
+              child: Text(_perDay ? '하루 모집 인원' : '모집 인원', style: _labelStyle),
             ),
             IconButton(
               tooltip: '한 명 줄이기',
@@ -2898,6 +2836,7 @@ class _PostJobFormState extends State<PostJobForm>
       return;
     }
     setState(() => _extraLocations.add(picked));
+    _scheduleDraftSave();
   }
 
   Widget _buildExtraLocations() {
@@ -2919,8 +2858,7 @@ class _PostJobFormState extends State<PostJobForm>
         // 입력·저장은 전부 받고 노출만 서버가 조절한다. 즉시게시로 전환하면
         // 추가한 근무지가 그대로 살아난다.
         const Text(
-          '근무지가 여러 곳이면 추가하세요. 각 지역 구직자에게 노출됩니다.\n'
-          '무료 공고는 2곳까지, 바로 공개는 5곳까지 노출돼요.',
+          '날짜·인원·급여가 같을 때만 추가해 주세요.\n주 근무지 포함 무료 2곳, 바로 공개 5곳까지 보여요.',
           style: TextStyle(fontSize: AppFontSize.body2, height: 1.45, color: AppColors.textSecondary),
         ),
         const SizedBox(height: 10),
@@ -2951,14 +2889,16 @@ class _PostJobFormState extends State<PostJobForm>
                     button: true,
                     label: '${_extraLocations[i].address} 삭제',
                     child: IconButton(
-                      tooltip: '닫기',
+                      tooltip: '근무지 삭제',
                       icon: const Icon(
                         Icons.close_rounded,
                         size: 20,
                         color: AppColors.textSecondary,
                       ),
-                      onPressed:
-                          () => setState(() => _extraLocations.removeAt(i)),
+                      onPressed: () {
+                        setState(() => _extraLocations.removeAt(i));
+                        _scheduleDraftSave();
+                      },
                     ),
                   ),
                 ],
@@ -3116,7 +3056,7 @@ class _PostJobFormState extends State<PostJobForm>
           _tint(keepWords([
             '$_filledFrom · $_title · ${formatJobPay('$_pay', _payType, includeType: true)}',
             if (_isShortTerm && days.isEmpty) '날짜를 새로 골라 주세요.' else '일정을 확인해 주세요.',
-            if (_pastPhotos > 0) '사진 $_pastPhotos장은 다음 화면에서 다시 넣어 주세요.',
+            if (_pastPhotos > 0) '사진 $_pastPhotos장은 상세 내용에서 다시 넣어 주세요.',
           ].join('\n'))),
           const SizedBox(height: 12),
         ],
@@ -3125,9 +3065,17 @@ class _PostJobFormState extends State<PostJobForm>
           value: _mode,
           onChanged: _setMode,
         ),
+        const SizedBox(height: 10),
+        Text(
+          keepWords(switch (_mode) {
+            'dates' => '하루 또는 며칠만 일할 때 날짜를 눌러요.',
+            'repeat' => '같은 요일에 매주 일해요.',
+            _ => '지원자와 이야기한 뒤 일할 요일을 정해요.',
+          }),
+          style: AppTextStyles.body2,
+        ),
         const SizedBox(height: 12),
         if (_mode == 'dates') ...[
-          Text(keepWords('일할 날만 눌러 주세요. 다시 누르면 빠져요.'), style: AppTextStyles.body2),
           TwoWeekCalendar(today: _today, selected: _dates, onTap: _tapDay),
           if (days.isNotEmpty) ...[const SizedBox(height: 10), _tint(shortDays(days))],
         ] else if (_mode == 'repeat') ...[
@@ -3145,21 +3093,35 @@ class _PostJobFormState extends State<PostJobForm>
             _pickRepeatWeeks,
             empty: _repeatWeeks == null,
           ),
-          if (_weekdays.isNotEmpty && _repeatWeeks != null) ...[
+          if (_weekdays.isNotEmpty && _repeatWeeks != null && (_repeatWeeks == 0 || days.isNotEmpty)) ...[
             const SizedBox(height: 10),
-            _tint([_daysText, if (days.isNotEmpty) shortDays(days)].join('\n')),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(color: AppColors.primaryLight, borderRadius: BorderRadius.circular(AppRadius.md)),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    keepWords([_daysText, if (_isShortTerm) '총 ${days.length}일'].join(' · ')),
+                    style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700, color: AppColors.primaryDark),
+                  ),
+                  if (_isShortTerm) Text(keepWords(_repeatLines.first), style: AppTextStyles.body2.copyWith(color: AppColors.textBody)),
+                ],
+              ),
+            ),
           ],
-        ] else ...[
-          Text(keepWords('계속 근무할 분을 구하고, 일할 요일은 채팅에서 정해요.'), style: AppTextStyles.body2),
-          const SizedBox(height: 8),
-          TextField(
-            controller: _negoCtrl,
-            onChanged: (v) {
-              setState(() => _negotiationText = v);
-              _scheduleDraftSave();
-            },
-            decoration: const InputDecoration(hintText: '원하는 조건 (선택) 예) 주 3회, 주중 오후'),
-          ),
+          if ([for (final d in _repeatDays) if (isHoliday(d)) d] case final off when off.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            PostCheck(
+              label: keepWords('공휴일 ${off.length}일은 쉬어요  ${off.map((d) => '${d.month}/${d.day}').join(' · ')}'),
+              value: _skipHolidays,
+              onChanged: (v) {
+                setState(() => _skipHolidays = v);
+                _scheduleDraftSave();
+              },
+            ),
+          ],
         ],
         if (!_isShortTerm) ...[
           const SizedBox(height: 20),
@@ -3172,6 +3134,19 @@ class _PostJobFormState extends State<PostJobForm>
               setState(() => _startNow = v);
               _scheduleDraftSave();
             },
+          ),
+        ],
+        if (_mode == 'nego') ...[
+          const SizedBox(height: 20),
+          _optional('희망 일정'),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _negoCtrl,
+            onChanged: (v) {
+              setState(() => _negotiationText = v);
+              _scheduleDraftSave();
+            },
+            decoration: const InputDecoration(hintText: '예) 주 3일, 요일은 함께 정해요'),
           ),
         ],
         if (_perDay) ...[
@@ -3261,7 +3236,7 @@ class _PostJobFormState extends State<PostJobForm>
     _scheduleDraftSave();
   }
 
-  // 3. 급여와 설명
+  // 3. 급여
   Widget _buildPay() {
     final fmt = NumberFormat('#,###');
     final units = [('시급', '시급'), if (!_isShortTerm) ('월급', '월급'), ('일급', '일급'), ('주급', '주급'), ('협의', '협의')];
@@ -3286,26 +3261,30 @@ class _PostJobFormState extends State<PostJobForm>
         const SizedBox(height: 12),
         if (nego)
           // 12-14 제품(1500): 급여 협의 공고 56%가 지원 0명 — 막지 않고 한 줄만
-          Text(keepWords('알바생에게 ‘급여 협의’로 보여요. 급여를 적은 공고가 지원을 더 받아요.'), style: AppTextStyles.body2)
+          Text(keepWords('급여는 지원자와 상의해서 정해요.\n급여를 적은 공고가 지원을 더 받아요.'), style: AppTextStyles.body2)
         else
           TextField(
             controller: _payCtrl,
             keyboardType: TextInputType.number,
-            textAlign: TextAlign.right,
-            style: AppTextStyles.h2,
+            style: AppTextStyles.h1.copyWith(fontSize: AppFontSize.display),
             inputFormatters: [
               FilteringTextInputFormatter.digitsOnly,
               const CommaNumberInputFormatter(),
             ],
             decoration: InputDecoration(
               hintText: switch (_payType) {
-                '월급' => '예) 2,500,000',
-                '주급' => '예) 412,800',
-                '시급' => '예) ${fmt.format(minWagePerHour)}',
-                _ => '예) 100,000',
+                '월급' => '2,500,000',
+                '주급' => '412,800',
+                '시급' => fmt.format(minWagePerHour),
+                _ => '100,000',
               },
-              suffixText: _payType == '시급' ? ' 원 / 시간' : ' 원',
-              suffixStyle: _labelStyle,
+              hintStyle: AppTextStyles.h1.copyWith(fontSize: AppFontSize.display, color: AppColors.textDisabled),
+              contentPadding: const EdgeInsets.symmetric(vertical: 10),
+              border: _payLine(AppColors.border),
+              enabledBorder: _payLine(AppColors.border),
+              focusedBorder: _payLine(AppColors.primaryDark),
+              suffixText: ' 원 / ${switch (_payType) { '시급' => '시간', '일급' => '일', '주급' => '주', _ => '월' }}',
+              suffixStyle: AppTextStyles.body1.copyWith(color: AppColors.textSecondary),
               helperText: _hourlyFromDaily != null
                   ? '시급으로 ${fmt.format(_hourlyFromDaily)}원'
                   : _payType == '월급'
@@ -3316,25 +3295,6 @@ class _PostJobFormState extends State<PostJobForm>
             ),
             onChanged: (v) => _setPay(int.tryParse(v.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0),
           ),
-        if (_payType == '시급') ...[
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final p in const [12000, 13000, 15000])
-                PostChip(
-                  label: wonText(p),
-                  selected: _pay == p,
-                  onTap: () {
-                    _payCtrl.text = fmt.format(p);
-                    _setPay(p);
-                  },
-                ),
-            ],
-          ),
-        ],
-
         // ── 급여 단위 되묻기 (입력 자리에서)
         if (_payUnitMsg case final msg? when !_payUnitOk) ...[
           const SizedBox(height: 10),
@@ -3352,111 +3312,183 @@ class _PostJobFormState extends State<PostJobForm>
             ),
           ),
         ],
-        if (!nego && _payType != '월급')
-          PostCheck(
-            label: '일한 날에 지급',
+        // ── 같은 업종 급여 리포트 (SQL 통계 + Gemini 요약). 보조 행동이라 글자 링크 하나
+        if (_category.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Transform.translate(
+              offset: const Offset(-8, 0),
+              child: AppTextLink('이 업종 다른 공고는 얼마 주나요? ›', onPressed: _openWageReport),
+            ),
+          ),
+        ],
+        if (!nego && _payType != '월급') ...[
+          const SizedBox(height: 12),
+          PostToggle(
+            '당일 지급',
+            '일이 끝난 날 바로 지급해요.',
             value: _isSameDayPay,
             onChanged: (v) {
               setState(() => _isSameDayPay = v);
               _scheduleDraftSave();
             },
           ),
-
-        // ── 같은 업종 급여 리포트 (SQL 통계 + Gemini 요약). 보조 행동이라 글자 링크 하나
-        if (_category.isNotEmpty)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Transform.translate(
-              offset: const Offset(-8, 0),
-              child: AppTextLink('이 업종 다른 공고는 얼마 주나요? ›', gray: true, onPressed: _openWageReport),
-            ),
-          ),
-        const Divider(height: 28, color: AppColors.border),
-
-        Row(
-          children: [
-            Expanded(
-              child: Text.rich(
-                TextSpan(children: [
-                  TextSpan(text: '상세 설명 ', style: _labelStyle),
-                  const TextSpan(text: '선택', style: AppTextStyles.body2),
-                ]),
-              ),
-            ),
-            AppTextLink(
-              _isAIGenerating ? '아리가 쓰는 중…' : '아리와 쓰기',
-              icon: Icons.auto_awesome_outlined,
-              onPressed: _isAIGenerating
-                  ? null
-                  : () async {
-                      if (!await _loadAiQuota()) return;
-                      // -1=무제한(pro), N>0=잔여, 0=소진
-                      if (_aiQuotaRemaining != 0) {
-                        _showAIDialog();
-                      } else {
-                        _showAiPaywall();
-                      }
-                    },
-            ),
-          ],
-        ),
-        TextField(
-          controller: _descCtrl,
-          maxLines: null,
-          minLines: 3,
-          keyboardType: TextInputType.multiline,
-          textAlignVertical: TextAlignVertical.top,
-          style: AppTextStyles.body1.copyWith(height: 1.6),
-          decoration: const InputDecoration(hintText: '준비물이나 하는 일을 적어 주세요.'),
-          onChanged: (v) {
-            setState(() => _description = v);
-            _scheduleDraftSave();
-          },
-        ),
-        const SizedBox(height: 6),
-        Text(
-          keepWords([
-            '설명과 사진은 없어도 공고를 올릴 수 있어요.',
-            if (_aiQuotaLoaded && _aiQuotaRemaining > 0) '아리와 쓰기 이번 달 $_aiQuotaRemaining회 남음',
-          ].join('\n')),
-          style: AppTextStyles.body2,
-        ),
-        const SizedBox(height: 8),
-        PostRow(
-          icon: Icons.add_photo_alternate_outlined,
-          title: _images.isEmpty ? '사진 추가' : '공고 사진 ${_images.length}장',
-          lines: [
-            _pastPhotos > 0 && _images.isEmpty
-                ? '지난 공고 사진은 따라오지 않아요. 쓰려면 다시 넣어 주세요.'
-                : '알바생이 원본으로 볼 수 있어요.',
-          ],
-          onTap: _pickImages,
-        ),
-        if (_images.isNotEmpty)
-          SizedBox(
-            height: 80,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              children: [
-                for (final (i, f) in _images.indexed)
-                  _ImgThumb(
-                    Image.file(f, width: 80, height: 80, fit: BoxFit.cover),
-                    () => setState(() => _images.removeAt(i)),
-                  ),
-              ],
-            ),
-          ),
-        const SizedBox(height: 4),
-        PostRow(
-          icon: Icons.tune_rounded,
-          title: '더 정하기',
-          lines: const ['휴게시간 · 자격요건 · 전화 지원'],
-          divider: true,
-          onTap: _openMore,
-        ),
+        ],
       ],
     );
   }
+
+  static UnderlineInputBorder _payLine(Color c) => UnderlineInputBorder(borderSide: BorderSide(color: c, width: 1.5));
+
+  // 4. 상세 내용
+  Widget _buildDetail() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text('상세 내용', style: _labelStyle),
+          AppTextLink(
+            _isAIGenerating ? '아리가 쓰는 중…' : '아리가 대신 써 주기',
+            icon: Icons.auto_awesome_outlined,
+            onPressed: _isAIGenerating
+                ? null
+                : () async {
+                    if (!await _loadAiQuota()) return;
+                    // -1=무제한(pro), N>0=잔여, 0=소진
+                    if (_aiQuotaRemaining != 0) {
+                      _showAIDialog();
+                    } else {
+                      _showAiPaywall();
+                    }
+                  },
+          ),
+        ],
+      ),
+      TextField(
+        controller: _descCtrl,
+        maxLines: null,
+        minLines: 5,
+        keyboardType: TextInputType.multiline,
+        textAlignVertical: TextAlignVertical.top,
+        style: AppTextStyles.body1.copyWith(height: 1.6),
+        decoration: const InputDecoration(hintText: '맡을 일과 준비물이 있다면 적어 주세요.'),
+        onChanged: (v) {
+          setState(() => _description = v);
+          _scheduleDraftSave();
+        },
+      ),
+      const SizedBox(height: 6),
+      Text(
+        keepWords([
+          _aiDescLength >= 50 ? '아리가 지원자에게 먼저 질문할 수 있어요.' : '아리 질문은 설명 50자부터 가능해요. 지금 $_aiDescLength자예요.',
+          if (_aiQuotaLoaded && _aiQuotaRemaining > 0) '아리가 대신 써 주기 이번 달 $_aiQuotaRemaining회 남음',
+        ].join('\n')),
+        style: AppTextStyles.body2,
+      ),
+      const SizedBox(height: 16),
+      Row(
+        children: [
+          Expanded(child: Text(_perDay ? '하루 모집 인원' : '모집 인원', style: _labelStyle)),
+          AppTextLink('$_headcount명 변경 ›', onPressed: () => _edit(2, back: _EditBack.detail)),
+        ],
+      ),
+      const SizedBox(height: 12),
+      _optional('매장 사진'),
+      if (_pastPhotos > 0 && _images.isEmpty) ...[
+        const SizedBox(height: 4),
+        Text(keepWords('지난 공고 사진은 따라오지 않아요. 쓰려면 다시 넣어 주세요.'), style: AppTextStyles.body2),
+      ],
+      const SizedBox(height: 8),
+      SizedBox(
+        height: 80,
+        child: ListView(
+          scrollDirection: Axis.horizontal,
+          children: [
+            Semantics(
+              button: true,
+              label: '사진 추가',
+              child: Material(
+                color: AppColors.bgMuted,
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                  onTap: _pickImages,
+                  child: SizedBox(
+                    width: 80,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Column(
+                        children: [
+                          const Icon(Icons.photo_camera_outlined, size: 24, color: AppColors.textBody),
+                          const SizedBox(height: 4),
+                          Text('${_images.length} / $_kMaxImages', style: AppTextStyles.body2.copyWith(color: AppColors.textBody)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            for (final (i, f) in _images.indexed)
+              _ImgThumb(
+                Image.file(f, width: 80, height: 80, fit: BoxFit.cover),
+                () => setState(() => _images.removeAt(i)),
+              ),
+          ],
+        ),
+      ),
+      const Divider(height: 36, color: AppColors.border),
+      // 사장님 41%가 채팅에 번호를 직접 적었다(30일) — 전화로 받고 싶은 사장님은 켜고, 지원 기록은 남긴다
+      PostToggle(
+        '전화로도 지원 받기',
+        '알바생이 사장님에게 직접 전화할 수 있어요.',
+        value: _allowPhoneApply,
+        onChanged: (v) {
+          setState(() => _allowPhoneApply = v);
+          _scheduleDraftSave();
+        },
+      ),
+      PostToggle(
+        '별도 페이지로 지원 받기',
+        '외부 지원은 아리가 응대할 수 없어요.',
+        value: _externalApplyEnabled,
+        onChanged: (v) {
+          setState(() => _externalApplyEnabled = v);
+          _scheduleDraftSave();
+        },
+      ),
+      if (_externalApplyEnabled) ...[
+        const SizedBox(height: 4),
+        TextField(
+          controller: _externalApplyUrlCtrl,
+          keyboardType: TextInputType.url,
+          textInputAction: TextInputAction.done,
+          autocorrect: false,
+          onChanged: (_) {
+            setState(() {});
+            _scheduleDraftSave();
+          },
+          decoration: const InputDecoration(
+            hintText: 'https://example.com/apply',
+            helperText: '바로 공개 공고에서만 쓸 수 있어요',
+            helperStyle: AppTextStyles.body2,
+          ),
+        ),
+      ],
+      const SizedBox(height: 8),
+      PostRow(
+        icon: Icons.tune_rounded,
+        title: '더 정하기',
+        lines: const ['휴게시간 · 자격요건 · 복리후생'],
+        divider: true,
+        onTap: _openMore,
+      ),
+    ],
+  );
 
   void _setPay(int n) {
     setState(() => _pay = n);
@@ -3496,55 +3528,58 @@ class _PostJobFormState extends State<PostJobForm>
           ? (_pay * 60 / (_workMins() - (_breakMinutes ?? 0)).clamp(1, 1440)).round()
           : null;
 
-  // 4. 공고 확인
-  Widget _buildCheck() {
-    final desc = _ownDesc;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(keepWords('바꾸고 싶은 항목을 눌러 수정하세요.'), style: AppTextStyles.body1.copyWith(color: AppColors.textSecondary)),
-        const SizedBox(height: 12),
-        PostRow(
-          icon: Icons.work_outline_rounded,
-          title: _title,
-          lines: [
-            _tasks.join(' · '),
-            [_placeName.isEmpty ? _location : _placeName, _locDetailCtrl.text.trim()].where((s) => s.isNotEmpty).join(' · '),
-            if (_extraLocations.isNotEmpty) '추가 근무지 ${_extraLocations.length}곳',
+  /// 공개 방법에서 여는 '공고 확인' — 올라갈 내용 전부. 줄을 누르면 고칠 화면 번호를 돌려준다
+  Future<int?> _openReview(BuildContext context) => showModalBottomSheet<int>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (ctx) {
+      Widget row(IconData icon, int step, String title, List<String> lines, {int maxLines = 3}) => PostRow(
+        icon: icon,
+        title: title,
+        lines: lines,
+        maxLines: maxLines,
+        divider: step > 0,
+        onTap: () => Navigator.pop(ctx, step),
+      );
+      final desc = _descForPost;
+      return AppSheetFrame(
+        title: '공고 확인',
+        subtitle: '바꾸고 싶은 항목을 눌러 수정하세요.',
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            row(Icons.work_outline_rounded, 0, _title, [_category == _major || _major.isEmpty ? _category : '$_major · $_category']),
+            row(Icons.place_outlined, 1, _location, [
+              [_placeName, _locDetailCtrl.text.trim()].where((s) => s.isNotEmpty).join(' · '),
+              if (_extraLocations.isNotEmpty) '추가 근무지 ${_extraLocations.length}곳',
+            ]),
+            row(Icons.calendar_month_outlined, 2, _daysText, _scheduleLines, maxLines: 40),
+            row(Icons.payments_outlined, 3, [formatJobPay('$_pay', _payType, includeType: true), if (_isSameDayPay) '당일 지급'].join(' · '), const []),
+            row(Icons.notes_rounded, 4, '상세 내용', [
+              desc.isEmpty ? '상세 설명 없음' : desc,
+              if (_images.isNotEmpty) '공고 사진 ${_images.length}장',
+              if (_requiredCertsCtrl.text.trim().isNotEmpty) '자격요건 · ${_requiredCertsCtrl.text.trim()}',
+              if (_welfareCtrl.text.trim().isNotEmpty) '복리후생 · ${_welfareCtrl.text.trim()}',
+              if (!_isShortTerm && _isAlwaysOpen) '상시 모집',
+              if (_externalApplyEnabled) '별도 페이지에서 지원받기' else if (_allowPhoneApply) '전화로도 지원받기',
+            ], maxLines: 6),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: _openFullPreview,
+              icon: const Icon(Icons.visibility_outlined, size: 20),
+              label: const Text('알바생 화면 미리보기'),
+              style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+            ),
           ],
-          onTap: () => _edit(1),
         ),
-        PostRow(icon: Icons.calendar_month_outlined, title: _daysText, lines: _scheduleLines, maxLines: 40, divider: true, onTap: () => _edit(2)),
-        PostRow(
-          icon: Icons.payments_outlined,
-          title: [formatJobPay('$_pay', _payType, includeType: true), if (_isSameDayPay) '일한 날 지급'].join(' · '),
-          lines: [desc.isEmpty ? '상세 설명 없음' : desc, if (_images.isNotEmpty) '공고 사진 ${_images.length}장'],
-          divider: true,
-          onTap: () => _edit(3),
-        ),
-        PostRow(
-          icon: Icons.tune_rounded,
-          title: _externalApplyEnabled ? '별도 페이지에서 지원받기' : _allowPhoneApply ? '전화로도 지원받기' : '앱에서 지원받기',
-          lines: [
-            if (_requiredCertsCtrl.text.trim().isNotEmpty) '자격요건 · ${_requiredCertsCtrl.text.trim()}',
-            if (_welfareCtrl.text.trim().isNotEmpty) '복리후생 · ${_welfareCtrl.text.trim()}',
-            if (!_isShortTerm && _isAlwaysOpen) '상시 모집',
-          ],
-          divider: true,
-          onTap: _openMore,
-        ),
-        const SizedBox(height: 12),
-        OutlinedButton.icon(
-          onPressed: _openFullPreview,
-          icon: const Icon(Icons.visibility_outlined, size: 20),
-          label: const Text('알바생 화면 미리보기'),
-          style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-        ),
-      ],
-    );
-  }
+        bottom: AppPrimaryButton(label: '공개 방법으로 돌아가기', onPressed: () => Navigator.pop(ctx)),
+      );
+    },
+  );
 
-  /// 꼭 정하지 않아도 되는 것 — 휴게시간·자격요건·전화 지원·별도 페이지
+  /// 꼭 정하지 않아도 되는 것 — 휴게시간·자격요건·복리후생·상시 모집
   Future<void> _openMore() async {
     await showModalBottomSheet<void>(
       context: context,
@@ -3558,21 +3593,6 @@ class _PostJobFormState extends State<PostJobForm>
             _scheduleDraftSave();
           }
 
-          Widget toggle(String title, String sub, bool on, ValueChanged<bool> f) => Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [Text(title, style: _labelStyle), Text(keepWords(sub), style: AppTextStyles.body2)],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Semantics(label: title, child: Switch.adaptive(value: on, activeTrackColor: AppColors.primaryDark, onChanged: f)),
-              ],
-            ),
-          );
           return Theme(
             data: _boxInputs(Theme.of(ctx)),
             child: AppSheetFrame(
@@ -3616,17 +3636,7 @@ class _PostJobFormState extends State<PostJobForm>
                 ),
                 const SizedBox(height: 8),
                 if (!_isShortTerm)
-                  toggle('상시 모집', '종료일 없이 계속 모집해요', _isAlwaysOpen, (v) => put(() => _isAlwaysOpen = v)),
-                // 사장님 41%가 채팅에 번호를 직접 적었다(30일) — 전화로 받고 싶은 사장님은 켜고, 지원 기록은 남긴다
-                toggle('전화로도 지원받기', '알바생이 사장님 휴대폰으로 바로 전화해요. 전화한 알바생도 지원자 목록에 남아요.',
-                    _allowPhoneApply, (v) => put(() => _allowPhoneApply = v)),
-                const SizedBox(height: 8),
-                _ExternalApplyOption(
-                  enabled: _externalApplyEnabled,
-                  controller: _externalApplyUrlCtrl,
-                  onChanged: (v) => put(() => _externalApplyEnabled = v),
-                  onUrlChanged: (_) => _scheduleDraftSave(),
-                ),
+                  PostToggle('상시 모집', '종료일 없이 계속 모집해요', value: _isAlwaysOpen, onChanged: (v) => put(() => _isAlwaysOpen = v)),
               ],
             ),
             bottom: AppPrimaryButton(label: '완료', onPressed: () => Navigator.pop(ctx)),
@@ -3756,101 +3766,6 @@ class _ImgThumb extends StatelessWidget {
       ),
     ],
   );
-}
-
-class _ExternalApplyOption extends StatelessWidget {
-  final bool enabled;
-  final TextEditingController controller;
-  final ValueChanged<bool> onChanged;
-  final ValueChanged<String> onUrlChanged;
-
-  const _ExternalApplyOption({
-    required this.enabled,
-    required this.controller,
-    required this.onChanged,
-    required this.onUrlChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedContainer(
-      duration: AppMotion.fast,
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: enabled ? AppColors.primaryLight : AppColors.bgMuted,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: enabled ? AppColors.primaryDark : Colors.transparent, width: 1.5),
-      ),
-      child: Column(
-        children: [
-          InkWell(
-            onTap: () => onChanged(!enabled),
-            borderRadius: BorderRadius.circular(AppRadius.md),
-            child: Row(
-              children: [
-                Icon(
-                  enabled
-                      ? Icons.check_box_rounded
-                      : Icons.check_box_outline_blank_rounded,
-                  color: enabled ? AppColors.primaryDark : AppColors.textSecondary,
-                  size: 22,
-                ),
-                const SizedBox(width: 10),
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '별도 페이지로 지원을 받을래요',
-                        style: TextStyle(
-                          fontSize: AppFontSize.button,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                      SizedBox(height: 3),
-                      Text(
-                        '유료 공고에서만 쓸 수 있어요',
-                        style: TextStyle(fontSize: AppFontSize.caption, color: AppColors.textSecondary),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (enabled) ...[
-            const SizedBox(height: 12),
-            TextField(
-              controller: controller,
-              keyboardType: TextInputType.url,
-              textInputAction: TextInputAction.done,
-              autocorrect: false,
-              onChanged: onUrlChanged,
-              style: const TextStyle(
-                fontSize: AppFontSize.body2,
-                fontWeight: FontWeight.w600,
-                color: AppColors.textPrimary,
-              ),
-              decoration: InputDecoration(
-                hintText: 'https://example.com/apply',
-                hintStyle: const TextStyle(
-                  fontSize: AppFontSize.body2,
-                  color: AppColors.textTertiary,
-                ),
-                prefixIcon: const Icon(
-                  Icons.link_rounded,
-                  size: 18,
-                  color: AppColors.textSecondary,
-                ),
-                contentPadding: const EdgeInsets.symmetric(vertical: 12),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
 }
 
 class _LaborNotice extends StatefulWidget {
@@ -3990,18 +3905,28 @@ class _PublishSheet extends StatefulWidget {
   final bool externalApplyEnabled;
   /// 여러 날 공고를 서버가 받는지 — 결제 직전에 한 번 더 확인한다
   final Future<bool> Function(BuildContext) datesSupported;
-  final Widget? aiReplyCard;
-  /// 아래 카드에서 고르는 값 그대로 — 버튼 위 한 줄이 켜짐·꺼짐을 보여 준다
+  /// 아리 질문 값(서버로 가는 모양 그대로) · 켜기 전에 채울 것 · 지금 고른 공개 방법으로 쓸 수 있는지
   final ValueNotifier<Map<String, dynamic>> aiReply;
-  final bool aiReady;
+  final List<String> aiMissing;
   final ValueNotifier<bool> aiUsable;
+  /// 전화면접 우선을 사장님이 직접 켜거나 끈 값 · 화면에 보이는 결과(그대로 보낸다)
+  final ValueNotifier<bool?> callChoice;
+  final ValueNotifier<bool> callOn;
+  final Future<Map<String, dynamic>?> Function() fetchPhoneQuota;
+  final ValueChanged<Map<String, dynamic>> onAriChanged;
+  final ValueChanged<bool> onCallChanged;
+  final VoidCallback onFill;
+  final VoidCallback onReview;
   final Future<void> Function()? onSaveDraft;
   /// 근무 시작(KST 벽시계). 무료 공개가 이보다 늦으면 미리 알려준다. 장기 공고는 null
   final DateTime? workStartKst;
   final DateTime? workEndKst;
   final VoidCallback onEditSchedule;
-  /// 제목 아래 근무 날짜·시간·인원·지원 조건
+  /// 공고 제목과 두 줄 요약(날짜·인원 / 시간·급여)
+  final String title;
   final List<String> workLines;
+  /// 추가 근무지가 둘 이상 — 무료로는 다 안 보인다
+  final bool morePlaces;
   /// 서버가 FREE_LIMIT_REACHED로 막아 다시 연 경우 — 조회값과 상관없이 2a/2b로
   final bool forceFreeExhausted;
   final void Function(String event, Map<String, dynamic> props) track;
@@ -4010,10 +3935,18 @@ class _PublishSheet extends StatefulWidget {
   const _PublishSheet({
     this.initialChoice,
     required this.datesSupported,
-    this.aiReplyCard,
     required this.aiReply,
-    this.aiReady = true,
+    required this.aiMissing,
     required this.aiUsable,
+    required this.callChoice,
+    required this.callOn,
+    required this.fetchPhoneQuota,
+    required this.onAriChanged,
+    required this.onCallChanged,
+    required this.onFill,
+    required this.onReview,
+    required this.title,
+    this.morePlaces = false,
     this.onSaveDraft,
     this.workStartKst,
     required this.workEndKst,
@@ -4057,6 +3990,7 @@ class _PublishSheetState extends State<_PublishSheet> {
   bool _passCountLoading = true;
   bool _passCountFailed = false;
   BillingSummary? _summary;
+  Map<String, dynamic>? _phone; // 공개 방법별 남은 아리 전화. null이면 채팅으로만
   // 늦게 확인된 결제(iOS 지난 거래·PortOne 늦은 paid)가 지급되면 가진 이용권을 다시 읽는다
   late final PlanCheckout _checkout = PlanCheckout(source: 'publish_sheet', onRecovered: () {
     if (mounted) _loadCounts();
@@ -4145,11 +4079,14 @@ class _PublishSheetState extends State<_PublishSheet> {
     });
     final passFuture = widget.fetchPassCounts();
     final summaryFuture = BillingService.fetchSummary();
+    final phoneFuture = widget.fetchPhoneQuota();
     final r = await passFuture;
     final s = await summaryFuture;
+    final phone = await phoneFuture; // 버튼이 켜진 뒤 전화·채팅 표시가 바뀌지 않게 같이 기다린다
     if (!mounted) return;
     setState(() {
       _summary = s;
+      _phone = phone;
       _passCountLoading = false;
       if (r == null) {
         _passCountFailed = true;
@@ -4260,12 +4197,11 @@ class _PublishSheetState extends State<_PublishSheet> {
 
   static const _refundNote = kPassRefundLine;
 
-  /// 버튼 바로 위에 늘 보이는 '고른 방법 · 비용' — 선택지가 화면 밖으로 밀려도 무엇에 얼마가 나가는지 안다
+  /// 돈이나 이용권이 나갈 때 버튼 바로 위에 보이는 '고른 방법 · 비용' — 선택지가 화면 밖으로 밀려도 무엇에 얼마가 나가는지 안다
   (String, String)? get _picked {
     final s = _summary;
     if (s == null || _passCountLoading) return null;
     return switch (_choice) {
-      'free' => ('${kstWhenLabel(freePublishAt(kstNow()), kstNow())} 공개', s.freeUnlimited ? '구독 포함' : '무료'),
       'instant' => (
         _isScheduled ? '예약 공개' : '지금 바로 공개',
         _passCountFailed
@@ -4405,7 +4341,7 @@ class _PublishSheetState extends State<_PublishSheet> {
                         ),
                       ),
                       if (badge != null) ...[const SizedBox(height: 4), TossBadge(badge)],
-                      for (final l in lines) ...[
+                      for (final l in lines.where((l) => l.isNotEmpty)) ...[
                         const SizedBox(height: 2),
                         Text(keepWords(l), style: AppTextStyles.body2),
                       ],
@@ -4430,10 +4366,9 @@ class _PublishSheetState extends State<_PublishSheet> {
         lines: [
           if (_isScheduled && _reservedAt != null)
             ['$_scheduledLabel 공개', if (_lead(_reservedAt!.toUtc().add(const Duration(hours: 9))) case final l?) l].join(' · ')
-          else if (_lead(now) case final l?)
-            '지금 공개 · $l',
-          '최대 3일 위쪽 노출',
-          widget.workEndKst == null ? '최대 7일 노출' : '근무 종료일까지 최대 7일 노출',
+          else
+            '${_paidOk ? '바로 공개' : '결제 후 바로 공개'} · ${widget.workEndKst == null ? '최대 7일 노출' : '근무 종료일까지 최대 7일 노출'}',
+          ['최대 3일 위쪽 노출', if (!_isScheduled && _workSoon) if (_lead(now) case final l?) l].join(' · '),
         ],
         price: _passCountFailed
             ? '확인 실패'
@@ -4465,12 +4400,15 @@ class _PublishSheetState extends State<_PublishSheet> {
           price: s.freeUnlimited ? '구독 포함' : '무료',
           money: false,
           lines: [
-            ['${kstWhenLabel(freeAt, now)} 공개', if (_lead(freeAt) case final l?) l].join(' · '),
-            s.freeUnlimited
-                ? '구독 · 횟수 제한 없음 · 3일 노출'
-                : s.freeLimit != null && s.freeUsed != null
-                ? '이번 달 무료 ${s.freeLimit}회 중 ${s.freeUsed! + 1}회 사용 · 최대 3일 노출'
-                : '최대 3일 노출',
+            '${kstWhenLabel(freeAt, now)} 공개 · ${s.freeUnlimited ? '3일' : '최대 3일'} 노출',
+            [
+              if (s.freeUnlimited)
+                '구독 · 횟수 제한 없음'
+              else if (s.freeLimit != null && s.freeUsed != null)
+                '이번 달 무료 ${s.freeLimit}회 중 ${s.freeUsed! + 1}회 사용',
+              if (_workSoon) if (_lead(freeAt) case final l?) l,
+            ].join(' · '),
+            if (widget.morePlaces) '무료 공개에서는 첫 두 곳만 보여요.',
           ],
         ));
       }
@@ -4550,9 +4488,23 @@ class _PublishSheetState extends State<_PublishSheet> {
                     exhausted ? '이번 달 무료 ${s?.freeLimit ?? 3}건을 다 썼어요' : '언제 공개할까요?',
                     style: _PostJobFormState._headStyle,
                   ),
-                  const SizedBox(height: 4),
+                  if (exhausted) const Text('무료는 다음 달 1일에 다시 생겨요', style: AppTextStyles.body2),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          keepWords(widget.title),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      AppTextLink('공고 확인 ›', onPressed: _paying ? null : widget.onReview),
+                    ],
+                  ),
                   Text(
-                    [...widget.workLines, if (exhausted) '무료는 다음 달 1일에 다시 생겨요'].map(keepWords).join('\n'),
+                    widget.workLines.map(keepWords).join('\n'),
                     style: AppTextStyles.body1.copyWith(color: AppColors.textBody),
                   ),
                   if (s == null)
@@ -4564,10 +4516,8 @@ class _PublishSheetState extends State<_PublishSheet> {
                     ...options,
                     // 낮은 화면은 아래 고정 칸이 선택지를 가린다 — 돌려주는 조건은 선택지 바로 밑에
                     if (cta.note != null && lowScreen) ...[const SizedBox(height: 8), Text(keepWords(cta.note!), style: AppTextStyles.body2)],
-                    if (widget.aiReplyCard != null && !widget.externalApplyEnabled) ...[
-                      const SizedBox(height: 12),
-                      _aiShortcut(),
-                    ],
+                    const Divider(height: 40, color: AppColors.border),
+                    _ari(),
                   const SizedBox(height: 14),
                   // 결제 전 기대치(11-24 대표 결정): 30km는 서울 전체라 부풀려 보였다. 지원은 5km 밀도를 따라간다
                   // (90일 지원 0 공고 — 서울 유료 9% vs 지방 45%). 5km를 먼저, 적으면 그대로 말한다.
@@ -4629,9 +4579,6 @@ class _PublishSheetState extends State<_PublishSheet> {
                       ),
                     ),
                   ],
-                  if (widget.aiReplyCard != null)
-                    // 무료로 바꿨다 돌아와도 고른 질문이 남게 상태 유지
-                    KeyedSubtree(key: _aiCardKey, child: widget.aiReplyCard!),
                   if (widget.externalApplyEnabled && !freeOnly) ...[
                     const SizedBox(height: 12),
                     const Text('알바생은 공고를 본 뒤 외부 신청 페이지로 이동해요', style: AppTextStyles.caption),
@@ -4681,6 +4628,8 @@ class _PublishSheetState extends State<_PublishSheet> {
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Text(keepWords(cta.note!), textAlign: TextAlign.center, style: AppTextStyles.body2),
                   ),
+                // 올리기 직전에 아리가 무엇을 하는지 — 화면이 길어도 늘 보인다
+                if (s != null) _ariStatus(),
                 AppPrimaryButton(
                   label: cta.label,
                   height: 54,
@@ -4702,52 +4651,205 @@ class _PublishSheetState extends State<_PublishSheet> {
     );
   }
 
-  final _aiCardKey = GlobalKey();
-
-  /// 지금 고른 공개 방법으로 실제로 켤 수 있는지
-  bool get _aiUsable =>
-      widget.aiReady && widget.aiReplyCard != null && !widget.externalApplyEnabled &&
-      (aiFreeNow() || _hasSubscription || (_choice != null && _choice != 'free'));
+  // ── 아리가 먼저 물어보기 ──
+  /// 지금 고른 공개 방법으로 쓸 수 있는지(2027-01-15부터 무료 공고는 구독만)
+  bool get _entitled => aiFreeNow() || _hasSubscription || (_choice != null && _choice != 'free');
+  bool get _aiUsable => widget.aiMissing.isEmpty && _entitled;
+  bool get _aiOn => _aiUsable && AiConsent.agreedNow && widget.aiReply.value['enabled'] == true;
+  /// 고른 공개 방법에 남은 아리 전화
+  int get _callsLeft => ((_phone?[_choice == 'free' ? 'free' : 'paid'] as Map?)?['left'] as num?)?.toInt() ?? 0;
+  bool get _callOn => _aiOn && _callsLeft > 0 && (widget.callChoice.value ?? true);
   bool _aiViewTracked = false;
 
-  /// 공개 방법이 정해지거나 바뀔 때마다 — 카드·올리기가 같은 값을 쓰고, 쓸 수 있게 된 첫 순간을 시트마다 한 번 남긴다
-  void _syncAi() {
-    widget.aiUsable.value = _aiUsable;
-    if (!_aiUsable || _aiViewTracked) return;
-    _aiViewTracked = true;
-    widget.track('job_post_ai_question_view', {'on': widget.aiReply.value['enabled'] == true, 'choice': _choice});
+  /// 켤 수 없는 이유. 동의만 남았으면 스위치를 눌러 그 자리에서 동의한다
+  String? get _ariBlock {
+    final gaps = [if (!AiConsent.agreedNow) '사장님 이용 동의', ...widget.aiMissing];
+    if (gaps.isNotEmpty) return '${gaps.join(' · ')} 필요';
+    return _entitled ? null : '바로 공개나 구독 공고에서 쓸 수 있어요.';
   }
 
-  /// 누구에게 무엇을 묻는지·무료인지를 올리기 버튼 위에서 보고, 누르면 설정으로 — 카드가 맨 아래라 켜진 줄 모르고 올렸다(12-26)
-  Widget _aiShortcut() => ValueListenableBuilder(
-    valueListenable: widget.aiReply,
-    builder: (_, v, __) {
-      final on = _aiUsable && v['enabled'] == true;
-      final checks = v['checks'] as List;
-      final asks = [
-        '근무 날짜',
-        if (checks.contains('experience')) '경험',
-        if (checks.contains('vehicle')) '차량',
-        if ('${v['custom'] ?? ''}'.trim().isNotEmpty) '직접 질문',
-      ].join('·');
-      return AppRow(
-        title: '아리가 먼저 묻기',
-        // 낮은 화면에선 한 줄로 — 두 줄이면 공개 방법 비교가 가려진다. 무엇을 묻는지는 눌러서 카드에서 본다
-        subtitle: MediaQuery.sizeOf(context).height < 640 ? null : keepWords(!widget.aiReady
-            ? '내용을 더 채우면 켤 수 있어요'
-            : !_aiUsable
-            ? '바로 공개·구독 공고에서 쓸 수 있어요'
-            : '${on ? '지원한 사람에게' : '켜면 지원한 사람에게'} $asks${aiFreeNow() ? ' · 무료' : ''}'),
-        trailing: Text(on ? '켜짐' : '꺼짐', style: AppTextStyles.body2.copyWith(fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
-        chevron: true,
-        onTap: () {
-          if (_aiUsable) widget.track('job_post_ai_question_open', {'on': on, 'choice': _choice});
-          final c = _aiCardKey.currentContext;
-          if (c != null) Scrollable.ensureVisible(c, duration: AppMotion.reduced(context) ? Duration.zero : AppMotion.slow, curve: AppMotion.out);
-        },
-      );
-    },
+  /// 공개 방법이나 설정이 바뀔 때마다 — 화면에 보이는 값과 올릴 때 보내는 값을 맞춘다. 쓸 수 있게 된 첫 순간은 한 번 남긴다
+  void _syncAi() {
+    widget.aiUsable.value = _aiUsable;
+    widget.callOn.value = _callOn;
+    if (!_aiUsable || _aiViewTracked) return;
+    _aiViewTracked = true;
+    widget.track('job_post_ai_question_view', {'on': _aiOn, 'call': _callOn, 'choice': _choice});
+  }
+
+  void _setAri(Map<String, dynamic> change) {
+    widget.onAriChanged({...widget.aiReply.value, ...change});
+    setState(() {});
+    _syncAi();
+  }
+
+  Future<void> _toggleAri(bool v) async {
+    if (v && !await ensureAiConsent(context)) return; // 켤 때 외부 AI 동의(12-08)
+    if (mounted) _setAri({'enabled': v});
+  }
+
+  void _toggleCall(bool v) {
+    widget.onCallChanged(v);
+    setState(() {});
+    _syncAi();
+  }
+
+  Widget _ari() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Row(
+        children: [
+          const Iljui(size: 28),
+          const SizedBox(width: 8),
+          Expanded(child: Text(keepWords('아리가 먼저 물어보기'), style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700))),
+          AppTextLink('설정 ›', onPressed: _paying ? null : _openAri),
+        ],
+      ),
+      PostToggle(
+        _callOn ? '전화면접 우선' : _aiOn ? '채팅으로 질문' : '사용 안 함',
+        _callOn
+            ? '지원자가 전화를 받고 동의하면 질문해요. 전화를 원하지 않으면 채팅으로 물어봐요.'
+            : _aiOn
+            ? '지원자에게 채팅으로 근무 가능 여부를 물어봐요.'
+            : _ariBlock ?? '직접 지원자에게 연락해 주세요.',
+        value: _aiOn,
+        onChanged: _aiUsable && !_paying ? _toggleAri : null,
+      ),
+    ],
   );
+
+  Widget _ariStatus() => Semantics(
+    button: true,
+    child: InkWell(
+      onTap: _paying ? null : _openAri,
+      child: SizedBox(
+        height: 44,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.tune_rounded, size: 18, color: AppColors.textBody),
+              const SizedBox(width: 6),
+              Text(
+                _callOn ? '아리 전화면접 켜짐 · 이용량 사용' : _aiOn ? '아리 채팅 질문 켜짐' : '아리 질문 꺼짐',
+                style: AppTextStyles.body1.copyWith(fontSize: AppFontSize.button, fontWeight: FontWeight.w600, color: AppColors.textBody),
+              ),
+              const Icon(Icons.chevron_right_rounded, size: 20, color: AppColors.textSecondary),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+
+  /// 아리 설정 — 켜고 끄기, 전화·채팅, 물어볼 것
+  Future<void> _openAri() async {
+    widget.track('job_post_ai_question_open', {'on': _aiOn, 'call': _callOn, 'choice': _choice});
+    final custom = TextEditingController(text: '${widget.aiReply.value['custom'] ?? ''}');
+    final fill = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, set) {
+          final v = widget.aiReply.value;
+          final checks = {...(v['checks'] as List).cast<String>(), 'date'};
+          void put(Map<String, dynamic> change) {
+            _setAri(change);
+            set(() {});
+          }
+
+          Widget pill(String key, String label) {
+            final sel = checks.contains(key);
+            return RawChip(
+              // ChoiceChip은 못 누르면 글자를 38%로 흐린다(파랑 위 1.9:1) — 늘 켜진 '근무 날짜'도 또렷하게(12-26 #2275)
+              label: Text(label),
+              selected: sel,
+              showCheckmark: false,
+              onSelected: key == 'date' ? null : (on) => put({'checks': on ? [...checks, key] : [...checks.where((c) => c != key)]}),
+              labelStyle: AppTextStyles.body2.copyWith(
+                fontSize: AppFontSize.button,
+                fontWeight: sel ? FontWeight.w600 : FontWeight.w400,
+                color: sel ? Colors.white : AppColors.textPrimary,
+              ),
+              selectedColor: AppColors.primaryDark,
+              backgroundColor: AppColors.bgCard,
+              side: BorderSide(color: sel ? AppColors.primaryDark : AppColors.border),
+              shape: const StadiumBorder(),
+            );
+          }
+
+          return AppSheetFrame(
+            title: '아리 설정',
+            closeTooltip: '닫기',
+            onClose: () => Navigator.pop(ctx),
+            body: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(keepWords('먼저 근무 조건을 확인할게요'), style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 4),
+                Text(keepWords('가능한 날짜와 시간을 물어보고 답변을 사장님께 전해요.${aiFreeNow() ? ' 채팅 질문은 1월 14일까지 무료예요.' : ''}'), style: AppTextStyles.body2),
+                const Divider(height: 28, color: AppColors.border),
+                PostToggle(
+                  '아리가 먼저 물어보기',
+                  _ariBlock ?? '공고별로 사용 여부를 정할 수 있어요.',
+                  value: _aiOn,
+                  onChanged: !_aiUsable ? null : (on) async {
+                    await _toggleAri(on);
+                    if (ctx.mounted) set(() {});
+                  },
+                ),
+                if (widget.aiMissing.isNotEmpty)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Transform.translate(offset: const Offset(-8, 0), child: AppTextLink('채우러 가기 ›', onPressed: () => Navigator.pop(ctx, true))),
+                  ),
+                if (_phone != null)
+                  PostToggle(
+                    '전화면접 우선',
+                    _callsLeft > 0
+                        ? '채팅을 선택하지 않은 분께 전화해요. 통화 중 동의해야 질문을 시작해요. 남은 전화 $_callsLeft통'
+                        : '남은 전화가 없어 채팅으로 물어봐요.',
+                    value: _callOn,
+                    onChanged: !_aiOn || _callsLeft <= 0 ? null : (on) {
+                      _toggleCall(on);
+                      set(() {});
+                    },
+                  ),
+                if (_aiOn) ...[
+                  const Divider(height: 28, color: AppColors.border),
+                  Text('물어볼 것', style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 8),
+                  Wrap(spacing: 6, runSpacing: 6, children: [pill('date', '근무 날짜 가능'), pill('experience', '비슷한 경험'), pill('vehicle', '차량 있음')]),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: custom,
+                    maxLength: 100,
+                    onChanged: (t) => _setAri({'custom': t.trim()}),
+                    decoration: const InputDecoration(hintText: '직접 질문 (예: 보건증 있으세요?)', counterText: '', isDense: true),
+                  ),
+                  PostToggle(
+                    '미성년 지원자에게 안내하기',
+                    '만 18세 미만에게 답장으로 알려요. 지원을 막지는 않아요',
+                    value: v['adultOnly'] == true,
+                    onChanged: (on) => put({'adultOnly': on}),
+                  ),
+                ],
+                if (_phone != null) ...[
+                  const Divider(height: 28, color: AppColors.border),
+                  Text(keepWords('전화면접은 이용량을 사용해요. 사장님이 직접 전화를 받는 전화 지원과 별개예요.'), style: AppTextStyles.body2),
+                ],
+              ],
+            ),
+            bottom: AppPrimaryButton(label: '확인', onPressed: () => Navigator.pop(ctx)),
+          );
+        },
+      ),
+    );
+    if (fill == true && mounted) widget.onFill();
+  }
 
   /// 공개하고 나서 근무 시작까지 실제로 남는 시간. 시작 시각을 모르면(시간 협의·장기) null
   String? _lead(DateTime atKst) {
@@ -4850,168 +4952,10 @@ class _PublishSheetState extends State<_PublishSheet> {
   );
 }
 
-/// 게시 시트의 AI 응대 카드. 시트는 별도 라우트라 부모 setState로 다시 그려지지 않아 상태를 여기서 들고 onChanged로 올린다.
 /// AI 유료 시작 전인지(서버 lib/aiEntitlement PAYWALL_FROM 2027-01-15 00:00 KST와 같게). 문구만 — 실제 판단은 서버
 bool aiFreeNow() => aiFreeForTest ?? DateTime.now().toUtc().isBefore(DateTime.utc(2027, 1, 14, 15));
 @visibleForTesting
 bool? aiFreeForTest;
-
-class _AiReplyCard extends StatefulWidget {
-  final List<String> missing;
-  final Map<String, dynamic> initial;
-  final ValueChanged<Map<String, dynamic>> onChanged;
-  final VoidCallback onFill;
-  /// 고른 공개 방법으로 쓸 수 있는지 — 고른 질문은 두고 스위치만 꺼진 모양으로
-  final ValueNotifier<bool> usable;
-  const _AiReplyCard({required this.usable, required this.missing, required this.initial, required this.onChanged, required this.onFill});
-  @override
-  State<_AiReplyCard> createState() => _AiReplyCardState();
-}
-
-class _AiReplyCardState extends State<_AiReplyCard> {
-  late bool _on = widget.initial['enabled'] == true;
-  late final Set<String> _checks = {...(widget.initial['checks'] as List).cast<String>(), 'date'};
-  late final _customCtrl = TextEditingController(text: '${widget.initial['custom'] ?? ''}');
-  late bool _adultOnly = widget.initial['adultOnly'] == true;
-
-  void _emit() => widget.onChanged({
-    'enabled': _on,
-    'checks': _checks.toList(),
-    'custom': _customCtrl.text.trim(),
-    'adultOnly': _adultOnly,
-  });
-
-  @override
-  void dispose() {
-    _customCtrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => ValueListenableBuilder(valueListenable: widget.usable, builder: (_, usable, __) => _card(usable));
-
-  Widget _card(bool usable) {
-    final filled = widget.missing.isEmpty;
-    final ready = filled && usable;
-    final on = ready && _on;
-    Widget pill(String label, bool sel, VoidCallback? onTap) => RawChip(
-      // ChoiceChip은 못 누르면 글자를 38%로 흐린다(파랑 위 1.9:1) — 늘 켜진 '근무 날짜'도 또렷하게(12-26 #2275)
-      label: Text(label),
-      selected: sel,
-      showCheckmark: false,
-      onSelected: onTap == null ? null : (_) => onTap(),
-      labelStyle: AppTextStyles.body2.copyWith(
-        fontSize: AppFontSize.button,
-        fontWeight: sel ? FontWeight.w600 : FontWeight.w400,
-        color: sel ? Colors.white : AppColors.textPrimary,
-      ),
-      selectedColor: AppColors.primaryDark,
-      backgroundColor: AppColors.bgCard,
-      side: BorderSide(color: sel ? AppColors.primaryDark : AppColors.border),
-      shape: const StadiumBorder(),
-    );
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const SizedBox(height: 20),
-        const Text('지원자 응대', style: AppTextStyles.h3),
-        const SizedBox(height: 4),
-        Text(aiFreeNow() ? '1월 14일까지 아리의 지원자 질문은 무료예요' : '바로 공개·구독 공고에서 쓸 수 있어요', style: AppTextStyles.body2.copyWith(fontSize: AppFontSize.button)),
-        const SizedBox(height: 12),
-        AnimatedContainer(
-          duration: AppMotion.fast,
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: AppColors.bgCard,
-            borderRadius: BorderRadius.circular(AppRadius.md),
-            border: Border.all(color: on ? AppColors.primaryDark : AppColors.border, width: on ? 1.5 : 1),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('아리가 먼저 물어봐 드려요',
-                            style: AppTextStyles.body1.copyWith(fontSize: AppFontSize.buttonLg, fontWeight: FontWeight.w700)),
-                        const SizedBox(height: 3),
-                        Text('지원하면 바로 아래 조건을 묻고, 답을 정리해 알려 드려요. 번호는 사장님이 보낼 때만 나가요.',
-                            style: AppTextStyles.body2),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Switch.adaptive(
-                    value: on,
-                    activeTrackColor: AppColors.primaryDark,
-                    onChanged: ready ? (v) async { if (v && (!await ensureAiConsent(context) || !mounted)) return; setState(() => _on = v); _emit(); } : null, // 켤 때 외부 AI 동의(12-08)
-                  ),
-                ],
-              ),
-              if (!filled) ...[
-                const SizedBox(height: 12),
-                Text('이것만 채우면 켤 수 있어요',
-                    style: AppTextStyles.body2.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 4),
-                for (final m in widget.missing) Text('· $m', style: AppTextStyles.body2),
-                AppTextLink('채우러 가기', onPressed: widget.onFill),
-              ],
-              if (on) ...[
-                const SizedBox(height: 14),
-                const Divider(height: 1, color: AppColors.borderSub),
-                const SizedBox(height: 14),
-                Text('물어볼 것', style: AppTextStyles.body2.copyWith(fontSize: AppFontSize.button, color: AppColors.textPrimary, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    pill('근무 날짜 가능', true, null),
-                    for (final c in const [('experience', '비슷한 경험'), ('vehicle', '차량 있음')])
-                      pill(c.$2, _checks.contains(c.$1), () {
-                        setState(() => _checks.contains(c.$1) ? _checks.remove(c.$1) : _checks.add(c.$1));
-                        _emit();
-                      }),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: _customCtrl,
-                  maxLength: 100,
-                  onChanged: (_) => _emit(),
-                  decoration: const InputDecoration(hintText: '직접 질문 (예: 보건증 있으세요?)', counterText: '', isDense: true),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('미성년 지원자에게 안내하기', style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w600)),
-                          Text('만 18세 미만에게 답장으로 알려요. 지원을 막지는 않아요', style: AppTextStyles.body2),
-                        ],
-                      ),
-                    ),
-                    Switch.adaptive(
-                      value: _adultOnly,
-                      activeTrackColor: AppColors.primaryDark,
-                      onChanged: (v) { setState(() => _adultOnly = v); _emit(); },
-                    ),
-                  ],
-                ),
-              ],
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
 
 /// 밑줄 한 줄 칸(주소 검색·시간·공개 날짜) — 입력칸 밑줄과 같은 선
 const _underlineBox = BoxDecoration(

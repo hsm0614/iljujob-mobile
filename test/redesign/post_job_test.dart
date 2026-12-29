@@ -57,7 +57,7 @@ void main() {
 
   // 다음 두 주 안의 이어진 이틀
   final d1 = DateTime.parse(dayAfter(15)), d2 = DateTime.parse(dayAfter(16));
-  final days = '${shortDay(d1)} · ${shortDay(d2)}';
+  final days = '${shortDay(d1)}, ${shortDay(d2)}';
 
   for (final (w, h, scale) in [(390.0, 844.0, 1.0), (320.0, 568.0, 1.3)]) {
     testWidgets('며칠을 고르고 인원을 정한다 ${w.toInt()}', (t) async {
@@ -89,7 +89,7 @@ void main() {
                 await t.tap(find.text('공개 방법 선택하기').last);
         await settle(t);
         expect(find.textContaining(keepWords(days)), findsOneWidget);
-        expect(find.textContaining(keepWords('11:00 – 18:00 · 하루 2명')), findsOneWidget);
+        expect(find.textContaining(keepWords('11:00 ~ 18:00 · 시급 15,000원')), findsOneWidget);
         await shot(t, '올리기-전_${w.toInt()}');
       }, width: w, height: h, scale: scale, prefs: _draft(q: 5, start: dayAfter(15), end: dayAfter(16)));
     });
@@ -109,7 +109,7 @@ void main() {
         await t.pumpAndSettle();
         await t.tap(find.text('무료'));
         await settle(t);
-        expect(find.text('무료'), findsNWidgets(2)); // 줄의 값과 아래 '고른 방법' 값
+        expect(find.text('무료'), findsOneWidget);
         expect(find.text('무료 공개 예약하기'), findsOneWidget);
         expect(find.text('3장 중 1장 사용'), findsNothing);
         await shot(t, '공개-무료로-바꿈_${w.toInt()}');
