@@ -25,6 +25,7 @@ final List<ResumeQuestion> resumeQuestions = [
 
 bool resumeBlank(Map<String, dynamic> p, String key) {
   final v = p[key];
+  if (key == 'desired_period') return v == null || '$v'.trim().isEmpty;
   if (key != 'available_days') return v == null;
   return v == null || (v is List ? v.isEmpty : '$v'.trim().isEmpty);
 }
@@ -46,7 +47,7 @@ Future<bool> ensureQuickResume(
   VoidCallback? onShown,
 }) async {
   final profile = await (load ?? loadResumeProfile)();
-  if (profile == null || !quickResumeMissing(profile) || !context.mounted) {
+  if (profile == null || !resumeShared(profile) || !quickResumeMissing(profile) || !context.mounted) {
     return true;
   }
   onShown?.call();
@@ -65,8 +66,8 @@ Future<bool> ensureQuickResume(
 
   final ok = await showAppSheet(
     context,
-    title: '사장님이 먼저 보는 4가지',
-    message: '한 번씩만 눌러 주세요. 다음 지원부터는 저절로 채워져요.',
+    title: '내 정보 추가하기 (선택)',
+    message: '빈칸이 있어도 지원할 수 있어요. 고른 내용은 내 프로필에도 저장돼요.',
     confirmLabel: '이대로 지원하기',
     child: StatefulBuilder(
       builder: (ctx, set) {
@@ -90,7 +91,7 @@ Future<bool> ensureQuickResume(
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            row('일할 수 있는 요일', [
+            if (resumeBlank(profile, 'available_days')) row('일할 수 있는 요일', [
               for (final d in _days)
                 AppFilterPill(
                   d,
@@ -100,7 +101,7 @@ Future<bool> ensureQuickResume(
                   ),
                 ),
             ]),
-            row('얼마나 일하고 싶어요?', [
+            if (resumeBlank(profile, 'desired_period')) row('얼마나 일하고 싶어요?', [
               for (final e in resumePeriods.entries)
                 AppFilterPill(
                   e.value,
@@ -108,7 +109,7 @@ Future<bool> ensureQuickResume(
                   onTap: () => set(() => period = e.key),
                 ),
             ]),
-            row('비슷한 일 해 봤어요?', [
+            if (resumeBlank(profile, 'has_experience')) row('비슷한 일 해 봤어요?', [
               AppFilterPill(
                 '해 봤어요',
                 selected: exp == 1,
@@ -120,7 +121,7 @@ Future<bool> ensureQuickResume(
                 onTap: () => set(() => exp = 0),
               ),
             ]),
-            row('보건증', [
+            if (resumeBlank(profile, 'health_cert')) row('보건증', [
               AppFilterPill(
                 '있어요',
                 selected: cert == 1,

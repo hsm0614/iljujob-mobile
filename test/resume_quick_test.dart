@@ -19,7 +19,17 @@ void main() {
       final (_, run) = await setup(t);
       expect(await run(full, saved), isTrue);
       await t.pump();
-      expect(find.text('사장님이 먼저 보는 4가지'), findsNothing);
+      expect(find.text('내 정보 추가하기 (선택)'), findsNothing);
+      expect(saved, isEmpty);
+    });
+
+    testWidgets('공고 상세에서도 비공개 이력서의 빈칸을 묻거나 저장하지 않는다', (t) async {
+      final saved = <Map<String, dynamic>>[];
+      final (_, run) = await setup(t);
+      final result = run({'resume_consent': 0}, saved);
+      await t.pumpAndSettle();
+      expect(find.text('보건증'), findsNothing);
+      expect(await result, isTrue);
       expect(saved, isEmpty);
     });
 
@@ -28,7 +38,10 @@ void main() {
       final (_, run) = await setup(t);
       final r = run({...full, 'health_cert': null}, saved);
       await t.pumpAndSettle();
-      expect(find.text('사장님이 먼저 보는 4가지'), findsOneWidget);
+      expect(find.text('내 정보 추가하기 (선택)'), findsOneWidget);
+      expect(find.text('일할 수 있는 요일'), findsNothing);
+      expect(find.text('비슷한 일 해 봤어요?'), findsNothing);
+      expect(find.text('얼마나 일하고 싶어요?'), findsNothing);
       await t.tap(find.text('있어요'));
       await t.tap(find.text('이대로 지원하기'));
       await t.pumpAndSettle();
@@ -58,6 +71,7 @@ void main() {
       expect(quickResumeMissing(full), isFalse);
       expect(quickResumeMissing({...full, 'available_days': ''}), isTrue);
       expect(quickResumeMissing({...full, 'desired_period': null}), isTrue);
+      expect(quickResumeMissing({...full, 'desired_period': '  '}), isTrue);
     });
   });
 
