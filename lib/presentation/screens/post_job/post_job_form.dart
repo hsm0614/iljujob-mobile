@@ -56,7 +56,7 @@ const String _draftKey = 'post_job_draft_v1';
 // 화면(#2387): 0 하는 일 · 1 업무와 장소 · 2 근무 일정 · 3 급여와 설명 · 4 공고 확인. 0과 1은 같은 '1 / 4'
 const int _checkStep = 4;
 const _stepNames = ['공고 작성', '업무와 장소', '근무 일정', '급여와 설명', '공고 확인'];
-const _heads = ['어떤 일을 맡기세요?', '업무와 근무지를 확인해 주세요', '언제 일하나요?', '급여는 얼마인가요?', '이대로 모집할까요?'];
+const _heads = ['어떤 알바를 구하세요?', '업무와 근무지를 확인해 주세요', '언제 일하나요?', '급여는 얼마인가요?', '이대로 모집할까요?'];
 const _nextLabels = ['업무와 근무지 확인하기', '근무 일정 정하기', '급여와 설명 입력하기', '공고 확인하기', '공개 방법 선택하기'];
 
 // 이벤트의 단계 이름·번호는 예전 여섯 단계 그대로 — 버전 사이 퍼널 집계가 갈라지지 않게 화면마다 옛 단계를 남긴다
@@ -2273,7 +2273,7 @@ class _PostJobFormState extends State<PostJobForm>
     _scheduleDraftSave();
   }
 
-  // 0. 어떤 일을 맡기세요?
+  // 0. 하는 일 선택
   Future<void> _searchJob() async {
     final job = await pickJobSheet(context);
     if (job != null && mounted) _startWith(job);
