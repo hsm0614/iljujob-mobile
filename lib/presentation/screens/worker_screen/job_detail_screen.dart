@@ -1,7 +1,9 @@
 import 'package:iljujob/utils/profile_completeness.dart';
 import '../../ari/ari_ask_sheet.dart' show showAriAskSheet;
 import 'dart:convert';
+import 'package:iljujob/presentation/screens/worker_screen/apply_sheet.dart';
 import 'package:iljujob/presentation/screens/worker_screen/quick_resume_sheet.dart';
+import 'package:uuid/uuid.dart';
 import 'package:flutter/material.dart';
 import 'package:iljujob/widget/job_description_text.dart';
 import 'package:iljujob/widget/app_motion.dart';
@@ -330,18 +332,43 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
   bool _isPoster(String url) => (_imageAspect[url] ?? 0) >= 1.4;
 
   // 띠·본문 그림과 같은 cacheWidth 1200으로 읽어 두 번 받지 않는다
-  void _resolveImageAspects() {
-    for (final url in _imageUrlsFull) {
-      final stream = ResizeImage.resizeIfNeeded(1200, null, NetworkImage(url))
-          .resolve(ImageConfiguration.empty);
-      late final ImageStreamListener listener;
-      listener = ImageStreamListener((info, _) {
-        stream.removeListener(listener);
-        if (!mounted || info.image.width == 0) return;
-        setState(() => _imageAspect[url] = info.image.height / info.image.width);
-      }, onError: (_, __) => stream.removeListener(listener));
-      stream.addListener(listener);
-    }
+  void _resolveImageAspects() => _imageUrlsFull.forEach(_resolveImage);
+
+  void _resolveImage(String url) {
+    final stream = _jobImage(url).resolve(ImageConfiguration.empty);
+    late final ImageStreamListener listener;
+    listener = ImageStreamListener((info, _) {
+      stream.removeListener(listener);
+      if (!mounted || info.image.width == 0) return;
+      setState(() {
+        _imageAspect[url] = info.image.height / info.image.width;
+        _imageFailed.remove(url);
+      });
+    }, onError: (_, __) {
+      stream.removeListener(listener);
+      if (mounted) setState(() => _imageFailed.add(url));
+    });
+    stream.addListener(listener);
+  }
+
+  /// 받지 못한 그림 — 빈 회색 칸 대신 다시 불러오기를 준다
+  final Set<String> _imageFailed = {};
+
+  Future<void> _retryImage(String url) async {
+    await _jobImage(url).evict();
+    if (!mounted) return;
+    setState(() => _imageFailed.remove(url));
+    _resolveImage(url);
+  }
+
+  void _openImage(String url) {
+    final all = _imageUrlsFull;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => FullImageGalleryScreen(urls: all, initialIndex: all.indexOf(url)),
+      ),
+    );
   }
 
   String _getCompanyName() {
@@ -807,6 +834,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
         final data = jsonDecode(response.body);
         setState(() {
           hasApplied = data['applied'];
+          _notAppliedBefore = !hasApplied;
         });
         if (hasApplied) _loadPhoneInterview();
       }
@@ -988,27 +1016,103 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
     if (type != 'worker' || hasApplied || isClosed || isBlocked) return;
     if (_suspension?.isSuspended ?? false) return;
     if (widget.job.hasExternalApply) return _openExternalApplyPage();
-    // 목록에서 바로 누른 지원은 조건을 읽기 전이다 — 급여·일정·장소를 보여주고 한 번 더 묻는다
-    // (확인 없이 보내면 조건이 안 맞아 취소·무응답이 늘어난다, 2026-10 평가)
+    await _openApplySheet();
+  }
+
+  /// 지원 한 번(창 열기 ~ 끝)을 묶는 번호. 다시 보내기는 같은 번호로 남는다
+  String _applyAttempt = '';
+
+  bool _sheetUp = false;
+
+  /// 보내기 전에 '지원 안 함'을 서버에서 확인했나. 확인을 못 했으면 나중에 보이는 지원이 새것인지 모른다
+  bool _notAppliedBefore = false;
+
+  /// 답을 못 받은 전송이 있었다 — 그 뒤 '이미 지원'(409)이면 그 전송이 접수된 것일 수 있다
+  bool _unsureSent = false;
+
+  /// 목록 지원 창에서 고른 내 정보 — 닫았다 다시 열어도 남고, 공고를 나가면 사라진다
+  final Map<String, dynamic> _resumeChosen = {};
+
+  void _logApply(String name, [Map<String, Object?> more = const {}]) =>
+      ScreenAnalyticsService.instance.logEvent(
+        name,
+        params: {
+          'job_id': widget.job.id,
+          'category': widget.job.category,
+          'source': widget.source,
+          'entry': widget.autoApply ? 'list' : 'detail',
+          ...more,
+        },
+        attemptId: _applyAttempt,
+      );
+
+  /// 목록에서 바로 누른 지원은 조건을 읽기 전이다 — 급여·일정·장소와 빈 이력서 칸을 한 창에서 보고 한 번에 보낸다.
+  /// 닫으면 보내지 않고 이 상세에 남는다 (#2369)
+  Future<void> _openApplySheet() async {
+    if (_applying || hasApplied || _sheetUp) return;
+    _sheetUp = true; // 창이 올라오기 전 두 번 눌러도 하나만
+    _applyAttempt = const Uuid().v4();
     final job = widget.job;
     final pay =
         isNegotiablePayType(job.payType)
             ? '급여 협의'
             : '${job.payType} ${formatJobPay(job.pay, job.payType)}';
-    final when = [
-      _getWorkingPeriodText(job),
-      if (job.workingHours.replaceAll('~', '').trim().isNotEmpty)
-        job.workingHours,
-    ].join(' · ');
-    final ok = await showJobApplyConfirm(
+    final company = (job.company ?? '').trim();
+    Future<_ApplyResult>? request;
+    _logApply('worker_apply_sheet_open', {'sheet': 'confirm'});
+    await showApplySheet(
       context,
+      title: company.isEmpty ? job.title : '$company · ${job.title}',
       pay: job.isSameDayPay ? '$pay · 당일 지급' : pay,
-      when: when,
+      days: _getWorkingPeriodText(job),
+      hours:
+          job.workingHours.replaceAll('~', '').trim().isEmpty
+              ? '시간 협의'
+              : job.workingHours,
       place: _distanceOrLocationText(),
       phoneInterview: _phoneInterviewEnabled,
+      profile: loadResumeProfile(),
+      chosen: _resumeChosen,
+      onOptionsOpen: () => _logApply('worker_apply_options_open'),
+      onSend: () async {
+        if (!mounted || _applying) return null;
+        setState(() => _applying = true);
+        final sent = request = _saveAndSend();
+        final result = await sent;
+        if (!result.retry) return null;
+        if (mounted) setState(() => _applying = false);
+        return result.message;
+      },
     );
-    if (ok != true || !mounted) return;
-    await _applyToJob();
+    _sheetUp = false;
+    if (!mounted) return;
+    // 보내는 중에 창을 끌어내려 닫았으면 결과를 상세에서 알린다
+    final closedWhileSending = _applying;
+    final result = await request;
+    if (!mounted) return;
+    if (result == null || (result.retry && !closedWhileSending)) {
+      _logApply('worker_apply_sheet_close', {
+        'sheet': 'confirm',
+        'stage': result == null ? 'before_send' : 'after_fail',
+        'chosen': _resumeChosen.length,
+      });
+      return;
+    }
+    try {
+      await _finishApply(result);
+    } finally {
+      if (mounted) setState(() => _applying = false);
+    }
+  }
+
+  Future<_ApplyResult> _saveAndSend() async {
+    if (!_startApply()) return const _ApplyResult();
+    if (_resumeChosen.isNotEmpty) {
+      try {
+        await saveQuickResume(_resumeChosen);
+      } catch (_) {} // 저장 실패가 지원을 막지 않는다
+    }
+    return _sendApply(chosen: _resumeChosen.length);
   }
 
   /// 지원 후 내 프로필 완성도 — 사장님이 보는 항목이라 지금 채울 이유가 가장 크다. 늦으면 건너뛴다
@@ -1042,13 +1146,29 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
 
   Future<void> _applyToJob() => _busy(_applyToJobRun);
 
+  /// 상세를 읽고 누른 지원 — 확인 창을 더하지 않는다. 이력서에 빈칸이 있을 때만 한 번 묻는다
   Future<void> _applyToJobRun() async {
-    // 퍼널: 지원 의도 → 성공/실패. 셋을 다 찍어야 어디서 깨지는지 보인다.
-    ScreenAnalyticsService.instance.logEvent(
-      'worker_apply_tap',
-      params: {'job_id': widget.job.id, 'category': widget.job.category},
+    _applyAttempt = const Uuid().v4();
+    if (!_startApply()) return;
+
+    // 0-1) 사장님이 먼저 보는 4가지 — 비어 있으면 한 번 묻는다. 시트를 닫으면 지원 취소
+    final go = await ensureQuickResume(
+      context,
+      onShown: () => _logApply('worker_apply_sheet_open', {'sheet': 'resume'}),
     );
-    // 0) 정지(차단) 가드: _suspension이 없다면 기본값(정상)으로 판단
+    if (!go) {
+      _logApply('worker_apply_sheet_close', {'sheet': 'resume', 'stage': 'before_send'});
+      return;
+    }
+    if (!mounted) return;
+    await _finishApply(await _sendApply());
+  }
+
+  /// 지원 의도를 남기고 정지 계정을 막는다. 보내도 되면 true
+  bool _startApply() {
+    // 퍼널: 지원 의도 → 성공/실패. 셋을 다 찍어야 어디서 깨지는지 보인다.
+    _logApply('worker_apply_tap');
+    // 정지(차단) 가드: _suspension이 없다면 기본값(정상)으로 판단
     final s =
         _suspension ??
         const SuspensionState(
@@ -1056,148 +1176,178 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
           suspendedUntil: null,
           suspendedReason: null,
         );
-    if (!guardSuspended(context, s)) {
-      ScreenAnalyticsService.instance.logEvent(
-        'worker_apply_fail',
-        params: {'reason': 'suspended'},
-      );
-      return; // 정지면 토스트 띄우고 중단
-    }
+    if (guardSuspended(context, s)) return true;
+    _logApply('worker_apply_fail', {'reason': 'suspended'});
+    return false; // 정지면 토스트 띄우고 중단
+  }
 
-    // 0-1) 사장님이 먼저 보는 4가지 — 비어 있으면 한 번 묻는다. 시트를 닫으면 지원 취소
-    if (!await ensureQuickResume(context) || !mounted) return;
+  /// 지원 요청 한 번. 화면은 바꾸지 않고 결과만 준다
+  Future<_ApplyResult> _sendApply({int chosen = 0}) async {
+    _ApplyResult fail(String reason, String message, {int? status, bool retry = false}) {
+      _logApply('worker_apply_fail', {'reason': reason, if (status != null) 'status': status});
+      return _ApplyResult(status: status, message: message, retry: retry);
+    }
 
     // 1) 기본 검증
     final prefs = await SharedPreferences.getInstance();
     final workerId = prefs.getInt('userId');
-    final clientId = widget.job.clientId;
-    final String jobId = widget.job.id.toString();
-
-    if (workerId == null || clientId == null || jobId.isEmpty) {
-      _showSnack(Msg.loginRequired);
-      return;
+    if (workerId == null || widget.job.clientId == null || widget.job.id.toString().isEmpty) {
+      return fail('login', Msg.loginRequired);
     }
 
     // 2) 요청
-    final applyUrl = Uri.parse('$baseUrl/api/job/apply');
-
+    _logApply('worker_apply_send', {'chosen': chosen});
+    final http.Response response;
     try {
-      final response = await AuthenticatedHttpClient.postJson(
-        applyUrl,
+      response = await AuthenticatedHttpClient.postJson(
+        Uri.parse('$baseUrl/api/job/apply'),
         body: {
           'workerId': workerId,
           'jobId': widget.job.id, // int로 직접 전달
           if (JobDetailScreen.linkSrc[widget.job.id] case final src?)
             'channel': src,
         },
-      );
+      ).timeout(const Duration(seconds: 20));
+    } on AuthSessionExpiredException {
+      return fail('login', Msg.loginRequired);
+    } catch (e) {
+      debugPrint('❌ 지원 중 예외: $e');
+      _unsureSent = true;
+      // 답만 못 받았을 수 있다 — 접수됐는지 먼저 본다. 다시 보내도 서버가 사람·공고당 한 건만 받는다
+      return switch (await _wasApplied(workerId)) {
+        // 끝난 근무도 '지원돼 있음'이라, 전에 없던 것을 확인한 경우만 새 접수로 센다
+        true => _notAppliedBefore ? _applied(recovered: true) : fail('duplicate', Msg.applyDuplicate, status: 409),
+        false => fail('network', '아직 보내지 못했어요. 연결을 확인하고 다시 보내 주세요.', retry: true),
+        null => fail('unknown', '접수됐는지 확인하지 못했어요. 다시 보내도 지원은 한 번만 접수돼요.', retry: true),
+      };
+    }
 
-      // 2-1) 서버가 정지 계정으로 막을 경우(권장: 423 Locked 또는 403)
-      if (response.statusCode == 423 || response.statusCode == 403) {
-        var msg = '정지 상태에서는 지원할 수 없습니다.';
-        try {
-          final data = jsonDecode(response.body);
-          if (data is Map &&
-              (data['code'] == 'SUSPENDED' || data['message'] != null)) {
-            msg = data['message']?.toString() ?? msg;
-          }
-        } catch (_) {}
-        ScreenAnalyticsService.instance.logEvent(
-          'worker_apply_fail',
-          params: {'reason': 'blocked', 'status': response.statusCode},
-        );
-        _showSnack(msg);
-        return;
+    final status = response.statusCode;
+    if (status == 200) return _applied();
+    String? why;
+    try {
+      why = (jsonDecode(response.body) as Map)['message']?.toString();
+    } catch (_) {}
+    if (why != null && why.isEmpty) why = null;
+    if (status == 409) {
+      // 서버는 새 접수 뒤 재시도·예전 지원·이미 끝난 근무에 모두 409를 준다. 취소했던 끝난 근무는 조회에 안 잡힌다
+      if (_unsureSent && _notAppliedBefore && await _wasApplied(workerId) == true) {
+        return _applied(recovered: true);
       }
+      final done = why?.contains('완료') ?? false;
+      return fail(done ? 'completed_before' : 'duplicate', done ? '이미 완료한 알바예요.' : Msg.applyDuplicate, status: status);
+    }
+    // 서버가 정지 계정으로 막을 경우(423 Locked 또는 403)
+    if (status == 423 || status == 403) {
+      return fail('blocked', why ?? '정지 상태에서는 지원할 수 없습니다.', status: status);
+    }
+    debugPrint('지원 실패: ${response.body}');
+    if (status == 410) {
+      return fail(
+        'closed',
+        _notOpenYet ? '아직 공개 전이라 지원할 수 없어요.' : '마감된 공고예요. 다른 공고를 찾아봐 주세요.',
+        status: status,
+      );
+    }
+    // 취소 한도 등은 서버가 이유를 준다 — '잠시 후 다시'로 덮었다(12-07 퍼널)
+    if (status >= 400 && status < 500) {
+      return fail('rejected', why ?? Msg.applyFailed, status: status);
+    }
+    return fail('server', Msg.applyFailed, status: status, retry: true);
+  }
 
-      // 2-2) 정상 처리
-      if (response.statusCode == 200) {
-        ScreenAnalyticsService.instance.logEvent(
-          'worker_apply_complete',
-          params: {'job_id': widget.job.id, 'category': widget.job.category},
-        );
-        // ✅ apply 로그 추가
-        final jobIdInt = int.tryParse(widget.job.id.toString());
-        if (jobIdInt != null) {
-          LogService.instance.logEvent(
-            eventType: LogService.apply, // ← apply 로 수정
-            jobId: jobIdInt,
-          );
+  _ApplyResult _applied({bool recovered = false}) {
+    _logApply('worker_apply_complete', {if (recovered) 'recovered': 1});
+    // ✅ apply 로그 추가
+    final jobIdInt = int.tryParse(widget.job.id.toString());
+    if (jobIdInt != null) {
+      LogService.instance.logEvent(
+        eventType: LogService.apply, // ← apply 로 수정
+        jobId: jobIdInt,
+      );
+    }
+    return const _ApplyResult(status: 200);
+  }
+
+  /// 이 공고에 지원돼 있나. 모르면 null
+  Future<bool?> _wasApplied(int workerId) async {
+    try {
+      final res = await AuthenticatedHttpClient.postJson(
+        Uri.parse('$baseUrl/api/job/check-applied'),
+        body: {'workerId': workerId, 'jobId': int.tryParse(widget.job.id.toString())},
+      ).timeout(const Duration(seconds: 5));
+      return res.statusCode == 200 ? (jsonDecode(res.body) as Map)['applied'] == true : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 결과를 상세에 알린다. 접수됐으면 채팅방·전화 면접·완료 안내까지
+  Future<void> _finishApply(_ApplyResult result) async {
+    if (!mounted) return;
+    if (result.status != 200) {
+      if (result.status == 409) setState(() => hasApplied = true);
+      if (result.status == 410) setState(() => _gone = true);
+      if (result.message case final message?) _showSnack(message);
+      return;
+    }
+    final prefs = await SharedPreferences.getInstance();
+    final workerId = prefs.getInt('userId')!;
+    final clientId = widget.job.clientId!;
+    final String jobId = widget.job.id.toString();
+    try {
+      final profileRequest = _myProfileCompleteness();
+      await _fetchApplicantCount();
+      if (!mounted) return;
+      setState(() => hasApplied = true);
+      _loadSimilarJobs();
+
+      final phoneConsent = _phoneInterviewEnabled; // 12-16 대표: 체크칸 없이 안내 → 지원하면 대상, 동의는 통화 첫마디·[채팅으로]로 끈다
+      final roomId = await startChatRoom(
+        workerId,
+        jobId,
+        clientId,
+        phoneInterviewConsent: phoneConsent,
+      );
+      if (roomId != null) {
+        if (phoneConsent) await _showPhoneInterviewWhen();
+        if (mounted) {
+          try {
+            await maybeShowFirstApplyPushPrimer(context);
+          } catch (_) {
+            // 권한 API 오류가 이미 성공한 지원을 실패로 보이게 하지 않는다.
+          }
         }
-
-        final profileRequest = _myProfileCompleteness();
-        await _fetchApplicantCount();
+        final profile = await profileRequest;
         if (!mounted) return;
-        setState(() => hasApplied = true);
-        _loadSimilarJobs();
-
-        final phoneConsent = _phoneInterviewEnabled; // 12-16 대표: 체크칸 없이 안내 → 지원하면 대상, 동의는 통화 첫마디·[채팅으로]로 끈다
-        final roomId = await startChatRoom(
-          workerId,
-          jobId,
-          clientId,
-          phoneInterviewConsent: phoneConsent,
-        );
-        if (roomId != null) {
-          if (phoneConsent) await _showPhoneInterviewWhen();
-          if (mounted) {
-            try {
-              await maybeShowFirstApplyPushPrimer(context);
-            } catch (_) {
-              // 권한 API 오류가 이미 성공한 지원을 실패로 보이게 하지 않는다.
-            }
-          }
-          final profile = await profileRequest;
-          if (!mounted) return;
-          // 사진 없는 지원자 — 지원 직후 사진 한 장 권하기(12-21 대표: 모든 공고). 활동 알바생 3%만 사진이 있다
-          final noPhoto = profile != null && !profile.hasPhoto;
-          if (noPhoto) {
-            ScreenAnalyticsService.instance.logEvent('worker_apply_photo_nudge', params: {'job_id': widget.job.id});
-          }
-          final choice = await showJobApplyDone(
-            context,
-            incomplete: profile?.next != null,
-            noPhoto: noPhoto,
-            replyText: _replyText,
-          );
-          if (!mounted || choice == null) return;
-          if (choice == 'secondary') {
-            if (noPhoto) {
-              ScreenAnalyticsService.instance.logEvent('worker_apply_photo_nudge_tap', params: {'job_id': widget.job.id});
-            }
-            Navigator.pushNamed(context, '/edit_profile_worker');
-            return;
-          }
-          _openChat(roomId, workerId, clientId);
-        } else {
-          // 지원은 됐다 — 안내 시트가 없으니 지원 사실을 같이 알린다
-          _showSnack('${Msg.applyDone} ${Msg.chatCreateFailed}');
+        // 사진 없는 지원자 — 지원 직후 사진 한 장 권하기(12-21 대표: 모든 공고). 활동 알바생 3%만 사진이 있다
+        final noPhoto = profile != null && !profile.hasPhoto;
+        if (noPhoto) {
+          ScreenAnalyticsService.instance.logEvent('worker_apply_photo_nudge', params: {'job_id': widget.job.id});
         }
-      } else if (response.statusCode == 409) {
-        _showSnack(Msg.applyDuplicate);
-        setState(() => hasApplied = true);
-      } else {
-        debugPrint('지원 실패: ${response.body}');
-        if (response.statusCode == 410 && mounted) setState(() => _gone = true);
-        // 마감·숨김 공고(410)·정지·취소 한도는 서버가 이유를 준다 — '잠시 후 다시'로 덮었다(12-07 퍼널)
-        String? why;
-        try {
-          why = (jsonDecode(response.body) as Map)['message']?.toString();
-        } catch (_) {}
-        _showSnack(
-          response.statusCode == 410
-              ? (_notOpenYet ? '아직 공개 전이라 지원할 수 없어요.' : '마감된 공고예요. 다른 공고를 찾아봐 주세요.')
-              : response.statusCode >= 400 &&
-                  response.statusCode < 500 &&
-                  why != null &&
-                  why.isNotEmpty
-              ? why
-              : Msg.applyFailed,
+        final choice = await showJobApplyDone(
+          context,
+          incomplete: profile?.next != null,
+          noPhoto: noPhoto,
+          replyText: _replyText,
         );
+        if (!mounted || choice == null) return;
+        if (choice == 'secondary') {
+          if (noPhoto) {
+            ScreenAnalyticsService.instance.logEvent('worker_apply_photo_nudge_tap', params: {'job_id': widget.job.id});
+          }
+          Navigator.pushNamed(context, '/edit_profile_worker');
+          return;
+        }
+        _openChat(roomId, workerId, clientId);
+      } else {
+        // 지원은 됐다 — 안내 시트가 없으니 지원 사실을 같이 알린다
+        _showSnack('${Msg.applyDone} ${Msg.chatCreateFailed}');
       }
     } catch (e) {
-      print('❌ 지원 중 예외: $e');
-      _showSnack(Msg.network);
+      // 지원은 이미 접수됐다 — 실패로 보이게 하지 않는다
+      debugPrint('❌ 지원 뒤 처리 중 예외: $e');
+      _showSnack('${Msg.applyDone} ${Msg.chatCreateFailed}');
     }
   }
 
@@ -1325,6 +1475,10 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
       );
       _showSnack(data['message']?.toString() ?? Msg.applyFailed);
     } catch (_) {
+      ScreenAnalyticsService.instance.logEvent(
+        'worker_apply_fail',
+        params: {...params, 'reason': 'network'},
+      );
       _showSnack(Msg.network);
     }
   }
@@ -1609,7 +1763,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
               if (_phoneInterviewEnabled &&
                   !isButtonDisabled &&
                   !hasExternalApply)
-                _phoneNotice,
+                phoneInterviewNotice,
               Row(
                 children: [
                   if (showPhoneApply)
@@ -1664,6 +1818,8 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                               ? null
                               : hasExternalApply
                               ? _openExternalApplyPage
+                              : widget.autoApply
+                              ? _openApplySheet
                               : _applyToJob,
                       label:
                           (hasApplied && !hasExternalApply
@@ -1924,7 +2080,13 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                       final top = _imageUrlsFull.where((u) => !_isPoster(u)).toList();
                       return top.isEmpty
                           ? const SizedBox(width: double.infinity)
-                          : _ImagesCarousel(urls: top, galleryUrls: _imageUrlsFull);
+                          : _ImagesCarousel(
+                            urls: top,
+                            aspects: _imageAspect,
+                            failed: _imageFailed,
+                            onOpen: _openImage,
+                            onRetry: _retryImage,
+                          );
                     }),
                   ),
                   if (userType == 'worker') _buildPhoneInterviewAnswers(),
@@ -2071,7 +2233,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
           const SizedBox(height: 18),
           // 핵심 네 줄 — 작업 지시서처럼 라벨·값 장부. 2×2 회색 칸은 값이 '송도…'로 잘렸다(S22 실측 11-15)
           const Divider(height: 1, thickness: 1, color: AppColors.border),
-          _factCell('근무일', _getWorkingPeriodText(job)),
+          _factCell('근무일', keepDates(_getWorkingPeriodText(job))),
           _factCell('시간', hours ?? '협의'),
           _factCell('위치', _distanceOrLocationText()),
           _factCell(
@@ -2127,6 +2289,14 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                   ),
                 ],
               ),
+            ),
+          ],
+          // 전단에만 적힌 조건이 많다 — 사진·설명 아래까지 내려가지 않고 바로 읽게
+          if (_imageUrlsFull.where(_isPoster).firstOrNull case final poster?) ...[
+            const SizedBox(height: 4),
+            Transform.translate(
+              offset: const Offset(-8, 0), // AppTextLink 안쪽 여백만큼 — 글줄을 맞춘다
+              child: AppTextLink('모집 안내문 보기', icon: Icons.description_outlined, onPressed: () => _openImage(poster)),
             ),
           ],
           // 지원 조건(이수증·검진 등)은 긴 설명 속에 묻혀 지원 뒤에야 알게 됐다 — 지원 버튼 전에 보이게
@@ -2268,33 +2438,35 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
 
   /// 전단·공고문 그림 — 자르지 않고 화면 폭 그대로, 누르면 크게(알바몬 상세요강처럼)
   List<Widget> _buildPosters() {
-    final all = _imageUrlsFull;
-    final posters = all.where(_isPoster).toList();
+    final posters = _imageUrlsFull.where(_isPoster).toList();
     if (posters.isEmpty) return const [];
     return [
-      for (final url in posters) ...[
-        const SizedBox(height: 14),
+      const SizedBox(height: 14),
+      const Divider(height: 1, thickness: 1, color: AppColors.borderSub),
+      const SizedBox(height: 6),
+      Row(
+        children: [
+          const Expanded(child: Text('모집 안내문', style: AppTextStyles.h3)),
+          AppTextLink('크게 보기', icon: Icons.fullscreen_rounded, onPressed: () => _openImage(posters.first)),
+        ],
+      ),
+      for (final (i, url) in posters.indexed) ...[
+        SizedBox(height: i == 0 ? 6 : 14),
         Semantics(
           button: true,
-          label: '공고 그림 크게 보기',
+          label: '모집 안내문 크게 보기',
           child: GestureDetector(
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => FullImageGalleryScreen(urls: all, initialIndex: all.indexOf(url)),
-              ),
-            ),
+            onTap: () => _openImage(url),
             child: Container(
               clipBehavior: Clip.antiAlias,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(AppRadius.md),
                 border: Border.all(color: AppColors.border),
               ),
-              child: Image.network(
-                url,
+              child: Image(
+                image: _jobImage(url),
                 width: double.infinity,
                 fit: BoxFit.fitWidth,
-                cacheWidth: 1200,
                 frameBuilder: appImageFrame,
                 errorBuilder: (_, __, ___) => const SizedBox.shrink(),
               ),
@@ -2302,8 +2474,6 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
           ),
         ),
       ],
-      const SizedBox(height: 8),
-      Center(child: Text('그림을 누르면 크게 볼 수 있어요', style: AppTextStyles.caption)),
     ];
   }
 
@@ -2799,51 +2969,114 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
   }
 }
 
-class _ImagesCarousel extends StatelessWidget {
-  final List<String> urls; // 띠에 보일 사진(전단 제외)
-  final List<String> galleryUrls; // 크게 보기는 공고 사진 전부
+// 크기를 재는 쪽과 그리는 쪽이 같은 그림을 써 두 번 받지 않는다
+ImageProvider _jobImage(String url) => ResizeImage.resizeIfNeeded(1200, null, NetworkImage(url));
 
-  const _ImagesCarousel({required this.urls, required this.galleryUrls});
+class _ImagesCarousel extends StatefulWidget {
+  final List<String> urls; // 띠에 보일 사진(전단 제외)
+  final Map<String, double> aspects;
+  final Set<String> failed;
+  final void Function(String url) onOpen, onRetry;
+
+  const _ImagesCarousel({
+    required this.urls,
+    required this.aspects,
+    required this.failed,
+    required this.onOpen,
+    required this.onRetry,
+  });
+
+  @override
+  State<_ImagesCarousel> createState() => _ImagesCarouselState();
+}
+
+class _ImagesCarouselState extends State<_ImagesCarousel> {
+  int _page = 0;
 
   @override
   Widget build(BuildContext context) {
-    final normalizedUrls = urls;
-
-    return SizedBox(
-      height: 200,
-      child: PageView.builder(
-        itemCount: normalizedUrls.length,
-        itemBuilder: (context, index) {
-          final fullUrl = normalizedUrls[index];
-          return GestureDetector(
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder:
-                      (_) => FullImageGalleryScreen(
-                        urls: galleryUrls,
-                        initialIndex: galleryUrls.indexOf(fullUrl),
+    final urls = widget.urls;
+    return Container(
+      color: AppColors.bgCard,
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+      child: SizedBox(
+        height: 200,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          child: Stack(
+            children: [
+              PageView.builder(
+                itemCount: urls.length,
+                onPageChanged: (i) => setState(() => _page = i),
+                itemBuilder: (_, i) => _photo(urls[i]),
+              ),
+              if (urls.length > 1)
+                Positioned(
+                  left: 10,
+                  bottom: 10,
+                  child: IgnorePointer(
+                    child: _chip(
+                      Text(
+                        '${_page.clamp(0, urls.length - 1) + 1} / ${urls.length}',
+                        style: AppTextStyles.caption.copyWith(color: Colors.white),
                       ),
+                    ),
+                  ),
                 ),
-              );
-            },
-            // 받는 동안 빛줄기 → 부드럽게 나타난다 (예전엔 회색 칸에서 툭)
-            child: Image.network(
-              fullUrl,
-              width: double.infinity,
-              height: 200,
-              fit: BoxFit.cover,
-              cacheWidth: 1200,
-              frameBuilder: appImageFrame,
-              errorBuilder:
-                  (_, __, ___) => const ColoredBox(color: AppColors.bgMuted),
-            ),
-          );
-        },
+            ],
+          ),
+        ),
       ),
     );
   }
+
+  Widget _photo(String url) {
+    if (widget.failed.contains(url)) {
+      return ColoredBox(
+        color: AppColors.bgMuted,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Text('사진을 불러오지 못했어요', style: AppTextStyles.body2),
+            AppTextLink('다시 불러오기', onPressed: () => widget.onRetry(url)),
+          ],
+        ),
+      );
+    }
+    return Semantics(
+      button: true,
+      label: '사진 크게 보기',
+      child: GestureDetector(
+        onTap: () => widget.onOpen(url),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            ColoredBox(
+              color: AppColors.bgMuted,
+              child: Image(
+                image: _jobImage(url),
+                // 정사각에 가까운 그림은 글자가 든 안내문일 수 있다 — 위아래를 자르지 않는다
+                fit: (widget.aspects[url] ?? 0) >= 0.9 ? BoxFit.contain : BoxFit.cover,
+                frameBuilder: appImageFrame,
+                errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+              ),
+            ),
+            Positioned(
+              right: 10,
+              bottom: 10,
+              child: _chip(const Icon(Icons.fullscreen_rounded, size: 20, color: Colors.white)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  static Widget _chip(Widget child) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+    decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(AppRadius.sm)),
+    child: child,
+  );
 }
 
 class MapWithSafeMarker extends StatefulWidget {
@@ -2928,89 +3161,13 @@ class _MapWithSafeMarkerState extends State<MapWithSafeMarker> {
   }
 }
 
-Future<bool?> showJobApplyConfirm(
-  BuildContext context, {
-  required String pay,
-  required String when,
-  required String place,
-  bool phoneInterview = false,
-}) {
-  Widget row(
-    String label,
-    String value, {
-    bool last = false,
-    bool money = false,
-  }) => Container(
-    constraints: const BoxConstraints(minHeight: 46),
-    decoration: BoxDecoration(
-      border:
-          last
-              ? null
-              : const Border(bottom: BorderSide(color: AppColors.border)),
-    ),
-    child: Row(
-      children: [
-        SizedBox(width: 48, child: Text(label, style: AppTextStyles.body2)),
-        Expanded(
-          child: Text(
-            value,
-            textAlign: TextAlign.right,
-            // 급여 숫자가 가장 무겁다(DESIGN)
-            style:
-                money
-                    ? AppTextStyles.h3.copyWith(
-                      fontWeight: FontWeight.w800,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    )
-                    : AppTextStyles.body1.copyWith(fontWeight: FontWeight.w600),
-          ),
-        ),
-      ],
-    ),
-  );
-  return showAppSheet(
-    context,
-    title: '이 조건으로 지원할까요?',
-    confirmLabel: '지원 보내기',
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-          decoration: BoxDecoration(
-            color: AppColors.bgSoft,
-            borderRadius: BorderRadius.circular(AppRadius.md),
-          ),
-          child: Column(
-            children: [
-              row('일정', when),
-              row('급여', pay, money: true),
-              row('장소', place, last: true),
-            ],
-          ),
-        ),
-        if (phoneInterview) _phoneNotice,
-      ],
-    ),
-  );
+/// 지원 요청 한 번의 결과. [message]는 접수되지 않은 이유, [retry]는 그대로 다시 보내도 되는 실패
+class _ApplyResult {
+  final int? status;
+  final String? message;
+  final bool retry;
+  const _ApplyResult({this.status, this.message, this.retry = false});
 }
-
-const _phoneNotice = Padding(
-  padding: EdgeInsets.only(top: 12, bottom: 8),
-  child: Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Icon(Icons.phone_in_talk_rounded, size: 18, color: AppColors.primaryDark),
-      SizedBox(width: 8),
-      Expanded(
-        child: Text(
-          '지원하면 아리(AI)가 2분 전화로 날짜·경험을 먼저 여쭤봐요. 녹음 안 하고, 답은 이 공고 사장님께만 전해요. 전화가 싫으면 바로 뜨는 안내에서 [채팅으로]를 누르세요.',
-          style: AppTextStyles.body2,
-        ),
-      ),
-    ],
-  ),
-);
 
 Future<String?> showJobApplyDone(
   BuildContext context, {
@@ -3023,6 +3180,7 @@ Future<String?> showJobApplyDone(
   title: '사장님께 전했어요!',
   message: [
     replyText == null ? '답이 오면 바로 알려 드릴게요.' : '$replyText.\n답이 오면 바로 알려 드릴게요.',
+    '채용이 확정되면 내 근무에 표시돼요.', // 접수와 채용 확정은 다르다(#2369)
     if (noPhoto) '사진을 넣으면 사장님이 나를 알아보기 쉬워요.',
   ].join('\n'),
   mood: IljuiMood.wink,

@@ -84,29 +84,6 @@ void main() {
     expect(opened, isTrue);
   });
 
-  testWidgets('목록 지원은 세 조건을 확인하고 지원 보내기로 끝난다', (t) async {
-    late BuildContext context;
-    await t.pumpWidget(
-      MaterialApp(
-        home: Builder(
-          builder: (c) {
-            context = c;
-            return const Scaffold();
-          },
-        ),
-      ),
-    );
-    final result = showJobApplyConfirm(context, pay: '일급 9만원', when: '오늘 18시', place: '중앙동');
-    await t.pumpAndSettle();
-    for (final label in ['일급 9만원', '오늘 18시', '중앙동']) {
-      expect(find.text(label), findsOneWidget);
-    }
-    expect(find.textContaining('프로필'), findsNothing);
-    await t.tap(find.text('지원 보내기'));
-    await t.pumpAndSettle();
-    expect(await result, isTrue);
-  });
-
   testWidgets('지원 완료는 메시지로 연결하고 프로필이 비었을 때만 채우기를 보여준다', (t) async {
     late BuildContext context;
     await t.pumpWidget(

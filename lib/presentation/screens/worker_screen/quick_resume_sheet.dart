@@ -13,16 +13,28 @@ import '../../../widget/app_ui.dart';
 const resumePeriods = {'day': '하루만', 'week': '1주 이내', 'month': '1개월 이상'};
 const _days = ['월', '화', '수', '목', '금', '토', '일'];
 
-/// 사장님이 먼저 보는 4가지 중 하나라도 비었는가
-bool quickResumeMissing(Map<String, dynamic> p) {
-  final days = p['available_days'];
-  final noDays =
-      days == null || (days is List ? days.isEmpty : '$days'.trim().isEmpty);
-  return noDays ||
-      p['desired_period'] == null ||
-      p['has_experience'] == null ||
-      p['health_cert'] == null;
+typedef ResumeQuestion = ({String key, String label, bool multi, Map<Object, String> options});
+
+/// 사장님이 먼저 보는 4가지 — key는 프로필 저장 API의 칸 이름
+final List<ResumeQuestion> resumeQuestions = [
+  (key: 'available_days', label: '일할 수 있는 요일', multi: true, options: {for (final d in _days) d: d}),
+  (key: 'desired_period', label: '원하는 기간', multi: false, options: resumePeriods),
+  (key: 'has_experience', label: '비슷한 일 경험', multi: false, options: const {1: '해 봤어요', 0: '처음이에요'}),
+  (key: 'health_cert', label: '보건증', multi: false, options: const {1: '있어요', 0: '없어요'}),
+];
+
+bool resumeBlank(Map<String, dynamic> p, String key) {
+  final v = p[key];
+  if (key != 'available_days') return v == null;
+  return v == null || (v is List ? v.isEmpty : '$v'.trim().isEmpty);
 }
+
+/// 이력서를 사장님에게 공개했나. 값이 없으면 공개(서버 기본값과 같다)
+bool resumeShared(Map<String, dynamic> p) => _flag(p['resume_consent']) != 0;
+
+/// 사장님이 먼저 보는 4가지 중 하나라도 비었는가
+bool quickResumeMissing(Map<String, dynamic> p) =>
+    resumeQuestions.any((q) => resumeBlank(p, q.key));
 
 /// 지원 직전 한 번. 비어 있는 게 없거나 프로필을 못 읽으면 시트 없이 true.
 /// 시트를 그냥 닫으면 false(지원 취소). 저장이 실패해도 true — 지원은 막지 않는다.
@@ -31,11 +43,13 @@ Future<bool> ensureQuickResume(
   BuildContext context, {
   Future<Map<String, dynamic>?> Function()? load,
   Future<void> Function(Map<String, dynamic> chosen)? save,
+  VoidCallback? onShown,
 }) async {
-  final profile = await (load ?? _loadProfile)();
+  final profile = await (load ?? loadResumeProfile)();
   if (profile == null || !quickResumeMissing(profile) || !context.mounted) {
     return true;
   }
+  onShown?.call();
 
   final days = <String>{
     for (final d
@@ -134,7 +148,7 @@ Future<bool> ensureQuickResume(
   };
   if (chosen.isNotEmpty) {
     try {
-      await (save ?? _save)(chosen);
+      await (save ?? saveQuickResume)(chosen);
     } catch (_) {} // 저장 실패가 지원을 막지 않는다
   }
   return true;
@@ -142,7 +156,7 @@ Future<bool> ensureQuickResume(
 
 int? _flag(Object? v) => v == null ? null : ('$v' == '1' || v == true ? 1 : 0);
 
-Future<Map<String, dynamic>?> _loadProfile() async {
+Future<Map<String, dynamic>?> loadResumeProfile() async {
   try {
     final res = await AuthenticatedHttpClient.get(
       Uri.parse('$baseUrl/api/worker/profile'),
@@ -157,11 +171,11 @@ Future<Map<String, dynamic>?> _loadProfile() async {
   }
 }
 
-Future<void> _save(Map<String, dynamic> chosen) async {
+Future<void> saveQuickResume(Map<String, dynamic> chosen) async {
   final id = (await SharedPreferences.getInstance()).getInt('userId');
   if (id == null) return;
   await AuthenticatedHttpClient.postJson(
     Uri.parse('$baseUrl/api/worker/update-profile'),
     body: {'workerId': id, 'id': id, ...chosen},
-  );
+  ).timeout(const Duration(seconds: 5)); // 저장이 늦어도 지원은 나간다
 }
