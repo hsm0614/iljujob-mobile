@@ -215,6 +215,20 @@ class JobService {
     return jobs;
   }
 
+  /// 여러 날의 지원 조건은 기존 등록 API로 보내면 날짜 범위로 바뀐다.
+  /// 결제 전에 확인하고, 실제 저장도 별도 경로로 보내 구서버로의 유실을 막는다.
+  static Future<bool> supportsPostingDates() async {
+    try {
+      final response = await AuthenticatedHttpClient.get(
+        Uri.parse('$baseUrl/api/job/posting-dates'),
+      ).timeout(const Duration(seconds: 6));
+      return response.statusCode == 200 &&
+          jsonDecode(response.body)['postingDates'] == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   // ─── 2. 공고 등록 (이미지 + 요일 + 위치 위경도 포함) ──
   static Future<Map<String, dynamic>> postJobWithImages({
     required String title,
@@ -270,9 +284,20 @@ class JobService {
     String? locationDetail,
     int? headcount,
     int? headcountPerDay, // 단기 여러 날에서만, headcount와 같은 값
+    List<String>? postingDates,
+    String? attendanceRule,
     int? breakMinutes,
   }) async {
-    final uri = Uri.parse('$baseUrl/api/job/post_job');
+    final dated = postingDates != null || attendanceRule != null;
+    if (dated &&
+        (postingDates == null ||
+            postingDates.length < 2 ||
+            !const {'any', 'all'}.contains(attendanceRule))) {
+      throw const JobPostException('BAD_POSTING_DATES', '근무일과 지원 조건을 다시 확인해 주세요.');
+    }
+    final uri = Uri.parse(
+      '$baseUrl/api/job/${dated ? 'post_job/dated' : 'post_job'}',
+    );
 
     Future<http.MultipartRequest> buildRequest(String token) async {
       if (token.isEmpty) {
@@ -312,6 +337,8 @@ class JobService {
                 'location_detail': locationDetail.trim(),
               if (headcount != null) 'headcount': '$headcount',
               if (headcountPerDay != null) 'headcount_per_day': '$headcountPerDay',
+              if (postingDates != null) 'posting_dates': jsonEncode(postingDates),
+              if (attendanceRule != null) 'attendance_rule': attendanceRule,
               if (breakMinutes != null) 'break_minutes': '$breakMinutes',
               // 추가 근무지. 서버가 job_locations로 저장해 각 지역 목록에 노출한다.
               if (locations.isNotEmpty)

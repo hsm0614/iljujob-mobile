@@ -102,6 +102,34 @@ void main() {
       }, width: w, height: h, scale: scale, prefs: _worker);
     });
 
+    testWidgets('여러 날 필수 공고는 보내기 전에 날짜를 확인하고 닫아도 지원하지 않는다 $n', (t) async {
+      final job = Job.fromJson(_job(8, '행사 방문객 접수', to: 29, more: {
+        'posting_dates': [dayAfter(15), dayAfter(22), dayAfter(29)],
+        'attendance_rule': 'all',
+      }));
+      var sent = false;
+      await runScreen(t, () => JobDetailScreen(job: job), (r) {
+        if (r.url.path.endsWith('check-applied')) return {'applied': false};
+        if (r.method == 'POST' && r.url.path.contains('apply')) sent = true;
+        return null;
+      }, () async {
+        await settle(t);
+        await t.tap(find.text('지원하기'));
+        await settle(t);
+        expect(find.text('지원 전 확인'), findsOneWidget);
+        expect(find.descendant(
+          of: find.byType(AppSheetFrame),
+          matching: find.text(keepWords(job.postingDays!.fullLabel)),
+        ), findsOneWidget);
+        expect(find.text('지원 보내기').hitTestable(), findsOneWidget);
+        await shot(t, '지원-세날모두필수-$n');
+        await t.tap(find.byTooltip('보내지 않고 닫기'));
+        await settle(t);
+        expect(sent, isFalse);
+        expect(find.text('지원하기'), findsOneWidget);
+      }, width: w, height: h, scale: scale, prefs: _worker);
+    });
+
     testWidgets('상세: 지원 전엔 지원하기, 지원한 뒤엔 채팅 열기 $n', (t) async {
       for (final applied in [false, true]) {
         await runScreen(t, () => JobDetailScreen(key: ValueKey(applied), job: Job.fromJson(_job(1, '잠실 팝업 안내', to: 16))), (r) {

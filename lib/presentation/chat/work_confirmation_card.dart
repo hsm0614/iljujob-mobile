@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:iljujob/data/models/job.dart' show PostingDays;
 // lib/presentation/chat/work_confirmation_card.dart
 import 'package:iljujob/utils/work_days.dart' show shortDay;
 import 'package:flutter/material.dart';
@@ -909,6 +910,7 @@ class ProposeWorkConfirmationSheet extends StatefulWidget {
   final int? defaultWage; // 공고 급여 그대로 — 시급이 아니면 시트가 시급으로 바꾼다
   final String? payType; // 시급·일급·주급·월급
   final String? defaultDate; // 공고 start_date
+  final PostingDays? postingDays;
   final String? defaultEndDate; // 공고 end_date — 여러 날 공고면 날짜를 하나씩 고른다
   final String? workerName;
   /// 이미 보냈거나 확정된 날('yyyy-MM-dd' → '확정'·'답변 대기') — 다시 고를 수 없다
@@ -932,6 +934,7 @@ class ProposeWorkConfirmationSheet extends StatefulWidget {
     this.payType,
     this.defaultDate,
     this.defaultEndDate,
+    this.postingDays,
     this.workerName,
     this.takenDates = const {},
     this.defaultStartTime,
@@ -1035,7 +1038,13 @@ class _ProposeWorkConfirmationSheetState
       if (!day.isBefore(DateTime(now.year, now.month, now.day))) _date = day;
     }
     final end = DateTime.tryParse((widget.defaultEndDate ?? '').trim());
-    if (d != null && end != null && !_attach && !_isLong) {
+    final posted = widget.postingDays;
+    if (posted != null && !_attach) {
+      final now = DateTime.now().toUtc().add(const Duration(hours: 9));
+      final today = DateTime(now.year, now.month, now.day);
+      _postingDays = posted.days.where((day) => !day.isBefore(today)).toList();
+      if (d != end || !_postingDays.contains(_date)) _date = null;
+    } else if (d != null && end != null && !_attach && !_isLong) {
       final now = DateTime.now(), wd = widget.weekdays ?? '';
       final today = DateTime(now.year, now.month, now.day);
       var day = DateTime(d.year, d.month, d.day);
@@ -1393,8 +1402,8 @@ class _ProposeWorkConfirmationSheetState
       for (final d in {..._postingDays, ..._allDates}.toList()..sort())
         CheckboxListTile(
           value: _allDates.contains(d),
-          enabled: _taken(d) == null,
-          onChanged: _taken(d) != null
+          enabled: _taken(d) == null && (_allDates.contains(d) || _allDates.length < maxProposalDays),
+          onChanged: _taken(d) != null || (!_allDates.contains(d) && _allDates.length >= maxProposalDays)
               ? null
               : (on) => setState(() => _setDates(on == true ? [..._allDates, d] : _allDates.where((x) => x != d))),
           controlAffinity: ListTileControlAffinity.leading,
@@ -1407,7 +1416,12 @@ class _ProposeWorkConfirmationSheetState
           ),
           secondary: _taken(d) == null ? null : Text(_taken(d)!, style: AppTextStyles.body2),
         ),
-      Text(keepWords('공고에 올린 날짜예요. 지원자가 가능한 날인지 먼저 확인해 주세요.'), style: AppTextStyles.caption),
+      if (widget.postingDays case final days?)
+        Text(keepWords(_postingDays.isEmpty
+            ? '공고에 남은 근무일이 없어요.'
+            : '${days.ruleLabel} · 한 번에 최대 $maxProposalDays일까지 제안할 수 있어요.'), style: AppTextStyles.caption)
+      else
+        Text(keepWords('공고에 올린 날짜예요. 지원자가 가능한 날인지 먼저 확인해 주세요.'), style: AppTextStyles.caption),
     ],
   );
 
@@ -1470,7 +1484,7 @@ class _ProposeWorkConfirmationSheetState
             if (!_attach) ...[
             _FieldLabel('근무 날짜'),
             const SizedBox(height: 6),
-            if (_postingDays.isNotEmpty) _postingDayRows() else _Tile(
+            if (_postingDays.isNotEmpty || widget.postingDays != null) _postingDayRows() else _Tile(
               text: _date == null
                   ? '날짜를 선택하세요'
                   : DateFormat('M월 d일(E)', 'ko_KR').format(_date!),
@@ -1491,7 +1505,7 @@ class _ProposeWorkConfirmationSheetState
                   });
               },
             ),
-            if (!_isLong) _moreDatesRow(),
+            if (!_isLong && widget.postingDays == null) _moreDatesRow(),
             if (_isLong) ...[
               const SizedBox(height: 16),
               const _FieldLabel('일하는 요일'),

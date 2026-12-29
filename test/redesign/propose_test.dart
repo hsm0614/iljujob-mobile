@@ -1,5 +1,6 @@
 // 근무 제안(개편 3묶음): 날짜 하나씩 고르기 → 보낼 조건 확인 → 보내기
 import 'dart:convert';
+import 'package:iljujob/data/models/job.dart' show PostingDays;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,7 +17,7 @@ void main() {
   final d1 = dayAfter(22), d2 = dayAfter(23), d3 = dayAfter(24);
 
   Future<void> open(WidgetTester t, Future<void> Function() body, {
-    String? end, Map<String, String> taken = const {}, String pay = '시급', int wage = 14000,
+    String? end, PostingDays? posted, Map<String, String> taken = const {}, String pay = '시급', int wage = 14000,
     double w = 390, double h = 844, double scale = 1, Reply? reply, VoidCallback? done,
   }) => runScreen(t, () => Builder(builder: (c) => Scaffold(
     body: TextButton(
@@ -24,7 +25,7 @@ void main() {
         context: c, isScrollControlled: true, useSafeArea: true,
         builder: (_) => ProposeWorkConfirmationSheet(
           chatRoomId: 1, jobId: 7, workerId: 5, workerName: '윤하늘', jobLocation: '잠실역 2번 출구 앞 안내대',
-          defaultWage: wage, payType: pay, defaultDate: d1, defaultEndDate: end, takenDates: taken,
+          defaultWage: wage, payType: pay, defaultDate: d1, defaultEndDate: end, takenDates: taken, postingDays: posted,
           defaultStartTime: '18:40', defaultEndTime: '21:40', onPropose: (_) => done?.call(),
         ),
       ),
@@ -77,6 +78,34 @@ void main() {
       });
     });
   }
+
+  testWidgets('떨어진 날짜 공고는 두 날만 제안할 수 있고 처음엔 선택하지 않는다', (t) async {
+    final posted = PostingDays.fromJson({
+      'posting_dates': [d1, d3],
+      'attendance_rule': 'any',
+    });
+    Map<String, dynamic>? sent;
+    await open(t, () async {
+      expect(main_(t).onPressed, isNull);
+      expect(find.text(ko(d2)), findsNothing);
+      expect(find.text('공고에 없는 날 고르기'), findsNothing);
+      expect(find.textContaining(keepWords('하루만도 가능')), findsOneWidget);
+      await t.tap(find.text(ko(d1)));
+      await t.tap(find.text(ko(d3)));
+      await settle(t);
+      await shot(t, '제안-떨어진근무일');
+      await t.tap(find.text('보낼 조건 확인'));
+      await settle(t);
+      expect(sent, isNull);
+      await t.tap(find.text('2일 제안 보내기'));
+      await settle(t);
+      expect(sent!['workDates'], [d1, d3]);
+    }, end: d3, posted: posted, reply: (r) {
+      if (r.url.path != '/api/work-confirmation') return {};
+      sent = jsonDecode(r.body) as Map<String, dynamic>;
+      return jsonReply({'confirmId': 1}, 201);
+    });
+  });
 
   testWidgets('이틀 함께, 조건 수정하기로 돌아가도 고른 날이 남는다', (t) async {
     Map<String, dynamic>? sent;

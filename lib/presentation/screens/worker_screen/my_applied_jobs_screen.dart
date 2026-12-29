@@ -707,7 +707,7 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
     final d = hired ?? job.startDate?.toLocal();
     final manyDays = hired == null && d != null && job.endDate != null && !DateUtils.isSameDay(d, job.endDate!.toLocal());
     final day = manyDays
-        ? formatWorkDays(job.startDate, job.endDate, null)!
+        ? job.postingDays?.shortLabel ?? formatWorkDays(job.startDate, job.endDate, null)!
         : d == null
         ? (formatWeekdays(job.weekdays) ?? '일정은 채팅에서')
         : (dayWord(d, DateTime.now()) ??
@@ -862,7 +862,7 @@ class _MyAppliedJobsScreenState extends State<MyAppliedJobsScreen> {
     final reviewKey = '${job.clientId}-${job.title}';
     final reviewed = reviewStatusMap[reviewKey] == true;
     final isDeleted = job.status == 'deleted';
-    final period = formatWorkDays(job.startDate, job.endDate, job.weekdays) ?? '';
+    final period = job.postingDays?.shortLabel ?? formatWorkDays(job.startDate, job.endDate, job.weekdays) ?? '';
     final hours =
         job.workingHours.replaceAll('~', '').trim().isEmpty
             ? ''

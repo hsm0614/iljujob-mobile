@@ -1222,7 +1222,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     final time = formatTimeRange(j['start_time'], j['end_time']);
     final weekdays = '${j['weekdays'] ?? ''}'.trim();
     final longJob = j['job_type'] == 'long' || (weekdays.isNotEmpty && weekdays != 'null');
-    if (jobId == null || workerId == null || date == null || time.isEmpty || longJob ||
+    if (j['posting_dates'] != null || jobId == null || workerId == null || date == null || time.isEmpty || longJob ||
         DateUtils.dateOnly(date).isBefore(DateUtils.dateOnly(DateTime.now()))) {
       return _showProposeSheet(ctrl, via: 'sheet_fallback');
     }
@@ -1292,6 +1292,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
             payType: jobSource['pay_type']?.toString(),
             defaultDate: jobSource['start_date']?.toString(),
             defaultEndDate: jobSource['end_date']?.toString(),
+            postingDays: PostingDays.fromJson(jobSource),
             workerName: widget.jobInfo['user_name']?.toString(),
             takenDates: {
               for (final c in ctrl.workConfirmations)

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:iljujob/data/models/job.dart' show PostingDays;
 import 'package:iljujob/widget/app_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -115,7 +116,7 @@ class _SelectPreviousJobScreenState extends State<SelectPreviousJobScreen> {
     final where = [_s(job['location_city']).isNotEmpty ? _s(job['location_city']) : _s(job['location']), _s(job['category'])]
         .where((x) => x.isNotEmpty)
         .join(' · ');
-    final days = formatWorkDays(_date(job['start_date']), _date(job['end_date']), _s(job['weekdays']));
+    final days = PostingDays.fromJson(job)?.shortLabel ?? formatWorkDays(_date(job['start_date']), _date(job['end_date']), _s(job['weekdays']));
     final hours = [_hm(job['start_time']), _hm(job['end_time'])].where((x) => x.isNotEmpty).join(' ~ ');
     final when = [if (days != null) days, if (hours.isNotEmpty) hours].join(' · ');
     final pay = formatJobPay(_s(job['pay']), _s(job['pay_type']), includeType: true);

@@ -1,5 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:iljujob/data/models/job.dart' show PostingDays;
+import 'post_job_parts.dart' show busiestWeek;
 import 'package:iljujob/utils/condition_guard.dart' show minWageOn;
 import 'package:iljujob/widget/app_ui.dart';
 import 'package:iljujob/widget/post_check_sheet.dart';
@@ -70,7 +72,7 @@ class EditJobScreen extends StatefulWidget {
 
 class _EditJobScreenState extends State<EditJobScreen> {
   // ===== Brand =====
-  int get minWagePerHour => minWageOn(_Tx.toKst(startDateUtc)); // 근무일 기준(1월 근무면 2027 값)
+  int get minWagePerHour => minWageOn(_postingDays?.days.last ?? _Tx.toKst(startDateUtc)); // 근무일 기준(1월 근무면 2027 값)
 
   final _formKey = GlobalKey<FormState>();
   final _scroll = ScrollController();
@@ -105,6 +107,7 @@ class _EditJobScreenState extends State<EditJobScreen> {
   List<String> selectedWeekdays = [];
 
   // Date-only semantics (KST midnight stored in UTC)
+  PostingDays? _postingDays;
   DateTime? startDateUtc;
   DateTime? endDateUtc;
 
@@ -185,6 +188,7 @@ class _EditJobScreenState extends State<EditJobScreen> {
                 .toList();
 
         // Date-only (server sent UTC representing KST 00:00)
+        _postingDays = job.postingDays;
         startDateUtc = job.startDate;
         endDateUtc = job.endDate;
 
@@ -423,7 +427,10 @@ class _EditJobScreenState extends State<EditJobScreen> {
         divisorDays = selectedWeekdays.isEmpty ? 0 : selectedWeekdays.length;
       } else {
         if (startDateUtc != null && endDateUtc != null) {
-          divisorDays = _shortTermDayCountKst(startDateUtc!, endDateUtc!);
+          final posted = _postingDays;
+          divisorDays = posted == null
+              ? _shortTermDayCountKst(startDateUtc!, endDateUtc!)
+              : busiestWeek(posted.days);
         } else {
           divisorDays = 0;
         }
@@ -1107,25 +1114,31 @@ class _EditJobScreenState extends State<EditJobScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _pillToggle(
-                        left: '단기',
-                        right: '1개월 이상',
-                        value: isShortTerm,
-                        onChanged: (v) {
-                          setState(() {
-                            isShortTerm = v;
-                            if (isShortTerm) {
-                              selectedWeekdays.clear();
-                            } else {
-                              startDateUtc = null;
-                              endDateUtc = null;
-                            }
-                          });
-                          _validatePay();
-                        },
-                      ),
-                      const SizedBox(height: 12),
-                      if (isShortTerm) _dateRow() else _weekdayChips(),
+                      if (_postingDays case final days?) ...[
+                        Text(days.fullLabel, style: AppTextStyles.body1),
+                        const SizedBox(height: 8),
+                        Text('지원자가 본 날짜와 지원 조건은 유지돼요. 다른 날을 모집하려면 새 공고를 올려 주세요.', style: AppTextStyles.caption),
+                      ] else ...[
+                        _pillToggle(
+                          left: '단기',
+                          right: '1개월 이상',
+                          value: isShortTerm,
+                          onChanged: (v) {
+                            setState(() {
+                              isShortTerm = v;
+                              if (isShortTerm) {
+                                selectedWeekdays.clear();
+                              } else {
+                                startDateUtc = null;
+                                endDateUtc = null;
+                              }
+                            });
+                            _validatePay();
+                          },
+                        ),
+                        const SizedBox(height: 12),
+                        if (isShortTerm) _dateRow() else _weekdayChips(),
+                      ],
                     ],
                   ),
                 ),

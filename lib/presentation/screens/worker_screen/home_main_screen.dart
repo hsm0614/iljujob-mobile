@@ -3307,6 +3307,12 @@ bool isSoonJob(Job j, DateTime nowUtc) {
   // Job.startDate·endDate는 KST 자정을 UTC로 담는다
   final today = DateTime.utc(kst.year, kst.month, kst.day).subtract(const Duration(hours: 9));
   final weekLater = today.add(const Duration(days: 7));
+  if (j.postingDays case final schedule?) {
+    return schedule.days.any((day) {
+      final midnight = DateTime.utc(day.year, day.month, day.day).subtract(const Duration(hours: 9));
+      return !midnight.isBefore(today) && midnight.isBefore(weekLater);
+    });
+  }
   if (j.startDate != null && !j.startDate!.isBefore(weekLater)) return false;
   if (j.endDate != null && j.endDate!.isBefore(today)) return false;
   return true;

@@ -1472,7 +1472,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
   void _openPromotion() => openAds(Navigator.of(context));
 
   String _jobWhen(Job job) => [
-    if (formatWorkDays(job.startDate, job.endDate, job.weekdays) case final d?) d,
+    if (job.postingDays?.shortLabel ?? formatWorkDays(job.startDate, job.endDate, job.weekdays) case final d?) d,
     if (job.workingHours.replaceAll('~', '').trim().isNotEmpty) job.workingHours,
   ].join(' ');
 

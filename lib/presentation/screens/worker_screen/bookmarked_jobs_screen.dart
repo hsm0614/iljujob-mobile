@@ -229,7 +229,7 @@ class _BookmarkedJobsScreenState extends State<BookmarkedJobsScreen> {
                               title: job.title,
                               schedule:
                                   [
-                                    if (formatWeekdays(job.weekdays, short: true)
+                                    if (job.postingDays?.shortLabel ?? formatWeekdays(job.weekdays, short: true)
                                         case final w?)
                                       w,
                                     if (job.workingHours.trim().isNotEmpty)

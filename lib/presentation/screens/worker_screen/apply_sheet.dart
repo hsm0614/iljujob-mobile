@@ -38,10 +38,14 @@ Future<void> showApplySheet(
 );
 
 /// '12월 31일(목) ~ 1월 2일(토)'이 '1월 2일'과 '(토)'로 갈라지지 않게 날짜마다 한 덩이로 묶는다
-String keepDates(String s) => s
-    .split(' ~ ')
-    .map((d) => d.replaceAll(' ', '\u00A0').characters.join('\u2060'))
-    .join(' ~\u00A0');
+String keepDates(String s) {
+  // 떨어진 날짜는 쉼표 다음과 지원 조건 앞에서 줄바꿈을 허용한다.
+  if (s.contains(', ') || s.contains(' · ')) return keepWords(s);
+  return s
+      .split(' ~ ')
+      .map((d) => d.replaceAll(' ', '\u00A0').characters.join('\u2060'))
+      .join(' ~\u00A0');
+}
 
 class _ApplySheet extends StatefulWidget {
   final String title, pay, days, hours, place;

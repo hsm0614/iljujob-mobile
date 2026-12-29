@@ -149,7 +149,7 @@ class _Job {
       return p.length == 3 && !p.contains(null) ? DateTime(p[0]!, p[1]!, p[2]!) : null;
     }
     return [
-      if (formatWorkDays(d(startDate), d(endDate), weekdays) case final w?) w,
+      if (PostingDays.fromJson(raw)?.shortLabel ?? formatWorkDays(d(startDate), d(endDate), weekdays) case final w?) w,
       if (timeRange.isNotEmpty) timeRange,
     ].join(' ');
   }

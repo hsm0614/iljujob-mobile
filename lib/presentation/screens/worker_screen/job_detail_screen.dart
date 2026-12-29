@@ -149,6 +149,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
   }
 
   String _getWorkingPeriodText(Job job) {
+    if (job.postingDays case final schedule?) return schedule.fullLabel;
     // 단기는 날짜가 먼저 — 요일부터 보면 11/7~8 공고가 '주말'로만 보였다(내 공고 카드와 같은 표기)
     final text =
         job.jobType == 'long'
@@ -1612,6 +1613,9 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
     final prefs = await SharedPreferences.getInstance();
     final name = (prefs.getString('userName') ?? '').trim();
     final j = widget.job;
+    if (j.postingDays != null) {
+      return '안녕하세요, ${name.isEmpty ? '' : '$name입니다. '}알바일주에서 ‘${j.title}’ 공고 보고 연락드려요. 지금도 모집 중인 날짜가 있을까요?';
+    }
     final sd = j.startDate?.add(const Duration(hours: 9)); // KST 날짜
     final when = [
       if (sd != null) DateFormat('M월 d일').format(sd),
@@ -1818,7 +1822,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                               ? null
                               : hasExternalApply
                               ? _openExternalApplyPage
-                              : widget.autoApply
+                              : widget.autoApply || widget.job.postingDays != null
                               ? _openApplySheet
                               : _applyToJob,
                       label:

@@ -246,6 +246,7 @@ class ApplicantModel {
 }
 
 class JobApplicantGroup {
+  final PostingDays? postingDays;
   final int jobId;
   final String jobTitle;
   final String? locationCity;
@@ -266,6 +267,7 @@ class JobApplicantGroup {
   final bool phoneInterviewAvailable;
 
   JobApplicantGroup({
+    this.postingDays,
     required this.jobId,
     required this.jobTitle,
     this.locationCity,
@@ -295,6 +297,7 @@ class JobApplicantGroup {
       return b.appliedAt.compareTo(a.appliedAt);
     });
     return JobApplicantGroup(
+      postingDays: PostingDays.fromJson(j),
       jobId: j['job_id'] ?? 0,
       jobTitle: j['job_title'] ?? '공고 없음',
       locationCity: j['location_city'],
@@ -635,6 +638,7 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
                   payType: group.payType,
                   defaultDate: day ?? group.startDate,
                   defaultEndDate: day ?? group.endDate,
+                  postingDays: group.postingDays,
                   takenDates: {
                     for (final d in applicant.workDays ?? const <WorkDay>[])
                       if (d.status == 'proposed') d.date: '답변 대기' else if (hiredDayStatus.contains(d.status)) d.date: '확정',
@@ -1424,7 +1428,7 @@ class _ApplicantManagementScreenState extends State<ApplicantManagementScreen> {
         : null;
     final meta = [
       if (group.locationCity?.isNotEmpty ?? false) group.locationCity!,
-      if (formatWorkDays(start, null, null) case final d?) d,
+      if (group.postingDays?.shortLabel ?? formatWorkDays(start, null, null) case final d?) d,
       '${group.activeApplicants.length}명 지원',
     ].join(' · ');
 

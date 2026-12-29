@@ -21,7 +21,7 @@ String jobShareLink(Job job, String channel) =>
     'https://albailju.co.kr/jobs/${job.id}?src=owner_share_$channel';
 
 String _when(Job job) => [
-  if (formatWorkDays(job.startDate, job.endDate, job.weekdays) case final d?) d,
+  if (job.postingDays?.shortLabel ?? formatWorkDays(job.startDate, job.endDate, job.weekdays) case final d?) d,
   if (job.workingHours.replaceAll('~', '').trim().isNotEmpty) job.workingHours,
 ].join(' ');
 

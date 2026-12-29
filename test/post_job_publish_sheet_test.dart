@@ -99,7 +99,7 @@ void main() {
             for (var i = 0; i < 10; i++) {
               await t.pump(const Duration(milliseconds: 200));
             }
-            await t.tap(find.text('올리기 전 확인하기').last);
+            await t.tap(find.text('공개 방법 선택하기').last);
             await t.pump(); // 첫 프레임: 이용권 불러오는 중(회색 줄)
             expect(t.takeException(), isNull);
             for (var i = 0; i < 10; i++) {
@@ -108,7 +108,7 @@ void main() {
             expect(t.takeException(), isNull);
             if (exhausted) {
               expect(find.text('이번 달 무료 3건을 다 썼어요'), findsOneWidget);
-              expect(find.text('무료로 올리기'), findsNothing);
+              expect(find.text('무료 공개 예약하기'), findsNothing);
               final plans = find.text('구독 혜택 보기');
               await t.ensureVisible(plans);
               await t.pumpAndSettle();

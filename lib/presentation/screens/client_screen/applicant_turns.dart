@@ -195,7 +195,7 @@ class _ApplicationBoardState extends State<_ApplicationBoard> {
                 title: Text(g.jobTitle),
                 subtitle: Text([
                   if (g.locationCity?.isNotEmpty == true) g.locationCity!,
-                  if (g.startDate?.isNotEmpty == true) g.startDate!.split('T').first,
+                  if (_jobDays(g) case final days?) days,
                   '공고 ${g.jobId}',
                 ].join(' · ')),
                 trailing: g.jobId == current ? const Icon(Icons.check, color: AppColors.primary) : null,
@@ -555,7 +555,8 @@ String _ago(DateTime t) {
 DateTime? _ymd(String? v) => v == null || v.length < 10 ? null : DateTime.tryParse(v.substring(0, 10));
 
 /// 공고에 적힌 근무 날짜 — 지원자가 '할 수 있다'고 답한 날짜가 아니다
-String? _jobDays(JobApplicantGroup g) => formatWorkDays(_ymd(g.startDate), _ymd(g.endDate), g.weekdays);
+String? _jobDays(JobApplicantGroup g) =>
+    g.postingDays?.shortLabel ?? formatWorkDays(_ymd(g.startDate), _ymd(g.endDate), g.weekdays);
 
 class _PickButton extends StatelessWidget {
   final String label;

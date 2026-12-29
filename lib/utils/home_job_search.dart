@@ -45,6 +45,7 @@ String leafCategory(String c) => c.split('>').last.trim();
 
 /// [now]는 지금 시각. 카드의 '언제'. '오늘 하루' · '1월 2일(토) 하루' · '1월 2일(토) ~ 3일(일)' · '매주 토요일' · '날짜 협의'
 String jobScheduleText(Job j, DateTime now) {
+  if (j.postingDays case final schedule?) return schedule.shortLabel;
   final days = jobWeekdays(j);
   if (days.isNotEmpty) {
     if (days.length == 1) return '매주 ${_dows[days.first - 1]}요일';
@@ -79,10 +80,13 @@ class DayFilter {
   bool matches(Job j) {
     final days = jobWeekdays(j);
     bool onDate() =>
-        worksOn(_start(j), _end(j), date!) && (days.isEmpty || days.contains(date!.weekday));
+        j.postingDays?.contains(date!) ??
+        (worksOn(_start(j), _end(j), date!) && (days.isEmpty || days.contains(date!.weekday)));
     return switch (kind) {
       DayKind.any => true,
-      DayKind.oneDay => isOneDayJob(j) && (date == null || onDate()),
+      DayKind.oneDay =>
+        (isOneDayJob(j) || j.postingDays?.allRequired == false) &&
+            (date == null || onDate()),
       DayKind.date => onDate(),
       DayKind.weekly => weekday == null ? days.isNotEmpty : days.contains(weekday),
       DayKind.talk => isTalkJob(j),

@@ -8,6 +8,7 @@
 // ════════════════════════════════════════════════════════
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:iljujob/config/app_theme.dart';
 import 'package:iljujob/widget/app_ui.dart';
 import 'package:table_calendar/table_calendar.dart';
@@ -579,5 +580,294 @@ Future<DateTime?> pickYmdPadSheet(
             );
           },
         ),
+  );
+}
+
+/// 공고 작성 전용 근무 시간 시트(#2387) — 24시간제 숫자를 직접 적거나 자주 쓰는 시각을 누른다. 닫으면 null.
+/// 비어 있던 칸은 '선택'으로 두고 대신 정하지 않는다. 퇴근이 다음 날이면 한 번 확인해야 적용된다.
+Future<(TimeOfDay, TimeOfDay)?> pickPostTimeSheet(
+  BuildContext context, {
+  TimeOfDay? start,
+  TimeOfDay? end,
+  bool editEnd = false,
+}) => showModalBottomSheet<(TimeOfDay, TimeOfDay)>(
+  context: context,
+  isScrollControlled: true,
+  useSafeArea: true,
+  builder: (_) => _PostTimeSheet(start: start, end: end, editEnd: editEnd),
+);
+
+class _PostTimeSheet extends StatefulWidget {
+  final TimeOfDay? start, end;
+  final bool editEnd;
+  const _PostTimeSheet({this.start, this.end, required this.editEnd});
+  @override
+  State<_PostTimeSheet> createState() => _PostTimeSheetState();
+}
+
+class _PostTimeSheetState extends State<_PostTimeSheet> {
+  late TimeOfDay? _s = widget.start, _e = widget.end;
+  late bool _end = widget.editEnd;
+  // 이미 정해 둔 야간 근무를 다시 열면 확인한 것으로 본다. 시각을 바꾸면 다시 묻는다
+  late bool _nightOk = _s != null && _e != null;
+  final _ctrl = TextEditingController();
+
+  static int _min(TimeOfDay t) => t.hour * 60 + t.minute;
+  static TimeOfDay _at(int h) => TimeOfDay(hour: h, minute: 0);
+  bool get _same => _s != null && _s == _e;
+  bool get _night => _s != null && _e != null && _min(_e!) < _min(_s!);
+  bool get _bad => _ctrl.text.isNotEmpty && timeFromDigits(_ctrl.text) == null;
+  bool get _valid => !_bad && _s != null && _e != null && !_same && (!_night || _nightOk);
+
+  String get _total {
+    final d = (_min(_e!) - _min(_s!) + 1440) % 1440;
+    return [if (d >= 60) '${d ~/ 60}시간', if (d % 60 > 0) '${d % 60}분'].join(' ');
+  }
+
+  void _set(TimeOfDay? t) {
+    if (_end) {
+      _e = t;
+    } else {
+      _s = t;
+    }
+    _nightOk = false;
+  }
+
+  void _focus(bool end) => setState(() {
+    _end = end;
+    _ctrl.clear();
+  });
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final side = _end ? '퇴근' : '출근';
+    final quick = _end ? const [13, 17, 18, 19, 22, 6] : const [9, 10, 11, 13, 18, 22];
+    final cur = _end ? _e : _s;
+    final msg = _bad
+        ? '$side 시각을 확인해 주세요. 예) 9, 930, 1830'
+        : _s == null
+        ? '출근 시각을 골라 주세요.'
+        : _e == null
+        ? '퇴근 시각을 골라 주세요.'
+        : _same
+        ? '출근과 퇴근이 같아요. 시간을 확인해 주세요.'
+        : _night && !_nightOk
+        ? '다음 날 ${koTime(_e!)} 퇴근 · 총 $_total 근무가 맞는지 확인해 주세요.'
+        : '${koTime(_s!)} – ${_night ? '다음 날 ' : ''}${koTime(_e!)} · 총 $_total';
+    Widget box(bool end) {
+      final v = end ? _e : _s, on = end == _end;
+      return Expanded(
+        child: Semantics(
+          button: true,
+          selected: on,
+          child: GestureDetector(
+            onTap: () => _focus(end),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 64),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: on ? AppColors.primaryLight : AppColors.bgCard,
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                border: Border.all(color: on ? AppColors.primaryDark : AppColors.border, width: 1.5),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(end ? '퇴근' : '출근', style: AppTextStyles.body2),
+                  FittedBox(
+                    child: Text(
+                      v == null ? '선택' : koTime(v),
+                      style: AppTextStyles.h2.copyWith(color: v == null ? AppColors.textSecondary : _text),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return AppSheetFrame(
+      title: '근무 시간',
+      closeTooltip: '닫기',
+      onClose: () => Navigator.pop(context),
+      body: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(children: [box(false), const SizedBox(width: 8), box(true)]),
+          const SizedBox(height: 16),
+          Text('$side 시각 · 24시간제', style: AppTextStyles.body2.copyWith(color: _text, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 6),
+          TextField(
+            controller: _ctrl,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(4)],
+            style: AppTextStyles.h3,
+            decoration: InputDecoration(
+              hintText: '예) 9, 930, 1830',
+              filled: false,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+              border: _line(AppColors.border),
+              enabledBorder: _line(AppColors.border),
+              focusedBorder: _line(AppColors.primaryDark),
+            ),
+            onChanged: (v) => setState(() {
+              _set(timeFromDigits(v));
+              // 출근 네 자리를 다 적으면 비어 있는 퇴근으로 넘어간다
+              if (!_end && _e == null && v.length == 4 && _s != null) {
+                _end = true;
+                _ctrl.clear();
+              }
+            }),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final h in quick)
+                PostChip(
+                  label: koTime(_at(h)),
+                  selected: cur == _at(h),
+                  onTap: () => setState(() {
+                    _set(_at(h));
+                    _ctrl.clear();
+                    if (!_end && _e == null) _end = true;
+                  }),
+                ),
+            ],
+          ),
+        ],
+      ),
+      // 안내와 다음 날 확인은 늘 보이는 아래 칸에 — 작은 화면·키보드에서 가려지면 왜 안 눌리는지 모른다
+      bottom: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              keepWords(msg),
+              style: AppTextStyles.body1.copyWith(
+                fontWeight: FontWeight.w600,
+                color: _bad || _same ? AppColors.error : _text,
+              ),
+            ),
+          ),
+          if (_night && !_bad)
+            PostCheck(
+              label: '다음 날 ${koTime(_e!)} 퇴근 확인',
+              value: _nightOk,
+              onChanged: (v) => setState(() => _nightOk = v),
+            ),
+          const SizedBox(height: 10),
+          AppPrimaryButton(
+            label: '근무 시간 적용',
+            onPressed: _valid ? () => Navigator.pop(context, (_s!, _e!)) : null,
+          ),
+        ],
+      ),
+    );
+  }
+
+  static OutlineInputBorder _line(Color c) => OutlineInputBorder(
+    borderRadius: BorderRadius.circular(AppRadius.md),
+    borderSide: BorderSide(color: c, width: 1.5),
+  );
+}
+
+/// 고르는 칸 — 고르면 체크와 파란 테두리(색만으로 알리지 않는다). 공고 작성 화면과 시간 시트가 같이 쓴다.
+class PostChip extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final IconData? icon;
+  const PostChip({super.key, required this.label, required this.selected, required this.onTap, this.icon});
+
+  @override
+  Widget build(BuildContext context) {
+    final mark = selected ? Icons.check_rounded : icon;
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected ? AppColors.primaryLight : AppColors.bgCard,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          side: BorderSide(color: selected ? AppColors.primaryDark : AppColors.border, width: 1.5),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (mark != null) ...[
+                    Icon(mark, size: 18, color: selected ? AppColors.primaryDark : AppColors.textSecondary),
+                    const SizedBox(width: 6),
+                  ],
+                  Flexible(
+                    child: Text(
+                      label,
+                      style: AppTextStyles.body1.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: selected ? AppColors.primaryDark : AppColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 체크 한 줄(높이 48) — 시간 협의·일한 날에 지급·다음 날 퇴근 확인
+class PostCheck extends StatelessWidget {
+  final String label;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+  const PostCheck({super.key, required this.label, required this.value, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    checked: value,
+    child: InkWell(
+      borderRadius: BorderRadius.circular(AppRadius.sm),
+      onTap: () => onChanged(!value),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              value ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+              size: 22,
+              color: value ? AppColors.primaryDark : AppColors.textTertiary,
+            ),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(label, style: AppTextStyles.body1.copyWith(fontWeight: FontWeight.w600)),
+            ),
+          ],
+        ),
+      ),
+    ),
   );
 }

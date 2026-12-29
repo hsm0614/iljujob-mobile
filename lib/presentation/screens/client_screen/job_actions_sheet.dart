@@ -39,7 +39,7 @@ class JobActionsSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final isClosed = job.status == 'closed';
     final shownClosed = isClosed || !live;
-    final days = formatWorkDays(job.startDate, job.endDate, job.weekdays);
+    final days = job.postingDays?.shortLabel ?? formatWorkDays(job.startDate, job.endDate, job.weekdays);
     final hours = job.workingHours.replaceAll('~', '').trim().isNotEmpty ? job.workingHours : null;
     final timeText = reserved ? '$publishText 공개' : (days ?? '');
     final tail = [if (reserved && days != null) days, if (hours != null) hours].join(' ');

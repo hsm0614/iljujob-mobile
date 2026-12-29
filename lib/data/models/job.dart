@@ -2,7 +2,58 @@
 import 'dart:convert'; // jsonDecode용
 import 'dart:math' as math;
 
+import '../../utils/date_ymd.dart';
 import '../../utils/work_days.dart';
+
+/// 현장 달력의 연·월·일. 기간의 첫날과 끝날 사이에 빈 날짜가 있을 수 있다.
+class PostingDays {
+  final List<DateTime> days;
+  final bool allRequired;
+
+  PostingDays._(this.days, this.allRequired);
+
+  static PostingDays? fromJson(Map<String, dynamic> json) {
+    final rule = json['attendance_rule'];
+    if (rule != 'all' && rule != 'any') return null;
+    Object? raw = json['posting_dates'];
+    if (raw is String) {
+      try {
+        raw = jsonDecode(raw);
+      } on FormatException {
+        return null;
+      }
+    }
+    if (raw is! List || raw.length < 2 || raw.length > 366) return null;
+    final days = <DateTime>[];
+    for (final item in raw) {
+      if (item is! String || item.length != 10) return null;
+      final day = DateTime.tryParse(item);
+      if (day == null || toYmd(day) != item || (days.isNotEmpty && !day.isAfter(days.last))) {
+        return null;
+      }
+      days.add(day);
+    }
+    return PostingDays._(List.unmodifiable(days), rule == 'all');
+  }
+
+  static String _label(DateTime d) => '${d.month}/${d.day}(${'월화수목금토일'[d.weekday - 1]})';
+
+  bool contains(DateTime date) => days.contains(DateTime(date.year, date.month, date.day));
+  String get ruleLabel => allRequired ? '모든 날 필수' : '하루만도 가능';
+  String get shortLabel {
+    final dates = days.length > 3
+        ? '${_label(days.first)} 외 ${days.length - 1}일'
+        : days.map(_label).join(' · ');
+    return '$dates · $ruleLabel';
+  }
+
+  String get fullLabel => '${days.map(_label).join(', ')}\n$ruleLabel';
+
+  Map<String, dynamic> toJson() => {
+    'posting_dates': days.map(toYmd).toList(),
+    'attendance_rule': allRequired ? 'all' : 'any',
+  };
+}
 
 // ---------- 파서들: 모두 UTC 반환 ----------
 DateTime? _parseToUtcAssumingKST(dynamic v) {
@@ -237,6 +288,7 @@ class Job {
   // 선택 항목 (2026-11) — 옛 공고는 null
   final String? locationDetail; // 상세 주소
   final int? headcount; // 모집 인원
+  final PostingDays? postingDays;
   final int? headcountPerDay; // 단기 여러 날 — 날마다 같은 인원(12-25)
   final List<HiringDay>? hiringDays; // 내 공고만. null이면 서버가 날짜별 인원을 모른다
   final int? breakMinutes; // 휴게시간(분)
@@ -302,6 +354,7 @@ class Job {
     this.welfare,
     this.locationDetail,
     this.headcount,
+    this.postingDays,
     this.headcountPerDay,
     this.hiringDays,
     this.breakMinutes,
@@ -351,6 +404,13 @@ class Job {
         ? _parseServerDateTimeUtc(json['premium_until'] ?? json['premiumUntil'])
         : pinnedUntilUtc;
 
+    final postingDays = PostingDays.fromJson(json);
+    final notice = json['posting_notice'];
+    final description = json['description'] as String?;
+    // 이전 앱·웹에만 필요한 일정 안내는 새 앱의 근무일과 중복해서 보이지 않는다.
+    final showStructured = postingDays != null && notice is String &&
+        notice.isNotEmpty && (description?.startsWith(notice) ?? false);
+
     return Job(
       id: json['id']?.toString() ?? '',
       userNumber:
@@ -368,7 +428,7 @@ class Job {
           json['is_time_negotiable']?.toString() == '1' ||
           json['isTimeNegotiable'] == true,
       category: json['category'] ?? '기타',
-      description: json['description'],
+      description: showStructured ? description!.substring(notice.length).trimLeft() : description,
       company: json['company'],
       applicantCount: int.tryParse('${json['applicant_count'] ?? 0}') ?? 0,
       viewCount: int.tryParse('${json['view_count'] ?? 0}') ?? 0,
@@ -509,6 +569,7 @@ class Job {
               ? null
               : json['location_detail'].toString().trim(),
       headcount: int.tryParse('${json['headcount'] ?? ''}'),
+      postingDays: postingDays,
       headcountPerDay: int.tryParse('${json['headcount_per_day'] ?? ''}'),
       hiringDays: parseHiringDays(json['hiring_days']),
       breakMinutes: int.tryParse('${json['break_minutes'] ?? ''}'),
@@ -628,6 +689,7 @@ class Job {
       zeroApplicantRefunded: zeroApplicantRefunded,
       locationDetail: locationDetail,
       headcount: headcount,
+      postingDays: postingDays,
       headcountPerDay: headcountPerDay,
       hiringDays: hiringDays,
       breakMinutes: breakMinutes,
@@ -685,6 +747,7 @@ class Job {
       'zero_applicant_refunded': zeroApplicantRefunded ? 1 : 0,
       'location_detail': locationDetail,
       'headcount': headcount,
+      if (postingDays != null) ...postingDays!.toJson(),
       'headcount_per_day': headcountPerDay,
       'break_minutes': breakMinutes,
     };
