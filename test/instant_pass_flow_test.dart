@@ -15,6 +15,7 @@ Job _job({
   DateTime? expiresAt,
 }) => Job.fromJson({
   'id': 77,
+  'client_id': 8,
   'title': '시험 공고',
   'pay': '12000',
   'pay_type': '시급',
@@ -100,6 +101,7 @@ void main() {
     int? balance = 1,
     List<int?> ranks = const [5],
     bool unlimited = false,
+    int? expectedOwner,
   }) async {
     final calls = <String>[];
     var r = 0, c = 0, k = 0;
@@ -140,6 +142,7 @@ void main() {
       start,
       source: 'test',
       rank: 5,
+      expectedOwner: expectedOwner,
       deps: deps,
     ).then((v) => ok = v);
     await t.pumpAndSettle();
@@ -164,6 +167,12 @@ void main() {
     await f;
     return (ok: ok, calls: calls, leftoverSheet: sheet, noPassText: noPassText);
   }
+
+  testWidgets('아리 노출 확인은 다른 사장님의 공고에는 적용하지 않는다', (t) async {
+    final result = await run(t, start: liveJob(), reads: [liveJob()], codes: [200], expectedOwner: 9);
+    expect(result.ok, isFalse);
+    expect(result.calls, ['fetch:77']);
+  });
 
   testWidgets('402 → 구매 → 같은 공고 다시 읽기 → 적용 정확히 한 번(결제 중 공개돼 맨 위로)', (t) async {
     final res = await run(

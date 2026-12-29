@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:iljujob/config/app_theme.dart';
+import 'package:iljujob/presentation/phone_interview/phone_interview.dart';
 import 'package:iljujob/presentation/screens/client_screen/applicant_management_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:visibility_detector/visibility_detector.dart';
@@ -19,6 +20,24 @@ void main() {
       'accessToken': 'test',
     });
   });
+  testWidgets('동의 오류와 무응답은 지원자 거절로 표시하지 않는다', (t) async {
+    for (final pair in const [
+      ('consent_format', '통화 시간 차감 없음'),
+      ('consent_silent', '응답을 확인하지 못했어요'),
+      ('consent_end', '통화 종료'),
+    ]) {
+      await t.pumpWidget(MaterialApp(
+        home: Scaffold(body: PhoneInterviewLine({
+          'call_id': 1,
+          'call_status': 'failed',
+          'call_reason': pair.$1,
+        })),
+      ));
+      expect(find.textContaining(pair.$2), findsOneWidget);
+      expect(find.textContaining('거절'), findsNothing);
+    }
+  });
+
   const person = {
     'worker_id': 1,
     'application_id': 11,

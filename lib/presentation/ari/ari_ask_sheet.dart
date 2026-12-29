@@ -1,6 +1,10 @@
 import 'package:iljujob/data/services/screen_analytics_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../screens/client_screen/applicant_management_screen.dart' show openApplicantsForJob;
+import '../screens/client_screen/instant_pass_flow.dart';
 
 import '../../config/app_theme.dart';
 import '../../main.dart' show openChatRoomById;
@@ -127,6 +131,12 @@ void ariOpenRoute(BuildContext context, String route, Map<String, dynamic> args,
       }
       if (!nav.mounted) return;
       if (job != null) {
+        if (!worker && args['exposure'] == true) {
+          final owner = (await SharedPreferences.getInstance()).getInt('userId');
+          if (!context.mounted || owner == null || owner <= 0) return;
+          await runInstantPass(context, job, source: 'ari_job_help', expectedOwner: owner);
+          return;
+        }
         nav.push(MaterialPageRoute(builder: (_) => JobDetailScreen(job: job, source: 'ari')));
       } else {
         ScaffoldMessenger.maybeOf(nav.context)?.showSnackBar(
@@ -144,6 +154,8 @@ void ariOpenRoute(BuildContext context, String route, Map<String, dynamic> args,
       (_) => false,
     );
   } else if (route == 'applicants') {
+    final jobId = int.tryParse('${args['job_id']}');
+    if (jobId != null && jobId > 0) openApplicantsForJob.value = jobId;
     nav.pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const ClientMainScreen(initialTabIndex: 0)), (_) => false);
   } else if (route == 'job_post') {
     // 공고 올리기 화면을 채워서 연다(저장·게시는 사장님이 그 화면에서)

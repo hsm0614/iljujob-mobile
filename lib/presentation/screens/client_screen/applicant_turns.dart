@@ -179,6 +179,34 @@ class _ApplicationBoard extends StatefulWidget {
 
 class _ApplicationBoardState extends State<_ApplicationBoard> {
   bool showFolded = false;
+  int? _interviewJobId;
+
+  Future<void> _pickInterview(List<JobApplicantGroup> jobs, int current) async {
+    final picked = await showModalBottomSheet<int>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => AppSheetFrame(
+        title: '어느 공고의 전화 면접을 볼까요?',
+        bodyPadding: const EdgeInsets.fromLTRB(0, 0, 0, 24),
+        body: Column(
+          children: [
+            for (final g in jobs)
+              ListTile(
+                title: Text(g.jobTitle),
+                subtitle: Text([
+                  if (g.locationCity?.isNotEmpty == true) g.locationCity!,
+                  if (g.startDate?.isNotEmpty == true) g.startDate!.split('T').first,
+                  '공고 ${g.jobId}',
+                ].join(' · ')),
+                trailing: g.jobId == current ? const Icon(Icons.check, color: AppColors.primary) : null,
+                onTap: () => Navigator.pop(ctx, g.jobId),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (mounted && picked != null) setState(() => _interviewJobId = picked);
+  }
 
   Future<void> _pickFilter(ApplicantFilter now) async {
     final v = await showModalBottomSheet<ApplicantFilter>(
@@ -210,10 +238,11 @@ class _ApplicationBoardState extends State<_ApplicationBoard> {
     final rows = day == null ? data.of(filter) : data.of(ApplicantFilter.all).where((e) => e.$1.canOfferOn(day)).toList();
     final waiting = data.of(ApplicantFilter.reply).length;
     final folded = filter == ApplicantFilter.reply ? data.foldedReply : const <_Entry>[];
-    // 전체 보기에서는 첫 공고 한 곳만 조회한다. 다른 공고는 공고 필터로 접근한다.
-    final job = filter == ApplicantFilter.wait || filter == ApplicantFilter.confirmed
-        ? null
-        : rows.map((e) => e.$2).where(_showInterview).firstOrNull;
+    // 공고를 바꿔도 잔여량은 고른 한 곳만 조회한다. 선택 자체로는 전화하지 않는다.
+    final interviews = day != null || filter == ApplicantFilter.wait || filter == ApplicantFilter.confirmed
+        ? <JobApplicantGroup>[]
+        : rows.map((e) => e.$2).toSet().where(_showInterview).toList();
+    final job = interviews.where((g) => g.jobId == _interviewJobId).firstOrNull ?? interviews.firstOrNull;
     final tight = MediaQuery.sizeOf(context).width / MediaQuery.textScalerOf(context).scale(1) < 330;
     final jobPick = _PickButton(widget.jobLabel, onTap: widget.onPickJob);
     return Column(
@@ -268,7 +297,14 @@ class _ApplicationBoardState extends State<_ApplicationBoard> {
                       chevron: true,
                       onTap: () => widget.onPick(ApplicantFilter.reply),
                     ),
-                  if (day == null && job != null)
+                  if (job != null && interviews.length > 1)
+                    AppRow(
+                      leading: const Icon(Icons.phone_outlined, size: 20, color: AppColors.primary),
+                      title: '전화 면접 공고 선택 · ${interviews.length}건',
+                      chevron: true,
+                      onTap: () => _pickInterview(interviews, job.jobId),
+                    ),
+                  if (job != null)
                     ApplicantInterviewPanel(
                       key: ValueKey(job), group: job, onRefresh: widget.onRefresh,
                       onChat: (a) => widget.onChat((a, job)),

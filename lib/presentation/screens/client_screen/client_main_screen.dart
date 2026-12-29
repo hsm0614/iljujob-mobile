@@ -667,6 +667,8 @@ class _ClientMainScreenState extends State<ClientMainScreen>
       return true;
     }
     if (route == 'applicants') {
+      final jobId = int.tryParse('${args['job_id']}');
+      if (jobId != null && jobId > 0) openApplicantsForJob.value = jobId;
       setState(() => _selectedIndex = 0);
       return true;
     }

@@ -554,13 +554,19 @@ class PhoneInterviewLine extends StatelessWidget {
       'calling' || 'inbound' => '아리가 지금 통화 중이에요',
       'no_answer' || 'machine' => raw['call_chat_at'] != null ? '부재중 · 채팅으로 물어봤어요' : '부재중 · 통수 차감 없음',
       'refused' => '전화 대신 채팅으로',
+      'failed' => switch (raw['call_reason']) {
+        'consent_format' => '면접 오류 · 통화 시간 차감 없음',
+        'consent_silent' || 'consent_timeout' => '동의 응답을 확인하지 못했어요',
+        'consent_end' => '동의 확인 전 통화 종료',
+        _ => '전화 면접을 마치지 못했어요',
+      },
       'skipped' => '채팅으로 물어봄',
       _ => null,
     };
     if (head == null) return const SizedBox.shrink();
     final hasResult = summary.isNotEmpty && (status == 'done' || status == 'partial');
     // 시안(design/2026-12-16-ari-call-flow) 지원자 탭: 결과 한 줄 꼬리표 — 끝 초록·안 받음/끊김 주황·예정 회색(파랑은 누르는 것만)
-    final missed = const {'no_answer', 'machine', 'refused', 'partial'}.contains(status);
+    final missed = const {'no_answer', 'machine', 'refused', 'failed', 'partial'}.contains(status);
     final (Color bg, Color fg) = hasResult && status == 'done'
         ? (AppColors.success.withValues(alpha: 0.1), AppColors.success)
         : missed

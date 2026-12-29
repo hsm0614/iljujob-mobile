@@ -225,6 +225,7 @@ Future<bool> runInstantPass(
   Job job, {
   required String source,
   int? rank,
+  int? expectedOwner,
   InstantPassDeps deps = const InstantPassDeps(),
 }) async {
   final jobId = int.tryParse(job.id.toString());
@@ -248,6 +249,12 @@ Future<bool> runInstantPass(
     return false;
   }
   if (!context.mounted) return false;
+  if (expectedOwner != null &&
+      (fresh.clientId != expectedOwner || fresh.id.toString() != job.id.toString() ||
+          !const {'active', 'reserved'}.contains(fresh.status))) {
+    _toast(context, '현재 모집 중인 내 공고인지 확인해 주세요.');
+    return false;
+  }
   // 순위는 누른 순간 다시 읽는다(목록 값은 낡았을 수 있다). 읽지 못하면 옛 값을 쓰지 않고 맨 위로 올리지 않는다
   rank = await deps.fetchRank(jobId);
   if (!context.mounted) return false;
@@ -258,6 +265,17 @@ Future<bool> runInstantPass(
   }
   final unlimited = action == InstantAction.raise && await deps.isUnlimited();
   if (!context.mounted) return false;
+  // 다른 화면의 유료 예약은 즉시 공개된다. 아리의 ‘확인하기’는 무료여도 한 번 더 묻는다.
+  if (expectedOwner != null && action == InstantAction.publishNow && fresh.isPaid) {
+    final agreed = await showAppSheet(
+      context,
+      title: '지금 공개할까요?',
+      message: '「${fresh.title}」 공고를 추가 이용권 없이 지금 공개해요.',
+      cancelLabel: '취소',
+      confirmLabel: '지금 공개',
+    );
+    if (!agreed || !context.mounted) return false;
+  }
   final passType = await deps.confirm(context, action, fresh);
   if (passType == null || !context.mounted) return false;
 

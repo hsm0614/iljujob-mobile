@@ -115,6 +115,7 @@ void main() {
     )
     test, {
     bool fail = false,
+    bool interviews = false,
   }) async {
     SharedPreferences.setMockInitialValues({'userId': 8});
     t.view.devicePixelRatio = 1;
@@ -149,7 +150,28 @@ void main() {
       () => MockClient((r) async {
         Object result = {};
         if (r.url.path == '/api/applicants/by-client/8') {
-          result = {'jobs': jobs};
+          result = {
+            'jobs': interviews
+                ? [
+                    for (final job in jobs)
+                      {
+                        ...job,
+                        'phone_interview_available': true,
+                        'applicants': [
+                          for (final a in job['applicants'] as List)
+                            {...a as Map, 'chat_room_id': a['application_id']},
+                        ],
+                      },
+                  ]
+                : jobs,
+          };
+        } else if (r.url.path.contains('/job/') && interviews) {
+          result = {
+            'available': true,
+            'quota': {'kind': 'trial', 'left': 3, 'minutesLeft': 12},
+          };
+        } else if (interviews && r.method == 'POST' && r.url.path.contains('interview')) {
+          sends.add({'unexpected': r.url.path});
         }
         if (r.url.path == '/api/job/my-jobs') {
           result = {
@@ -171,6 +193,21 @@ void main() {
       }),
     );
   }
+
+  testWidgets('320pt·1.3배: 전화 면접 공고를 바꿔도 발신하지 않는다', (t) async {
+    await run(t, (sends, open, counts) async {
+      final selector = find.text('전화 면접 공고 선택 · 2건');
+      expect(selector, findsOneWidget);
+      final before = t.widget<ApplicantInterviewPanel>(find.byType(ApplicantInterviewPanel)).group.jobId;
+      await t.tap(selector);
+      await t.pumpAndSettle();
+      final other = jobs.firstWhere((g) => g['job_id'] != before)['job_id'];
+      await t.tap(find.textContaining('공고 $other').last);
+      await t.pumpAndSettle();
+      expect(t.widget<ApplicantInterviewPanel>(find.byType(ApplicantInterviewPanel)).group.jobId, other);
+      expect(sends, isEmpty);
+    }, interviews: true);
+  });
 
   // 12-25 시안: 한 줄 = 지원 한 건, 보기는 [공고]와 [상태] 두 버튼으로 고른다
   Finder row(int id) => find.byKey(ValueKey('application-$id'));
