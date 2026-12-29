@@ -539,15 +539,26 @@ void main() {
     });
 
     testWidgets('사진을 못 받으면 다시 불러오기를 준다 $n', (t) async {
+      const url = 'https://example.com/none.png';
       await open(t, _Server(), () async {
         await settle(t);
         expect(find.text('사진을 불러오지 못했어요'), findsOneWidget);
-        await shot(t, '사진-실패_$n');
-        await t.ensureVisible(find.text('다시 불러오기', findRichText: true));
-        await t.tap(find.text('다시 불러오기', findRichText: true));
+        final retry = find.text('다시 불러오기', findRichText: true);
+        await Scrollable.ensureVisible(t.element(retry), alignment: .5);
         await settle(t);
+        expect(retry.hitTestable(), findsOneWidget);
+        await shot(t, '사진-실패_$n');
+        // 누르기 전후 실패 문구가 같아도 이전 그림을 버리고 다시 요청했는지 확인한다.
+        final key = await ResizeImage.resizeIfNeeded(1200, null, const NetworkImage(url)).obtainKey(ImageConfiguration.empty);
+        await _fakeImage(t, url, 'retry-placeholder', 8, 8);
+        expect(imageCache.containsKey(key), isTrue);
+        await t.tap(retry.hitTestable());
+        await settle(t);
+        expect(imageCache.containsKey(key), isFalse);
         expect(find.text('사진을 불러오지 못했어요'), findsOneWidget); // 또 실패해도 다시 누를 수 있다
-      }, width: w, height: h, scale: scale, auto: false, job: {'image_urls': ['https://example.com/none.png']});
+        expect(retry.hitTestable(), findsOneWidget);
+        await const NetworkImage(url).evict();
+      }, width: w, height: h, scale: scale, auto: false, job: {'image_urls': [url]});
     });
   }
 }
