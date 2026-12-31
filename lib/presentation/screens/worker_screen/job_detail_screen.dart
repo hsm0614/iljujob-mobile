@@ -13,7 +13,7 @@ import 'package:http/http.dart' as http;
 import 'package:iljujob/data/services/chat_service.dart';
 import 'package:iljujob/data/services/client_tracking_service.dart';
 import 'package:iljujob/presentation/chat/chat_room_screen.dart';
-import '../../phone_interview/phone_interview.dart' show PhoneInterviewWhenSheet;
+import '../../phone_interview/phone_interview.dart' show PhoneInterviewWhenSheet, callTimeText;
 import 'package:iljujob/presentation/screens/client_screen/client_profile_screen.dart';
 import '../../../data/models/job.dart';
 import '../../../config/constants.dart';
@@ -84,9 +84,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
   bool hasApplied = false;
   bool _phoneInterviewEnabled = false;
   bool _chatOnly = false;
-  bool _sheetOfferedPhone = false;
   bool _phoneRequested = false;
-  bool get _offerPhone => _phoneInterviewEnabled && (!_sheetUp || _sheetOfferedPhone);
   Map<String, dynamic>? _phoneInterview;
 
   /// 지원 처리 중 — 버튼은 처리 중 모양, 두 번 눌러도 요청은 한 번 (12-14 움직임 규칙)
@@ -880,9 +878,6 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
       return;
     final id = interview['id'];
     final scheduledAt = DateTime.tryParse('${interview['scheduledAt'] ?? ''}');
-    final tomorrow =
-        scheduledAt != null &&
-        scheduledAt.difference(DateTime.now()) > const Duration(hours: 1);
     var sending = false;
     await showModalBottomSheet<void>(
       context: context,
@@ -911,6 +906,13 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                     'phone_interview_when',
                     properties: {'choice': choice},
                   );
+                  // 접수 완료 창이 예약 재조회보다 빨리 열려도 바꾼 방식으로 안내한다.
+                  if (choice == 'chat' && mounted) {
+                    setState(() {
+                      _chatOnly = true;
+                      _phoneInterview = null;
+                    });
+                  }
                   if (sheetContext.mounted) Navigator.pop(sheetContext);
                   _loadPhoneInterview();
                 } catch (_) {
@@ -921,7 +923,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
               }
 
               return PhoneInterviewWhenSheet(
-                tomorrow: tomorrow,
+                scheduledAt: scheduledAt,
                 sending: sending,
                 onChoose: choose,
               );
@@ -1066,7 +1068,8 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
     final company = (job.company ?? '').trim();
     Future<_ApplyResult>? request;
     _logApply('worker_apply_sheet_open', {'sheet': 'confirm'});
-    _sheetOfferedPhone = _phoneInterviewEnabled;
+    // 상세를 늦게 불러와도 창에 없던 전화 옵션으로 지원하지 않는다.
+    final offeredPhone = _phoneInterviewEnabled;
     await showApplySheet(
       context,
       title: company.isEmpty ? job.title : '$company · ${job.title}',
@@ -1077,7 +1080,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
               ? '시간 협의'
               : job.workingHours,
       place: _distanceOrLocationText(),
-      phoneInterview: _phoneInterviewEnabled,
+      phoneInterview: offeredPhone,
       schedule: job.postingDays,
       chatOnly: _chatOnly,
       onChatOnly: (value) {
@@ -1089,7 +1092,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
       onSend: () async {
         if (!mounted || _applying) return null;
         setState(() => _applying = true);
-        final sent = request = _saveAndSend();
+        final sent = request = _saveAndSend(requestPhone: offeredPhone && !_chatOnly);
         final result = await sent;
         if (!result.retry) return null;
         if (mounted) setState(() => _applying = false);
@@ -1117,14 +1120,14 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
     }
   }
 
-  Future<_ApplyResult> _saveAndSend() async {
+  Future<_ApplyResult> _saveAndSend({required bool requestPhone}) async {
     if (!_startApply()) return const _ApplyResult();
     if (_resumeChosen.isNotEmpty) {
       try {
         await saveQuickResume(_resumeChosen);
       } catch (_) {} // 저장 실패가 지원을 막지 않는다
     }
-    return _sendApply(chosen: _resumeChosen.length);
+    return _sendApply(chosen: _resumeChosen.length, requestPhone: requestPhone);
   }
 
   /// 지원 후 내 프로필 완성도 — 사장님이 보는 항목이라 지금 채울 이유가 가장 크다. 늦으면 건너뛴다
@@ -1194,7 +1197,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
   }
 
   /// 지원 요청 한 번. 화면은 바꾸지 않고 결과만 준다
-  Future<_ApplyResult> _sendApply({int chosen = 0}) async {
+  Future<_ApplyResult> _sendApply({int chosen = 0, bool requestPhone = false}) async {
     _ApplyResult fail(String reason, String message, {int? status, bool retry = false}) {
       _logApply('worker_apply_fail', {'reason': reason, if (status != null) 'status': status});
       return _ApplyResult(status: status, message: message, retry: retry);
@@ -1209,7 +1212,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
 
     // 2) 요청
     _logApply('worker_apply_send', {'chosen': chosen});
-    _phoneRequested = _offerPhone && !_chatOnly;
+    _phoneRequested = requestPhone && _phoneInterviewEnabled;
     final http.Response response;
     try {
       response = await AuthenticatedHttpClient.postJson(
@@ -1843,7 +1846,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                               ? null
                               : hasExternalApply
                               ? _openExternalApplyPage
-                              : widget.autoApply || widget.job.postingDays != null
+                              : _phoneInterviewEnabled || widget.autoApply || widget.job.postingDays != null
                               ? _openApplySheet
                               : _applyToJob,
                       label:
@@ -1906,7 +1909,8 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
       text = '공고 내용을 확인한 뒤 별도 신청 페이지에서 진행해요.';
       icon = Icons.open_in_new_rounded;
     } else if (hasApplied && _phoneInterview?['status'] == 'queued') {
-      text = '아리(AI)가 곧 전화해요. 070 번호로 오면 받아 주세요.';
+      final when = callTimeText(_phoneInterview?['scheduledAt']);
+      text = '아리(AI)가 $when 전화해요. 070 번호로 오면 받아 주세요.';
       icon = Icons.call_outlined;
     } else if (hasApplied) {
       text = '지원했어요. 사장님 답은 채팅으로 와요.';

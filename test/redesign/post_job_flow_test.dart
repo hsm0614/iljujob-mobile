@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:iljujob/data/models/job.dart';
+import 'package:iljujob/presentation/screens/client_screen/instant_pass_flow.dart';
 import 'package:iljujob/presentation/screens/post_job/post_job_form.dart';
 import 'package:iljujob/presentation/screens/post_job/post_job_parts.dart';
 import 'package:iljujob/presentation/screens/worker_screen/home_main_screen.dart';
@@ -56,7 +57,13 @@ Reply _server({List<Map<String, dynamic>> past = const [], String? company = '�
   if (p.endsWith('/user/ai-consent')) return consent == 'fail' ? jsonReply({}, 500) : {'consent': consent};
   if (p.endsWith('/pass/remain')) return {'instant': passes, 'instant7': 0, 'urgent': 0};
   if (p.endsWith('/api/job/my-jobs')) return {'jobs': past};
-  if (p.endsWith('/billing/summary')) return {'ok': true, 'free': {'used': freeUsed, 'limit': 3}};
+  if (p.endsWith('/billing/summary')) {
+    return {
+      'ok': true, 'free': {'used': freeUsed, 'limit': 3},
+      'passes': {'instant': passes},
+      'forSale': {'passes': [{'id': 'instant_1', 'amount': 8900}]},
+    };
+  }
   if (p.contains('/client/profile')) return company == null ? jsonReply({}, 500) : {'company_name': company, 'manager_name': '담당', 'phone': ''};
   if (p.contains('nearby-workers')) return {'count': few ? 2 : 40, 'few': few};
   if (p.contains('available-workers') || p.contains('workers/count')) return {'count': 24};
@@ -177,6 +184,86 @@ void main() {
         // 기타는 오른쪽 끝까지
         expect(t.getRect(find.ancestor(of: find.text('기타'), matching: find.byType(InkWell)).first).right, closeTo(w - 20, 2));
       }, width: w, height: 740, scale: sc, prefs: _owner);
+    });
+  }
+
+  testWidgets('결제 후 바로 공개만 실패하면 가격 대신 남은 이용권을 표시한다', (t) async {
+    final reply = _server();
+    final job = {
+      ..._past(5, '팝업 방문객 안내'),
+      'status': 'reserved',
+      'publish_at': DateTime.now().toUtc().add(const Duration(hours: 12)).toIso8601String(),
+      'expires_at': DateTime.now().toUtc().add(const Duration(days: 3)).toIso8601String(),
+      'start_date': dayAfter(15), 'end_date': dayAfter(16),
+    };
+    var purchases = 0;
+    var attempts = 0;
+    final deps = InstantPassDeps(
+      fetchJob: (_) async => Job.fromJson(job),
+      fetchRank: (_) async => null,
+      confirm: (_, __, ___) async => 'instant',
+      apply: (_, __, ___, ____) async => ++attempts == 1 ? 402 : 0,
+      openPurchase: (_, __) async {
+        purchases++;
+        return true;
+      },
+      fetchBalance: () async => purchases,
+    );
+    await runScreen(t, () => PostJobForm(isRepost: false, existingJob: null, instantPassDeps: deps), (request) {
+      final path = request.url.path;
+      if (path.endsWith('/job/5')) return job;
+      if (path.endsWith('/billing/summary')) {
+        return {
+          'ok': true, 'free': {'used': 0, 'limit': 3},
+          'passes': {'instant': purchases},
+          'forSale': {'passes': [{'id': 'instant_1', 'amount': purchases == 0 ? 4400 : 8900}]},
+        };
+      }
+      return reply(request);
+    }, () async {
+      await _toPublish(t);
+      await t.tap(find.text('무료 공개 예약하기').hitTestable());
+      await settle(t);
+      await t.tap(find.text('지금 공개 · 4,400원').hitTestable());
+      await settle(t);
+      expect(purchases, 1);
+      expect(attempts, 2);
+      await shot(t, 'reserved-recovery');
+      await t.tap(find.text('나중에 쓸게요').hitTestable());
+      await settle(t);
+      expect(find.text('지금 공개 · 이용권 1장 사용').hitTestable(), findsOneWidget);
+      expect(find.textContaining('4,400원'), findsNothing);
+      expect(find.textContaining('8,900원'), findsNothing);
+      expect(purchases, 1);
+      await shot(t, 'reserved-recovered');
+    }, width: 320, height: 568, scale: 1.3, prefs: _draft());
+  });
+
+  for (final (key, data, want) in <(String, Map<String, dynamic>, String)>[
+    ('pass', {'passes': {'instant': 1}}, '지금 공개 · 이용권 1장 사용'),
+    ('subscription', {'subscription': {'unlimitedInstant': true}}, '지금 공개 · 구독 혜택'),
+    ('unknown', {}, '지금 공개하기'),
+    ('failure', {}, '지금 공개하기'),
+  ]) {
+    testWidgets('무료 예약 이후 보유 혜택을 다시 조회한다 $key', (t) async {
+      _push(true);
+      final reply = _server();
+      var posted = false;
+      await runScreen(t, _form, (request) {
+        final path = request.url.path;
+        if (path.contains('/job/post_job')) posted = true;
+        if (posted && path.endsWith('/billing/summary')) {
+          return key == 'failure' ? jsonReply({}, 500) : {'ok': true, ...data};
+        }
+        return reply(request);
+      }, () async {
+        await _toPublish(t);
+        await t.tap(find.text('무료 공개 예약하기').hitTestable());
+        await settle(t);
+        expect(find.text(want).hitTestable(), findsOneWidget);
+        expect(find.textContaining('8,900원'), findsNothing);
+        await shot(t, 'reserved-$key');
+      }, width: 320, height: 568, scale: 1.3, prefs: _draft());
     });
   }
 
@@ -471,8 +558,41 @@ void main() {
       }, width: w, height: h, scale: sc, prefs: _draft(more: {'payType': '협의', 'pay': 0}));
     });
 
+    testWidgets('추천인 할인 금액은 무료 예약이 끝나도 같다 $n', (t) async {
+      _push(true);
+      final reply = _server();
+      await runScreen(t, _form, (request) {
+        if (!request.url.path.endsWith('/billing/summary')) return reply(request);
+        return {
+          'ok': true,
+          'free': {'used': 0, 'limit': 3},
+          'passes': {'instant': 0},
+          'forSale': {
+            'passes': [
+              {'id': 'instant_1', 'amount': 4400, 'name': '바로 공개',
+               'offerLabel': '추천인 첫 결제 반값 · 정가 8,900원',
+               'iosProductId': 'com.iljujob.pass1_barogo50', 'portoneProductId': 'instant_1'},
+            ],
+          },
+        };
+      }, () async {
+        await t.tap(find.text('이어서 작성'));
+        await settle(t);
+        await t.tap(find.text('공개 방법 선택하기'));
+        await settle(t);
+        expect(find.textContaining('4,400원'), findsOneWidget);
+        await shot(t, 'offer-$n');
+        await t.tap(find.text('무료 공개 예약하기').hitTestable());
+        await settle(t);
+        expect(find.text('지금 공개 · 4,400원').hitTestable(), findsOneWidget);
+        expect(find.textContaining('8,900원'), findsNothing);
+        expect(find.text(keepWords('무료')).hitTestable(), findsOneWidget);
+        await shot(t, 'reserved-$n');
+      }, width: w, height: h, scale: sc, prefs: _draft());
+    });
+
     testWidgets('올린 뒤 다음 할 일은 하나 $n', (t) async {
-      final next = ['지원 알림 켜기', '기다리지 않고 지금 공개 · 8,900원', '단골·동네에 공고 퍼뜨리기'];
+      final next = ['지원 알림 켜기', '지금 공개 · 8,900원', '단골·동네에 공고 퍼뜨리기'];
       for (final (name, push, posted, want) in [
         ('08-올린-뒤-예약', true, {'jobId': 5, 'status': 'reserved'}, next[1]),
         ('09-올린-뒤-공개됨', true, {'jobId': 5, 'status': 'active', 'is_paid': true}, next[2]),

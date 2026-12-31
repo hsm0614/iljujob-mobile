@@ -138,7 +138,26 @@ String _quotaLine(Map? q) {
 
 bool interviewTimeOpen(DateTime nowKst) {
   final minute = nowKst.hour * 60 + nowKst.minute;
-  return minute >= 540 && minute < 1248; // 2분 뒤 발신도 20:50 전
+  return minute >= 9 * 60 && minute < 20 * 60 + 50;
+}
+
+bool canDelayInterview(DateTime nowKst) =>
+    interviewTimeOpen(nowKst) && nowKst.hour * 60 + nowKst.minute + 30 < 20 * 60 + 50;
+
+bool _imminent(DateTime? scheduledKst, DateTime nowKst) {
+  if (scheduledKst == null || !interviewTimeOpen(nowKst) || !interviewTimeOpen(scheduledKst)) return false;
+  final wait = scheduledKst.difference(nowKst);
+  // '지금' 요청 직후에는 응답이 돌아오는 동안 예약 시각이 몇 초 지날 수 있다.
+  return wait.abs() <= const Duration(minutes: 3);
+}
+
+String interviewNotice(DateTime nowKst) {
+  // 자동 예약은 현재와 2분 뒤가 모두 발신 가능 시간이어야 한다.
+  if (interviewTimeOpen(nowKst) && interviewTimeOpen(nowKst.add(const Duration(minutes: 2)))) {
+    return '약 2분 뒤 아리(AI)가 전화해요.';
+  }
+  final day = nowKst.hour < 9 ? '오늘' : '내일';
+  return '$day 오전 9시부터 아리(AI)가 전화해요.';
 }
 
 List<String> interviewQuestions(Map<String,dynamic>? data) => [
@@ -281,55 +300,63 @@ class _PhoneInterviewPostCardState extends State<PhoneInterviewPostCard> {
 class PhoneInterviewWhenSheet extends StatelessWidget {
   const PhoneInterviewWhenSheet({
     super.key,
-    required this.tomorrow,
+    required this.scheduledAt,
+    this.now,
     required this.sending,
     required this.onChoose,
   });
 
-  final bool tomorrow;
+  final DateTime? scheduledAt;
+  final DateTime? now;
   final bool sending;
   final ValueChanged<String> onChoose;
 
   @override
   Widget build(BuildContext context) {
+    final instant = now ?? DateTime.now();
+    final kst = instant.toUtc().add(const Duration(hours: 9));
+    final when = callTimeText(scheduledAt, now: instant);
+    final immediate = _imminent(scheduledAt?.toUtc().add(const Duration(hours: 9)), kst);
     return AppSheetFrame(
       title: '지원했어요',
+      maxHeightFactor: .94,
       body: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Container(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: AppColors.primaryLight,
               borderRadius: BorderRadius.circular(AppRadius.lg),
             ),
-            child: const AriInterviewIntro(
-              title: '이 공고 사장님은 아리가 먼저 물어보게 해 두셨어요',
-              message: '가능한 날짜·경험을 2분 전화로 여쭤보고, 답은 사장님께만 전해요',
+            child: AriInterviewIntro(
+              title: '$when 전화가 와요',
+              message: '아리 전화면접 · 070-5235-7982',
             ),
           ),
           const SizedBox(height: 12),
-          Text(
-            tomorrow ? '내일 아침 9시에 070-5235-7982로 전화가 와요' : '곧 070-5235-7982로 전화가 와요',
+          const Text(
+            '아리가 2분간 근무일과 경험을 묻고 답은 사장님께만 전해요.',
             style: AppTextStyles.body2,
           ),
-          const SizedBox(height: 8),
-          AppPrimaryButton(
-            label: tomorrow ? '좋아요, 그때 받을게요' : '지금 받을게요',
-            onPressed: sending ? null : () => onChoose('now'),
+          const SizedBox(height: 6),
+          const Text(
+            '통화는 녹음하지 않아요. 연결되면 첫마디부터 한국에이아이통신을 통해 미국 구글이 음성을 실시간 처리해요.',
+            style: AppTextStyles.body2,
           ),
-          if (!tomorrow) ...[
+          const SizedBox(height: 14),
+          AppPrimaryButton(
+            label: immediate ? '지금 받을게요' : '그때 받을게요',
+            // 이미 예약된 시각을 수락할 때 재예약 요청을 보내지 않는다.
+            onPressed: sending ? null : () => immediate ? onChoose('now') : Navigator.pop(context),
+          ),
+          if (immediate && canDelayInterview(kst)) ...[
             const SizedBox(height: 8),
             AppGrayButton(label: '30분 뒤에', onPressed: sending ? null : () => onChoose('later')),
           ],
           const SizedBox(height: 8),
           AppGrayButton(label: '채팅으로 답할게요', onPressed: sending ? null : () => onChoose('chat')),
-          const SizedBox(height: 14),
-          const Text(
-            '통화는 녹음하지 않아요. 연결되면 첫마디부터 한국에이아이통신을 통해 미국 구글이 음성을 실시간 처리해요.',
-            style: AppTextStyles.body2,
-          ),
         ],
       ),
     );
@@ -522,17 +549,21 @@ class _JobSheetState extends State<_JobSheet> {
   }
 }
 
-/// '오후 2:10쯤' / 곧 — 예약 시각(UTC ISO)을 사람이 읽는 말로
-String callTimeText(Object? iso) {
-  final t = DateTime.tryParse('${iso ?? ''}')?.toLocal();
-  if (t == null || !t.isAfter(DateTime.now().add(const Duration(minutes: 1)))) return '곧';
-  final m = t.difference(DateTime.now()).inMinutes;
-  if (m < 10) return '약 $m분 뒤';
+/// 예약 시각과 현재 시각을 같은 한국 날짜로 비교한다. 기기 시간대와 무관하다.
+String callTimeText(Object? iso, {DateTime? now}) {
+  const offset = Duration(hours: 9);
+  final instant = iso is DateTime ? iso : DateTime.tryParse('${iso ?? ''}');
+  if (instant == null) return '예약된 시간에';
+  final t = instant.toUtc().add(offset);
+  final kst = (now ?? DateTime.now()).toUtc().add(offset);
+  final days = DateTime.utc(t.year, t.month, t.day)
+      .difference(DateTime.utc(kst.year, kst.month, kst.day)).inDays;
+  if (_imminent(t, kst)) return '곧';
+  if (t.isBefore(kst)) return '예약된 시간에';
   final h = t.hour % 12 == 0 ? 12 : t.hour % 12;
-  final now = DateTime.now();
-  final days = DateTime(t.year, t.month, t.day).difference(DateTime(now.year, now.month, now.day)).inDays;
-  final day = days == 0 ? '' : days == 1 ? '내일 ' : '${t.month}월 ${t.day}일 '; // 밤에 지원하면 다음 날 9시(통화 시간 09:00~20:50)
-  return '$day${t.hour < 12 ? '오전' : '오후'} $h:${t.minute.toString().padLeft(2, '0')}쯤';
+  final day = days == 0 ? '오늘' : days == 1 ? '내일' : '${t.month}월 ${t.day}일';
+  final minutes = t.minute == 0 ? '' : ' ${t.minute}분';
+  return '$day ${t.hour < 12 ? '오전' : '오후'} $h시$minutes쯤';
 }
 
 /// ③ 지원자 줄 — 서버 지원자 목록의 call_* 칸(routes/applicants). 결과가 없으면 진행 상태만 한 줄

@@ -30,6 +30,9 @@ Job _job([Map<String, dynamic> more = const {}]) => Job.fromJson({
 
 /// 가상 서버. 앱이 보낸 요청과 기록을 모아 둔다
 class _Server {
+  Future<http.Response>? detail;
+  DateTime? scheduled;
+  final choices = <String>[];
   Map<String, dynamic>? profile;
   bool? applied; // null = 조회 실패
   String? skipped;
@@ -41,11 +44,20 @@ class _Server {
 
   Future<http.Response> call(http.Request r) async {
     final path = r.url.path;
+    if (path.endsWith('/job/71') && detail != null) return detail!;
     if (path.contains('phone-interviews/by-job/')) {
+      if (scheduled != null) {
+        return jsonReply({'interview': {'id': 9, 'status': 'queued', 'scheduledAt': scheduled!.toIso8601String()}});
+      }
       return jsonReply({'interview': skipped==null? null : {'status':'skipped','reason':skipped}});
     }
     if (r.method != 'GET') writes.add(path);
     Map<String, dynamic> body() => Map<String, dynamic>.from(jsonDecode(r.body) as Map);
+    if (path.endsWith('/phone-interviews/9/when')) {
+      choices.add(body()['when']);
+      scheduled = null;
+      return jsonReply({'ok': true});
+    }
     if (path.endsWith('/job/apply')) {
       applies.add(body());
       return onApply();
@@ -227,6 +239,76 @@ void main() {
         expect(s.props('worker_apply_fail'), allOf(containsPair('reason', 'server'), containsPair('status', 500)));
         expect(s.names.last, 'worker_apply_complete');
       }, width: w, height: h, scale: scale);
+    });
+
+    testWidgets('상세에서 이력서가 완성된 사람도 지원 전 연락 방식을 고른다 $n', (t) async {
+      final s = _Server(profile: _full)..detail = Future.value(jsonReply({'phone_interview': true}));
+      await open(t, s, () async {
+        await shot(t, 'detail-start-$n');
+        await t.tap(find.text('지원하기').hitTestable());
+        await settle(t);
+        expect(s.applies, isEmpty);
+        await shot(t, 'detail-choice-$n');
+        await t.tap(find.text('채팅으로 받을게요').hitTestable());
+        await settle(t);
+        await t.tap(find.byTooltip('보내지 않고 닫기').hitTestable());
+        await settle(t);
+        expect(s.applies, isEmpty);
+        await t.tap(find.text('지원하기').hitTestable());
+        await settle(t);
+        expect(find.text('전화로 받을게요').hitTestable(), findsOneWidget);
+        await shot(t, 'detail-chat-$n');
+        await t.tap(find.text('지원 보내기').hitTestable());
+        await settle(t);
+        expect(s.applies.single['interviewMode'], 'chat');
+        expect(s.chats.single.containsKey('phoneInterviewConsent'), isFalse);
+        expect(_text('이번엔 전화 없이 채팅'), findsOneWidget);
+        await shot(t, 'detail-done-$n');
+      }, auto: false, width: w, height: h, scale: scale, job: {'phone_interview': true});
+    });
+
+    testWidgets('상세에서 전화로 지원 후 예약을 채팅으로 바꾼다 $n', (t) async {
+      final kst = DateTime.now().toUtc().add(const Duration(hours: 9));
+      final s = _Server(profile: _full)
+        ..detail = Future.value(jsonReply({'phone_interview': true}))
+        ..scheduled = DateTime.utc(kst.year, kst.month, kst.day + 1);
+      await open(t, s, () async {
+        await t.tap(find.text('지원하기').hitTestable());
+        await settle(t);
+        await t.tap(find.text('지원 보내기').hitTestable());
+        await settle(t);
+        expect(s.applies.single['interviewMode'], 'phone');
+        expect(_text('내일 오전 9시쯤').hitTestable(), findsOneWidget);
+        await shot(t, 'detail-queued-$n');
+        await t.tap(find.text('채팅으로 답할게요').hitTestable());
+        await settle(t);
+        expect(s.choices, ['chat']);
+        expect(_text('이번엔 전화 없이 채팅'), findsOneWidget);
+        expect(s.applies, hasLength(1));
+        await shot(t, 'detail-switched-$n');
+      }, auto: false, width: w, height: h, scale: scale, job: {'phone_interview': true});
+    });
+
+    testWidgets('상세에서 채팅을 고른 뒤 다시 보내도 전화가 신청되지 않는다 $n', (t) async {
+      var attempts = 0;
+      final s = _Server(profile: _full, onApply: () => ++attempts == 1
+          ? jsonReply({}, 500)
+          : jsonReply({'message': '지원 완료'}))
+        ..detail = Future.value(jsonReply({'phone_interview': true}));
+      await open(t, s, () async {
+        await t.tap(find.text('지원하기').hitTestable());
+        await settle(t);
+        await t.tap(find.text('채팅으로 받을게요').hitTestable());
+        await settle(t);
+        await t.tap(find.text('지원 보내기').hitTestable());
+        await settle(t);
+        expect(s.chats, isEmpty);
+        expect(_text('지원하지 못했어요').hitTestable(), findsOneWidget);
+        await t.tap(find.text('다시 보내기').hitTestable());
+        await settle(t);
+        expect(s.applies.map((a) => a['interviewMode']), ['chat', 'chat']);
+        expect(s.chats.single.containsKey('phoneInterviewConsent'), isFalse);
+      }, auto: false, width: w, height: h, scale: scale, job: {'phone_interview': true});
     });
 
     testWidgets('전화 면접은 고지를 보고 지원 전 채팅으로 바꿀 수 있다 $n', (t) async {
@@ -493,6 +575,22 @@ void main() {
     }
   });
 
+  testWidgets('이력서를 작성하는 동안 전화가 켜져도 안내하지 않은 전화는 신청하지 않는다', (t) async {
+    final detail = Completer<http.Response>();
+    final s = _Server()..detail = detail.future;
+    await open(t, s, () async {
+      await t.tap(find.text('지원하기').hitTestable());
+      await settle(t);
+      expect(find.text('이대로 지원하기'), findsOneWidget);
+      detail.complete(jsonReply({'phone_interview': true}));
+      await settle(t);
+      expect(_text('지원 전에 채팅으로 바꿀 수 있어요'), findsOneWidget);
+      await t.tap(find.text('이대로 지원하기').hitTestable());
+      await settle(t);
+      expect(s.applies.single['interviewMode'], 'chat');
+    }, auto: false);
+  });
+
   testWidgets('상세를 읽고 누르면 확인 창 없이 바로 보낸다', (t) async {
     final s = _Server(profile: _full);
     await open(t, s, () async {
@@ -502,6 +600,7 @@ void main() {
       await settle(t);
       expect(_sheet, findsNothing);
       expect(s.applies, hasLength(1));
+      expect(s.applies.single['interviewMode'], 'chat');
       expect(s.names, ['worker_apply_tap', 'worker_apply_send', 'worker_apply_complete']);
       expect(s.props('worker_apply_tap'), containsPair('entry', 'detail'));
     }, auto: false);

@@ -865,11 +865,12 @@ class _ChatRoomViewState extends State<ChatRoomView> {
       // 지원 직후 시간 창을 닫았거나 사장님이 나중에 요청해도 여기서 한 번에 바꾼다(Codex 사용성 v2 관문3·6)
       final id = int.tryParse('${_pi?['id'] ?? ''}');
       if (_piStatus == 'queued' && id != null) {
+        final now = kstNow();
         Future<void> pick(String w) async {
           ScreenAnalyticsService.instance.logEvent('phone_interview_when', params: {'when': w, 'where': 'chat_pin'});
           final err = await PhoneInterviewApi.chooseWhen(id, w);
           if (!mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err ?? (w == 'chat' ? '채팅으로 여쭤볼게요.' : w == 'now' ? '곧 전화드려요.' : '30분 뒤에 전화드려요.'))));
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err ?? (w == 'chat' ? '채팅으로 여쭤볼게요.' : '전화 시간을 변경했어요.'))));
           _loadPi(ctrl);
         }
         Widget opt(String label, String w) => TextButton(
@@ -883,7 +884,11 @@ class _ChatRoomViewState extends State<ChatRoomView> {
             color: AppColors.primaryLight,
             padding: const EdgeInsets.only(left: 32, bottom: 4),
             alignment: Alignment.centerLeft,
-            child: Wrap(children: [opt('지금 받기', 'now'), opt('30분 뒤', 'later'), opt('채팅으로', 'chat')]),
+            child: Wrap(children: [
+              if (interviewTimeOpen(now)) opt('지금 받기', 'now'),
+              if (canDelayInterview(now)) opt('30분 뒤', 'later'),
+              opt('채팅으로', 'chat'),
+            ]),
           ),
         ]);
       }

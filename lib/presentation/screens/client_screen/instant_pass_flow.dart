@@ -10,13 +10,30 @@ import 'package:iljujob/config/constants.dart';
 import 'package:iljujob/data/models/job.dart';
 import 'package:iljujob/data/services/ai_api.dart';
 import 'package:iljujob/data/services/authenticated_http_client.dart';
+import 'package:iljujob/data/services/billing_service.dart';
 import 'package:iljujob/data/services/client_tracking_service.dart';
 import 'package:iljujob/data/services/commerce_catalog_service.dart';
 import 'package:iljujob/data/services/job_service.dart';
 import 'package:iljujob/presentation/screens/client_screen/client_home_screen.dart'
     show isJobPinned, isJobReserved;
 import 'package:iljujob/presentation/screens/plan_hub_screen.dart';
+import 'package:iljujob/presentation/screens/plan_checkout.dart';
 import 'package:iljujob/widget/app_ui.dart';
+
+/// 무료 예약 후 지급된 이용권과 추천인 혜택을 다시 읽는다. 결제는 시작하지 않는다.
+Future<String?> instantOfferLabel() async {
+  final summary = await BillingService.fetchSummary();
+  if (summary.fromLegacy) return null;
+  if (summary.instantPasses == -1 || (summary.subscription?.unlimitedInstant ?? false)) {
+    return '구독 혜택';
+  }
+  if (summary.instantPasses > 0) return '이용권 1장 사용';
+  if (!summary.hasInstantPrice) return null;
+  final pass = summary.forSale.firstWhere((p) => p.id == 'instant_1');
+  final checkout = PlanCheckout(source: 'instant_offer');
+  await checkout.loadStorePrices([pass]);
+  return checkout.confirmedPrice(pass);
+}
 
 /// 이용권 환급 문구는 앱 어디서나 이 한 줄.
 /// 바로 공개 고정이 닿는 범위(서버 lib/pinScope와 같은 뜻) — 돈·이용권을 쓰기 직전 화면이 같이 쓴다
@@ -204,7 +221,7 @@ Future<String?> _confirm(
     message:
         '「${job.title}」\n$kPinScopeLine\n근무일까지 최대 7일 노출돼요.${unlimited ? '' : '\n$kPassRefundLine'}',
     child: Text(
-      unlimited ? '구독 혜택으로 올려요' : '바로 공개 이용권 1장(8,900원)을 써요',
+      unlimited ? '구독 혜택으로 올려요' : '바로 공개 이용권 1장을 써요',
       style: AppTextStyles.body2.copyWith(color: AppColors.textTertiary),
     ),
     cancelLabel: '취소',

@@ -131,6 +131,7 @@ class BillingSummary {
     this.freeLimit,
     this.instantPaidThisMonth = 0,
     this.forSale = const [instantPassProduct],
+    this.hasInstantPrice = false,
     this.fromLegacy = false,
   });
 
@@ -151,6 +152,8 @@ class BillingSummary {
   /// 이번 달(KST) 바로 공개 유료 결제 횟수 — '단건이면 44,500원' 비교 줄 판단
   final int instantPaidThisMonth;
   final List<PlanProduct> forSale;
+  // 예전 응답의 기본 상품은 할인 여부를 확인한 현재 가격이 아니다.
+  final bool hasInstantPrice;
   final bool fromLegacy;
 
   bool get freeUnlimited =>
@@ -217,6 +220,7 @@ class BillingSummary {
       freeLimit: toInt(free['limit']),
       instantPaidThisMonth: toInt(j['instantPaidThisMonth']) ?? 0,
       forSale: forSale.isEmpty ? const [instantPassProduct] : forSale,
+      hasInstantPrice: forSale.any((p) => p.id == 'instant_1' && p.amount > 0),
     );
   }
 }

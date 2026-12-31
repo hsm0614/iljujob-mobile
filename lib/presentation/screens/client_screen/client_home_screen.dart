@@ -1600,7 +1600,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen>
                         child: Text('공개 전에 근무가 끝나요',
                             style: TextStyle(color: AppColors.badgeUrgent, fontSize: AppFontSize.button, fontWeight: FontWeight.w600)),
                       ),
-                      AppTextLink('지금 공개 8,900원', onPressed: () => _runInstant(job, 'home_card_late')),
+                      AppTextLink('지금 공개하기', onPressed: () => _runInstant(job, 'home_card_late')),
                     ]),
                   const SizedBox(height: 10),
                   Row(

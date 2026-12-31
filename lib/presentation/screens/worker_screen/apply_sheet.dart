@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../config/app_theme.dart';
+import '../../../utils/publish_timing.dart' show kstNow;
+import '../../phone_interview/phone_interview.dart' show interviewNotice;
 import '../../../widget/app_kit.dart';
 import '../../../widget/app_ui.dart';
 import 'quick_resume_sheet.dart';
@@ -382,10 +384,10 @@ class InterviewChoice extends StatelessWidget {
         ),
         Text(
           chatOnly
-              ? '전화 없이 채팅으로 가능한 날을 물어봐요.'
+              ? '전화 없이 채팅으로만 물어봐요.'
               : MediaQuery.sizeOf(context).height < 650
-              ? '약 2분 뒤 아리(AI)가 전화해요. 밤엔 다음 날 오전에 연락해요.'
-              : '약 2분 뒤 아리(AI)가 전화해요. 밤에는 다음 날 오전에 연락해요. 동의하면 녹음 없이 답만 사장님께 전해요. 통화가 어려우면 채팅으로 이어가요.',
+              ? interviewNotice(kstNow())
+              : '${interviewNotice(kstNow())} 동의하면 녹음 없이 답만 사장님께 전해요. 통화가 어려우면 채팅으로 이어가요.',
           style: AppTextStyles.body2,
         ),
       ],

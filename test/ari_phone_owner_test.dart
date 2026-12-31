@@ -384,7 +384,8 @@ void main() {
           body: Align(
             alignment: Alignment.bottomCenter,
             child: PhoneInterviewWhenSheet(
-              tomorrow: false,
+              now: DateTime.utc(2027, 1, 1, 4),
+              scheduledAt: DateTime.utc(2027, 1, 1, 4, 2),
               sending: false,
               onChoose: chosen.add,
             ),
@@ -392,8 +393,9 @@ void main() {
         ),
       ),
     );
-    expect(find.text('이 공고 사장님은 아리가 먼저 물어보게 해 두셨어요'), findsOneWidget);
-    expect(find.text('가능한 날짜·경험을 2분 전화로 여쭤보고, 답은 사장님께만 전해요'), findsOneWidget);
+    expect(find.text('곧 전화가 와요'), findsOneWidget);
+    expect(find.textContaining('아리 전화면접 · 070'), findsOneWidget);
+    expect(find.textContaining('답은 사장님께만 전해요'), findsOneWidget);
     expect(find.textContaining('한국에이아이통신을 통해 미국 구글'), findsOneWidget);
     await shot(t, 'worker-choice');
     for (final label in ['지금 받을게요', '30분 뒤에', '채팅으로 답할게요']) {

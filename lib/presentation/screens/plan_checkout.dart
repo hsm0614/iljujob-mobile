@@ -257,6 +257,10 @@ class PlanCheckout {
   String priceLabel(PlanProduct p) =>
       (Platform.isIOS ? _storePrices[p.iosProductId] : null) ?? wonLabel(p.amount);
 
+  /// 결제 화면 밖의 안내에는 아직 확인하지 못한 스토어 금액을 표시하지 않는다.
+  String? confirmedPrice(PlanProduct p) =>
+      Platform.isIOS ? _storePrices[p.iosProductId] : priceLabel(p);
+
   // ─── 계측: payment_attempt_start → payment_attempt_result(success|cancel|fail|error) ───
   void _track(String event, {String? result, String? reason}) {
     final p = _product;

@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import 'package:iljujob/presentation/screens/client_screen/instant_pass_flow.dart' show kPassRefundLine, kPinScopeLine, runInstantPass;
+import 'package:iljujob/presentation/screens/client_screen/instant_pass_flow.dart' show InstantPassDeps, instantOfferLabel, kPassRefundLine, kPinScopeLine, runInstantPass;
 import 'package:flutter/services.dart';
 import 'package:iljujob/widget/app_ui.dart';
 import 'package:iljujob/widget/app_kit.dart';
@@ -89,6 +89,7 @@ class PostJobForm extends StatefulWidget {
   final Map<String, dynamic>? workSlot;
   final VoidCallback? onSubmitComplete;
   final void Function(Future<void> Function())? onDraftSaverReady;
+  final InstantPassDeps instantPassDeps;
   const PostJobForm({
     super.key,
     required this.isRepost,
@@ -96,6 +97,7 @@ class PostJobForm extends StatefulWidget {
     this.workSlot,
     this.onSubmitComplete,
     this.onDraftSaverReady,
+    this.instantPassDeps = const InstantPassDeps(),
   });
   @override
   State<PostJobForm> createState() => _PostJobFormState();
@@ -1094,6 +1096,7 @@ class _PostJobFormState extends State<PostJobForm>
       final failMsg = ValueNotifier<String?>(null);
       final publishLate = isDelayed && workStartKst != null && freeAtKst.isAfter(workStartKst);
       final canPublishNow = isDelayed && jobId != null && userType == 'client';
+      var offer = canPublishNow ? instantOfferLabel() : null;
       if (!mounted) return;
       // 완료 화면 뒤에 등록 중 표시가 남지 않게 한다. 중복 전송 잠금은 화면을 닫을 때까지 유지한다.
       setState(() => _isSubmitting = false);
@@ -1114,7 +1117,7 @@ class _PostJobFormState extends State<PostJobForm>
                         children: [
                           Expanded(
                             child: SingleChildScrollView(
-                              padding: const EdgeInsets.fromLTRB(20, 32, 20, 20),
+                              padding: EdgeInsets.fromLTRB(20, MediaQuery.sizeOf(sheetCtx).height < 640 ? 16 : 32, 20, 20),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
@@ -1133,7 +1136,7 @@ class _PostJobFormState extends State<PostJobForm>
                                     keepWords(isUrgent
                                         ? '지금 공개됐어요. 근처 알바생에게 바로 연락해 보세요.'
                                         : isDelayed
-                                        ? '아직 알바생에게 보이지 않아요.\n공개 전까지 내용을 바꿀 수 있어요.'
+                                        ? '아직 알바생에게 보이지 않아요.\n공개 전까지 수정할 수 있어요.'
                                         : pushOff
                                         ? '근처 알바생에게 알림이 가요.\n지원 알림을 켜면 지원이 올 때 바로 알 수 있어요.'
                                         : '근처 알바생에게 알림이 가요.\n지원이 오면 바로 알려 드릴게요.'),
@@ -1146,11 +1149,11 @@ class _PostJobFormState extends State<PostJobForm>
                                     decoration: BoxDecoration(color: AppColors.bgSoft, borderRadius: BorderRadius.circular(AppRadius.lg)),
                                     child: Column(children: [
                                       _doneKv('공고', _title.trim()),
-                                      _doneKv('상태', isDelayed ? '공개 예약' : '공개 중'),
+                                      if (isDelayed) _doneKv('비용', '무료') else _doneKv('상태', '공개 중'),
                                       if (isDelayed) _doneKv('공개', kstWhenLabel(freeAtKst, nowKst), warn: publishLate),
                                       _doneKv('근무', [_daysText, ..._scheduleLines.where((l) => l != _ruleText)].join('\n')),
                                       if (_ruleText case final r?) _doneKv('지원', r),
-                                      _doneKv('비용', isDelayed || !(serverPaid || isPaid) ? '무료' : '이용권·구독 사용'),
+                                      if (!isDelayed) _doneKv('비용', !(serverPaid || isPaid) ? '무료' : '이용권·구독 사용'),
                                     ]),
                                   ),
                                   if (callFailed)
@@ -1233,37 +1236,48 @@ class _PostJobFormState extends State<PostJobForm>
                     const SizedBox(height: 8),
                     ValueListenableBuilder<bool>(
                       valueListenable: busy,
-                      builder: (_, b, __) => AppGrayButton(
-                      label: publishLate ? '지금 공개 · 8,900원' : '기다리지 않고 지금 공개 · 8,900원',
-                      height: 52,
-                      onPressed: b ? null : () async {
-                        busy.value = true;
-                        failMsg.value = null;
-                        try {
-                          ClientTrackingService.instance.track('post_done_publish_now_tap', properties: {'job_id': jobId});
-                          Job? job;
-                          try {
-                            job = await JobService.fetchJobByIdWithToken(
-                              jobId,
-                              await AuthenticatedHttpClient.accessToken(),
-                            );
-                          } catch (_) {}
-                          if (!sheetCtx.mounted) return;
-                          if (job == null) {
-                            failMsg.value = '공고를 불러오지 못했어요. 다시 눌러 주세요';
-                            return;
-                          }
-                          final applied = await runInstantPass(sheetCtx, job, source: 'post_done');
-                          if (applied && mounted && sheetCtx.mounted) {
-                            widget.onSubmitComplete?.call();
-                            Navigator.pop(sheetCtx);
-                            Navigator.pushNamedAndRemoveUntil(context, '/client_main', (_) => false);
-                          }
-                        } finally {
-                          busy.value = false;
-                        }
-                      },
-                    )),
+                      builder: (_, b, __) => FutureBuilder<String?>(
+                        future: offer,
+                        builder: (_, result) {
+                          final label = result.connectionState == ConnectionState.done ? result.data : null;
+                          return AppGrayButton(
+                            label: label == null ? '지금 공개하기' : '지금 공개 · $label',
+                            height: 52,
+                            onPressed: b ? null : () async {
+                              if (busy.value) return;
+                              busy.value = true;
+                              failMsg.value = null;
+                              var applied = false;
+                              try {
+                                ClientTrackingService.instance.track('post_done_publish_now_tap', properties: {'job_id': jobId});
+                                Job? job;
+                                try {
+                                  job = await JobService.fetchJobByIdWithToken(
+                                    jobId,
+                                    await AuthenticatedHttpClient.accessToken(),
+                                  );
+                                } catch (_) {}
+                                if (!sheetCtx.mounted) return;
+                                if (job == null) {
+                                  failMsg.value = '공고를 불러오지 못했어요. 다시 눌러 주세요';
+                                  return;
+                                }
+                                applied = await runInstantPass(sheetCtx, job, source: 'post_done', deps: widget.instantPassDeps);
+                                if (applied && mounted && sheetCtx.mounted) {
+                                  widget.onSubmitComplete?.call();
+                                  Navigator.pop(sheetCtx);
+                                  Navigator.pushNamedAndRemoveUntil(context, '/client_main', (_) => false);
+                                }
+                              } finally {
+                                // 이용권 구매 뒤 공개만 실패해도 새 잔액을 다시 읽는다.
+                                if (!applied && sheetCtx.mounted) offer = instantOfferLabel();
+                                busy.value = false;
+                              }
+                            },
+                          );
+                        },
+                      ),
+                    ),
                     ValueListenableBuilder<String?>(
                       valueListenable: failMsg,
                       builder: (_, m, __) => m == null

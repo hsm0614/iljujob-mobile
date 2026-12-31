@@ -96,7 +96,6 @@ Future<void> showZeroApplicantSheet(
   if (!context.mounted) return;
   // 바로 공개 이용권(-1은 무제한)이 없고 긴급 호출 이용권만 있으면 그걸 쓰게 한다
   final urgentOnly = remain['instant'] == 0 && remain['urgent']! > 0 && onUseUrgent != null;
-  const price = '8,900원';
 
   Future<void> raise() async {
     final ok = await runInstantPass(context, job, source: source, rank: rank);
@@ -115,9 +114,7 @@ Future<void> showZeroApplicantSheet(
   final isRaise = rx == ZeroRx.raise;
   final atTop = rank == 1 && job.viewCount < kZeroViewThreshold;
   final canForceRaise = !isRaise && rank != 1 && !job.isPaid && !urgentOnly;
-  final primaryLabel = isRaise
-      ? (urgentOnly ? '가진 긴급 호출 이용권 쓰기' : '맨 위로 올리기 · $price')
-      : '시간·급여 고치기';
+  final offer = (isRaise && !urgentOnly) || canForceRaise ? instantOfferLabel() : null;
 
   // 시트는 고른 일만 돌려주고, 그 일(결제 포함)이 끝날 때까지 이 함수가 기다린다 — 호출한 쪽이 끝난 뒤 잔액을 다시 읽는다
   final act = await showModalBottomSheet<Future<void> Function()>(
@@ -150,11 +147,16 @@ Future<void> showZeroApplicantSheet(
             style: AppTextStyles.body2.copyWith(color: AppColors.textBody),
           ),
           const SizedBox(height: 16),
-          AppPrimaryButton(
-            label: primaryLabel,
-            onPressed: () => Navigator.pop<Future<void> Function()>(
-              ctx,
-              !isRaise ? () async => fix() : urgentOnly ? () => onUseUrgent(job) : raise,
+          FutureBuilder<String?>(
+            future: isRaise ? offer : null,
+            builder: (_, result) => AppPrimaryButton(
+              label: !isRaise ? '시간·급여 고치기'
+                  : urgentOnly ? '가진 긴급 호출 이용권 쓰기'
+                  : result.data == null ? '맨 위로 올리기' : '맨 위로 올리기 · ${result.data}',
+              onPressed: () => Navigator.pop<Future<void> Function()>(
+                ctx,
+                !isRaise ? () async => fix() : urgentOnly ? () => onUseUrgent(job) : raise,
+              ),
             ),
           ),
           if (isRaise)
@@ -163,7 +165,14 @@ Future<void> showZeroApplicantSheet(
             ),
           if (canForceRaise)
             Center(
-              child: AppTextLink('그래도 맨 위로 올리기 · $price', gray: true, onPressed: () => Navigator.pop<Future<void> Function()>(ctx, raise)),
+              child: FutureBuilder<String?>(
+                future: offer,
+                builder: (_, result) => AppTextLink(
+                  result.data == null ? '그래도 맨 위로 올리기' : '맨 위로 올리기 · ${result.data}',
+                  gray: true,
+                  onPressed: () => Navigator.pop<Future<void> Function()>(ctx, raise),
+                ),
+              ),
             ),
           if (isRaise && !urgentOnly) ...[
             const SizedBox(height: 8),
