@@ -81,7 +81,7 @@ class _ClientBusinessInfoScreenState extends State<ClientBusinessInfoScreen> {
                 TextField(
                   controller: referralCodeController,
                   textCapitalization: TextCapitalization.characters,
-                  decoration: _sheetInputDecoration('추천인 번호 입력 (선택)'),
+                  decoration: _sheetInputDecoration('추천인 코드나 사장님 번호 (선택)'),
                 ),
               ],
             ),

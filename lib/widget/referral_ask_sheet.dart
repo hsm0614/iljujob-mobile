@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:iljujob/widget/app_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -52,7 +54,15 @@ Future<bool> maybeShowReferralAsk(BuildContext context) async {
     'referral_ask',
     params: {'answer': picked ?? 'skip'},
   );
-  if (picked != null) {
+  if (picked == _codePick) {
+    if (context.mounted) {
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        builder: (_) => ReferralCodeSheet(submit: (code) => _applyCode(role!, code)),
+      );
+    }
+  } else if (picked != null) {
     final path = role == 'worker' ? 'worker' : 'client';
     try {
       await AuthenticatedHttpClient.postJson(
@@ -62,6 +72,92 @@ Future<bool> maybeShowReferralAsk(BuildContext context) async {
     } catch (_) {} // 실패는 조용히 — 다시 묻지 않는다
   }
   return true;
+}
+
+const _codePick = 'code';
+
+/// 적용됐으면 null, 아니면 보여 줄 말. 사장님은 추천인 전화번호도 되고, 알바생은 제휴 코드만 된다.
+Future<String?> _applyCode(String role, String code) async {
+  final isWorker = role == 'worker';
+  try {
+    final res = await AuthenticatedHttpClient.postJson(
+      Uri.parse('$baseUrl/api/${isWorker ? 'worker/referral' : 'client/apply-referral'}'),
+      body: isWorker ? {'source': code} : {'referralCode': code},
+    );
+    if (res.statusCode == 200) return null;
+    if (res.statusCode == 400) {
+      if (isWorker) return '없는 추천인 코드예요. 다시 확인해 주세요.';
+      final message = (jsonDecode(res.body) as Map)['message'];
+      if (message is String) return message;
+    }
+  } catch (_) {}
+  return '지금은 적용하지 못했어요. 다시 눌러 주세요.';
+}
+
+/// 추천인 코드 넣기(12-31 대표). 틀리면 시트를 닫지 않고 그 자리에서 알려 준다.
+class ReferralCodeSheet extends StatefulWidget {
+  final Future<String?> Function(String code) submit;
+  const ReferralCodeSheet({super.key, required this.submit});
+
+  @override
+  State<ReferralCodeSheet> createState() => _ReferralCodeSheetState();
+}
+
+class _ReferralCodeSheetState extends State<ReferralCodeSheet> {
+  final _controller = TextEditingController();
+  String? _error;
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _confirm() async {
+    final code = _controller.text.trim();
+    if (code.isEmpty || _busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final error = await widget.submit(code);
+    if (!mounted) return;
+    if (error != null) {
+      setState(() {
+        _busy = false;
+        _error = error;
+      });
+      return;
+    }
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    Navigator.pop(context);
+    messenger?.showSnackBar(const SnackBar(content: Text('추천인 코드를 확인했어요.')));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AppSheetFrame(
+      title: '추천인 코드를 넣어 주세요',
+      closeButton: false,
+      body: TextField(
+        controller: _controller,
+        autofocus: true,
+        maxLength: 20,
+        textInputAction: TextInputAction.done,
+        onSubmitted: (_) => _confirm(),
+        decoration: InputDecoration(labelText: '추천인 코드', errorText: _error, errorMaxLines: 2, counterText: ''),
+      ),
+      bodyPadding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+      bottom: AppSheetFrame.actions(
+        cancelLabel: '건너뛰기',
+        onCancel: () => Navigator.pop(context),
+        confirmLabel: '확인',
+        onConfirm: _confirm,
+        loading: _busy,
+      ),
+    );
+  }
 }
 
 class _ReferralAskBody extends StatelessWidget {
@@ -78,6 +174,7 @@ class _ReferralAskBody extends StatelessWidget {
       bodyPadding: const EdgeInsets.only(top: 6, bottom: 8),
       body: Column(
         children: [
+          AppSheetTile(title: '추천인 코드가 있어요', onTap: () => Navigator.pop(context, _codePick)),
           for (final source in items)
             AppSheetTile(title: source.$2, onTap: () => Navigator.pop(context, source.$1)),
         ],
