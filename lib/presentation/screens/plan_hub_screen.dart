@@ -452,7 +452,7 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
     final chosen = _picked;
     final pass = _ProductRow(
         title: '바로 공개 이용권 1장',
-        sub: '지금 바로 공개 · 최대 3일 맨 위 · 근무일까지(최대 7일) 노출\n$kPassRefundLine',
+        sub: '${s.pass.offerLabel == null ? '' : '${s.pass.offerLabel}\n'}지금 바로 공개 · 최대 3일 맨 위 · 근무일까지(최대 7일) 노출\n$kPassRefundLine',
         price: _checkout.priceLabel(s.pass),
         selected: _pick == 'pass',
         onTap: () => setState(() => _pick = 'pass'),

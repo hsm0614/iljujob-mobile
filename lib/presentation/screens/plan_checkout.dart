@@ -53,8 +53,9 @@ bool isPendingPurchaseLive(DateTime? at, DateTime now) => at != null && now.diff
 const notPaidYetMessage = "결제 확인이 늦어지고 있어요. 잠시 뒤 '내 이용권·구독'에서 다시 확인해 주세요";
 
 /// 이용권(소모성) 상품 — 옛 앱에서 산 묶음·7일권·긴급도 거래가 남아 있으면 검증·지급한다
-const _passProductIds = {
+const passProductIds = {
   'com.iljujob.pass1',
+  'com.iljujob.pass1_barogo50', // 추천인 첫 결제 반값 — 서버가 이 버전(iOS 3.0.49)부터만 보여 준다
   'com.iljujob.pass10',
   'com.iljujob.pass20',
   'com.iljujob.pass30',
@@ -409,7 +410,7 @@ class PlanCheckout {
 
   static Future<void> _onPurchases(List<PurchaseDetails> purchases) async {
     for (final p in purchases) {
-      final isPass = _passProductIds.contains(p.productID);
+      final isPass = passProductIds.contains(p.productID);
       final isSub = isSubscriptionProductId(p.productID);
       if (!isPass && !isSub) continue;
       final owner = _active;

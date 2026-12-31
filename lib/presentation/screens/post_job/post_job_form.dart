@@ -4365,6 +4365,7 @@ class _PublishSheetState extends State<_PublishSheet> {
         value: 'instant',
         title: '지금 바로 공개',
         lines: [
+          if (!_paidOk && !_unlimitedInstant) s.pass.offerLabel ?? '',
           if (_isScheduled && _reservedAt != null)
             ['$_scheduledLabel 공개', if (_lead(_reservedAt!.toUtc().add(const Duration(hours: 9))) case final l?) l].join(' · ')
           else

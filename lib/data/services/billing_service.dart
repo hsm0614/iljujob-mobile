@@ -24,6 +24,7 @@ class PlanProduct {
     this.phoneTerms,
     this.phoneDetail,
     this.aiTerms,
+    this.offerLabel,
   });
 
   final String id;
@@ -40,6 +41,9 @@ class PlanProduct {
   final String? phoneTerms;
   final String? phoneDetail;
   final String? aiTerms;
+
+  /// 할인 중일 때만 서버가 준다('추천인 첫 결제 반값 · 정가 8,900원')
+  final String? offerLabel;
 
   bool get isSubscription => kind == 'subscription';
 
@@ -62,6 +66,7 @@ class PlanProduct {
       phoneTerms: raw['phoneTerms']?.toString(),
       phoneDetail: raw['phoneDetail']?.toString(),
       aiTerms: raw['aiTerms']?.toString(),
+      offerLabel: raw['offerLabel']?.toString(),
     );
   }
 }
