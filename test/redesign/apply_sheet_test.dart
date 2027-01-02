@@ -575,6 +575,32 @@ void main() {
     }
   });
 
+  testWidgets('상세에서 선택 항목을 닫으면 미접수 안내, 다시 열고 추가 정보 없이 한 번만 접수', (t) async {
+    final s = _Server();
+    await open(t, s, () async {
+      await t.tap(find.text('지원하기').hitTestable());
+      await settle(t);
+      expect(find.text('일할 수 있는 요일'), findsNothing);
+      await t.tap(find.text('내 정보 추가하기 (선택)').hitTestable());
+      await settle(t);
+      expect(find.text('일할 수 있는 요일'), findsOneWidget);
+      await t.tapAt(const Offset(10, 10));
+      await settle(t);
+      expect(s.applies, isEmpty);
+      expect(_text('아직 지원하지 않았어요'), findsOneWidget);
+      expect(s.names, contains('worker_apply_options_open'));
+      expect(s.props('worker_apply_sheet_close')['stage'], 'before_send');
+      await t.pump(const Duration(seconds: 5));
+      await settle(t);
+      await t.tap(find.text('지원하기').hitTestable());
+      await settle(t);
+      await t.tap(find.text('이대로 지원하기').hitTestable());
+      await settle(t);
+      expect(s.applies, hasLength(1));
+      expect(s.names.where((e) => e == 'worker_apply_send'), hasLength(1));
+    }, auto: false);
+  });
+
   testWidgets('이력서를 작성하는 동안 전화가 켜져도 안내하지 않은 전화는 신청하지 않는다', (t) async {
     final detail = Completer<http.Response>();
     final s = _Server()..detail = detail.future;

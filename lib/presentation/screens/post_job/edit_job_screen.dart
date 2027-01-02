@@ -600,7 +600,7 @@ class _EditJobScreenState extends State<EditJobScreen> {
       debugPrint('❌ 공고 수정 실패: $e');
       if (!mounted) return;
       // 서버가 이유를 말해 준 경우(일정·급여 규칙)는 그대로 보여 준다
-      final said = _errorBody(e)?['message'];
+      final said = e is JobPostException ? e.message : _errorBody(e)?['message'];
       _showError(said is String && said.isNotEmpty ? said : '공고를 수정하지 못했어요.\n잠시 후 다시 시도해주세요.');
     } finally {
       if (mounted) setState(() => _saving = false);

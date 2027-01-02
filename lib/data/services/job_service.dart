@@ -7,6 +7,7 @@ import 'package:iljujob/config/constants.dart';
 import 'package:flutter/foundation.dart';
 import 'dart:async';
 import 'authenticated_http_client.dart';
+import 'job_photos.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 서버가 code 를 실어 보낸 4xx — 사장님에게 그대로 보여줘야 하는 사유다.
@@ -18,6 +19,22 @@ class JobPostException implements Exception {
   const JobPostException(this.code, this.message);
   @override
   String toString() => 'JobPostException($code): $message';
+}
+
+const _photosTooLarge = JobPostException(
+  'JOB_IMAGES_TOO_LARGE',
+  '사진 용량이 커요. 사진을 몇 장 빼거나 더 작은 사진으로 바꿔 주세요.',
+);
+
+Future<List<JobPhoto>> _uploadPhotos(List<File> files) async {
+  if (files.length > 10) {
+    throw const JobPostException('JOB_IMAGE_COUNT', '사진은 10장까지 올릴 수 있어요.');
+  }
+  try {
+    return await prepareJobPhotos(files) ?? (throw _photosTooLarge);
+  } on FileSystemException {
+    throw const JobPostException('JOB_IMAGE_MISSING', '불러올 수 없는 사진이 있어요. 사진을 다시 선택해 주세요.');
+  }
 }
 
 // ════════════════════════════════════════════════════════
@@ -298,6 +315,7 @@ class JobService {
     final uri = Uri.parse(
       '$baseUrl/api/job/${dated ? 'post_job/dated' : 'post_job'}',
     );
+    final photos = await _uploadPhotos(images);
 
     Future<http.MultipartRequest> buildRequest(String token) async {
       if (token.isEmpty) {
@@ -385,11 +403,10 @@ class JobService {
         request.fields['pass_type'] = passType;
       }
 
-      for (final f in images) {
-        request.files.add(
-          await http.MultipartFile.fromPath('images[]', f.path),
-        );
+      for (final photo in photos) {
+        request.files.add(await photo.part());
       }
+      if (request.contentLength > 16 * 1024 * 1024) throw _photosTooLarge;
       return request;
     }
 
@@ -400,6 +417,7 @@ class JobService {
       const Duration(seconds: 45),
     );
 
+    if (resp.statusCode == 413) throw _photosTooLarge;
     if (resp.statusCode != 200) {
       debugPrint('❌ POST /post_job 실패: ${resp.statusCode} | $body');
       try {
@@ -468,6 +486,7 @@ class JobService {
     List<String> deleteImageUrls = const [],
   }) async {
     final uri = Uri.parse('$baseUrl/api/job/update/$id');
+    final photos = await _uploadPhotos(newImages);
 
     // ── 데이터 정규화 ────────────────────────────────────
     final normalized = Map<String, dynamic>.from(data);
@@ -566,15 +585,17 @@ class JobService {
       }
 
       // 새 이미지
-      for (final f in newImages) {
-        req.files.add(await http.MultipartFile.fromPath('images[]', f.path));
+      for (final photo in photos) {
+        req.files.add(await photo.part());
       }
+      if (req.contentLength > 16 * 1024 * 1024) throw _photosTooLarge;
       return req;
     }
 
     final streamed = await AuthenticatedHttpClient.sendMultipart(buildRequest);
     final resBody = await streamed.stream.bytesToString();
 
+    if (streamed.statusCode == 413) throw _photosTooLarge;
     if (streamed.statusCode != 200) {
       throw Exception('공고 수정 실패 (${streamed.statusCode}) | $resBody');
     }

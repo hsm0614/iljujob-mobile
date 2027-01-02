@@ -45,6 +45,7 @@ Future<bool> ensureQuickResume(
   Future<Map<String, dynamic>?> Function()? load,
   Future<void> Function(Map<String, dynamic> chosen)? save,
   VoidCallback? onShown,
+  VoidCallback? onOptionsOpen,
 }) async {
   final profile = await (load ?? loadResumeProfile)();
   if (profile == null || !resumeShared(profile) || !quickResumeMissing(profile) || !context.mounted) {
@@ -64,10 +65,11 @@ Future<bool> ensureQuickResume(
   int? cert = _flag(profile['health_cert']);
   final (days0, period0, exp0, cert0) = ({...days}.join(), period, exp, cert);
 
+  bool expanded = false;
   final ok = await showAppSheet(
     context,
-    title: '내 정보 추가하기 (선택)',
-    message: '빈칸이 있어도 지원할 수 있어요. 고른 내용은 내 프로필에도 저장돼요.',
+    title: '지금 지원할까요?',
+    message: '추가 정보를 입력하지 않아도 바로 지원할 수 있어요.',
     confirmLabel: '이대로 지원하기',
     child: StatefulBuilder(
       builder: (ctx, set) {
@@ -88,9 +90,24 @@ Future<bool> ensureQuickResume(
             ],
           ),
         );
+        if (!expanded) {
+          return Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              style: TextButton.styleFrom(minimumSize: const Size(0, 48)),
+              icon: const Icon(Icons.add, size: 18),
+              label: const Text('내 정보 추가하기 (선택)'),
+              onPressed: () {
+                set(() => expanded = true);
+                onOptionsOpen?.call();
+              },
+            ),
+          );
+        }
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            const Text('선택한 내용은 지원할 때 내 프로필에도 저장돼요.'),
             if (resumeBlank(profile, 'available_days')) row('일할 수 있는 요일', [
               for (final d in _days)
                 AppFilterPill(

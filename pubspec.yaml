@@ -100,6 +100,7 @@ dependencies:
   cupertino_icons: ^1.0.8
   shared_preferences: ^2.5.3
   image_picker: ^1.0.4
+  image: ^4.8.0
   kpostal: ^1.1.0
   time_range_picker: ^2.3.0
   geolocator: ^14.0.0

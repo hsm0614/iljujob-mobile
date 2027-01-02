@@ -39,6 +39,9 @@ void main() {
       final r = run({...full, 'health_cert': null}, saved);
       await t.pumpAndSettle();
       expect(find.text('내 정보 추가하기 (선택)'), findsOneWidget);
+      expect(find.text('보건증'), findsNothing);
+      await t.tap(find.text('내 정보 추가하기 (선택)'));
+      await t.pumpAndSettle();
       expect(find.text('일할 수 있는 요일'), findsNothing);
       expect(find.text('비슷한 일 해 봤어요?'), findsNothing);
       expect(find.text('얼마나 일하고 싶어요?'), findsNothing);
@@ -49,11 +52,15 @@ void main() {
       expect(saved.single, {'health_cert': 1}); // 이미 있던 값은 다시 보내지 않는다
     });
 
-    testWidgets('아무것도 안 고르면 저장 없이 통과, 닫으면 지원 취소', (t) async {
+    testWidgets('작은 화면에서도 추가 정보 없이 지원 가능하고 닫으면 보내지 않는다', (t) async {
+      await t.binding.setSurfaceSize(const Size(320, 568));
+      addTearDown(() => t.binding.setSurfaceSize(null));
       final saved = <Map<String, dynamic>>[];
       final (_, run) = await setup(t);
       var r = run({}, saved);
       await t.pumpAndSettle();
+      expect(find.text('일할 수 있는 요일'), findsNothing);
+      expect(find.text('이대로 지원하기').hitTestable(), findsOneWidget);
       await t.tap(find.text('이대로 지원하기'));
       await t.pumpAndSettle();
       expect(await r, isTrue);

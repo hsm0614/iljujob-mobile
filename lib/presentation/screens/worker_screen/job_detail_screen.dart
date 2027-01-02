@@ -1111,6 +1111,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
         'stage': result == null ? 'before_send' : 'after_fail',
         'chosen': _resumeChosen.length,
       });
+      if (result == null) _showSnack('아직 지원하지 않았어요. 지원하기를 다시 눌러 주세요.');
       return;
     }
     try {
@@ -1170,9 +1171,11 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
     final go = await ensureQuickResume(
       context,
       onShown: () => _logApply('worker_apply_sheet_open', {'sheet': 'resume'}),
+      onOptionsOpen: () => _logApply('worker_apply_options_open', {'sheet': 'resume'}),
     );
     if (!go) {
       _logApply('worker_apply_sheet_close', {'sheet': 'resume', 'stage': 'before_send'});
+      _showSnack('아직 지원하지 않았어요. 지원하기를 다시 눌러 주세요.');
       return;
     }
     if (!mounted) return;
@@ -1435,7 +1438,10 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
           suspendedReason: null,
         );
     if (!guardSuspended(context, s)) return;
-    if (!await ensureQuickResume(context) || !mounted) return;
+    if (!await ensureQuickResume(context) || !mounted) {
+      if (mounted) _showSnack('아직 전화로 지원하지 않았어요.');
+      return;
+    }
     final params = {
       'job_id': widget.job.id,
       'category': widget.job.category,
