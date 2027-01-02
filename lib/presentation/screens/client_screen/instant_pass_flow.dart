@@ -28,8 +28,8 @@ Future<String?> instantOfferLabel() async {
     return '구독 혜택';
   }
   if (summary.instantPasses > 0) return '이용권 1장 사용';
-  if (!summary.hasInstantPrice) return null;
-  final pass = summary.forSale.firstWhere((p) => p.id == 'instant_1');
+  final pass = summary.pass;
+  if (pass == null) return null;
   final checkout = PlanCheckout(source: 'instant_offer');
   await checkout.loadStorePrices([pass]);
   return checkout.confirmedPrice(pass);

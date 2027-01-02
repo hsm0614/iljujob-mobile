@@ -80,7 +80,10 @@ class _VerifyFailure implements Exception {
 }
 
 class PlanCheckout {
-  PlanCheckout({required this.source, this.onRecovered, this.onPassRecovered});
+  PlanCheckout({required this.source, this.onRecovered, this.onPassRecovered, this.storeQuery});
+
+  /// 실제 구매 없이 스토어 조회 실패와 재시도를 검증할 수 있다.
+  final Future<ProductDetailsResponse> Function(Set<String>)? storeQuery;
 
   /// 어디서 결제했나 — payment_attempt_* 의 source
   final String source;
@@ -149,7 +152,10 @@ class PlanCheckout {
   PlanProduct? _product;
 
   /// iOS 스토어 가격('8,900원'). 화면 금액과 결제창 금액이 어긋나지 않게(2026-11-20 5장 36,900원 · 애플 22,000원)
-  final Map<String, String> _storePrices = {};
+  final Map<String, ProductDetails> _storePrices = {};
+  int _priceRequest = 0;
+  bool _checkingPrices = false;
+  bool get checkingPrices => _checkingPrices;
 
   bool get busy => _attemptId != null;
 
@@ -243,23 +249,56 @@ class PlanCheckout {
   }
 
   Future<void> loadStorePrices(Iterable<PlanProduct> products) async {
-    if (!Platform.isIOS) return;
+    if (!Platform.isIOS && storeQuery == null) return;
+    final request = ++_priceRequest;
+    _storePrices.clear();
+    _checkingPrices = true;
     try {
-      final ids = products.map((p) => p.iosProductId).whereType<String>().toSet();
-      final resp = await iap.queryProductDetails(ids);
-      for (final d in resp.productDetails) {
-        _storePrices[d.id] =
-            d.currencyCode == 'KRW' ? wonLabel(d.rawPrice.round()) : d.price;
+      final ids = products.map((p) => p.iosProductId).whereType<String>().where((id) => id.isNotEmpty).toSet();
+      if (ids.isEmpty) return;
+      final query = storeQuery ?? iap.queryProductDetails;
+      final resp = await query(ids).timeout(const Duration(seconds: 8));
+      if (request != _priceRequest || resp.error != null) return;
+      for (final id in ids) {
+        final product = _uniqueStoreItem(resp, id);
+        if (product != null) _storePrices[id] = product;
       }
-    } catch (_) {}
+    } catch (_) {
+      // 확인되지 않은 금액은 표시하거나 판매하지 않는다.
+    } finally {
+      if (request == _priceRequest) _checkingPrices = false;
+    }
   }
 
-  String priceLabel(PlanProduct p) =>
-      (Platform.isIOS ? _storePrices[p.iosProductId] : null) ?? wonLabel(p.amount);
+  static ProductDetails? _uniqueStoreItem(ProductDetailsResponse response, String id) {
+    if (response.error != null || response.notFoundIDs.contains(id)) return null;
+    final items = response.productDetails.where((item) => item.id == id);
+    return items.length == 1 ? items.first : null;
+  }
 
-  /// 결제 화면 밖의 안내에는 아직 확인하지 못한 스토어 금액을 표시하지 않는다.
-  String? confirmedPrice(PlanProduct p) =>
-      Platform.isIOS ? _storePrices[p.iosProductId] : priceLabel(p);
+  String get priceStatus => checkingPrices ? '확인 중' : '확인 실패';
+  String priceLabel(PlanProduct? p, {String prefix = ''}) {
+    final price = confirmedPrice(p);
+    return price == null ? priceStatus : '$prefix$price';
+  }
+
+  String? confirmedPrice(PlanProduct? p) {
+    if (p == null || p.amount <= 0 || (!p.isSubscription && p.id != 'instant_1')) return null;
+    if (!Platform.isIOS && storeQuery == null) return wonLabel(p.amount);
+    final item = _storePrices[p.iosProductId];
+    if (item == null || checkingPrices || item.rawPrice <= 0 || !item.rawPrice.isFinite ||
+        item.currencyCode.trim().isEmpty) {
+      return null;
+    }
+    if (!p.isSubscription && !const {'com.iljujob.pass1', 'com.iljujob.pass1_barogo50'}.contains(item.id)) return null;
+    if (item.currencyCode == 'KRW') return item.rawPrice == p.amount ? wonLabel(p.amount) : null;
+    return item.price.trim().isEmpty ? null : item.price;
+  }
+
+  String instantExtra(PlanProduct? pass) {
+    final price = confirmedPrice(pass);
+    return price == null ? '바로 공개 별도' : '바로 공개 건당 $price 별도';
+  }
 
   // ─── 계측: payment_attempt_start → payment_attempt_result(success|cancel|fail|error) ───
   void _track(String event, {String? result, String? reason}) {
@@ -308,6 +347,7 @@ class PlanCheckout {
   Future<CheckoutResult> buy(BuildContext context, PlanProduct product) async {
     if (busy) return CheckoutResult.cancel;
     if (isPending(product.id)) return CheckoutResult.pending; // 이전 결제 확인이 끝나기 전엔 같은 상품을 다시 사지 않는다
+    if (confirmedPrice(product) == null) return CheckoutResult.fail;
     _attemptId = const Uuid().v4();
     _product = product;
     _failMessage = null;
@@ -390,16 +430,21 @@ class PlanCheckout {
   Future<CheckoutResult> _buyStore(PlanProduct p) async {
     final id = p.iosProductId;
     if (id == null) throw StateError('iOS 상품 ID 없음: ${p.id}');
+    final shown = _storePrices[id];
     if (!await iap.isAvailable()) throw StateError('App Store를 쓸 수 없어요');
-    final resp = await iap.queryProductDetails({id});
-    if (resp.productDetails.isEmpty) {
-      throw StateError('스토어에 상품이 없어요: ${resp.notFoundIDs}');
+    final resp = await iap.queryProductDetails({id}).timeout(const Duration(seconds: 8));
+    final current = _uniqueStoreItem(resp, id);
+    if (shown == null || current == null || !identical(_storePrices[id], shown) ||
+        current.rawPrice != shown.rawPrice || current.currencyCode != shown.currencyCode) {
+      if (identical(_storePrices[id], shown)) _storePrices.remove(id);
+      _failMessage = '스토어 가격을 다시 확인해 주세요.';
+      return CheckoutResult.fail;
     }
     ensureListening();
     _waiting = Completer<CheckoutResult>();
     _waitingStoreId = id;
     _active = this;
-    final param = PurchaseParam(productDetails: resp.productDetails.first);
+    final param = PurchaseParam(productDetails: current);
     // StoreKit 소모성 결제는 autoConsume이 필수다. 거래 종료는 검증 후 completePurchase로 한다.
     final opened = p.isSubscription
         ? await iap.buyNonConsumable(purchaseParam: param)

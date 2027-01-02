@@ -1,5 +1,6 @@
 // 공고 작성과 전환(#2272): 첫 화면의 시작 길, 지난 공고로 채우기, 올리기 전 비교와 아리 질문 바로가기, 올린 뒤 다음 할 일 하나.
 // 성인만 지원은 이번 출시에서 빠졌다 — 앱이 그 조회를 하지도, 말을 보이지도 않는다. 모두 가상 예시.
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -9,11 +10,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:iljujob/data/models/job.dart';
 import 'package:iljujob/presentation/screens/client_screen/instant_pass_flow.dart';
+import 'package:iljujob/presentation/screens/plan_checkout.dart';
+import 'package:iljujob/presentation/screens/plan_hub_screen.dart';
 import 'package:iljujob/presentation/screens/post_job/post_job_form.dart';
 import 'package:iljujob/presentation/screens/post_job/post_job_parts.dart';
 import 'package:iljujob/presentation/screens/worker_screen/home_main_screen.dart';
 import 'package:iljujob/presentation/screens/worker_screen/job_detail_screen.dart';
-import 'package:iljujob/widget/app_ui.dart' show keepWords;
+import 'package:iljujob/widget/app_ui.dart' show AppPrimaryButton, keepWords;
 
 import 'support.dart';
 
@@ -136,6 +139,209 @@ void main() {
     _push(true);
   });
   tearDown(() => expect(_paths.where((p) => p.contains('adult') || p.contains('eligibility')), isEmpty));
+
+  // 조회 실패 뒤에는 새 금액을 확인하는 탭과 결제 탭이 분리되어야 한다.
+  for (final hub in [false, true]) {
+    final where = hub ? 'hub' : 'post';
+    for (final mode in ['error', 'missing', 'timeout', 'subscriptions', 'exhausted', 'pending']) {
+      if (hub && mode == 'exhausted') continue;
+      testWidgets('결제 가격 재확인 $where $mode', (t) async {
+        final small = mode != 'error';
+        final n = small ? 320 : 390;
+        final exhausted = mode == 'exhausted';
+        final reply = _server();
+        var checks = 0;
+        final next = Completer<http.Response>();
+        final writes = <String>[];
+        final pending = PlanCheckout.pending.value;
+        addTearDown(() => PlanCheckout.pending.value = pending);
+        await runScreen(t, () => hub
+            ? const PlanHubScreen(passOnly: true, popOnSuccess: true, source: 'post_done')
+            : _form(), (request) {
+          final path = request.url.path;
+          if (request.method == 'POST' && !path.endsWith('/tracking/event')) writes.add(path);
+          if (path.endsWith('/job/free-post-usage')) return {'used': 0, 'limit': 3, 'remaining': 3};
+          if (path.endsWith('/subscription/status')) return {'active': false};
+          if (!path.endsWith('/billing/summary')) return reply(request);
+          checks++;
+          if (checks > 1) return next.future;
+          if (mode == 'error') return jsonReply({}, 500);
+          if (mode == 'timeout') throw TimeoutException('가상 시간 초과');
+          return {
+            'ok': true,
+            'free': {'used': exhausted ? 3 : 0, 'limit': 3},
+            'passes': {'instant': 0}, 'subscription': null,
+            if (mode == 'subscriptions' || exhausted) 'forSale': {
+              'subscriptions': [{'id': 'sub-v4-many', 'plan': 'many', 'amount': 9900}],
+            },
+          };
+        }, () async {
+          if (mode == 'pending') {
+            PlanCheckout.pending.value = {'instant_1': DateTime.now().toUtc()};
+            await settle(t);
+          }
+          if (!hub) {
+            await _toPublish(t);
+            if (!exhausted) expect(find.text('무료 공개 예약하기').hitTestable(), findsOneWidget);
+            await _tap(t, find.text('지금 바로 공개').first);
+          }
+          expect(checks, 1);
+          expect(find.textContaining('8,900원'), findsNothing);
+          expect(find.textContaining('결제하기'), findsNothing);
+          expect(find.textContaining('결제 후 바로 공개').hitTestable(), findsNothing);
+          if (mode == 'pending') {
+            expect(find.text(pendingPurchaseLabel), findsOneWidget);
+            expect(find.text('가격 다시 확인하기'), findsNothing);
+            if (hub) {
+              expect(find.textContaining(keepWords('오른쪽 위 새로고침')), findsOneWidget);
+            } else {
+              expect(find.text(keepWords(notPaidYetMessage)), findsOneWidget);
+            }
+            await shot(t, '$where-pending-$n');
+            return;
+          }
+          final retry = find.text('가격 다시 확인하기').hitTestable();
+          expect(retry, findsOneWidget);
+          await shot(t, '$where-$mode-$n');
+          final at = t.getCenter(retry);
+          await t.tapAt(at);
+          await t.tapAt(at);
+          await settle(t);
+          expect(checks, 2);
+          expect(find.textContaining('8,900원'), findsNothing);
+          expect(find.text('가격 다시 확인하기').hitTestable(), findsNothing);
+          expect(t.widgetList<AppPrimaryButton>(find.byType(AppPrimaryButton))
+              .any((b) => !b.loading && b.onPressed != null && b.label.contains('결제')), isFalse);
+          final amount = mode == 'timeout' ? 8900 : 4400;
+          next.complete(jsonReply({
+            'ok': true,
+            'free': {'used': exhausted ? 3 : 0, 'limit': 3},
+            'passes': {'instant': 0}, 'subscription': null,
+            'forSale': {'passes': [
+              {'id': 'instant_1', 'amount': amount, if (amount == 4400) 'offerLabel': '추천인 첫 결제 반값 · 정가 8,900원'}
+            ]},
+          }));
+          await settle(t);
+          final price = amount == 4400 ? '4,400원' : '8,900원';
+          expect(find.text(hub ? '$price 결제하기' : '$price 결제 후 바로 공개').hitTestable(), findsOneWidget);
+          expect(find.text('가격 다시 확인하기'), findsNothing);
+          if (amount == 4400) {
+            expect(find.text('8,900원'), findsNothing);
+            expect(find.textContaining('8,900원 결제'), findsNothing);
+          }
+          expect(writes.where((p) => p.contains('verify') || p.contains('post_job') || p.contains('payment')), isEmpty);
+          expect(_sends, 0);
+          await shot(t, '$where-recovered-$mode-$n');
+        }, width: n.toDouble(), height: small ? 568 : 844, scale: small ? 1.3 : 1, prefs: _draft());
+      });
+    }
+  }
+
+  testWidgets('결제 가격 이용권 화면에서 모두 조회 실패한 뒤 가격만 복구돼도 결제 대기 유지', (t) async {
+    final pending = PlanCheckout.pending.value;
+    addTearDown(() => PlanCheckout.pending.value = pending);
+    var recovered = false;
+    final reply = _server();
+    await runScreen(t, () => const PlanHubScreen(), (request) {
+      if (!recovered) return jsonReply({}, 500);
+      return reply(request);
+    }, () async {
+      expect(find.text('가격 다시 확인하기').hitTestable(), findsOneWidget);
+      expect(find.text('구독하지 않았어요'), findsNothing);
+      expect(find.text('0장'), findsNothing);
+      expect(find.textContaining('8,900원'), findsNothing);
+      await shot(t, 'plans-error-390');
+      PlanCheckout.pending.value = {'instant_1': DateTime.now().toUtc()};
+      recovered = true;
+      await settle(t);
+      await _tap(t, find.byTooltip('새로고침'));
+      expect(find.text(pendingPurchaseLabel), findsOneWidget);
+      expect(find.textContaining('결제하기'), findsNothing);
+      expect(find.text('가격 다시 확인하기'), findsNothing);
+      expect(_sends, 0);
+      await shot(t, 'plans-pending-390');
+    }, prefs: _draft(), width: 390, height: 844);
+  });
+
+  for (final mode in ['free', 'pass', 'sub', 'unlimited', 'balance']) {
+    testWidgets('결제 가격 미확인 시 기존 혜택 $mode', (t) async {
+      final reply = _server(passes: mode == 'pass' ? 1 : mode == 'unlimited' ? -1 : 0);
+      await runScreen(t, _form, (request) {
+        final path = request.url.path;
+        if (path.endsWith('/job/free-post-usage')) return {'used': 0, 'limit': 3, 'remaining': 3};
+        if (path.endsWith('/pass/remain') && mode == 'balance') return jsonReply({}, 500);
+        if (path.endsWith('/billing/summary')) {
+          if (mode != 'sub') return jsonReply({}, 500);
+          return {'ok': true, 'subscription': {'unlimitedInstant': true}, 'passes': {'instant': 0}};
+        }
+        return reply(request);
+      }, () async {
+        await _toPublish(t);
+        expect(find.textContaining('8,900원'), findsNothing);
+        if (mode == 'free') {
+          await _tap(t, find.text('지금 바로 공개').first);
+          await _tap(t, find.text('무료 예약으로 돌아가기'));
+          await shot(t, 'free-320');
+          await _free(t);
+          expect(_sends, 1);
+          expect(find.text('무료 공개를 예약했어요'), findsOneWidget);
+          return;
+        }
+        await _tap(t, find.text('지금 바로 공개').first);
+        final label = switch (mode) {
+          'pass' => '이용권 1장으로 바로 공개',
+          'sub' || 'unlimited' => '구독 혜택으로 바로 공개',
+          _ => '다시 확인하기',
+        };
+        expect(find.text(label).hitTestable(), findsOneWidget);
+        expect(find.text('가격 다시 확인하기'), findsNothing);
+        await shot(t, 'benefit-$mode-320');
+      }, prefs: _draft(), width: 320, height: 568, scale: 1.3);
+    });
+  }
+
+  for (final invalid in [false, true]) {
+    testWidgets('결제 가격 잔액 조회 복구 뒤에도 바로 공개 유지 invalid=$invalid', (t) async {
+      var checks = 0;
+      final reply = _server();
+      await runScreen(t, _form, (r) {
+        if (r.url.path.endsWith('/pass/remain') && ++checks == 1) {
+          return invalid ? {'ok': true} : jsonReply({}, 500);
+        }
+        return reply(r);
+      }, () async {
+        await _toPublish(t);
+        await _tap(t, find.text('지금 바로 공개').first);
+        await _tap(t, find.text('다시 확인하기').hitTestable());
+        expect(checks, 2);
+        expect(find.text('8,900원 결제 후 바로 공개').hitTestable(), findsOneWidget);
+        expect(find.text('무료 공개 예약하기'), findsNothing);
+        expect(_sends, 0);
+        await shot(t, 'post-balance-recovered-390');
+      }, prefs: _draft(), width: 390, height: 844);
+    });
+  }
+
+  testWidgets('결제 가격 보유권 예약 시각이 버튼을 누르기 전에 지나면 제출하지 않는다', (t) async {
+    addTearDown(() => publishNowForTest = null);
+    await runScreen(t, _form, _server(passes: 1), () async {
+      await _toPublish(t);
+      await _tap(t, find.text('지금 바로 공개').first);
+      await _tap(t, find.text('날짜·시간 예약'));
+      await _tap(t, find.text('날짜').last);
+      await _tap(t, find.text('선택 완료').last);
+      await _tap(t, find.text('시간').last);
+      await _tap(t, find.textContaining('로 정하기').last);
+      final button = find.textContaining('09:00에 올리기').hitTestable();
+      expect(button, findsOneWidget);
+      publishNowForTest = DateTime.now().add(const Duration(days: 2));
+      await t.tap(button);
+      await settle(t);
+      expect(_sends, 0);
+      expect(find.text(keepWords('지금보다 뒤의 날짜와 시간을 골라 주세요')), findsOneWidget);
+      await shot(t, 'post-expired-390');
+    }, prefs: _draft(), width: 390, height: 844);
+  });
 
   testWidgets('근처 알바생이 적을 때: 바로 공개는 20km 안 고정이라고 안내한다(작은 화면)', (t) async {
     await runScreen(t, _form, _server(few: true), () async {

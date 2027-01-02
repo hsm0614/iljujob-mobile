@@ -11,10 +11,10 @@ void main() {
         ],
       },
     });
-    expect(s.pass.amount, 4400);
-    expect(s.pass.offerLabel, contains('반값'));
+    expect(s.pass?.amount, 4400);
+    expect(s.pass?.offerLabel, contains('반값'));
     // 여기 없으면 돈만 나가고 이용권이 안 들어간다
-    expect(passProductIds, contains(s.pass.iosProductId));
-    expect(BillingSummary.fromJson(const {}).pass.offerLabel, isNull);
+    expect(passProductIds, contains(s.pass?.iosProductId));
+    expect(BillingSummary.fromJson(const {}).pass, isNull);
   });
 }

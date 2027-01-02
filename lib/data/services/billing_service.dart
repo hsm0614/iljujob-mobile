@@ -1,6 +1,6 @@
 // 이용권·구독 한눈에 보기 — 게시 시트와 '내 이용권·구독' 화면이 같이 쓴다(가격 V4, 12-05).
-// 서버 GET /api/billing/summary 한 번으로 받는다. 서버가 아직 없으면(옛 서버) 예전 조회 셋으로 채우고,
-// 그때는 판매 상품을 바로 공개 1장만 둔다 — 옛 서버는 V4 구독 결제를 지급하지 못한다.
+// 서버 GET /api/billing/summary 한 번으로 받는다. 조회 실패 시 기존 혜택만 별도로 확인한다.
+// 판매 금액은 계정마다 다를 수 있어 다른 응답이나 정가로 대신하지 않는다.
 import 'dart:convert';
 
 import 'package:intl/intl.dart';
@@ -50,18 +50,21 @@ class PlanProduct {
   static PlanProduct? fromJson(Object? raw, String kind) {
     if (raw is! Map) return null;
     final id = raw['id']?.toString();
-    final amount = (raw['amount'] as num?)?.toInt();
-    if (id == null || amount == null) return null;
+    final amount = raw['amount'];
+    if (id == null || id.isEmpty || amount is! num || !amount.isFinite ||
+        amount <= 0 || amount != amount.toInt()) {
+      return null;
+    }
     final plan = raw['plan']?.toString();
     return PlanProduct(
       id: id,
       kind: kind,
       name: raw['name']?.toString() ?? (kind == 'pass' ? '바로 공개' : planName(plan)),
-      amount: amount,
+      amount: amount.toInt(),
       plan: plan,
       iosProductId:
           raw['iosProductId']?.toString() ??
-          (kind == 'pass' ? 'com.iljujob.pass1' : iosSubscriptionIdByPlan[plan]),
+          (kind == 'pass' ? null : iosSubscriptionIdByPlan[plan]),
       portoneProductId: raw['portoneProductId']?.toString() ?? id,
       phoneTerms: raw['phoneTerms']?.toString(),
       phoneDetail: raw['phoneDetail']?.toString(),
@@ -76,16 +79,6 @@ const iosSubscriptionIdByPlan = {
   'many': 'kr.co.iljujob.sub.lite', // 많이 올리는 사장님 9,900원
   'fast': 'kr.co.iljujob.sub.pro', // 급하게 구하는 사장님 39,900원
 };
-
-/// 바로 공개 1장 — 옛 서버에서도 결제·지급되는 유일한 판매 상품
-const instantPassProduct = PlanProduct(
-  id: 'instant_1',
-  kind: 'pass',
-  name: '바로 공개',
-  amount: 8900,
-  iosProductId: 'com.iljujob.pass1',
-  portoneProductId: 'instant_1',
-);
 
 String planName(String? plan) => switch (plan?.toLowerCase()) {
   'many' => '많이 올리는 사장님',
@@ -130,8 +123,9 @@ class BillingSummary {
     this.freeUsed,
     this.freeLimit,
     this.instantPaidThisMonth = 0,
-    this.forSale = const [instantPassProduct],
-    this.hasInstantPrice = false,
+    this.forSale = const [],
+    this.balanceKnown = true,
+    this.subscriptionKnown = true,
     this.fromLegacy = false,
   });
 
@@ -152,8 +146,8 @@ class BillingSummary {
   /// 이번 달(KST) 바로 공개 유료 결제 횟수 — '단건이면 44,500원' 비교 줄 판단
   final int instantPaidThisMonth;
   final List<PlanProduct> forSale;
-  // 예전 응답의 기본 상품은 할인 여부를 확인한 현재 가격이 아니다.
-  final bool hasInstantPrice;
+  final bool balanceKnown;
+  final bool subscriptionKnown;
   final bool fromLegacy;
 
   bool get freeUnlimited =>
@@ -164,8 +158,13 @@ class BillingSummary {
       freeUsed != null &&
       freeUsed! >= freeLimit!;
 
-  PlanProduct get pass =>
-      forSale.where((p) => !p.isSubscription).firstOrNull ?? instantPassProduct;
+  /// 추천인 가격은 계정별로 다르다. 단건 상품이 하나로 확정될 때만 구매할 수 있다.
+  PlanProduct? get pass {
+    if (fromLegacy) return null;
+    final single = forSale.where((p) => p.kind == 'pass' && p.id == 'instant_1');
+    return single.length == 1 && single.first.amount > 0 ? single.first : null;
+  }
+
   /// 지금 이 구독을 살 수 있나 — 구독이 없거나, 안드로이드(PortOne 30일)에서 같은 구독을 30일 늘릴 때만
   bool canBuySubscription(String plan, {required bool isIos}) =>
       subscription == null || (!isIos && subscription!.plan == plan);
@@ -178,14 +177,16 @@ class BillingSummary {
       forSale.where((p) => p.isSubscription && p.plan == plan).firstOrNull;
 
   /// '단건이면 44,500원' — 이번 달 바로 공개를 4번 이상 결제한 사장님에게만(대표 12-05)
-  String? get fastCompareLine =>
-      instantPaidThisMonth >= 4 ? '단건이면 ${wonLabel(pass.amount * 5)}' : null;
+  String? get fastCompareLine {
+    final product = pass;
+    return instantPaidThisMonth >= 4 && product != null ? '단건이면 ${wonLabel(product.amount * 5)}' : null;
+  }
 
   static BillingSummary fromJson(Map<String, dynamic> j) {
     final passes = j['passes'] is Map ? j['passes'] as Map : const {};
     final sub = j['subscription'];
     final free = j['free'] is Map ? j['free'] as Map : const {};
-    final sale = j['forSale'] is Map ? j['forSale'] as Map : const {};
+    final sale = j['ok'] != false && j['forSale'] is Map ? j['forSale'] as Map : const {};
     List<PlanProduct> list(Object? raw, String kind) =>
         raw is List
             ? raw
@@ -219,8 +220,9 @@ class BillingSummary {
       freeUsed: toInt(free['used']),
       freeLimit: toInt(free['limit']),
       instantPaidThisMonth: toInt(j['instantPaidThisMonth']) ?? 0,
-      forSale: forSale.isEmpty ? const [instantPassProduct] : forSale,
-      hasInstantPrice: forSale.any((p) => p.id == 'instant_1' && p.amount > 0),
+      forSale: forSale,
+      balanceKnown: toInt(passes['instant']) != null,
+      subscriptionKnown: j.containsKey('subscription') && (sub == null || sub is Map),
     );
   }
 }
@@ -311,6 +313,8 @@ class BillingService {
               : null,
       freeUsed: quota?.used,
       freeLimit: quota?.limit,
+      balanceKnown: int.tryParse('${remain['instant'] ?? remain['remaining']}') != null,
+      subscriptionKnown: s?['active'] is bool,
       fromLegacy: true,
     );
   }

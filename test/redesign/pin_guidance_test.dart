@@ -175,10 +175,17 @@ void main() {
   testWidgets('이용권 사기 화면(작은 화면)에도 결제 전에 고정 범위가 보인다', (t) async {
     await runScreen(
       t, () => const PlanHubScreen(passOnly: true, initialPick: 'pass'),
-      (r) => r.url.path.endsWith('/billing/summary') ? {'ok': true, 'free': {'used': 0, 'limit': 3}} : {'active': false},
+      (r) => r.url.path.endsWith('/billing/summary')
+          ? {
+              'ok': true,
+              'free': {'used': 0, 'limit': 3},
+              'passes': {'instant': 0},
+              'forSale': {'passes': [{'id': 'instant_1', 'amount': 8900}]},
+            }
+          : {'active': false},
       () async {
         expect(_says(kPinScopeLine).hitTestable(), findsOneWidget);
-        expect(find.textContaining('결제하기').hitTestable(), findsOneWidget);
+        expect(find.text('8,900원 결제하기').hitTestable(), findsOneWidget);
         await shot(t, 'pin-이용권사기-320');
       },
       width: 320, height: 640, scale: 1.3,

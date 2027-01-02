@@ -135,7 +135,7 @@ void main() {
     expect(s.instantPasses, 2);
     expect(s.urgentPasses, 1);
     expect(s.freeExhausted, isTrue);
-    expect(s.pass.iosProductId, 'com.iljujob.pass1');
+    expect(s.pass?.iosProductId, 'com.iljujob.pass1');
     expect(s.subscriptionFor('many')!.iosProductId, 'kr.co.iljujob.sub.lite'); // 계약 변경 2: iOS 기존 상품
     expect(s.subscriptionFor('fast')!.iosProductId, 'kr.co.iljujob.sub.pro');
     expect(s.subscriptionFor('fast')!.amount, 39900);
@@ -146,9 +146,10 @@ void main() {
     expect(BillingSummary.fromJson({...summaryJson, 'free': {'used': 9, 'limit': -1}}).freeExhausted, isFalse);
   });
 
-  test('판매 목록이 없으면(옛 서버) 바로 공개 1장만 판다 — V4 구독은 옛 서버가 지급 못 한다', () {
+  test('옛 응답으로 보유권만 확인한 경우 임의로 상품을 만들지 않는다', () {
     const s = BillingSummary(fromLegacy: true);
-    expect(s.forSale.map((p) => p.id), ['instant_1']);
+    expect(s.forSale, isEmpty);
+    expect(s.pass, isNull);
     expect(s.subscriptionFor('many'), isNull);
   });
 

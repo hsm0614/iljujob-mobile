@@ -64,9 +64,10 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
   SubscriptionStatus? _status; // V3 구독의 남은 혜택 숫자
   ({String name, String value})? _lastPaid; // 최근 결제 한 줄, 없으면 줄 숨김
   bool _loading = true;
+  int _refreshId = 0;
   bool _paying = false;
   // 결제는 됐는데 확인이 늦어지는 중 — 풀릴 때까지 같은 상품을 다시 결제하지 않는다(화면을 나갔다 와도 유지)
-  bool get _pendingConfirm => _picked != null && PlanCheckout.isPending(_picked!.id);
+  bool get _pendingConfirm => PlanCheckout.isPending(_pick == 'pass' ? 'instant_1' : _picked?.id ?? '');
   void _onPendingChanged() {
     if (mounted) setState(() {});
   }
@@ -99,15 +100,17 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
   }
 
   Future<void> _refresh() async {
+    final request = ++_refreshId;
+    setState(() => _loading = true);
     BillingService.fetchLastPayment().then((p) {
-      if (mounted) setState(() => _lastPaid = p);
+      if (mounted && request == _refreshId) setState(() => _lastPaid = p);
     });
     final results = await Future.wait<Object?>([
       BillingService.fetchSummary(),
       AiApi(baseUrl).fetchMySubscription().then<SubscriptionStatus?>((s) => s, onError: (_) => null),
     ]);
     final s = results[0] as BillingSummary;
-    if (!mounted) return;
+    if (!mounted || request != _refreshId) return;
     setState(() {
       _summary = s;
       _status = results[1] as SubscriptionStatus?;
@@ -139,7 +142,7 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
 
   Future<void> _buy() async {
     final p = _picked;
-    if (p == null || _paying || _pendingConfirm) return;
+    if (_loading || _paying || _pendingConfirm || p == null || _checkout.confirmedPrice(p) == null) return;
     setState(() => _paying = true);
     final r = await _checkout.buy(context, p);
     if (!mounted) return;
@@ -169,7 +172,7 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
       message: p.isSubscription
           ? subscriptionBenefitLabels(p.plan, 'v4').firstOrNull
           : '공고를 올릴 때 바로 공개할 수 있어요',
-      facts: [if (!p.isSubscription && s != null) ('가진 바로 공개 이용권', '${s.instantPasses}장')],
+      facts: [if (!p.isSubscription && s != null && s.balanceKnown && s.instantPasses >= 0) ('가진 바로 공개 이용권', '${s.instantPasses}장')],
       primaryLabel: backToPost ? '작성 중인 공고로 돌아가기' : _source == 'chat_phone_limit' ? '채팅으로 돌아가기' : _phoneEntry ? '지원자 목록으로 돌아가기' : backToAri ? '아리 설정으로 돌아가기' : '공고 올리기',
       secondaryLabel: '닫기',
     );
@@ -228,13 +231,15 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
       backgroundColor: AppColors.bgPage,
       appBar: AlbailjuAppBar(
         title: focused ? '구독 안내' : widget.passOnly ? '바로 공개 이용권' : '내 이용권·구독',
-        actions: [IconButton(tooltip: '새로고침', onPressed: _refresh, icon: const Icon(Icons.refresh_rounded))],
+        actions: [IconButton(tooltip: '새로고침', onPressed: _loading || _paying ? null : _refresh, icon: const Icon(Icons.refresh_rounded))],
       ),
       body:
           _loading || s == null
               ? const AppSkeletonList(rows: 4)
               : RefreshIndicator(
-                onRefresh: _refresh,
+                onRefresh: () async {
+                  if (!_paying && !_loading) await _refresh();
+                },
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(0, 4, 0, 24),
                   children: focused ? [
@@ -268,15 +273,14 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
                   ],
                 ),
               ),
-      bottomNavigationBar: s == null || (focused && (many == null || _pick == 'pass')) ? null : _bottom(s),
+      bottomNavigationBar: _loading || s == null || (focused && (many == null || _pick == 'pass')) ? null : _bottom(s),
     );
   }
 
   Widget _offer(BillingSummary s, PlanProduct many) {
     final fast = s.subscriptionFor('fast');
     final product = _picked!;
-    final price = _checkout.priceLabel(product);
-    final instant = _checkout.priceLabel(s.pass);
+    final instant = _checkout.confirmedPrice(s.pass);
     final period = Platform.isIOS ? '매월' : '30일';
     final isMany = product.plan == 'many';
     final timing = Container(
@@ -286,7 +290,7 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
         if (isMany) ...[
           const Text('12시간 뒤 공개 · 횟수 제한 없음', style: AppTextStyles.body1),
           const Divider(height: 24, color: AppColors.primaryMid),
-          Text('지금 바로 공개 · 건당 $instant 별도', style: AppTextStyles.body1),
+          Text(instant == null ? '지금 바로 공개 · 별도 구매' : '지금 바로 공개 · 건당 $instant 별도', style: AppTextStyles.body1),
         ] else const Text('지금 바로 공개 · 횟수 제한 없음', style: AppTextStyles.body1),
       ]),
     );
@@ -309,7 +313,7 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
             const SizedBox(width: 12),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(product.name, style: AppTextStyles.body2.copyWith(color: AppColors.primaryDark)),
-              Text('$period $price', style: AppTextStyles.h1),
+              Text(_checkout.priceLabel(product, prefix: '$period '), style: AppTextStyles.h1),
             ])),
           ]),
           const SizedBox(height: 24),
@@ -333,8 +337,8 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
                   onView: () => _trackOffer(s, option.plan!),
                   child: _ProductRow(
                     title: option.name,
-                    price: '$period ${_checkout.priceLabel(option)}',
-                    sub: [option.plan == 'many' ? '12시간 뒤 무제한 · 바로 공개 건당 $instant 별도' : '바로 공개 무제한',
+                    price: _checkout.priceLabel(option, prefix: '$period '),
+                    sub: [option.plan == 'many' ? '12시간 뒤 무제한 · ${_checkout.instantExtra(s.pass)}' : '바로 공개 무제한',
                       if (option.phoneTerms != null) option.phoneTerms!].join('\n'),
                     selected: option.plan == _pick,
                     onTap: _paying ? null : () => setState(() => _pick = option.plan!),
@@ -375,7 +379,7 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
           const SizedBox(width: 14),
           Expanded(
             child: Text(
-              sub == null ? '구독하지 않았어요' : '${sub.name} 구독 중',
+              sub != null ? '${sub.name} 구독 중' : s.subscriptionKnown ? '구독하지 않았어요' : '구독 확인 실패',
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: AppColors.textPrimary, letterSpacing: -0.4),
@@ -402,10 +406,10 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
           child: Text(b, style: AppTextStyles.body2.copyWith(color: AppColors.textBody)),
         ),
-      if (sub == null)
+      if (sub == null && s.subscriptionKnown && s.subscriptionFor('many') != null)
         const Padding(
           padding: EdgeInsets.fromLTRB(20, 0, 20, 14),
-          child: Text('한 달에 여러 번 올린다면 아래 구독이 편해요', style: TextStyle(fontSize: 15, color: AppColors.textBody, height: 1.4)),
+          child: Text('한 달에 여러 번 올린다면 구독이 편해요', style: TextStyle(fontSize: 15, color: AppColors.textBody, height: 1.4)),
         )
       else
         const SizedBox(height: 8),
@@ -420,7 +424,7 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
       tossValue(count(n)),
     ]);
     return TossCard(title: '가지고 있는 이용권', action: const TossHeaderLink('만료 없음'), children: [
-      TossRow(icon: AppColorIcon.instant, label: '바로 공개 이용권', trailing: tossValue(count(s.instantPasses))),
+      TossRow(icon: AppColorIcon.instant, label: '바로 공개 이용권', trailing: tossValue(s.balanceKnown ? count(s.instantPasses) : '확인 실패')),
       if (s.instant7Passes > 0)
         TossRow(icon: AppColorIcon.instant7, label: '바로 공개 7일권', trailing: saleEnded(s.instant7Passes)),
       if (s.urgentPasses != 0)
@@ -450,10 +454,16 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
     final many = s.subscriptionFor('many');
     final fast = s.subscriptionFor('fast');
     final chosen = _picked;
+    final confirmed = _checkout.confirmedPrice(s.pass);
+    final offer = confirmed == null ? null : s.pass?.offerLabel;
     final pass = _ProductRow(
         title: '바로 공개 이용권 1장',
-        sub: '${s.pass.offerLabel == null ? '' : '${s.pass.offerLabel}\n'}지금 바로 공개 · 최대 3일 맨 위 · 근무일까지(최대 7일) 노출\n$kPassRefundLine',
-        price: _checkout.priceLabel(s.pass),
+        sub: [
+          if (offer != null) keepWords(offer),
+          keepWords('지금 바로 공개 · 최대 3일 맨 위 · 근무일까지(최대 7일) 노출'),
+          if (confirmed != null) kPassRefundLine,
+        ].join('\n'),
+        price: PlanCheckout.isPending('instant_1') ? '확인 중' : _checkout.priceLabel(s.pass),
         selected: _pick == 'pass',
         onTap: () => setState(() => _pick = 'pass'),
       );
@@ -467,8 +477,8 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
             title: many.name,
             // 근무 칸: 무료 3명, 4명부터 구독(12-08 근무 칸 가격)
             // '근무 관리 직원 4명부터'는 근무 칸 유료(WORK_TAB_PAYWALL)가 꺼진 동안 빼 둔다 — 지금은 누구나 무료(12-15 점검)
-            sub: ['12시간 뒤 무제한 공개 · 바로 공개 건당 ${_checkout.priceLabel(s.pass)} 별도', if (many.phoneTerms != null) many.phoneTerms!, if (subscribed && can('many') && ext != null) ext].join('\n'),
-            price: '월 ${_checkout.priceLabel(many)}',
+            sub: ['12시간 뒤 무제한 공개 · ${_checkout.instantExtra(s.pass)}', if (many.phoneTerms != null) many.phoneTerms!, if (subscribed && can('many') && ext != null) ext].join('\n'),
+            price: _checkout.priceLabel(many, prefix: '월 '),
             selected: _pick == 'many',
             onTap: can('many') ? () => setState(() => _pick = 'many') : null,
           ),
@@ -482,10 +492,10 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
             title: fast.name,
             sub: [
               if (!subscribed && s.phoneOffer == 'v1_b' && fast.phoneTerms != null) '아리가 지원자에게 대신 전화해요 · ${fast.phoneTerms}',
-              ['바로 공개 횟수 제한 없음', if (s.fastCompareLine != null) s.fastCompareLine!].join(' · '),
+              ['바로 공개 횟수 제한 없음', if (confirmed != null && s.fastCompareLine != null) s.fastCompareLine!].join(' · '),
               if (subscribed && can('fast') && ext != null) ext,
             ].join('\n'),
-            price: '월 ${_checkout.priceLabel(fast)}',
+            price: _checkout.priceLabel(fast, prefix: '월 '),
             selected: _pick == 'fast',
             onTap: can('fast') ? () => setState(() => _pick = 'fast') : null,
           ),
@@ -546,8 +556,36 @@ class _PlanHubScreenState extends State<PlanHubScreen> {
 
   Widget? _bottom(BillingSummary s) {
     final p = _picked;
-    if (p == null) return null;
-    final price = _checkout.priceLabel(p);
+    final price = _checkout.confirmedPrice(p);
+    if (p == null || price == null || (_pick == 'pass' && _pendingConfirm)) {
+      final waiting = _pendingConfirm || _paying;
+      final checking = _checkout.checkingPrices;
+      return AppBottomBar(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          if (_pendingConfirm)
+            Text(
+              keepWords(_pick == 'pass'
+                  ? '잠시 뒤 오른쪽 위 새로고침을 눌러 이용권이 들어왔는지 확인해 주세요.'
+                  : '잠시 뒤 오른쪽 위 새로고침을 눌러 구독 상태를 확인해 주세요.'),
+              style: AppTextStyles.body2,
+              textAlign: TextAlign.center,
+            )
+          else if (!waiting)
+            Semantics(liveRegion: true, child: Text(
+              checking ? '가격을 확인하고 있어요.' : '가격을 확인하지 못했어요.',
+              style: AppTextStyles.body2,
+            )),
+          const SizedBox(height: 8),
+          AppPrimaryButton(
+            label: waiting ? pendingPurchaseLabel : '가격 다시 확인하기',
+            loading: !waiting && checking,
+            onPressed: waiting || checking ? null : () {
+              if (!_loading && !_paying) _refresh();
+            },
+          ),
+        ]),
+      );
+    }
     final extend = p.isSubscription && s.isExtension(p.plan ?? '', isIos: Platform.isIOS);
     final note =
         extend
@@ -619,24 +657,22 @@ class _ProductRow extends StatelessWidget {
             onTap: onTap,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              child: Row(children: [
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  spacing: 8,
+                  children: [
                     Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
-                    const SizedBox(height: 2),
-                    Text(sub, style: AppTextStyles.body2),
-                  ]),
+                    Text(price, style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    )),
+                  ],
                 ),
-                const SizedBox(width: 8),
-                Text(
-                  price,
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textPrimary, // 내는 돈은 검정 — 초록은 '받는 돈' 색(12-15 디자인 점검)
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
+                const SizedBox(height: 2),
+                Text(sub, style: AppTextStyles.body2),
               ]),
             ),
           ),

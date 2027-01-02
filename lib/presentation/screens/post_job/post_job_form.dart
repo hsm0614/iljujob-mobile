@@ -554,14 +554,12 @@ class _PostJobFormState extends State<PostJobForm>
           }
         }
       } catch (_) {}
-      final purchasedInstant =
-          int.tryParse(
-            '${d['instant'] ?? d['remaining'] ?? d['remain'] ?? 0}',
-          ) ??
-          0;
+      final purchasedInstant = int.tryParse('${d['instant'] ?? d['remaining'] ?? d['remain']}');
+      // 무제한 구독은 잔여 조회에서 -1로 내려온다.
+      if (d['ok'] == false || purchasedInstant == null || purchasedInstant < -1) return null;
       return (
         instant:
-            subscriptionInstant == -1
+            purchasedInstant == -1 || subscriptionInstant == -1
                 ? -1
                 : purchasedInstant + subscriptionInstant,
         urgent: int.tryParse('${d['urgent'] ?? 0}') ?? 0,
@@ -4003,6 +4001,7 @@ class _PublishSheetState extends State<_PublishSheet> {
   int? _reachableWorkersCount;
   int? _urgentWorkersCount;
   bool _passCountLoading = true;
+  int _countRequest = 0;
   bool _passCountFailed = false;
   BillingSummary? _summary;
   Map<String, dynamic>? _phone; // 공개 방법별 남은 아리 전화. null이면 채팅으로만
@@ -4022,9 +4021,14 @@ class _PublishSheetState extends State<_PublishSheet> {
 
   final ScrollController _scrollCtrl = ScrollController();
 
+  void _pendingChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void initState() {
     super.initState();
+    PlanCheckout.pending.addListener(_pendingChanged);
     _checkout.start();
     _loadCounts();
     widget
@@ -4048,6 +4052,7 @@ class _PublishSheetState extends State<_PublishSheet> {
       'state': _state,
       'choice': _choice,
     });
+    PlanCheckout.pending.removeListener(_pendingChanged);
     _checkout.dispose();
     _scrollCtrl.dispose();
     super.dispose();
@@ -4087,7 +4092,9 @@ class _PublishSheetState extends State<_PublishSheet> {
     }
   }
 
-  Future<void> _loadCounts() async {
+  Future<void> _loadCounts({bool retryPrice = false}) async {
+    if (retryPrice && (_paying || _passCountLoading)) return;
+    final request = ++_countRequest;
     setState(() {
       _passCountLoading = true;
       _passCountFailed = false;
@@ -4098,7 +4105,7 @@ class _PublishSheetState extends State<_PublishSheet> {
     final r = await passFuture;
     final s = await summaryFuture;
     final phone = await phoneFuture; // 버튼이 켜진 뒤 전화·채팅 표시가 바뀌지 않게 같이 기다린다
-    if (!mounted) return;
+    if (!mounted || request != _countRequest) return;
     setState(() {
       _summary = s;
       _phone = phone;
@@ -4110,11 +4117,14 @@ class _PublishSheetState extends State<_PublishSheet> {
         _sevenDayPassCount = r.instant7;
         _urgentPassCount = r.urgent;
       }
-      _choice = publishDefaultChoice(
-        allowFree: _allowsFree, canInstantWithoutPay: _paidOk,
-        initialChoice: widget.initialChoice,
-      );
-      _firstChoice = _choice;
+      // 가격만 다시 확인할 때는 원래 선택과 카드 순서를 유지한다.
+      if (!retryPrice || (_choice != 'instant' && !(_choice == 'free' && _allowsFree))) {
+        _choice = publishDefaultChoice(
+          allowFree: _allowsFree, canInstantWithoutPay: _paidOk,
+          initialChoice: widget.initialChoice,
+        );
+        _firstChoice = _choice;
+      }
     });
     _syncAi();
     _checkout.loadStorePrices(s.forSale).then((_) {
@@ -4145,11 +4155,7 @@ class _PublishSheetState extends State<_PublishSheet> {
   }
 
   bool get _canConfirm =>
-      !_isScheduled ||
-      (_scheduledDate != null &&
-          _scheduledTime != null &&
-          DateTime(_scheduledDate!.year, _scheduledDate!.month, _scheduledDate!.day, _scheduledTime!.hour, _scheduledTime!.minute)
-              .isAfter(DateTime.now()));
+      !_isScheduled || (_reservedAt?.isAfter(publishNowForTest ?? DateTime.now()) ?? false);
 
   DateTime? get _reservedAt {
     if (!_isScheduled || _scheduledDate == null || _scheduledTime == null) return null;
@@ -4173,13 +4179,21 @@ class _PublishSheetState extends State<_PublishSheet> {
   // 예약 시각을 로컬 DateTime으로 명시적 생성
   //         → _submit()에서 .toUtc()로 변환되므로 여기선 로컬로 넘겨야 함
   void _exec(String passType) {
+    // 버튼을 그린 뒤에도 시간이 흐르므로 이용권을 쓰는 순간 다시 확인한다.
+    if (_choice != passType || !_canConfirm || _timingError != null) {
+      setState(() {});
+      return;
+    }
     _acted = true;
     widget.onPaidSubmit(_reservedAt, passType);
   }
 
   /// 시트 안에서 결제 → 지급 확인 뒤 [then]으로 바로 올린다. 취소·실패면 시트에 그대로 남아 다른 방법을 고를 수 있다.
   Future<void> _pay(PlanProduct p, VoidCallback then) async {
-    if (_paying) return;
+    if (_paying || _passCountLoading || _choice != 'instant' || _paidOk ||
+        _passCountFailed || _summary?.pass != p || _checkout.confirmedPrice(p) == null) {
+      return;
+    }
     if (PlanCheckout.isPending(p.id)) {
       await showAppSheet(context, title: pendingPurchaseLabel, message: notPaidYetMessage);
       return;
@@ -4187,6 +4201,10 @@ class _PublishSheetState extends State<_PublishSheet> {
     setState(() => _paying = true);
     if (!await widget.datesSupported(context) || !mounted) {
       if (mounted) setState(() => _paying = false);
+      return;
+    }
+    if (_passCountLoading || _summary?.pass != p || _paidOk || _choice != 'instant') {
+      setState(() => _paying = false);
       return;
     }
     widget.track('job_post_payment_start', {'product': p.id, 'state': _state});
@@ -4201,7 +4219,7 @@ class _PublishSheetState extends State<_PublishSheet> {
       // payment_start 중 취소인지 실패인지 나눠 남긴다
       widget.trackFail('payment_not_completed', {'result': r.name, 'product': p.id, 'state': _state});
       // 서버가 다른 구독을 늘려 준 경우(conflict) 등 — 가진 것·구독을 다시 읽는다
-      if (r == CheckoutResult.fail) _loadCounts();
+      if (r == CheckoutResult.fail) _loadCounts(retryPrice: true);
     }
   }
 
@@ -4237,7 +4255,7 @@ class _PublishSheetState extends State<_PublishSheet> {
   ({String label, String? note, VoidCallback? onTap, bool loading}) get _cta {
     final s = _summary;
     if (s == null || _passCountLoading) {
-      return (label: '올리기', note: null, onTap: null, loading: true);
+      return (label: '확인 중', note: null, onTap: null, loading: true);
     }
     if (_choice == null) return (label: '공개 방법을 선택해 주세요', note: null, onTap: null, loading: false);
     if (_paying) return (label: '결제 중', note: null, onTap: null, loading: true);
@@ -4246,7 +4264,7 @@ class _PublishSheetState extends State<_PublishSheet> {
       return (label: '근무 일정 수정하기', note: timingError, onTap: widget.onEditSchedule, loading: false);
     }
     if (_passCountFailed && (_choice == 'instant' || _choice == 'instant_7d' || _choice == 'urgent')) {
-      return (label: '다시 확인하기', note: '가진 이용권을 확인하지 못했어요', onTap: _loadCounts, loading: false);
+      return (label: '다시 확인하기', note: '가진 이용권을 확인하지 못했어요', onTap: () => _loadCounts(retryPrice: true), loading: false);
     }
     switch (_choice) {
       case 'free':
@@ -4272,10 +4290,26 @@ class _PublishSheetState extends State<_PublishSheet> {
         );
       default: // instant
         if (!_paidOk) {
+          if (PlanCheckout.isPending('instant_1')) {
+            return (label: pendingPurchaseLabel, note: notPaidYetMessage, onTap: null, loading: false);
+          }
+          final pass = s.pass;
+          final price = _checkout.confirmedPrice(pass);
+          if (pass == null || price == null) {
+            if (_checkout.checkingPrices) {
+              return (label: '가격 확인 중', note: null, onTap: null, loading: true);
+            }
+            return (
+              label: '가격 다시 확인하기',
+              note: '가격을 확인하지 못했어요.',
+              onTap: () => _loadCounts(retryPrice: true),
+              loading: false,
+            );
+          }
           return (
-            label: '${_checkout.priceLabel(s.pass)} 결제 후 바로 공개',
+            label: '$price 결제 후 바로 공개',
             note: _refundNote,
-            onTap: () => _pay(s.pass, () => widget.onPaidSubmit(null, 'instant')),
+            onTap: () => _pay(pass, () => widget.onPaidSubmit(null, 'instant')),
             loading: false,
           );
         }
@@ -4300,6 +4334,9 @@ class _PublishSheetState extends State<_PublishSheet> {
     final s = _summary;
     final lowScreen = MediaQuery.sizeOf(context).height < 700;
     final cta = _cta;
+    final waitingForPayment = _choice == 'instant' && !_paidOk && PlanCheckout.isPending('instant_1');
+    final picked = waitingForPayment ? null : _picked;
+    final instantPrice = _passCountLoading ? null : _checkout.confirmedPrice(s?.pass);
     final blockedByTiming = _timingError != null;
     final exhausted = _freeExhausted;
 
@@ -4379,21 +4416,23 @@ class _PublishSheetState extends State<_PublishSheet> {
         value: 'instant',
         title: '지금 바로 공개',
         lines: [
-          if (!_paidOk && !_unlimitedInstant) s.pass.offerLabel ?? '',
+          if (!_paidOk && !_unlimitedInstant && instantPrice != null) s.pass?.offerLabel ?? '',
           if (_isScheduled && _reservedAt != null)
             ['$_scheduledLabel 공개', if (_lead(_reservedAt!.toUtc().add(const Duration(hours: 9))) case final l?) l].join(' · ')
           else
             '${_paidOk ? '바로 공개' : '결제 후 바로 공개'} · ${widget.workEndKst == null ? '최대 7일 노출' : '근무 종료일까지 최대 7일 노출'}',
           ['최대 3일 위쪽 노출', if (!_isScheduled && _workSoon) if (_lead(now) case final l?) l].join(' · '),
         ],
-        price: _passCountFailed
+        price: waitingForPayment
+            ? '확인 중'
+            : _passCountFailed
             ? '확인 실패'
             : _unlimitedInstant
             ? '구독 혜택'
             : _paidOk
             ? '이용권 $_paidPassCount장'
-            : _checkout.priceLabel(s.pass),
-        money: !_paidOk,
+            : instantPrice ?? (_passCountLoading ? '확인 중' : _checkout.priceStatus),
+        money: !_paidOk && instantPrice != null,
         badge: !exhausted && _workSoon && soonWord != null ? '$soonWord 근무라 추천' : null,
       );
       if (_late) {
@@ -4440,9 +4479,9 @@ class _PublishSheetState extends State<_PublishSheet> {
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(color: AppColors.primaryLight, borderRadius: BorderRadius.circular(AppRadius.lg)),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text('${Platform.isIOS ? '월' : '30일'} ${_checkout.priceLabel(many)}으로 무제한 등록', style: AppTextStyles.h3),
+              Text(_checkout.confirmedPrice(many) == null ? '구독으로 무제한 등록' : '${Platform.isIOS ? '월' : '30일'} ${_checkout.priceLabel(many)}으로 무제한 등록', style: AppTextStyles.h3),
               const SizedBox(height: 6),
-              Text('공고는 매번 12시간 뒤 공개돼요.\n바로 공개는 건당 ${_checkout.priceLabel(s.pass)} 별도예요.', style: AppTextStyles.body1),
+              Text('공고는 매번 12시간 뒤 공개돼요.\n${instantPrice == null ? '바로 공개는 별도예요.' : '바로 공개는 건당 $instantPrice 별도예요.'}', style: AppTextStyles.body1),
               const SizedBox(height: 12),
               AppPrimaryButton(label: '구독 혜택 보기', onPressed: _paying ? null : _plans, height: 48),
             ]),
@@ -4621,7 +4660,7 @@ class _PublishSheetState extends State<_PublishSheet> {
                     setState(() => _choice = 'free');
                     _syncAi();
                   }),
-                if (_picked case final p?)
+                if (picked case final p?)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 6),
                     child: Semantics(
@@ -4634,7 +4673,7 @@ class _PublishSheetState extends State<_PublishSheet> {
                     ),
                   ),
                 // 카드 설명은 작은 화면에서 접힌 자리에 가린다 — 결제·이용권 쓰기 버튼 바로 위에 둔다
-                if (_picked != null && _choice == 'instant' && !_passCountFailed && !blockedByTiming)
+                if (picked != null && _choice == 'instant' && !_passCountFailed && !blockedByTiming && (_paidOk || instantPrice != null))
                   Padding(
                     padding: const EdgeInsets.only(bottom: 4),
                     child: Text(keepWords(kPinScopeLine), textAlign: TextAlign.center, style: AppTextStyles.caption),
@@ -4656,7 +4695,7 @@ class _PublishSheetState extends State<_PublishSheet> {
                       setState(() {});
                       return;
                     }
-                    _cta.onTap?.call();
+                    if (!_passCountLoading && !_paying) cta.onTap?.call();
                   },
                 ),
               ],
@@ -4972,6 +5011,9 @@ class _PublishSheetState extends State<_PublishSheet> {
 bool aiFreeNow() => aiFreeForTest ?? DateTime.now().toUtc().isBefore(DateTime.utc(2027, 1, 14, 15));
 @visibleForTesting
 bool? aiFreeForTest;
+
+@visibleForTesting
+DateTime? publishNowForTest;
 
 /// 밑줄 한 줄 칸(주소 검색·시간·공개 날짜) — 입력칸 밑줄과 같은 선
 const _underlineBox = BoxDecoration(
